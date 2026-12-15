@@ -1,7 +1,7 @@
 #set document(
   title: "Literal hyperlink IDs",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Literal hyperlink IDs]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Literal hyperlink IDs]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,15 +75,15 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Literal hyperlink IDs")]
+#text(size: 22pt, weight: "bold")[#"Literal hyperlink IDs"]
 ]
 #v(1em)
 
-#metadata(none)<id-276c696e6b2dcf8027>#link("https://example.org")[#text("Link")]
+#metadata(none)<id-276c696e6b2dcf8027>#link("https://example.org")[#"Link"]
 
-#metadata(none)<id-2775726c2dcf8027>#link("https://example.org")[#text("URL")]
+#metadata(none)<id-2775726c2dcf8027>#link("https://example.org")[#"URL"]
 
-#metadata(none)<id-276d61696c2dcf8027>#link("mailto:a@example.org")[#text("Mail")]
+#metadata(none)<id-276d61696c2dcf8027>#link("mailto:a@example.org")[#"Mail"]
 
 #{
   // Slice highlighted text without discarding its syntax styles.

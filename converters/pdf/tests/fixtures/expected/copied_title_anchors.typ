@@ -1,7 +1,7 @@
 #set document(
   title: "Copied title anchors",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Copied title anchors]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Copied title anchors]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,11 +75,11 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Copied title anchors")]
+#text(size: 22pt, weight: "bold")[#"Copied title anchors"]
 ]
 #v(1em)
 
-#heading(outlined: false, bookmarked: false)[#text("Table of Contents")]
+#heading(outlined: false, bookmarked: false)[#"Table of Contents"]
 #let _acdc_toc_entry(target, depth, body) = context {
   link(
     target,
@@ -95,11 +95,11 @@
     ),
   )
 }
-#_acdc_toc_entry(<id-73656374696f6e>, 0, [#text("A ")#text("title")])
+#_acdc_toc_entry(<id-73656374696f6e>, 0, [#"A "#"title"])
 #pagebreak()
 
-#text(size: 1.25em)[#text("See ")#context link(query(<id-73656374696f6e>).first().location())[#text("A ")#text("title")]#text(" before its definition, and ")#context link(query(<id-696e73696465>).first().location())[#text("[inside]")]#text(".")]
+#text(size: 1.25em)[#"See "#context link(query(<id-73656374696f6e>).first().location())[#"A "#"title"]#" before its definition, and "#context link(query(<id-696e73696465>).first().location())[#"[inside]"]#"."]
 
-#heading(level: 1)[#text("A ")#metadata(none)<id-696e73696465>#text("title")] <id-73656374696f6e>
+#heading(level: 1)[#"A "#metadata(none)<id-696e73696465>#"title"] <id-73656374696f6e>
 
-#text("See ")#context link(query(<id-73656374696f6e>).first().location())[#text("A ")#text("title")]#text(" again and ")#context link(query(<id-696e73696465>).first().location())[#text("[inside]")]#text(".")
+#"See "#context link(query(<id-73656374696f6e>).first().location())[#"A "#"title"]#" again and "#context link(query(<id-696e73696465>).first().location())[#"[inside]"]#"."

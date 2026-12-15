@@ -1,7 +1,7 @@
 #set document(
   title: "List continuation and topology",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[List continuation and topology]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[List continuation and topology]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,230 +75,230 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("List continuation and topology")]
+#text(size: 22pt, weight: "bold")[#"List continuation and topology"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Repeated description-list continuations")] <id-5f72657065617465645f6465736372697074696f6e5f6c6973745f636f6e74696e756174696f6e73>
+#heading(level: 1)[#"Repeated description-list continuations"] <id-5f72657065617465645f6465736372697074696f6e5f6c6973745f636f6e74696e756174696f6e73>
 
 #layout(size => {
 let term-width = calc.min(calc.max(0pt,
-measure([#text(weight: "bold")[#text("Owner")]]).width,
-measure([#text(weight: "bold")[#text("Sibling")]]).width,
+measure([#text(weight: "bold")[#"Owner"]]).width,
+measure([#text(weight: "bold")[#"Sibling"]]).width,
 ), size.width * 50%)
 grid(columns: (term-width, 1fr), column-gutter: 20pt, row-gutter: 0.5em, align: top,
-[#text(weight: "bold")[#text("Owner")]], [#text("Principal description text.")
+[#text(weight: "bold")[#"Owner"]], [#"Principal description text."
 
-#text("An attached paragraph owned by Owner.")
+#"An attached paragraph owned by Owner."
 
 #callout("note")[
-#text("An attached admonition owned by Owner.")
+#"An attached admonition owned by Owner."
 
 ]
 
 #raw(block: true, "fn owned() {\n    println!(\"owner\");\n}")
 
 ],
-[#text(weight: "bold")[#text("Sibling")]], [#text("This sibling remains a separate row.")],
+[#text(weight: "bold")[#"Sibling"]], [#"This sibling remains a separate row."],
 )
 })
 
-#heading(level: 1)[#text("Nested description lists")] <id-5f6e65737465645f6465736372697074696f6e5f6c69737473>
+#heading(level: 1)[#"Nested description lists"] <id-5f6e65737465645f6465736372697074696f6e5f6c69737473>
 
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Root one")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Root one description.")
+#text(weight: "bold")[#"Root one"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Root one description."
 
   #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Child one")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Child one description.")
+#text(weight: "bold")[#"Child one"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Child one description."
 
     #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Grandchild one")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Grandchild one description.")]
+#text(weight: "bold")[#"Grandchild one"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Grandchild one description."]
     ]
 
 ]
   ]
   #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Child two")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Child two description.")]
+#text(weight: "bold")[#"Child two"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Child two description."]
   ]
 
 ]
 ]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Root two")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Root two description.")]
+#text(weight: "bold")[#"Root two"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Root two description."]
 ]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Protocols")]
+#text(weight: "bold")[#"Protocols"]
 #block(above: 0pt, below: 0pt, inset: (left: 1.5em))[  #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("HTTP")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Transfers web resources.")
+#text(weight: "bold")[#"HTTP"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Transfers web resources."
 
     #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Headers")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Carry request metadata.")]
+#text(weight: "bold")[#"Headers"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Carry request metadata."]
     ]
 
 ]
   ]
   #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("SSH")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Provides a secure shell.")]
+#text(weight: "bold")[#"SSH"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Provides a secure shell."]
   ]
 
 ]
 ]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Final")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("A root sibling after the nested topology.")]
+#text(weight: "bold")[#"Final"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"A root sibling after the nested topology."]
 ]
 
-#heading(level: 1)[#text("Delimiter transitions")] <id-5f64656c696d697465725f7472616e736974696f6e73>
+#heading(level: 1)[#"Delimiter transitions"] <id-5f64656c696d697465725f7472616e736974696f6e73>
 
-#blocktitle[#text("Shorter second delimiter")]
+#blocktitle[#"Shorter second delimiter"]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("First deep term")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("First deep description.")
+#text(weight: "bold")[#"First deep term"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"First deep description."
 
   #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Root term")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Root description.")]
+#text(weight: "bold")[#"Root term"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Root description."]
   ]
 
 ]
 ]
 
-#blocktitle[#text("Skipped delimiter depth")]
+#blocktitle[#"Skipped delimiter depth"]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Root jump")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Root jump description.")
+#text(weight: "bold")[#"Root jump"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Root jump description."
 
   #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Deep jump")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Deep jump description.")]
+#text(weight: "bold")[#"Deep jump"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Deep jump description."]
   ]
 
 ]
 ]
 
-#blocktitle[#text("Semicolon to colon")]
+#blocktitle[#"Semicolon to colon"]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Semicolon term")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Semicolon description.")
+#text(weight: "bold")[#"Semicolon term"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Semicolon description."
 
   #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Colon child")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Colon child description.")]
+#text(weight: "bold")[#"Colon child"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Colon child description."]
   ]
 
 ]
 ]
 
-#blocktitle[#text("Colon to semicolon")]
+#blocktitle[#"Colon to semicolon"]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Colon term")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Colon description.")
+#text(weight: "bold")[#"Colon term"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Colon description."
 
   #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Semicolon child")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Semicolon child description.")]
+#text(weight: "bold")[#"Semicolon child"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Semicolon child description."]
   ]
 
 ]
 ]
 
-#heading(level: 1)[#text("Formatted terms")] <id-5f666f726d61747465645f7465726d73>
+#heading(level: 1)[#"Formatted terms"] <id-5f666f726d61747465645f7465726d73>
 
 #[
 #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("1.", ..numbers.pos())), spacing: 1em)
-  + #block(width: 100%)[#block(width: 100%, breakable: false)[#emph[#text("What has ")#strong[#text("strong")]#text(" and ")#emph[#text("emphasized")]#text(" words?")]#linebreak()
-#text("The mixed term preserves both formats.")]]
-  + #block(width: 100%)[#block(width: 100%, breakable: false)[#emph[#strong[#text("Whole strong question?")]]#linebreak()
-#text("A whole-term format.")]]
-  + #block(width: 100%)[#block(width: 100%, breakable: false)[#emph[#text("What contains ")#raw("code")#text(" and ")#link("https://example.com")[#text("a link")]#text("?")]#linebreak()
-#text("Code and link formats.")]]
+  + #block(width: 100%)[#block(width: 100%, breakable: false)[#emph[#"What has "#strong[#"strong"]#" and "#emph[#"emphasized"]#" words?"]#linebreak()
+#"The mixed term preserves both formats."]]
+  + #block(width: 100%)[#block(width: 100%, breakable: false)[#emph[#strong[#"Whole strong question?"]]#linebreak()
+#"A whole-term format."]]
+  + #block(width: 100%)[#block(width: 100%, breakable: false)[#emph[#"What contains "#raw("code")#" and "#link("https://example.com")[#"a link"]#"?"]#linebreak()
+#"Code and link formats."]]
 ]
 
-#heading(level: 1)[#text("Titled list boundaries")] <id-5f7469746c65645f6c6973745f626f756e646172696573>
+#heading(level: 1)[#"Titled list boundaries"] <id-5f7469746c65645f6c6973745f626f756e646172696573>
 
 #[
 #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("1.", ..numbers.pos())), spacing: 1em)
-  + #block(width: 100%)[#block(width: 100%, breakable: false)[#emph[#text("First list question?")]#linebreak()
-#text("First list answer.")]]
+  + #block(width: 100%)[#block(width: 100%, breakable: false)[#emph[#"First list question?"]#linebreak()
+#"First list answer."]]
 ]
 
-#blocktitle[#text("Second list title")]
+#blocktitle[#"Second list title"]
 #[
 #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("1.", ..numbers.pos())), spacing: 1em)
-  + #block(width: 100%)[#block(width: 100%, breakable: false)[#emph[#text("Second list question?")]#linebreak()
-#text("Second list answer.")]]
+  + #block(width: 100%)[#block(width: 100%, breakable: false)[#emph[#"Second list question?"]#linebreak()
+#"Second list answer."]]
 ]
 
-#blocktitle[#text("Plain description-list title")]
+#blocktitle[#"Plain description-list title"]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Plain term")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Plain definition.")]
+#text(weight: "bold")[#"Plain term"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Plain definition."]
 ]
 
-#heading(level: 1)[#text("Effective marker styles")] <id-5f6566666563746976655f6d61726b65725f7374796c6573>
+#heading(level: 1)[#"Effective marker styles"] <id-5f6566666563746976655f6d61726b65725f7374796c6573>
 
 #[
 #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("1.", ..numbers.pos())))
-  + #block(width: 100%)[#strong[#text("Named ordered")#text(":")] #text("Named style is effective.")]
+  + #block(width: 100%)[#strong[#"Named ordered"#":"] #"Named style is effective."]
 ]
 
 #[
 #set list(marker: box(baseline: -0.2em, circle(radius: 0.14em, fill: rgb("#6b7280"))))
-  - #block(width: 100%)[#strong[#text("Named unordered")#text(":")] #text("Named style is effective.")]
+  - #block(width: 100%)[#strong[#"Named unordered"#":"] #"Named style is effective."]
 ]
 
-#heading(level: 1)[#text("Continued mixed lists")] <id-5f636f6e74696e7565645f6d697865645f6c69737473>
+#heading(level: 1)[#"Continued mixed lists"] <id-5f636f6e74696e7565645f6d697865645f6c69737473>
 
-  - #block(width: 100%)[#text("Outer unordered owner")
+  - #block(width: 100%)[#"Outer unordered owner"
 
     #[
     #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("1.", ..numbers.pos())))
-      + #text("First ordered child")
-      + #block(width: 100%)[#text("Second ordered child")
+      + #"First ordered child"
+      + #block(width: 100%)[#"Second ordered child"
 
-          - #text("Unordered grandchild under the second ordered child")
-          - #text("Second unordered grandchild")
+          - #"Unordered grandchild under the second ordered child"
+          - #"Second unordered grandchild"
 
       ]
     ]
 
   ]
-  - #block(width: 100%)[#text("Following unordered sibling")
+  - #block(width: 100%)[#"Following unordered sibling"
 
     #[
     #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("1.", ..numbers.pos())))
-      + #block(width: 100%)[#text("Outer ordered owner")
+      + #block(width: 100%)[#"Outer ordered owner"
 
-          - #text("First unordered child")
-          - #block(width: 100%)[#text("Second unordered child")
+          - #"First unordered child"
+          - #block(width: 100%)[#"Second unordered child"
 
             #[
             #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("a.", ..numbers.pos())))
-              + #text("Ordered grandchild under the second unordered child")
-              + #text("Second ordered grandchild")
+              + #"Ordered grandchild under the second unordered child"
+              + #"Second ordered grandchild"
             ]
 
           ]
 
       ]
-      + #text("Following ordered sibling")
+      + #"Following ordered sibling"
     ]
 
   ]
 
-#heading(level: 1)[#text("Trailing unanswered Q&A")] <id-5f747261696c696e675f756e616e7377657265645f7161>
+#heading(level: 1)[#"Trailing unanswered Q&A"] <id-5f747261696c696e675f756e616e7377657265645f7161>
 
 #[
 #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("1.", ..numbers.pos())), spacing: 1em)
-  + #block(width: 100%)[#block(width: 100%, breakable: false)[#emph[#text("Answered question?")]#linebreak()
-#text("This question has an answer.")]]
-  + #block(width: 100%)[#block(width: 100%, breakable: false)[#emph[#text("Trailing unanswered question?")]]]
+  + #block(width: 100%)[#block(width: 100%, breakable: false)[#emph[#"Answered question?"]#linebreak()
+#"This question has an answer."]]
+  + #block(width: 100%)[#block(width: 100%, breakable: false)[#emph[#"Trailing unanswered question?"]]]
 ]

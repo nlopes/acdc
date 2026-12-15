@@ -1,7 +1,7 @@
 #set document(
   title: "Passthrough substitutions",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Passthrough substitutions]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Passthrough substitutions]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,118 +75,118 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Passthrough substitutions")]
+#text(size: 22pt, weight: "bold")[#"Passthrough substitutions"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Structural forms")] <id-5f7374727563747572616c5f666f726d73>
+#heading(level: 1)[#"Structural forms"] <id-5f7374727563747572616c5f666f726d73>
 
-#text("Single: ")#text("<tag> {name} *bold* (C) -> ... --")
+#"Single: "#"<tag> {name} *bold* (C) -> ... --"
 
-#text("Double: ")#text("<tag> {name} *bold* (C) -> ... --")
+#"Double: "#"<tag> {name} *bold* (C) -> ... --"
 
-#text("Triple: ")#text("#pagebreak() {name} *bold* (C)")
+#"Triple: "#"#pagebreak() {name} *bold* (C)"
 
-#text("Single numeric: ")#text("&#169;")
+#"Single numeric: "#"&#169;"
 
-#text("Double numeric: ")#text("&#169;")
+#"Double numeric: "#"&#169;"
 
-#text("Triple numeric: ")#text("©")
+#"Triple numeric: "#"©"
 
-#text("Escaped single plain: +plain+")
+#"Escaped single plain: +plain+"
 
-#text("Escaped double plain: ")#text("+plain")#text("+")
+#"Escaped double plain: "#"+plain"#"+"
 
-#text("Escaped triple plain: ")#text("++plain")#text("++")
+#"Escaped triple plain: "#"++plain"#"++"
 
-#text("Escaped single formatting: +")#strong[#text("bold")]#text("+")
+#"Escaped single formatting: +"#strong[#"bold"]#"+"
 
-#text("Escaped double formatting: ")#text("+*bold*")#text("+")
+#"Escaped double formatting: "#"+*bold*"#"+"
 
-#text("Escaped triple formatting: ")#text("+")#strong[#text("bold")]#text("+")
+#"Escaped triple formatting: "#"+"#strong[#"bold"]#"+"
 
-#text("Escaped single attribute: +Ada+")
+#"Escaped single attribute: +Ada+"
 
-#text("Escaped double attribute: ")#text("+{name}")#text("+")
+#"Escaped double attribute: "#"+{name}"#"+"
 
-#text("Escaped triple attribute: ")#text("+")#text("Ada")#text("+")
+#"Escaped triple attribute: "#"+"#"Ada"#"+"
 
-#text("Escaped single markup: +<mark>")#strong[#text("bold")]#text("</mark>+")
+#"Escaped single markup: +<mark>"#strong[#"bold"]#"</mark>+"
 
-#text("Escaped double markup: ")#text("+<mark>*bold*</mark>")#text("+")
+#"Escaped double markup: "#"+<mark>*bold*</mark>"#"+"
 
-#text("Escaped triple markup: ")#text("+")#text("<mark>")#strong[#text("bold")]#text("</mark>")#text("+")
+#"Escaped triple markup: "#"+"#"<mark>"#strong[#"bold"]#"</mark>"#"+"
 
-#text("Escaped single numeric: +")#text("©")#text("+")
+#"Escaped single numeric: +"#"©"#"+"
 
-#text("Escaped double numeric: ")#text("+&#169;")#text("+")
+#"Escaped double numeric: "#"+&#169;"#"+"
 
-#text("Escaped triple numeric: ")#text("+")#text("©")#text("+++")
+#"Escaped triple numeric: "#"+"#"©"#"+++"
 
-#text("Macros disabled escaped single: \\+")#strong[#text("bold")]#text("+")
+#"Macros disabled escaped single: \\+"#strong[#"bold"]#"+"
 
-#text("Macros disabled escaped double: \\++")#strong[#text("bold")]#text("++")
+#"Macros disabled escaped double: \\++"#strong[#"bold"]#"++"
 
-#text("Macros disabled escaped triple: \\+++")#strong[#text("bold")]#text("+++")
+#"Macros disabled escaped triple: \\+++"#strong[#"bold"]#"+++"
 
-#text("Macro without substitutions: ")#text("literal #pagebreak() {name} *bold* (C)")
+#"Macro without substitutions: "#"literal #pagebreak() {name} *bold* (C)"
 
-#text("Numeric reference without substitutions: ")#text("©")
+#"Numeric reference without substitutions: "#"©"
 
-#heading(level: 1)[#text("Individual substitutions")] <id-5f696e646976696475616c5f737562737469747574696f6e73>
+#heading(level: 1)[#"Individual substitutions"] <id-5f696e646976696475616c5f737562737469747574696f6e73>
 
-#text("Special characters: ")#text("<tag> & &#169;")
+#"Special characters: "#"<tag> & &#169;"
 
-#text("Attributes: ")#text("Ada")#text(" *bold*")
+#"Attributes: "#"Ada"#" *bold*"
 
-#text("Quotes: ")#strong[#text("bold")]#text(" ")#emph[#text("italic")]#text(" ")#highlight[#text("marked")]
+#"Quotes: "#strong[#"bold"]#" "#emph[#"italic"]#" "#highlight[#"marked"]
 
-#text("Replacements: ")#text("©")#text(" ")#text("->")#text(" ")#text("…")#text(" — ")
+#"Replacements: "#"©"#" "#"->"#" "#"…"#" — "
 
-#text("Macros: ")#link("https://example.com")[#text("https://example.com")]
+#"Macros: "#link("https://example.com")[#"https://example.com"]
 
-#text("Post replacements: ")#text("first")#linebreak()#text("second")
+#"Post replacements: "#"first"#linebreak()#"second"
 
-#heading(level: 1)[#text("Substitution groups")] <id-5f737562737469747574696f6e5f67726f757073>
+#heading(level: 1)[#"Substitution groups"] <id-5f737562737469747574696f6e5f67726f757073>
 
-#text("Normal: ")#text("<tag> ")#text("Ada")#text(" ")#strong[#text("bold")]#text(" ")#text("©")#text(" ")#link("https://example.com")[#text("https://example.com")]
+#"Normal: "#"<tag> "#"Ada"#" "#strong[#"bold"]#" "#"©"#" "#link("https://example.com")[#"https://example.com"]
 
-#text("Normal quotes before attributes: ")#text("*attribute bold*")
+#"Normal quotes before attributes: "#"*attribute bold*"
 
-#text("Verbatim: ")#text("<tag> {name} *bold* (C) <1>")
+#"Verbatim: "#"<tag> {name} *bold* (C) <1>"
 
-#heading(level: 1)[#text("Ordered substitutions")] <id-5f6f7264657265645f737562737469747574696f6e73>
+#heading(level: 1)[#"Ordered substitutions"] <id-5f6f7264657265645f737562737469747574696f6e73>
 
-#text("Quotes then attributes: ")#text("*attribute bold*")
+#"Quotes then attributes: "#"*attribute bold*"
 
-#text("Attributes then quotes: ")#strong[#text("attribute bold")]
+#"Attributes then quotes: "#strong[#"attribute bold"]
 
-#text("Replacements then attributes: ")#text("(C)")
+#"Replacements then attributes: "#"(C)"
 
-#text("Attributes then replacements: ")#text("©")
+#"Attributes then replacements: "#"©"
 
-#text("Macros then attributes: ")#text("https://example.com")
+#"Macros then attributes: "#"https://example.com"
 
-#text("Attributes then macros: ")#link("https://example.com")[#text("https://example.com")]
+#"Attributes then macros: "#link("https://example.com")[#"https://example.com"]
 
-#text("Special chars then attributes markup: ")#text("<mark>inserted</mark>")
+#"Special chars then attributes markup: "#"<mark>inserted</mark>"
 
-#text("Attributes then special chars markup: ")#text("&lt;mark&gt;inserted&lt;/mark&gt;")
+#"Attributes then special chars markup: "#"&lt;mark&gt;inserted&lt;/mark&gt;"
 
-#text("Special chars then attributes numeric: ")#text("&#169;")
+#"Special chars then attributes numeric: "#"&#169;"
 
-#text("Attributes then special chars numeric: ")#text("&amp;#169;")
+#"Attributes then special chars numeric: "#"&amp;#169;"
 
-#text("Post then attributes: ")#text("first ")#text("+")#text(" second")
+#"Post then attributes: "#"first "#"+"#" second"
 
-#text("Attributes then post: ")#text("first")#linebreak()#text("second")
+#"Attributes then post: "#"first"#linebreak()#"second"
 
-#heading(level: 1)[#text("Escaping")] <id-5f6573636170696e67>
+#heading(level: 1)[#"Escaping"] <id-5f6573636170696e67>
 
-#text("No substitutions: ")#text("\\*literal*")
+#"No substitutions: "#"\\*literal*"
 
-#text("Quotes: ")#text("*")#text("literal*")
+#"Quotes: "#"*"#"literal*"
 
-#text("Replacement escape: ")#text("\\")#text("->")
+#"Replacement escape: "#"\\"#"->"
 
-#text("Typst source stays text: ")#text("literal #pagebreak() ) \\ \" #raw(\"injected\")")
+#"Typst source stays text: "#"literal #pagebreak() ) \\ \" #raw(\"injected\")"

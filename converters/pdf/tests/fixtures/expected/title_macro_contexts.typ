@@ -1,7 +1,7 @@
 #set document(
   title: "title-contexts(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[title-contexts(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[title-contexts(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -70,59 +70,64 @@
   text(weight: 700, body)
 }
 
+#let _acdc_table_color = rgb("#dddddd")
+#let _acdc_border = 0.5pt + _acdc_table_color
+#let _acdc_divider = 1.25pt + _acdc_table_color
+#let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
+#let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("title-contexts(1)")]
+#text(size: 22pt, weight: "bold")[#"title-contexts(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("title-contexts - verify title macros in nested blocks")
+#"title-contexts - verify title macros in nested blocks"
 
-#heading(level: 1)[#text("Synopsis")] <id-5f73796e6f70736973>
+#heading(level: 1)[#"Synopsis"] <id-5f73796e6f70736973>
 
-#blocktitle[#text("Source title ")#counter(footnote).update(0)#footnote[#text("Source title note.")]<id-666f6f746e6f74653a736f75726365>]
+#blocktitle[#"Source title "#counter(footnote).update(0)#footnote[#"Source title note."]<id-666f6f746e6f74653a736f75726365>]
 #raw(block: true, "fn main() {}")
 
-#blocktitle[#text("Open title ")#counter(footnote).update(1)#footnote[#text("Open block title note.")]]
-#blocktitle[#text("Nested title ")#counter(footnote).update(2)#footnote[#text("Nested title note with ")#metadata(none)<__indexterm-1>#text("Nested note term")#text(".")]]
-#text("Nested paragraph.")
+#blocktitle[#"Open title "#counter(footnote).update(1)#footnote[#"Open block title note."]]
+#blocktitle[#"Nested title "#counter(footnote).update(2)#footnote[#"Nested title note with "#metadata(none)<__indexterm-1>#"Nested note term"#"."]]
+#"Nested paragraph."
 
-#blocktitle[#text("List title ")#counter(footnote).update(3)#footnote[#text("List title note.")]]
-  - #block(width: 100%)[#text("List item.")
+#blocktitle[#"List title "#counter(footnote).update(3)#footnote[#"List title note."]]
+  - #block(width: 100%)[#"List item."
 
-#blocktitle[#text("Attached title ")#counter(footnote).update(4)#footnote[#text("Attached title note.")]]
-#text("Attached paragraph.")
+#blocktitle[#"Attached title "#counter(footnote).update(4)#footnote[#"Attached title note."]]
+#"Attached paragraph."
 
   ]
 
-#blocktitle[#text("Descriptions ")#counter(footnote).update(5)#footnote[#text("Description title note.")]]
+#blocktitle[#"Descriptions "#counter(footnote).update(5)#footnote[#"Description title note."]]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Description.")]
+#text(weight: "bold")[#"Term"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Description."]
 ]
 
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#metadata(none) <id-63656c6c2d746172676574>
-#blocktitle[#text("Cell title ")#counter(footnote).update(6)#footnote[#text("Cell title note.")]<id-666f6f746e6f74653a616364632d63656c6c2d666f6f746e6f74652d37>]
-#text("Cell paragraph.")
+#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#metadata(none) <id-63656c6c2d746172676574>
+#blocktitle[#"Cell title "#counter(footnote).update(6)#footnote[#"Cell title note."]<id-666f6f746e6f74653a616364632d63656c6c2d666f6f746e6f74652d37>]
+#"Cell paragraph."
 
-], table.cell(x: 0, y: 1, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Reused cell note ")#text("[cell]")#text(" and next ")#counter(footnote).update(7)#footnote[#text("Next cell note.")]#text(".")
-
-])
-
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text(".Ordinary cell text ")#counter(footnote).update(8)#footnote[#text("Ordinary cell note.")]#text(" [example] Ordinary cell paragraph.")
+], table.cell(x: 0, y: 1, stroke: _acdc_border)[#"Reused cell note "#"[cell]"#" and next "#counter(footnote).update(7)#footnote[#"Next cell note."]#"."
 
 ])
 
-#heading(level: 2)[#text("Floating heading ")#counter(footnote).update(9)#footnote[#text("Floating heading note.")]] <id-64697363726574652d746172676574>
+#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#".Ordinary cell text "#counter(footnote).update(8)#footnote[#"Ordinary cell note."]#" [example] Ordinary cell paragraph."
 
-#text("Outside ")#counter(footnote).update(10)#footnote[#text("Final body note.")]#text(", ")#context link(query(<id-63656c6c2d746172676574>).first().location())[#text("Cell title ")#super[7]]#text(", and ")#footnote(<id-666f6f746e6f74653a736f75726365>)#text(".")
+])
 
-#heading(level: 1)[#text("Index")] <id-5f696e646578>
+#heading(level: 2)[#"Floating heading "#counter(footnote).update(9)#footnote[#"Floating heading note."]] <id-64697363726574652d746172676574>
+
+#"Outside "#counter(footnote).update(10)#footnote[#"Final body note."]#", "#context link(query(<id-63656c6c2d746172676574>).first().location())[#"Cell title "#super[7]]#", and "#footnote(<id-666f6f746e6f74653a736f75726365>)#"."
+
+#heading(level: 1)[#"Index"] <id-5f696e646578>
 
 #let _acdc_index_pages(targets, sequence) = context {
   let occurrences = targets
@@ -161,7 +166,7 @@
   }
 }
 #columns(2, gutter: 12pt)[
-#text(weight: "bold")[#text("N")]
+#text(weight: "bold")[#"N"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Nested note term")#_acdc_index_pages((<__indexterm-1>,), "term")]
 ]

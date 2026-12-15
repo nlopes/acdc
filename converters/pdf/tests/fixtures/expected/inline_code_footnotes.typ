@@ -1,7 +1,7 @@
 #set document(
   title: "Inline Code Footnotes",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Inline Code Footnotes]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Inline Code Footnotes]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -70,16 +70,21 @@
   text(weight: 700, body)
 }
 
+#let _acdc_table_color = rgb("#dddddd")
+#let _acdc_border = 0.5pt + _acdc_table_color
+#let _acdc_divider = 1.25pt + _acdc_table_color
+#let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
+#let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Inline Code Footnotes")]
+#text(size: 22pt, weight: "bold")[#"Inline Code Footnotes"]
 ]
 #v(1em)
 
-#heading(outlined: false, bookmarked: false)[#text("Table of Contents")]
+#heading(outlined: false, bookmarked: false)[#"Table of Contents"]
 #let _acdc_toc_entry(target, depth, body) = context {
   link(
     target,
@@ -98,34 +103,34 @@
 #_acdc_toc_entry(<id-6e6f746573>, 0, [#raw("Heading ")#super[1]#raw("")])
 #pagebreak()
 
-#heading(level: 1)[#raw("Heading ")#counter(footnote).update(0)#footnote[#text("Heading note.")]<id-666f6f746e6f74653a68656164696e67>#raw("")] <id-6e6f746573>
+#heading(level: 1)[#raw("Heading ")#counter(footnote).update(0)#footnote[#"Heading note."]<id-666f6f746e6f74653a68656164696e67>#raw("")] <id-6e6f746573>
 
-#text("I01 ")#raw("a")#counter(footnote).update(1)#footnote[#text("Anonymous note.")]#raw("b")#text(".")
+#"I01 "#raw("a")#counter(footnote).update(1)#footnote[#"Anonymous note."]#raw("b")#"."
 
-#text("I02 ")#raw("c")#counter(footnote).update(2)#footnote[#text("Shared ")#strong[#text("bold")]#text(" note with ")#link("https://example.org")[#text("note link")]#text(".")]<id-666f6f746e6f74653a736861726564>#raw("d")#text(".")
+#"I02 "#raw("c")#counter(footnote).update(2)#footnote[#"Shared "#strong[#"bold"]#" note with "#link("https://example.org")[#"note link"]#"."]<id-666f6f746e6f74653a736861726564>#raw("d")#"."
 
-#text("I03 ")#footnote(<id-666f6f746e6f74653a736861726564>)#raw("")#text(" and ")#footnote(<id-666f6f746e6f74653a736861726564>)#text(".")
+#"I03 "#footnote(<id-666f6f746e6f74653a736861726564>)#raw("")#" and "#footnote(<id-666f6f746e6f74653a736861726564>)#"."
 
-#text("I04 ")#counter(footnote).update(3)#footnote[#text("Note-only span.")]<id-666f6f746e6f74653a6f6e6c79>#raw("")#text(".")
+#"I04 "#counter(footnote).update(3)#footnote[#"Note-only span."]<id-666f6f746e6f74653a6f6e6c79>#raw("")#"."
 
-#text("I05 ")#strong[#raw("bold ")]#strong[#counter(footnote).update(4)#footnote[#text("Bold note.")]]#strong[#raw(" tail")]#raw("")#text(".")
+#"I05 "#strong[#raw("bold ")]#strong[#counter(footnote).update(4)#footnote[#"Bold note."]]#strong[#raw(" tail")]#raw("")#"."
 
-#text("I06 ")#link("https://example.org")[#raw("Before ")]#counter(footnote).update(5)#footnote[#text("Link note.")]#link("https://example.org")[#raw(" after")]#raw("")#text(".")
+#"I06 "#link("https://example.org")[#raw("Before ")]#counter(footnote).update(5)#footnote[#"Link note."]#link("https://example.org")[#raw(" after")]#raw("")#"."
 
 #metadata(none) <id-7469746c6564>
-#blocktitle[#text("Title ")#counter(footnote).update(6)#footnote[#text("Title note.")]<id-666f6f746e6f74653a7469746c65>#raw("")]
-#text("Paragraph.")
+#blocktitle[#"Title "#counter(footnote).update(6)#footnote[#"Title note."]<id-666f6f746e6f74653a7469746c65>#raw("")]
+#"Paragraph."
 
-#text("I07 See ")#context link(query(<id-6e6f746573>).first().location())[#text("Notes")]#text(", ")#context link(query(<id-7469746c6564>).first().location())[#text("Title ")#super[7]#raw("")]#text(", and ")#footnote(<id-666f6f746e6f74653a68656164696e67>)#text(".")
+#"I07 See "#context link(query(<id-6e6f746573>).first().location())[#"Notes"]#", "#context link(query(<id-7469746c6564>).first().location())[#"Title "#super[7]#raw("")]#", and "#footnote(<id-666f6f746e6f74653a68656164696e67>)#"."
 
-#table(columns: (1fr, 3fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("I08 ")#raw("prefix")#counter(footnote).update(7)#footnote[#text("Cell note.")]<id-666f6f746e6f74653a63656c6c>#raw("suffix")
+#table(columns: (1fr, 3fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"I08 "#raw("prefix")#counter(footnote).update(7)#footnote[#"Cell note."]<id-666f6f746e6f74653a63656c6c>#raw("suffix")
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Neighbor.")
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"Neighbor."
 
 ])
 
-#text("I09 ")#raw("footnote:[Literal macro.]")#text(" and ")#raw("footnote:[Passthrough macro.]")#text(".")
+#"I09 "#raw("footnote:[Literal macro.]")#" and "#raw("footnote:[Passthrough macro.]")#"."
 
 #pagebreak(weak: true)
 
-#text("I10 ")#footnote(<id-666f6f746e6f74653a736861726564>)#footnote(<id-666f6f746e6f74653a6f6e6c79>)#raw("")#text(".")
+#"I10 "#footnote(<id-666f6f746e6f74653a736861726564>)#footnote(<id-666f6f746e6f74653a6f6e6c79>)#raw("")#"."

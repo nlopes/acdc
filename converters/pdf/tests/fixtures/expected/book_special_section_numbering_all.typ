@@ -1,7 +1,7 @@
 #set document(
   title: "All Book Special Sections Numbered",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[All Book Special Sections Numbered]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[All Book Special Sections Numbered]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,13 +75,13 @@
 #page(header: none, footer: none)[
 #v(30%)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("All Book Special Sections Numbered")]
+#text(size: 22pt, weight: "bold")[#"All Book Special Sections Numbered"]
 ]
 ]
 
 #set page(numbering: "1")
 #counter(page).update(1)
-#heading(outlined: false, bookmarked: false)[#text("Table of Contents")]
+#heading(outlined: false, bookmarked: false)[#"Table of Contents"]
 #let _acdc_toc_entry(target, depth, body) = context {
   link(
     target,
@@ -97,68 +97,68 @@
     ),
   )
 }
-#_acdc_toc_entry(<id-5f70726566616365>, 0, [#text("1. ")#text("Preface")])
-#_acdc_toc_entry(<id-5f707265666163655f746f706963>, 1, [#text("1.1. ")#text("Preface Topic")])
-#_acdc_toc_entry(<id-5f6162737472616374>, 0, [#text("2. ")#text("Abstract")])
-#_acdc_toc_entry(<id-5f61627374726163745f746f706963>, 1, [#text("2.1. ")#text("Abstract Topic")])
-#_acdc_toc_entry(<id-5f64656469636174696f6e>, 0, [#text("3. ")#text("Dedication")])
-#_acdc_toc_entry(<id-5f636f6c6f70686f6e>, 0, [#text("4. ")#text("Colophon")])
-#_acdc_toc_entry(<id-5f676c6f7373617279>, 0, [#text("5. ")#text("Glossary")])
-#_acdc_toc_entry(<id-5f6269626c696f677261706879>, 0, [#text("6. ")#text("Bibliography")])
-#_acdc_toc_entry(<id-5f617070656e6469785f6d6174657269616c>, 0, [#text("Appendix A: ")#text("Appendix Material")])
-#_acdc_toc_entry(<id-5f617070656e6469785f746f706963>, 1, [#text("A.1. ")#text("Appendix Topic")])
-#_acdc_toc_entry(<id-5f615f7265616c5f70617274>, 0, [#text("I: ")#text("A Real Part")])
-#_acdc_toc_entry(<id-5f615f63686170746572>, 1, [#text("7. ")#text("A Chapter")])
-#_acdc_toc_entry(<id-5f696e646578>, 0, [#text("8. ")#text("Index")])
+#_acdc_toc_entry(<id-5f70726566616365>, 0, [#"1. "#"Preface"])
+#_acdc_toc_entry(<id-5f707265666163655f746f706963>, 1, [#"1.1. "#"Preface Topic"])
+#_acdc_toc_entry(<id-5f6162737472616374>, 0, [#"2. "#"Abstract"])
+#_acdc_toc_entry(<id-5f61627374726163745f746f706963>, 1, [#"2.1. "#"Abstract Topic"])
+#_acdc_toc_entry(<id-5f64656469636174696f6e>, 0, [#"3. "#"Dedication"])
+#_acdc_toc_entry(<id-5f636f6c6f70686f6e>, 0, [#"4. "#"Colophon"])
+#_acdc_toc_entry(<id-5f676c6f7373617279>, 0, [#"5. "#"Glossary"])
+#_acdc_toc_entry(<id-5f6269626c696f677261706879>, 0, [#"6. "#"Bibliography"])
+#_acdc_toc_entry(<id-5f617070656e6469785f6d6174657269616c>, 0, [#"Appendix A: "#"Appendix Material"])
+#_acdc_toc_entry(<id-5f617070656e6469785f746f706963>, 1, [#"A.1. "#"Appendix Topic"])
+#_acdc_toc_entry(<id-5f615f7265616c5f70617274>, 0, [#"I: "#"A Real Part"])
+#_acdc_toc_entry(<id-5f615f63686170746572>, 1, [#"7. "#"A Chapter"])
+#_acdc_toc_entry(<id-5f696e646578>, 0, [#"8. "#"Index"])
 #pagebreak()
 
 #pagebreak(weak: true)
 
-#heading(level: 1)[#text("Chapter 1. ")#text("Preface")] <id-5f70726566616365>
+#heading(level: 1)[#"Chapter 1. "#"Preface"] <id-5f70726566616365>
 
-#heading(level: 2)[#text("1.1. ")#text("Preface Topic")] <id-5f707265666163655f746f706963>
-
-#pagebreak(weak: true)
-
-#heading(level: 1)[#text("Chapter 2. ")#text("Abstract")] <id-5f6162737472616374>
-
-#heading(level: 2)[#text("2.1. ")#text("Abstract Topic")] <id-5f61627374726163745f746f706963>
+#heading(level: 2)[#"1.1. "#"Preface Topic"] <id-5f707265666163655f746f706963>
 
 #pagebreak(weak: true)
 
-#heading(level: 1)[#text("Chapter 3. ")#text("Dedication")] <id-5f64656469636174696f6e>
+#heading(level: 1)[#"Chapter 2. "#"Abstract"] <id-5f6162737472616374>
+
+#heading(level: 2)[#"2.1. "#"Abstract Topic"] <id-5f61627374726163745f746f706963>
 
 #pagebreak(weak: true)
 
-#heading(level: 1)[#text("Chapter 4. ")#text("Colophon")] <id-5f636f6c6f70686f6e>
+#heading(level: 1)[#"Chapter 3. "#"Dedication"] <id-5f64656469636174696f6e>
 
 #pagebreak(weak: true)
 
-#heading(level: 1)[#text("Chapter 5. ")#text("Glossary")] <id-5f676c6f7373617279>
+#heading(level: 1)[#"Chapter 4. "#"Colophon"] <id-5f636f6c6f70686f6e>
 
 #pagebreak(weak: true)
 
-#heading(level: 1)[#text("Chapter 6. ")#text("Bibliography")] <id-5f6269626c696f677261706879>
+#heading(level: 1)[#"Chapter 5. "#"Glossary"] <id-5f676c6f7373617279>
 
 #pagebreak(weak: true)
 
-#heading(level: 1)[#text("Appendix A: ")#text("Appendix Material")] <id-5f617070656e6469785f6d6174657269616c>
-
-#heading(level: 2)[#text("A.1. ")#text("Appendix Topic")] <id-5f617070656e6469785f746f706963>
+#heading(level: 1)[#"Chapter 6. "#"Bibliography"] <id-5f6269626c696f677261706879>
 
 #pagebreak(weak: true)
 
-#heading(level: 1)[#text("Part I: ")#text("A Real Part")] <id-5f615f7265616c5f70617274>
+#heading(level: 1)[#"Appendix A: "#"Appendix Material"] <id-5f617070656e6469785f6d6174657269616c>
+
+#heading(level: 2)[#"A.1. "#"Appendix Topic"] <id-5f617070656e6469785f746f706963>
 
 #pagebreak(weak: true)
 
-#heading(level: 1)[#text("Chapter 7. ")#text("A Chapter")] <id-5f615f63686170746572>
-
-#text("A concealed index term ")#metadata(none)<__indexterm-1>#text(".")
+#heading(level: 1)[#"Part I: "#"A Real Part"] <id-5f615f7265616c5f70617274>
 
 #pagebreak(weak: true)
 
-#heading(level: 1)[#text("Chapter 8. ")#text("Index")] <id-5f696e646578>
+#heading(level: 1)[#"Chapter 7. "#"A Chapter"] <id-5f615f63686170746572>
+
+#"A concealed index term "#metadata(none)<__indexterm-1>#"."
+
+#pagebreak(weak: true)
+
+#heading(level: 1)[#"Chapter 8. "#"Index"] <id-5f696e646578>
 
 #let _acdc_index_pages(targets, sequence) = context {
   let occurrences = targets
@@ -197,7 +197,7 @@
   }
 }
 #columns(2, gutter: 12pt)[
-#text(weight: "bold")[#text("A")]
+#text(weight: "bold")[#"A"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("alpha")#_acdc_index_pages((<__indexterm-1>,), "term")]
 ]

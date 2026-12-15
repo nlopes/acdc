@@ -1,7 +1,7 @@
 #set document(
   title: "index-dash-context(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[index-dash-context(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[index-dash-context(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,31 +75,31 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("index-dash-context(1)")]
+#text(size: 22pt, weight: "bold")[#"index-dash-context(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("NAME")] <id-5f6e616d65>
+#heading(level: 1)[#"NAME"] <id-5f6e616d65>
 
-#text("index-dash-context - neighboring index text")
+#"index-dash-context - neighboring index text"
 
-#heading(level: 1)[#text("SYNOPSIS")] <id-5f73796e6f70736973>
+#heading(level: 1)[#"SYNOPSIS"] <id-5f73796e6f70736973>
 
-#strong[#text("index-dash-context")]
+#strong[#"index-dash-context"]
 
-#heading(level: 1)[#text("DESCRIPTION")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"DESCRIPTION"] <id-5f6465736372697074696f6e>
 
-#text("S01 prefix")#metadata(none)<__indexterm-1>#text("—​")#text("tail")
+#"S01 prefix"#metadata(none)<__indexterm-1>#"—​"#"tail"
 
-#text("S02 prefix")#metadata(none)<__indexterm-2>#text("—​")#text("tail")
+#"S02 prefix"#metadata(none)<__indexterm-2>#"—​"#"tail"
 
-#text("S03 prefix")#metadata(none)<__indexterm-3>#text("--")#text("tail")
+#"S03 prefix"#metadata(none)<__indexterm-3>#"--"#"tail"
 
-#text("S04 prefixindexterm2:[--]tail")
+#"S04 prefixindexterm2:[--]tail"
 
-#text("S05 prefix")#metadata(none)<__indexterm-4>#text(" — ")#text("tail")
+#"S05 prefix"#metadata(none)<__indexterm-4>#" — "#"tail"
 
-#text("S06 prefix")#metadata(none)<__indexterm-5>#text("--")#text("tail")
+#"S06 prefix"#metadata(none)<__indexterm-5>#"--"#"tail"
 
 #{
   let index-anchors = (
@@ -365,23 +365,23 @@
   show raw.line: line => index-anchors.at(line.number - 1, default: []) + code-links(line)
   raw(block: true, "S33 prefix—​tail Next33\nS34 prefix—​tail Next34\nS35 prefix—​tail Next35\nS36 prefix — tail Next36\nS37 prefix — tail Next37\nS38 prefix  —  tail Next38\nS39 Sam’s Next39\nS40 Sam’s Next40\nS41 Sam’s Next41\nS42 pré’été Next42\nS43 3'4 Next43\nS44 _'s Next44\nS45 Sam's Next45\nS46 Sam’s Next46\nS47 Sam’s Next47\nS48 prefix--tail Next48\nS49 prefix -- tail Next49\nS50 prefix -- tail Next50\nS51 prefix  —  tail Next51\nS52 prefix -- — -- tail Next52\nS53 prefix —  — tail Next53")
 }
-#text("S54 prefix")#metadata(none)<__indexterm-61>#text(" — ")#text("tail")
+#"S54 prefix"#metadata(none)<__indexterm-61>#" — "#"tail"
 
-#text("S55 prefix")#metadata(none)<__indexterm-62>#text(" — ")#text("tail")
+#"S55 prefix"#metadata(none)<__indexterm-62>#" — "#"tail"
 
-#text("S56 prefix ")#metadata(none)<__indexterm-63>#text("--")#text(" tail")
+#"S56 prefix "#metadata(none)<__indexterm-63>#"--"#" tail"
 
-#text("S57 Sa")#metadata(none)<__indexterm-64>#text("m")#text("’")#text("s")
+#"S57 Sa"#metadata(none)<__indexterm-64>#"m"#"’"#"s"
 
-#text("S58 Sa")#metadata(none)<__indexterm-65>#text("m")#text("’")#text("s")
+#"S58 Sa"#metadata(none)<__indexterm-65>#"m"#"’"#"s"
 
-#text("S59 Sa")#metadata(none)<__indexterm-66>#text("m")#text("'s")
+#"S59 Sa"#metadata(none)<__indexterm-66>#"m"#"'s"
 
-#text("S60 prefix")#text("—​")#metadata(none)<__indexterm-67>#text("tail")
+#"S60 prefix"#"—​"#metadata(none)<__indexterm-67>#"tail"
 
-#text("S61 prefix")#text("—​")#metadata(none)<__indexterm-68>#text("tail")
+#"S61 prefix"#"—​"#metadata(none)<__indexterm-68>#"tail"
 
-#text("S62 prefix-")#metadata(none)<__indexterm-69>#text("-")#text("tail")
+#"S62 prefix-"#metadata(none)<__indexterm-69>#"-"#"tail"
 
 #{
   // Slice highlighted text without discarding its syntax styles.
@@ -421,7 +421,7 @@
   show raw.line: line => code-links(line)
   raw(block: true, "S63 prefix — tail Next63")
 }
-#heading(level: 1)[#text("Index")] <id-5f696e646578>
+#heading(level: 1)[#"Index"] <id-5f696e646578>
 
 #let _acdc_index_pages(targets, sequence) = context {
   let occurrences = targets
@@ -460,7 +460,7 @@
   }
 }
 #columns(2, gutter: 12pt)[
-#text(weight: "bold")[#text("@")]
+#text(weight: "bold")[#"@"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("'")#_acdc_index_pages((<__indexterm-45>,<__indexterm-46>,<__indexterm-47>,<__indexterm-48>,), "term")]
 #par(hanging-indent: 1em)[#text("-")#_acdc_index_pages((<__indexterm-35>,<__indexterm-36>,<__indexterm-37>,<__indexterm-38>,<__indexterm-53>,<__indexterm-67>,<__indexterm-68>,<__indexterm-69>,), "term")]
@@ -471,27 +471,27 @@
 #par(hanging-indent: 1em)[#text("\\--")#_acdc_index_pages((<__indexterm-16>,), "term")]
 #par(hanging-indent: 1em)[#text(" — ")#_acdc_index_pages((<__indexterm-2>,<__indexterm-4>,<__indexterm-26>,<__indexterm-30>,<__indexterm-32>,<__indexterm-56>,<__indexterm-62>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("B")]
+#text(weight: "bold")[#"B"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("begin--")#_acdc_index_pages((<__indexterm-12>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("E")]
+#text(weight: "bold")[#"E"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("end")#_acdc_index_pages((<__indexterm-13>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("H")]
+#text(weight: "bold")[#"H"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Hidden")#_acdc_index_pages((<__indexterm-9>,<__indexterm-39>,<__indexterm-50>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("M")]
+#text(weight: "bold")[#"M"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("m")#_acdc_index_pages((<__indexterm-43>,<__indexterm-51>,<__indexterm-52>,<__indexterm-64>,<__indexterm-65>,<__indexterm-66>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("P")]
+#text(weight: "bold")[#"P"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("prefix--")#_acdc_index_pages((<__indexterm-8>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("S")]
+#text(weight: "bold")[#"S"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Sam'")#_acdc_index_pages((<__indexterm-44>,), "term")]
 ]

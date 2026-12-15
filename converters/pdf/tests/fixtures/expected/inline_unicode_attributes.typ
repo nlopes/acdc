@@ -1,7 +1,7 @@
 #set document(
   title: "roles(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[roles(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[roles(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,108 +75,108 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("roles(1)")]
+#text(size: 22pt, weight: "bold")[#"roles(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("roles - Unicode inline roles and IDs")
+#"roles - Unicode inline roles and IDs"
 
-#heading(level: 1)[#text("Cases")] <id-5f6361736573>
+#heading(level: 1)[#"Cases"] <id-5f6361736573>
 
-#text("R01 ")#strong[#text("End")]#text(".")
+#"R01 "#strong[#"End"]#"."
 
-#text("R02 ")#strong[#text("End")]#text(".")
+#"R02 "#strong[#"End"]#"."
 
-#text("R03 ")#strong[#text("End")]#text(".")
+#"R03 "#strong[#"End"]#"."
 
-#text("R04 ")#emph[#text("End")]#text(".")
+#"R04 "#emph[#"End"]#"."
 
-#text("R05 ")#emph[#text("End")]#text(".")
+#"R05 "#emph[#"End"]#"."
 
-#text("R06 ")#strong[#text("End")]#text(".")
+#"R06 "#strong[#"End"]#"."
 
-#text("R07 ")#strong[#text("End")]#text(".")
+#"R07 "#strong[#"End"]#"."
 
-#text("R08 ")#strong[#text("End")]#text(".")
+#"R08 "#strong[#"End"]#"."
 
-#text("R09 ")#strong[#text("End")]#text(".")
+#"R09 "#strong[#"End"]#"."
 
-#text("R10 ")#strong[#text("End")]#text(".")
+#"R10 "#strong[#"End"]#"."
 
-#text("R11 ")#strong[#text("End")]#text(".")
+#"R11 "#strong[#"End"]#"."
 
-#text("R12 ")#metadata(none)<id-636166c3a9>#strong[#text("End")]#text(".")
+#"R12 "#metadata(none)<id-636166c3a9>#strong[#"End"]#"."
 
-#text("R13 ")#strong[#text("End")]#text(".")
+#"R13 "#strong[#"End"]#"."
 
-#text("R14 ")#strong[#text("End")]#text(".")
+#"R14 "#strong[#"End"]#"."
 
-#text("R15 ")#strong[#text("End")]#text(".")
+#"R15 "#strong[#"End"]#"."
 
-#text("R16 ")#strong[#text("End")]#text(".")
+#"R16 "#strong[#"End"]#"."
 
-#text("R17 ")#strong[#text("End")]#text(".")
+#"R17 "#strong[#"End"]#"."
 
-#text("R18 ")#strong[#text("End")]#text(".")
+#"R18 "#strong[#"End"]#"."
 
-#text("R19 ")#strong[#text("End")]#text(".")
+#"R19 "#strong[#"End"]#"."
 
-#text("R20 ")#raw("Code")#text(".")
+#"R20 "#raw("Code")#"."
 
-#text("R21 ")#raw("Code")#text(".")
+#"R21 "#raw("Code")#"."
 
-#text("R22 ")#text("End")#text(".")
+#"R22 "#"End"#"."
 
-#text("R23 ")#text("End")#text(".")
+#"R23 "#"End"#"."
 
-#text("R24 ")#super[#text("End")]#text(".")
+#"R24 "#super[#"End"]#"."
 
-#text("R25 ")#sub[#text("End")]#text(".")
+#"R25 "#sub[#"End"]#"."
 
-#text("R26 ")#text("“")#text("End")#text("”")#text(".")
+#"R26 "#"“"#"End"#"”"#"."
 
-#text("R27 ")#text("‘")#text("End")#text("’")#text(".")
+#"R27 "#"‘"#"End"#"’"#"."
 
-#text("R28 ")#metadata(none)<id-c3a9636f6c65>#strong[#text("End")]#text(".")
+#"R28 "#metadata(none)<id-c3a9636f6c65>#strong[#"End"]#"."
 
-#text("R29 ")#metadata(none)<id-e69db1e4baac>#strong[#text("End")]#text(".")
+#"R29 "#metadata(none)<id-e69db1e4baac>#strong[#"End"]#"."
 
-#text("R30 ")#metadata(none)<id-63616665cc81>#strong[#text("End")]#text(".")
+#"R30 "#metadata(none)<id-63616665cc81>#strong[#"End"]#"."
 
-#text("R31 ")#metadata(none)<id-746f706963f09f9a80>#strong[#text("End")]#text(".")
+#"R31 "#metadata(none)<id-746f706963f09f9a80>#strong[#"End"]#"."
 
-#text("R32 ")#metadata(none)<id-73696d706c655f6964>#strong[#text("End")]#text(".")
+#"R32 "#metadata(none)<id-73696d706c655f6964>#strong[#"End"]#"."
 
-#text("R33 ")#metadata(none)<id-6f746865722d6964>#strong[#text("End")]#text(".")
+#"R33 "#metadata(none)<id-6f746865722d6964>#strong[#"End"]#"."
 
-#text("R34 ")#strong[#text("End")]#text(".")
+#"R34 "#strong[#"End"]#"."
 
-#text("R35 \\")#strong[#text("End")]#text(".")
+#"R35 \\"#strong[#"End"]#"."
 
-#text("R36 ")#strong[#text("Before ")#emph[#text("Inside")]#text(" After")]#text(".")
+#"R36 "#strong[#"Before "#emph[#"Inside"]#" After"]#"."
 
-#text("R37 ")#context link(query(<id-636166c3a9>).first().location())[#text("First")]#text(" ")#context link(query(<id-c3a9636f6c65>).first().location())[#text("Second")]#text(" ")#context link(query(<id-e69db1e4baac>).first().location())[#text("Third")]#text(" ")#context link(query(<id-63616665cc81>).first().location())[#text("Fourth")]#text(" ")#context link(query(<id-746f706963f09f9a80>).first().location())[#text("Fifth")]#text(".")
+#"R37 "#context link(query(<id-636166c3a9>).first().location())[#"First"]#" "#context link(query(<id-c3a9636f6c65>).first().location())[#"Second"]#" "#context link(query(<id-e69db1e4baac>).first().location())[#"Third"]#" "#context link(query(<id-63616665cc81>).first().location())[#"Fourth"]#" "#context link(query(<id-746f706963f09f9a80>).first().location())[#"Fifth"]#"."
 
-#text("R38 ")#strong[#text("End")]#text(".")
+#"R38 "#strong[#"End"]#"."
 
-#text("R39 ")#strong[#text("End")]#text(".")
+#"R39 "#strong[#"End"]#"."
 
-#text("R40 ")#strong[#text("End")]#text(".")
+#"R40 "#strong[#"End"]#"."
 
-#text("R41 ")#strong[#text("End")]#text(".")
+#"R41 "#strong[#"End"]#"."
 
-#text("R42 ")#strong[#text("End")]#text(".")
+#"R42 "#strong[#"End"]#"."
 
-#text("R43 ")#strong[#text("End")]#text(".")
+#"R43 "#strong[#"End"]#"."
 
-#text("R44 ")#strong[#text("End")]#text(".")
+#"R44 "#strong[#"End"]#"."
 
-#text("R45 ")#strong[#text("End")]#text(".")
+#"R45 "#strong[#"End"]#"."
 
-#text("R46 ")#strong[#text("End")]#text(".")
+#"R46 "#strong[#"End"]#"."
 
-#text("R47 ")#strong[#text("End")]#text(".")
+#"R47 "#strong[#"End"]#"."
 
-#text("R48 ")#strong[#text("End")]#text(".")
+#"R48 "#strong[#"End"]#"."

@@ -1,7 +1,7 @@
 #set document(
   title: "Paragraph metadata",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Paragraph metadata]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Paragraph metadata]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,80 +75,80 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Paragraph metadata")]
+#text(size: 22pt, weight: "bold")[#"Paragraph metadata"]
 ]
 #v(1em)
 
-#text("See ")#context link(query(<id-6e6f726d616c2d7269676874>).first().location())[#text("Normal ")#strong[#text("right")]#text(" title")]#text(", ")#context link(query(<id-6e6f726d616c2d63656e746572>).first().location())[#text("Normal ")#strong[#text("center")]#text(" title")]#text(", ")#context link(query(<id-6e6f726d616c2d6a757374696679>).first().location())[#text("Normal ")#strong[#text("justified")]#text(" title")]#text(", ")#context link(query(<id-6e6f726d616c2d6c656674>).first().location())[#text("Normal ")#strong[#text("left")]#text(" title")]#text(", ")#context link(query(<id-71756f7465>).first().location())[#text("Quote ")#strong[#text("title")]]#text(", ")#context link(query(<id-7665727365>).first().location())[#text("Verse ")#strong[#text("title")]]#text(", ")#context link(query(<id-6c69746572616c>).first().location())[#text("Literal ")#strong[#text("title")]]#text(", ")#context link(query(<id-6c697374696e67>).first().location())[#text("Listing ")#strong[#text("title")]]#text(", ")#context link(query(<id-736f75726365>).first().location())[#text("Source ")#strong[#text("title")]]#text(", ")#context link(query(<id-6578616d706c65>).first().location())[#text("Example ")#strong[#text("title")]]#text(", and ")#context link(query(<id-6162737472616374>).first().location())[#text("Abstract ")#strong[#text("title")]]#text(".")
+#"See "#context link(query(<id-6e6f726d616c2d7269676874>).first().location())[#"Normal "#strong[#"right"]#" title"]#", "#context link(query(<id-6e6f726d616c2d63656e746572>).first().location())[#"Normal "#strong[#"center"]#" title"]#", "#context link(query(<id-6e6f726d616c2d6a757374696679>).first().location())[#"Normal "#strong[#"justified"]#" title"]#", "#context link(query(<id-6e6f726d616c2d6c656674>).first().location())[#"Normal "#strong[#"left"]#" title"]#", "#context link(query(<id-71756f7465>).first().location())[#"Quote "#strong[#"title"]]#", "#context link(query(<id-7665727365>).first().location())[#"Verse "#strong[#"title"]]#", "#context link(query(<id-6c69746572616c>).first().location())[#"Literal "#strong[#"title"]]#", "#context link(query(<id-6c697374696e67>).first().location())[#"Listing "#strong[#"title"]]#", "#context link(query(<id-736f75726365>).first().location())[#"Source "#strong[#"title"]]#", "#context link(query(<id-6578616d706c65>).first().location())[#"Example "#strong[#"title"]]#", and "#context link(query(<id-6162737472616374>).first().location())[#"Abstract "#strong[#"title"]]#"."
 
 #metadata(none) <id-6e6f726d616c2d7269676874>
-#blocktitle[#text("Normal ")#strong[#text("right")]#text(" title")]
+#blocktitle[#"Normal "#strong[#"right"]#" title"]
 #align(right)[
-#text("The last applicable role aligns this paragraph to the right.")
+#"The last applicable role aligns this paragraph to the right."
 ]
 
 #metadata(none) <id-6e6f726d616c2d63656e746572>
-#blocktitle[#text("Normal ")#strong[#text("center")]#text(" title")]
+#blocktitle[#"Normal "#strong[#"center"]#" title"]
 #align(center)[
-#text("This paragraph is centred.")
+#"This paragraph is centred."
 ]
 
 #metadata(none) <id-6e6f726d616c2d6a757374696679>
-#blocktitle[#text("Normal ")#strong[#text("justified")]#text(" title")]
+#blocktitle[#"Normal "#strong[#"justified"]#" title"]
 #par(justify: true)[
-#text("This is a long paragraph with enough words to wrap onto more than one line so the explicit justify role has a visible effect in the generated PDF output.")
+#"This is a long paragraph with enough words to wrap onto more than one line so the explicit justify role has a visible effect in the generated PDF output."
 ]
 
 #metadata(none) <id-6e6f726d616c2d6c656674>
-#blocktitle[#text("Normal ")#strong[#text("left")]#text(" title")]
+#blocktitle[#"Normal "#strong[#"left"]#" title"]
 #align(left)[
-#text("This paragraph is explicitly aligned to the left.")
+#"This paragraph is explicitly aligned to the left."
 ]
 
 #metadata(none) <id-71756f7465>
-#blocktitle[#text("Quote ")#strong[#text("title")]]
+#blocktitle[#"Quote "#strong[#"title"]]
 #blockquote[
 #align(right)[
-#text("The quote body is aligned to the right while its attribution keeps the default alignment.")
+#"The quote body is aligned to the right while its attribution keeps the default alignment."
 ]
 #text(style: "normal")[
-#attribution[#text("Ada Lovelace")#text(", ")#text("Notes")]
+#attribution[#"Ada Lovelace"#", "#"Notes"]
 
 ]
 ]
 
 #metadata(none) <id-7665727365>
-#blocktitle[#text("Verse ")#strong[#text("title")]]
+#blocktitle[#"Verse "#strong[#"title"]]
 #align(right)[
-#verse[#text("The verse body is aligned to the right\nacross both of its lines.")]
+#verse[#"The verse body is aligned to the right\nacross both of its lines."]
 ]
 
-#attribution[#text("Emily Dickinson")#text(", ")#text("Poem 1")]
+#attribution[#"Emily Dickinson"#", "#"Poem 1"]
 
 #metadata(none) <id-6c69746572616c>
-#blocktitle[#text("Literal ")#strong[#text("title")]]
+#blocktitle[#"Literal "#strong[#"title"]]
 #raw(block: true, "literal paragraph ignores alignment roles")
 
 #metadata(none) <id-6c697374696e67>
-#blocktitle[#text("Listing ")#strong[#text("title")]]
+#blocktitle[#"Listing "#strong[#"title"]]
 #raw(block: true, "listing paragraph ignores alignment roles")
 
 #metadata(none) <id-736f75726365>
-#blocktitle[#text("Source ")#strong[#text("title")]]
+#blocktitle[#"Source "#strong[#"title"]]
 #raw(block: true, "let alignment = \"ignored\";")
 
 #metadata(none) <id-6578616d706c65>
-#blocktitle[#text("Example 1. ")#text("Example ")#strong[#text("title")]]
+#blocktitle[#"Example 1. "#"Example "#strong[#"title"]]
 #align(right)[
 #examplebox[
-#text("The example body is aligned to the right.")
+#"The example body is aligned to the right."
 ]
 ]
 
 #metadata(none) <id-6162737472616374>
-#abstracttitle[#text("Abstract ")#strong[#text("title")]]
+#abstracttitle[#"Abstract "#strong[#"title"]]
 #abstract[
 #align(right)[
-#text("The abstract body is aligned to the right.")
+#"The abstract body is aligned to the right."
 ]
 ]

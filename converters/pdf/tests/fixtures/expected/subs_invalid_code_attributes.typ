@@ -1,7 +1,7 @@
 #set document(
   title: "code-attributes(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[code-attributes(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[code-attributes(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -70,110 +70,115 @@
   text(weight: 700, body)
 }
 
+#let _acdc_table_color = rgb("#dddddd")
+#let _acdc_border = 0.5pt + _acdc_table_color
+#let _acdc_divider = 1.25pt + _acdc_table_color
+#let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
+#let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("code-attributes(1)")]
+#text(size: 22pt, weight: "bold")[#"code-attributes(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("code-attributes - expand attributes beside invalid code delimiters")
+#"code-attributes - expand attributes beside invalid code delimiters"
 
-#heading(level: 1)[#text("Description")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
-#text("B01 A`café`B.")
+#"B01 A`café`B."
 
-#text("B02 A`café`.")
+#"B02 A`café`."
 
-#text("B03 `café`B.")
+#"B03 `café`B."
 
-#text("B04 é`café`日.")
+#"B04 é`café`日."
 
-#text("B05 ")#emph[#text("`café`")]#text(".")
+#"B05 "#emph[#"`café`"]#"."
 
-#text("B06 :`café`; ;`café`; }`café`.")
+#"B06 :`café`; ;`café`; }`café`."
 
-#text("B07 `café `.")
+#"B07 `café `."
 
-#text("B08 ` café`.")
+#"B08 ` café`."
 
-#text("B09 ")#text("`")#text("café`.")
+#"B09 "#"`"#"café`."
 
-#text("B10 ")#text("`")#text("café`.")
+#"B10 "#"`"#"café`."
 
-#text("B11 `café`\".")
+#"B11 `café`\"."
 
-#text("B12 ")#raw("\"café\"")#text(".")
+#"B12 "#raw("\"café\"")#"."
 
-#text("B13 A``B | A` `B | A`{unknown}`B.")
+#"B13 A``B | A` `B | A`{unknown}`B."
 
-#text("B14 A`")#text("{word}")#text("`B | A`")#text("{word}")#text("`B.")
+#"B14 A`"#"{word}"#"`B | A`"#"{word}"#"`B."
 
-#text("B15 A")#raw("café")#text("B.")
+#"B15 A"#raw("café")#"B."
 
-#text("B16 ")#raw("")#text(" | ")#raw(" ")#text(" | ")#raw("café ")#text(".")
+#"B16 "#raw("")#" | "#raw(" ")#" | "#raw("café ")#"."
 
-#text("B17 ")#raw("café`B then *Bold*")#text(".")
+#"B17 "#raw("café`B then *Bold*")#"."
 
-#text("B18 ")#raw("café ` then *Bold*")#text(".")
+#"B18 "#raw("café ` then *Bold*")#"."
 
-#text("B19 A`café` then ")#raw("café")#text(".")
+#"B19 A`café` then "#raw("café")#"."
 
-#text("B20 A`")#text("{word}")#raw("B | A")#text("{word}")#text("`B.")
+#"B20 A`"#"{word}"#raw("B | A")#"{word}"#"`B."
 
-#text("B21 ")#raw("café ` then {word}")#text(".")
+#"B21 "#raw("café ` then {word}")#"."
 
-#text("B22 ")#raw("{word}")#text(" | ")#raw("{word}")#text(".")
+#"B22 "#raw("{word}")#" | "#raw("{word}")#"."
 
-#text("B23 ")#text(fill: rgb("#bf0000"))[#raw("café`X | [red]")]#text("café`.")
+#"B23 "#text(fill: rgb("#bf0000"))[#raw("café`X | [red]")]#"café`."
 
-#text("B24 ")#strong[#text("A`café`B")]#text(" | ")#emph[#text("A`café`B")]#text(".")
+#"B24 "#strong[#"A`café`B"]#" | "#emph[#"A`café`B"]#"."
 
-#text("B25 A`café`B | ")#raw("café ` | `café")#text(".")
+#"B25 A`café`B | "#raw("café ` | `café")#"."
 
-#text("B26 A`café`B | ")#raw("café ` | \\")#text("café`.")
+#"B26 A`café`B | "#raw("café ` | \\")#"café`."
 
-#text("B27 A`{word}`B.")
+#"B27 A`{word}`B."
 
-#text("B28 A`café`B.")
+#"B28 A`café`B."
 
-#text("B29 A`café more`B.")
+#"B29 A`café more`B."
 
-#text("B30 <tag>")#raw("café")#text(" | «")#raw("café")#text("» | (")#raw("café")#text(").")
+#"B30 <tag>"#raw("café")#" | «"#raw("café")#"» | ("#raw("café")#")."
 
-#text("B31 ")#strong[#raw("café")]#text(" | ")#emph[#text("`café`")]#text(" | ")#text(fill: rgb("#bf0000"))[#raw("café")]#text(".")
+#"B31 "#strong[#raw("café")]#" | "#emph[#"`café`"]#" | "#text(fill: rgb("#bf0000"))[#raw("café")]#"."
 
-#text("B32 A`{word}`B | `{word} ` | \\`{word}`.")
+#"B32 A`{word}`B | `{word} ` | \\`{word}`."
 
-#text("B33 A`café`B.")
+#"B33 A`café`B."
 
-#text("B34 A`café`B.")
+#"B34 A`café`B."
 
-#text("B35 A`")#raw("B | A")#text(" `B.")
+#"B35 A`"#raw("B | A")#" `B."
 
-#text("B36 A``B | A` `B.")
+#"B36 A``B | A` `B."
 
-#text("B37 ")#link("https://example.org")[#text("A`café`B")]#text(".")
+#"B37 "#link("https://example.org")[#"A`café`B"]#"."
 
-#text("B38 ")#counter(footnote).update(0)#footnote[#text("A`café`B")]#text(".")
+#"B38 "#counter(footnote).update(0)#footnote[#"A`café`B"]#"."
 
-#text("B39 ")#metadata(none)<id-746172676574>#text("See ")#context link(query(<id-746172676574>).first().location())[#text("A`café`B")]#text(".")
+#"B39 "#metadata(none)<id-746172676574>#"See "#context link(query(<id-746172676574>).first().location())[#"A`café`B"]#"."
 
-#blocktitle[#text("A`café`B")]
-#text("Example with a title.")
+#blocktitle[#"A`café`B"]
+#"Example with a title."
 
-#heading(level: 1)[#text("B40 A`café`B")] <id-5f6234305f61636166c3a962>
+#heading(level: 1)[#"B40 A`café`B"] <id-5f6234305f61636166c3a962>
 
 #raw(block: true, "B41 A`café`B | café | `café `.")
 
 #raw(block: true, "B42 A`café`B | café.")
 
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("B43 A`café`B.")
+#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"B43 A`café`B."
 
 ])
 
-#text("B44 A`late`B.")
+#"B44 A`late`B."

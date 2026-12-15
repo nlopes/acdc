@@ -1,7 +1,7 @@
 #set document(
   title: "Inline whitespace(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Inline whitespace(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Inline whitespace(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -70,76 +70,81 @@
   text(weight: 700, body)
 }
 
+#let _acdc_table_color = rgb("#dddddd")
+#let _acdc_border = 0.5pt + _acdc_table_color
+#let _acdc_divider = 1.25pt + _acdc_table_color
+#let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
+#let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Inline whitespace(1)")]
+#text(size: 22pt, weight: "bold")[#"Inline whitespace(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("inline-whitespace - preserve spaces inside formatting")
+#"inline-whitespace - preserve spaces inside formatting"
 
-#heading(level: 1)[#text("Description")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
-#text("W01 A")#raw(" ")#text("B.")
+#"W01 A"#raw(" ")#"B."
 
-#text("W02 A")#raw(" ")#text("B.")
+#"W02 A"#raw(" ")#"B."
 
-#text("W03 A")#raw(" ")#text("B.")
+#"W03 A"#raw(" ")#"B."
 
-#text("W04 A")#raw(" ")#text("B.")
+#"W04 A"#raw(" ")#"B."
 
-#text("W05 A")#raw(" ")#text("B.")
+#"W05 A"#raw(" ")#"B."
 
-#text("W06 A")#raw(" ")#text("B.")
+#"W06 A"#raw(" ")#"B."
 
-#text("W07 A")#raw(" ")#text("B.")
+#"W07 A"#raw(" ")#"B."
 
-#text("W08 A")#raw("")#text("B.")
+#"W08 A"#raw("")#"B."
 
-#text("W09 A ")#raw(" ")#text(" B.")
+#"W09 A "#raw(" ")#" B."
 
-#text("W10 A")#strong[#text(" ")]#text("B.")
+#"W10 A"#strong[#" "]#"B."
 
-#text("W11 A")#emph[#text(" ")]#text("B.")
+#"W11 A"#emph[#" "]#"B."
 
-#text("W12 A")#highlight[#text(" ")]#text("B.")
+#"W12 A"#highlight[#" "]#"B."
 
-#text("W13 A")#strong[#text(" ")]#text("B.")
+#"W13 A"#strong[#" "]#"B."
 
-#text("W14 A")#emph[#text(" ")]#text("B.")
+#"W14 A"#emph[#" "]#"B."
 
-#text("W15 A")#highlight[#text(" ")]#text("B.")
+#"W15 A"#highlight[#" "]#"B."
 
-#text("W16 A ")#strong[#text(" ")]#text(" B.")
+#"W16 A "#strong[#" "]#" B."
 
-#text("W17 A ")#emph[#text(" ")]#text(" B.")
+#"W17 A "#emph[#" "]#" B."
 
-#text("W18 A ")#highlight[#text(" ")]#text(" B.")
+#"W18 A "#highlight[#" "]#" B."
 
-#text("W19 A")#strong[]#text("B.")
+#"W19 A"#strong[]#"B."
 
-#text("W20 ")#strong[#text("A")#raw(" ")#text("B")]#text(".")
+#"W20 "#strong[#"A"#raw(" ")#"B"]#"."
 
-#text("W21 ")#link("https://example.org/space")[#text("A")#raw(" ")#text("B")]#text(".")
+#"W21 "#link("https://example.org/space")[#"A"#raw(" ")#"B"]#"."
 
-#text("W22 ")#link("https://example.org/only")[#raw(" ")]#text(".")
+#"W22 "#link("https://example.org/only")[#raw(" ")]#"."
 
-#text("W23 ")#metadata(none)<id-676170>#raw(" ")#text(" and ")#context link(query(<id-676170>).first().location())[#text("Gap")]#text(".")
+#"W23 "#metadata(none)<id-676170>#raw(" ")#" and "#context link(query(<id-676170>).first().location())[#"Gap"]#"."
 
-#text("W24 ")#counter(footnote).update(0)#footnote[#text("A")#raw(" ")#text("B.")]#text(".")
+#"W24 "#counter(footnote).update(0)#footnote[#"A"#raw(" ")#"B."]#"."
 
-#blocktitle[#text("W25 A")#raw(" ")#text("B")]
-#text("Paragraph with a title.")
+#blocktitle[#"W25 A"#raw(" ")#"B"]
+#"Paragraph with a title."
 
 
 
-#text("W26 After a blank expansion.")
+#"W26 After a blank expansion."
 
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("W27 A")#raw(" ")#text("B.")
+#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"W27 A"#raw(" ")#"B."
 
 ])

@@ -1,7 +1,7 @@
 #set document(
   title: "Book TOC Numbering",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Book TOC Numbering]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Book TOC Numbering]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,13 +75,13 @@
 #page(header: none, footer: none)[
 #v(30%)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Book TOC Numbering")]
+#text(size: 22pt, weight: "bold")[#"Book TOC Numbering"]
 ]
 ]
 
 #set page(numbering: "1")
 #counter(page).update(1)
-#heading(outlined: false, bookmarked: false)[#text("Table of Contents")]
+#heading(outlined: false, bookmarked: false)[#"Table of Contents"]
 #let _acdc_toc_entry(target, depth, body) = context {
   link(
     target,
@@ -97,34 +97,34 @@
     ),
   )
 }
-#_acdc_toc_entry(<id-5f666f756e646174696f6e73>, 0, [#text("I: ")#text("Foundations")])
-#_acdc_toc_entry(<id-5f66697273745f63686170746572>, 1, [#text("1. ")#text("First Chapter")])
-#_acdc_toc_entry(<id-5f66697273745f746f706963>, 2, [#text("1.1. ")#text("First Topic")])
-#_acdc_toc_entry(<id-5f6170706c69636174696f6e73>, 0, [#text("II: ")#text("Applications")])
-#_acdc_toc_entry(<id-5f7365636f6e645f63686170746572>, 1, [#text("2. ")#text("Second Chapter")])
-#_acdc_toc_entry(<id-5f7365636f6e645f746f706963>, 2, [#text("2.1. ")#text("Second Topic")])
+#_acdc_toc_entry(<id-5f666f756e646174696f6e73>, 0, [#"I: "#"Foundations"])
+#_acdc_toc_entry(<id-5f66697273745f63686170746572>, 1, [#"1. "#"First Chapter"])
+#_acdc_toc_entry(<id-5f66697273745f746f706963>, 2, [#"1.1. "#"First Topic"])
+#_acdc_toc_entry(<id-5f6170706c69636174696f6e73>, 0, [#"II: "#"Applications"])
+#_acdc_toc_entry(<id-5f7365636f6e645f63686170746572>, 1, [#"2. "#"Second Chapter"])
+#_acdc_toc_entry(<id-5f7365636f6e645f746f706963>, 2, [#"2.1. "#"Second Topic"])
 #pagebreak()
 
 #pagebreak(weak: true)
 
-#heading(level: 1)[#text("Volume I: ")#text("Foundations")] <id-5f666f756e646174696f6e73>
+#heading(level: 1)[#"Volume I: "#"Foundations"] <id-5f666f756e646174696f6e73>
 
 #pagebreak(weak: true)
 
-#heading(level: 1)[#text("Unit 1. ")#text("First Chapter")] <id-5f66697273745f63686170746572>
+#heading(level: 1)[#"Unit 1. "#"First Chapter"] <id-5f66697273745f63686170746572>
 
-#heading(level: 2)[#text("1.1. ")#text("First Topic")] <id-5f66697273745f746f706963>
+#heading(level: 2)[#"1.1. "#"First Topic"] <id-5f66697273745f746f706963>
 
-#text("First chapter body.")
-
-#pagebreak(weak: true)
-
-#heading(level: 1)[#text("Volume II: ")#text("Applications")] <id-5f6170706c69636174696f6e73>
+#"First chapter body."
 
 #pagebreak(weak: true)
 
-#heading(level: 1)[#text("Unit 2. ")#text("Second Chapter")] <id-5f7365636f6e645f63686170746572>
+#heading(level: 1)[#"Volume II: "#"Applications"] <id-5f6170706c69636174696f6e73>
 
-#heading(level: 2)[#text("2.1. ")#text("Second Topic")] <id-5f7365636f6e645f746f706963>
+#pagebreak(weak: true)
 
-#text("Second chapter body.")
+#heading(level: 1)[#"Unit 2. "#"Second Chapter"] <id-5f7365636f6e645f63686170746572>
+
+#heading(level: 2)[#"2.1. "#"Second Topic"] <id-5f7365636f6e645f746f706963>
+
+#"Second chapter body."

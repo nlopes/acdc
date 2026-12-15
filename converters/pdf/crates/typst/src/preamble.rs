@@ -496,8 +496,17 @@ fn footer_content(
     timestamp: Option<&str>,
     show_page: bool,
 ) -> Option<String> {
-    if watermark.is_none() && timestamp.is_none() && !show_page {
-        return None;
+    if watermark.is_none() && timestamp.is_none() {
+        if !show_page {
+            return None;
+        }
+        if matches!(footer.page_number_position, PageNumberPosition::Center) {
+            return Some(format!(
+                "text(fill: {}, size: {}pt)[#align(center)[#context counter(page).display()]]",
+                color(&palette.counter),
+                footer.font_size_pt,
+            ));
+        }
     }
     let mut left = Vec::new();
     let mut center = Vec::new();
@@ -685,6 +694,30 @@ mod tests {
                 .to_owned()
             )
         );
+    }
+
+    #[test]
+    fn only_a_centered_page_number_can_skip_the_footer_grid() {
+        let theme = Theme::default();
+        let footer = |position, watermark, timestamp| {
+            let mut footer = theme.footer.clone();
+            footer.page_number_position = position;
+            footer_content(&theme.palette, &footer, watermark, timestamp, true)
+        };
+        assert!(
+            footer(PageNumberPosition::Center, None, None).is_some_and(|s| {
+                s.contains("#align(center)[#context counter(page).display()]")
+                    && !s.contains("#grid")
+            })
+        );
+        for content in [
+            footer(PageNumberPosition::Center, Some("DRAFT"), None),
+            footer(PageNumberPosition::Center, None, Some("2026-12-15")),
+            footer(PageNumberPosition::Left, None, None),
+            footer(PageNumberPosition::Right, None, None),
+        ] {
+            assert!(content.is_some_and(|s| s.contains("#grid")));
+        }
     }
 
     #[test]

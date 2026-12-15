@@ -1,7 +1,7 @@
 #set document(
   title: "paragraph-comments(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[paragraph-comments(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[paragraph-comments(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -70,60 +70,65 @@
   text(weight: 700, body)
 }
 
+#let _acdc_table_color = rgb("#dddddd")
+#let _acdc_border = 0.5pt + _acdc_table_color
+#let _acdc_divider = 1.25pt + _acdc_table_color
+#let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
+#let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("paragraph-comments(1)")]
+#text(size: 22pt, weight: "bold")[#"paragraph-comments(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("paragraph-comments - preserve code comments")
+#"paragraph-comments - preserve code comments"
 
-#heading(level: 1)[#text("Synopsis")] <id-5f73796e6f70736973>
+#heading(level: 1)[#"Synopsis"] <id-5f73796e6f70736973>
 
 #raw(block: true, "C01 start\n// C02 source comment\n// C03 second comment (1)\nC04 end")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Callout inside a comment.")],
+[#"(1)"], [#"Callout inside a comment."],
 )
 
 #raw(block: true, "C05 start\n////\nC06 enabled\n////\n// C07 after slash delimiters")
 
 #raw(block: true, "C08 start\n// C09 literal comment")
 
-#verse[#text("C10 ")#strong[#text("bold")]#text("\n// C11 verse comment")]
+#verse[#"C10 "#strong[#"bold"]#"\n// C11 verse comment"]
 
 #raw(block: true, "C12 start after leading comment\n// C13 visible after content")
 
-#text("C14 ordinary C15 ordinary tail")
+#"C14 ordinary C15 ordinary tail"
 
 #raw(block: true, "C16 before continuation")
 
-#text("+ C17 after continuation")
+#"+ C17 after continuation"
 
 #examplebox[
 #raw(block: true, "C18 inside example\n// C19 inside example")
 
 ]
 
-#text("C20 after example")
+#"C20 after example"
 
 #metadata(none) <id-636f6465>
 #raw(block: true, "C21 attribute style\n// C22 attribute style comment")
 
 #blockquote[
-#text("C23 overridden style")
+#"C23 overridden style"
 #text(style: "normal")[
-#attribution[#text("text")]
+#attribution[#"text"]
 
 ]
 ]
 
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#raw(block: true, "C24 cell start\nC25 cell end")
+#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#raw(block: true, "C24 cell start\nC25 cell end")
 
 ])
 

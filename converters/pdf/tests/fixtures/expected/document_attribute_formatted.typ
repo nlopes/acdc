@@ -1,7 +1,7 @@
 #set document(
   title: "prepared-attributes(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[prepared-attributes(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[prepared-attributes(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -70,44 +70,49 @@
   text(weight: 700, body)
 }
 
+#let _acdc_table_color = rgb("#dddddd")
+#let _acdc_border = 0.5pt + _acdc_table_color
+#let _acdc_divider = 1.25pt + _acdc_table_color
+#let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
+#let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("prepared-attributes(1)")]
+#text(size: 22pt, weight: "bold")[#"prepared-attributes(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("NAME")] <id-5f6e616d65>
+#heading(level: 1)[#"NAME"] <id-5f6e616d65>
 
-#text("prepared-attributes - formatted document attributes")
+#"prepared-attributes - formatted document attributes"
 
-#heading(level: 1)[#text("SYNOPSIS")] <id-5f73796e6f70736973>
+#heading(level: 1)[#"SYNOPSIS"] <id-5f73796e6f70736973>
 
-#strong[#text("prepared-attributes")]
+#strong[#"prepared-attributes"]
 
-#heading(level: 1)[#text("DESCRIPTION")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"DESCRIPTION"] <id-5f6465736372697074696f6e>
 
-#text("Frozen: ")#strong[#text("Early")]#text(" / ")#strong[#text("Early")]#text(" / ")#strong[#text("Early")]#text(" ")#text("©")#text(" / ")#strong[#text("Late")]#text(".")
+#"Frozen: "#strong[#"Early"]#" / "#strong[#"Early"]#" / "#strong[#"Early"]#" "#"©"#" / "#strong[#"Late"]#"."
 
-#text("Alias: ")#strong[#text("Bold")]#text(" / ")#strong[#text("Early")]#text(" / ")#counter(footnote).update(0)#footnote[#text("Anonymous body.")]#text(" / ")#strong[#text("Body")]#text(" / ")#counter(footnote).update(1)#footnote[#text("Anonymous body.")]#text(" / ")#counter(footnote).update(2)#footnote[#text("Anonymous body.")]#text(".")
+#"Alias: "#strong[#"Bold"]#" / "#strong[#"Early"]#" / "#counter(footnote).update(0)#footnote[#"Anonymous body."]#" / "#strong[#"Body"]#" / "#counter(footnote).update(1)#footnote[#"Anonymous body."]#" / "#counter(footnote).update(2)#footnote[#"Anonymous body."]#"."
 
-#text("Macros: ")#link("https://example.org")[#text("Site")]#text(" / ")#metadata(none)<__indexterm-1>#text("Term")#text(" / ")#counter(footnote).update(3)#footnote[#text("Named body.")]<id-666f6f746e6f74653a6e>#text(" / ")#footnote(<id-666f6f746e6f74653a6e>)#text(".")
+#"Macros: "#link("https://example.org")[#"Site"]#" / "#metadata(none)<__indexterm-1>#"Term"#" / "#counter(footnote).update(3)#footnote[#"Named body."]<id-666f6f746e6f74653a6e>#" / "#footnote(<id-666f6f746e6f74653a6e>)#"."
 
-#text("Empty: ")#text("**")#text(" / ")#strong[]#text(". Escaped: ")#strong[#text("{name}")]#text(".")
+#"Empty: "#"**"#" / "#strong[]#". Escaped: "#strong[#"{name}"]#"."
 
-#text("Order: ")#text("pass:q,c[*Escaped*]")#text(" / ")#text("pass:m,c[https://example.org[Escaped site]]")#text(". Partial: prefix pass:q[*Literal*].")
+#"Order: "#"pass:q,c[*Escaped*]"#" / "#"pass:m,c[https://example.org[Escaped site]]"#". Partial: prefix pass:q[*Literal*]."
 
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Cell: ")#strong[#text("Early")]#text(" / ")#strong[#text("Bold")]#text(" / ")#strong[#text("Early")]#text(" / ")#counter(footnote).update(4)#footnote[#text("Anonymous body.")]#text(".")
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Cell: "#strong[#"Early"]#" / "#strong[#"Bold"]#" / "#strong[#"Early"]#" / "#counter(footnote).update(4)#footnote[#"Anonymous body."]#"."
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Other: Late / ")#strong[#text("Body")]#text(".")
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"Other: Late / "#strong[#"Body"]#"."
 
 ])
 
-#text("Unset: {bold} / ")#strong[#text("Bold")]#text(" / ")#strong[#text("Early")]#text(" / ")#counter(footnote).update(5)#footnote[#text("Anonymous body.")]#text(".")
+#"Unset: {bold} / "#strong[#"Bold"]#" / "#strong[#"Early"]#" / "#counter(footnote).update(5)#footnote[#"Anonymous body."]#"."
 
-#heading(level: 1)[#text("Index")] <id-5f696e646578>
+#heading(level: 1)[#"Index"] <id-5f696e646578>
 
 #let _acdc_index_pages(targets, sequence) = context {
   let occurrences = targets
@@ -146,7 +151,7 @@
   }
 }
 #columns(2, gutter: 12pt)[
-#text(weight: "bold")[#text("T")]
+#text(weight: "bold")[#"T"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Term")#_acdc_index_pages((<__indexterm-1>,), "term")]
 ]

@@ -1,7 +1,7 @@
 #set document(
   title: "Inline IDs and roles",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Inline IDs and roles]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Inline IDs and roles]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,44 +75,44 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Inline IDs and roles")]
+#text(size: 22pt, weight: "bold")[#"Inline IDs and roles"]
 ]
 #v(1em)
 
-#text("A ")#metadata(none)<id-626f6c642d6964>#strong[#text("bold")]#text(", ")#metadata(none)<id-6974616c69632d6964>#emph[#text("italic")]#text(", ")#metadata(none)<id-6d6f6e6f2d6964>#raw("mono")#text(", ")#metadata(none)<id-6d61726b2d6964>#text("mark")#text(", ")#metadata(none)<id-7375622d6964>#sub[#text("sub")]#text(", ")#metadata(none)<id-73757065722d6964>#super[#text("super")]#text(", ")#metadata(none)<id-646f75626c652d6964>#text("“")#text("double")#text("”")#text(", and ")#metadata(none)<id-73696e676c652d6964>#text("‘")#text("single")#text("’")#text(".")
+#"A "#metadata(none)<id-626f6c642d6964>#strong[#"bold"]#", "#metadata(none)<id-6974616c69632d6964>#emph[#"italic"]#", "#metadata(none)<id-6d6f6e6f2d6964>#raw("mono")#", "#metadata(none)<id-6d61726b2d6964>#"mark"#", "#metadata(none)<id-7375622d6964>#sub[#"sub"]#", "#metadata(none)<id-73757065722d6964>#super[#"super"]#", "#metadata(none)<id-646f75626c652d6964>#"“"#"double"#"”"#", and "#metadata(none)<id-73696e676c652d6964>#"‘"#"single"#"’"#"."
 
-#text("See ")#context link(query(<id-626f6c642d6964>).first().location())[#text("[bold-id]")]#text(", ")#context link(query(<id-6974616c69632d6964>).first().location())[#text("italic link")]#text(", ")#context link(query(<id-6d6f6e6f2d6964>).first().location())[#text("mono link")]#text(", ")#context link(query(<id-6d61726b2d6964>).first().location())[#text("mark link")]#text(", ")#context link(query(<id-7375622d6964>).first().location())[#text("sub link")]#text(", ")#context link(query(<id-73757065722d6964>).first().location())[#text("super link")]#text(", ")#context link(query(<id-646f75626c652d6964>).first().location())[#text("double link")]#text(", and ")#context link(query(<id-73696e676c652d6964>).first().location())[#text("single link")]#text(".")
+#"See "#context link(query(<id-626f6c642d6964>).first().location())[#"[bold-id]"]#", "#context link(query(<id-6974616c69632d6964>).first().location())[#"italic link"]#", "#context link(query(<id-6d6f6e6f2d6964>).first().location())[#"mono link"]#", "#context link(query(<id-6d61726b2d6964>).first().location())[#"mark link"]#", "#context link(query(<id-7375622d6964>).first().location())[#"sub link"]#", "#context link(query(<id-73757065722d6964>).first().location())[#"super link"]#", "#context link(query(<id-646f75626c652d6964>).first().location())[#"double link"]#", and "#context link(query(<id-73696e676c652d6964>).first().location())[#"single link"]#"."
 
-#highlight[#text("plain highlight")]
+#highlight[#"plain highlight"]
 
-#metadata(none)<id-6d61726b2d6f70656e2d6964>#underline[#text("attributed span with an ID and role")]
+#metadata(none)<id-6d61726b2d6f70656e2d6964>#underline[#"attributed span with an ID and role"]
 
-#strike[#text("line-through")]
+#strike[#"line-through"]
 
-#underline[#text("underline")]
+#underline[#"underline"]
 
-#overline[#text("overline")]
+#overline[#"overline"]
 
-#text(size: 1.2em)[#text("big")]
+#text(size: 1.2em)[#"big"]
 
-#text(size: 0.8em)[#text("small")]
+#text(size: 0.8em)[#"small"]
 
-#text(fill: rgb("#606060"))[#text("gray")]
+#text(fill: rgb("#606060"))[#"gray"]
 
-#text(fill: rgb("#bfbfbf"))[#text("white")]
+#text(fill: rgb("#bfbfbf"))[#"white"]
 
-#highlight(fill: rgb("#000000"))[#text("black-background")]
+#highlight(fill: rgb("#000000"))[#"black-background"]
 
-#highlight(fill: rgb("#fa0000"))[#text("red-background")]
+#highlight(fill: rgb("#fa0000"))[#"red-background"]
 
-#metadata(none)<id-6261636b67726f756e642d726f6c652d6964>#highlight(fill: rgb("#fa0000"))[#underline[#text("background span with an ID and role")]]
+#metadata(none)<id-6261636b67726f756e642d726f6c652d6964>#highlight(fill: rgb("#fa0000"))[#underline[#"background span with an ID and role"]]
 
-#text(fill: rgb("#bf0000"))[#underline[#text("combined known")]]
+#text(fill: rgb("#bf0000"))[#underline[#"combined known"]]
 
-#text("custom role")
+#"custom role"
 
-#strike[#text("mixed role")]
+#strike[#"mixed role"]
 
-#strong[#text("custom bold")]
+#strong[#"custom bold"]
 
-#underline[#emph[#text("mixed italic")]]
+#underline[#emph[#"mixed italic"]]

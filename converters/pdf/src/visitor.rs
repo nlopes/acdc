@@ -864,7 +864,7 @@ mod poster_tests {
         );
         // The title is the poster caption, without the video's numbered or custom label.
         assert!(
-            typst.contains("#imagecaption[#text(\"Poster title\")]\n"),
+            typst.contains("#imagecaption[#\"Poster title\"]\n"),
             "{typst}"
         );
         assert!(!typst.contains("Custom caption"), "{typst}");

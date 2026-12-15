@@ -1,7 +1,7 @@
 #set document(
   title: "Untitled",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Untitled]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Untitled]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -76,7 +76,7 @@
 #counter(page).update(1)
 #metadata(none) <id-6e6f726d3a636c6d756c685f6f70>
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Operation")]
+#text(weight: "bold")[#"Operation"]
 ]
 
 #raw(block: true, "let rs1_val = X(rs1);\nlet rs2_val = X(rs2);\nlet output : xlenbits = 0;\n\nforeach (i from 1 to xlen by 1) {\n   output = if ((rs2_val >> i) & 1)\n            then output ^ (rs1_val >> (xlen - i));\n            else output;\n}\n\nX[rd] = output")
@@ -84,11 +84,11 @@
 #raw(block: true, "((visible)) (((hidden))) indexterm:[hidden] (1)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Parentheses stay literal.")],
+[#"(1)"], [#"Parentheses stay literal."],
 )
 
 #raw(block: true, "if ((value >> shift) & 1) then f((value));")
 
 #raw(block: true, "if ((value >> shift) & 1) then f((value));")
 
-#text("An ordinary open block keeps ")#metadata(none)<__indexterm-1>#text("visible")#text(" and ")#metadata(none)<__indexterm-2>#text(" index terms.")
+#"An ordinary open block keeps "#metadata(none)<__indexterm-1>#"visible"#" and "#metadata(none)<__indexterm-2>#" index terms."

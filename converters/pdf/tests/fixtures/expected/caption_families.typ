@@ -1,7 +1,7 @@
 #set document(
   title: "Caption families",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Caption families]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Caption families]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -70,52 +70,57 @@
   text(weight: 700, body)
 }
 
+#let _acdc_table_color = rgb("#dddddd")
+#let _acdc_border = 0.5pt + _acdc_table_color
+#let _acdc_divider = 1.25pt + _acdc_table_color
+#let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
+#let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Caption families")]
+#text(size: 22pt, weight: "bold")[#"Caption families"]
 ]
 #v(1em)
 
-#text("[")#text("Caption alternative")#text("]")#text(" | missing-caption-image.png")
+#"["#"Caption alternative"#"]"#" | missing-caption-image.png"
 
 #metadata(none) <id-696d6167652d64656661756c74>
 #block(width: 100%, breakable: false)[
-#text("[")#text("Caption alternative")#text("]")#text(" | missing-caption-image.png")
-#imagecaption[#text("Figure 1. ")#text("image default")]
+#"["#"Caption alternative"#"]"#" | missing-caption-image.png"
+#imagecaption[#"Figure 1. "#"image default"]
 ]
 
 #block(width: 100%, breakable: false)[
-#text("[")#text("Caption alternative")#text("]")#text(" | missing-caption-image.png")
-#imagecaption[#strong[#text("Figure π")]#text(" ")#emph[#text("prefix")]#text(" ")#link("https://example.org/image?a=1&b=2")[#text("Link")]#text(" & <tag> #[x] \\\\ ")#text("image custom")]
+#"["#"Caption alternative"#"]"#" | missing-caption-image.png"
+#imagecaption[#strong[#"Figure π"]#" "#emph[#"prefix"]#" "#link("https://example.org/image?a=1&b=2")[#"Link"]#" & <tag> #[x] \\\\ "#"image custom"]
 ]
 
 #block(width: 100%, breakable: false)[
-#text("[")#text("Caption alternative")#text("]")#text(" | missing-caption-image.png")
-#imagecaption[#text("*Literal* & <tag> #[x] ")#text("image literal")]
+#"["#"Caption alternative"#"]"#" | missing-caption-image.png"
+#imagecaption[#"*Literal* & <tag> #[x] "#"image literal"]
 ]
 
 #block(width: 100%, breakable: false)[
-#text("[")#text("Caption alternative")#text("]")#text(" | missing-caption-image.png")
-#imagecaption[#text("image empty")]
+#"["#"Caption alternative"#"]"#" | missing-caption-image.png"
+#imagecaption[#"image empty"]
 ]
 
 #block(width: 100%, breakable: false)[
-#text("[")#text("Caption alternative")#text("]")#text(" | missing-caption-image.png")
-#imagecaption[#text("image disabled")]
+#"["#"Caption alternative"#"]"#" | missing-caption-image.png"
+#imagecaption[#"image disabled"]
 ]
 
 #metadata(none) <id-696d6167652d6166746572>
 #block(width: 100%, breakable: false)[
-#text("[")#text("Caption alternative")#text("]")#text(" | missing-caption-image.png")
-#imagecaption[#text("Figure 2. ")#text("image after")]
+#"["#"Caption alternative"#"]"#" | missing-caption-image.png"
+#imagecaption[#"Figure 2. "#"image after"]
 ]
 
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A")
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"A"
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("B")
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"B"
 
 ])
 
@@ -123,47 +128,47 @@
 #metadata(none) <id-7461626c652d64656661756c74>
 ]
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 1. ")#text("table default")]
+#blocktitle[#"Table 1. "#"table default"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A")
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"A"
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("B")
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"B"
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#strong[#text("Table π")]#text(" ")#emph[#text("prefix")]#text(" ")#link("https://example.org/table?a=1&b=2")[#text("Link")]#text(" & <tag> #[x] \\\\ ")#text("table custom")]
+#blocktitle[#strong[#"Table π"]#" "#emph[#"prefix"]#" "#link("https://example.org/table?a=1&b=2")[#"Link"]#" & <tag> #[x] \\\\ "#"table custom"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A")
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"A"
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("B")
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"B"
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("*Literal* & <tag> #[x] ")#text("table literal")]
+#blocktitle[#"*Literal* & <tag> #[x] "#"table literal"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A")
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"A"
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("B")
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"B"
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("table empty")]
+#blocktitle[#"table empty"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A")
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"A"
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("B")
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"B"
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("table disabled")]
+#blocktitle[#"table disabled"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A")
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"A"
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("B")
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"B"
 
 ])
 
@@ -171,77 +176,77 @@
 #metadata(none) <id-7461626c652d6166746572>
 ]
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 2. ")#text("table after")]
+#blocktitle[#"Table 2. "#"table after"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A")
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"A"
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("B")
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"B"
 
 ])
 
 #raw(block: true, "let value = 1;")
 
 #metadata(none) <id-6c697374696e672d64656661756c74>
-#blocktitle[#text("Listing 1. ")#text("listing default")]
+#blocktitle[#"Listing 1. "#"listing default"]
 #raw(block: true, "let value = 1;")
 
-#blocktitle[#strong[#text("Listing π")]#text(" ")#emph[#text("prefix")]#text(" ")#link("https://example.org/listing?a=1&b=2")[#text("Link")]#text(" & <tag> #[x] \\\\ ")#text("listing custom")]
+#blocktitle[#strong[#"Listing π"]#" "#emph[#"prefix"]#" "#link("https://example.org/listing?a=1&b=2")[#"Link"]#" & <tag> #[x] \\\\ "#"listing custom"]
 #raw(block: true, "let value = 1;")
 
-#blocktitle[#text("*Literal* & <tag> #[x] ")#text("listing literal")]
+#blocktitle[#"*Literal* & <tag> #[x] "#"listing literal"]
 #raw(block: true, "let value = 1;")
 
-#blocktitle[#text("listing empty")]
+#blocktitle[#"listing empty"]
 #raw(block: true, "let value = 1;")
 
-#blocktitle[#text("listing disabled")]
+#blocktitle[#"listing disabled"]
 #raw(block: true, "let value = 1;")
 
 #metadata(none) <id-6c697374696e672d6166746572>
-#blocktitle[#text("Listing 2. ")#text("listing after")]
+#blocktitle[#"Listing 2. "#"listing after"]
 #raw(block: true, "let value = 1;")
 
 #examplebox[
-#text("Example body.")
+#"Example body."
 
 ]
 
 #metadata(none) <id-6578616d706c652d64656661756c74>
-#blocktitle[#text("Example 1. ")#text("example default")]
+#blocktitle[#"Example 1. "#"example default"]
 #examplebox[
-#text("Example body.")
+#"Example body."
 
 ]
 
-#blocktitle[#strong[#text("Example π")]#text(" ")#emph[#text("prefix")]#text(" ")#link("https://example.org/example?a=1&b=2")[#text("Link")]#text(" & <tag> #[x] \\\\ ")#text("example custom")]
+#blocktitle[#strong[#"Example π"]#" "#emph[#"prefix"]#" "#link("https://example.org/example?a=1&b=2")[#"Link"]#" & <tag> #[x] \\\\ "#"example custom"]
 #examplebox[
-#text("Example body.")
+#"Example body."
 
 ]
 
-#blocktitle[#text("*Literal* & <tag> #[x] ")#text("example literal")]
+#blocktitle[#"*Literal* & <tag> #[x] "#"example literal"]
 #examplebox[
-#text("Example body.")
+#"Example body."
 
 ]
 
-#blocktitle[#text("example empty")]
+#blocktitle[#"example empty"]
 #examplebox[
-#text("Example body.")
+#"Example body."
 
 ]
 
-#blocktitle[#text("example disabled")]
+#blocktitle[#"example disabled"]
 #examplebox[
-#text("Example body.")
+#"Example body."
 
 ]
 
 #metadata(none) <id-6578616d706c652d6166746572>
-#blocktitle[#text("Example 2. ")#text("example after")]
+#blocktitle[#"Example 2. "#"example after"]
 #examplebox[
-#text("Example body.")
+#"Example body."
 
 ]
 
-#text("References: ")#context link(query(<id-696d6167652d64656661756c74>).first().location())[#text("Figure 1")#text(", “")#text("image default")#text("”")]#text(" / ")#context link(query(<id-696d6167652d6166746572>).first().location())[#text("Figure 2")]#text(", ")#context link(query(<id-7461626c652d64656661756c74>).first().location())[#text("Table 1")#text(", “")#text("table default")#text("”")]#text(" / ")#context link(query(<id-7461626c652d6166746572>).first().location())[#text("Table 2")]#text(", ")#context link(query(<id-6c697374696e672d64656661756c74>).first().location())[#text("Listing 1")#text(", “")#text("listing default")#text("”")]#text(" / ")#context link(query(<id-6c697374696e672d6166746572>).first().location())[#text("Listing 2")]#text(", ")#context link(query(<id-6578616d706c652d64656661756c74>).first().location())[#text("Example 1")#text(", “")#text("example default")#text("”")]#text(" / ")#context link(query(<id-6578616d706c652d6166746572>).first().location())[#text("Example 2")]#text(".")
+#"References: "#context link(query(<id-696d6167652d64656661756c74>).first().location())[#"Figure 1"#", “"#"image default"#"”"]#" / "#context link(query(<id-696d6167652d6166746572>).first().location())[#"Figure 2"]#", "#context link(query(<id-7461626c652d64656661756c74>).first().location())[#"Table 1"#", “"#"table default"#"”"]#" / "#context link(query(<id-7461626c652d6166746572>).first().location())[#"Table 2"]#", "#context link(query(<id-6c697374696e672d64656661756c74>).first().location())[#"Listing 1"#", “"#"listing default"#"”"]#" / "#context link(query(<id-6c697374696e672d6166746572>).first().location())[#"Listing 2"]#", "#context link(query(<id-6578616d706c652d64656661756c74>).first().location())[#"Example 1"#", “"#"example default"#"”"]#" / "#context link(query(<id-6578616d706c652d6166746572>).first().location())[#"Example 2"]#"."

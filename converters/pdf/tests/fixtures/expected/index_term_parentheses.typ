@@ -1,7 +1,7 @@
 #set document(
   title: "Untitled",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Untitled]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Untitled]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -80,20 +80,20 @@
 
 #raw("if rs2_val;")
 
-#metadata(none)<__indexterm-1>#text("visible")
+#metadata(none)<__indexterm-1>#"visible"
 
-#metadata(none)<__indexterm-2>#text("visible")
+#metadata(none)<__indexterm-2>#"visible"
 
 #metadata(none)<__indexterm-3>
 
 #metadata(none)<__indexterm-4>
 
-#metadata(none)<__indexterm-5>#text("visible")
+#metadata(none)<__indexterm-5>#"visible"
 
-#metadata(none)<__indexterm-6>#text("visible")
+#metadata(none)<__indexterm-6>#"visible"
 
 #metadata(none)<__indexterm-7>
 
 #metadata(none)<__indexterm-8>
 
-#text("Text after the index terms.")
+#"Text after the index terms."

@@ -1,7 +1,7 @@
 #set document(
   title: "Footnote coverage",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Footnote coverage]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Footnote coverage]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -70,35 +70,40 @@
   text(weight: 700, body)
 }
 
+#let _acdc_table_color = rgb("#dddddd")
+#let _acdc_border = 0.5pt + _acdc_table_color
+#let _acdc_divider = 1.25pt + _acdc_table_color
+#let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
+#let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Footnote coverage")]
+#text(size: 22pt, weight: "bold")[#"Footnote coverage"]
 ]
 #v(1em)
 
-#text(size: 1.25em)[#text("An unnamed marker.")#counter(footnote).update(0)#footnote[#text("Anonymous note.")]]
+#text(size: 1.25em)[#"An unnamed marker."#counter(footnote).update(0)#footnote[#"Anonymous note."]]
 
-#text("A single definition.")#counter(footnote).update(1)#footnote[#text("Single note.")]<id-666f6f746e6f74653a73696e676c65>
+#"A single definition."#counter(footnote).update(1)#footnote[#"Single note."]<id-666f6f746e6f74653a73696e676c65>
 
-#text("A single reference.")#footnote(<id-666f6f746e6f74653a73696e676c65>)
+#"A single reference."#footnote(<id-666f6f746e6f74653a73696e676c65>)
 
-#text("A multiple definition.")#counter(footnote).update(2)#footnote[#text("Multiple note.")]<id-666f6f746e6f74653a6d756c7469706c65>
+#"A multiple definition."#counter(footnote).update(2)#footnote[#"Multiple note."]<id-666f6f746e6f74653a6d756c7469706c65>
 
-#text("Multiple reference one.")#footnote(<id-666f6f746e6f74653a6d756c7469706c65>)
+#"Multiple reference one."#footnote(<id-666f6f746e6f74653a6d756c7469706c65>)
 
-#text("Multiple reference two.")#footnote(<id-666f6f746e6f74653a6d756c7469706c65>)
+#"Multiple reference two."#footnote(<id-666f6f746e6f74653a6d756c7469706c65>)
 
-#heading(level: 1)[#text("Heading ")#counter(footnote).update(3)#footnote[#text("Title note.")]<id-666f6f746e6f74653a7469746c65>] <id-5f68656164696e67>
+#heading(level: 1)[#"Heading "#counter(footnote).update(3)#footnote[#"Title note."]<id-666f6f746e6f74653a7469746c65>] <id-5f68656164696e67>
 
-#text("A ")#strong[#text("formatted ")#counter(footnote).update(4)#footnote[#text("Formatted note.")]<id-666f6f746e6f74653a666f726d6174746564>]#text(".")
+#"A "#strong[#"formatted "#counter(footnote).update(4)#footnote[#"Formatted note."]<id-666f6f746e6f74653a666f726d6174746564>]#"."
 
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Cell ")#counter(footnote).update(5)#footnote[#text("Cell note.")]<id-666f6f746e6f74653a63656c6c>
+#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Cell "#counter(footnote).update(5)#footnote[#"Cell note."]<id-666f6f746e6f74653a63656c6c>
 
 ])
 
-  - #text("Item ")#counter(footnote).update(6)#footnote[#text("List note.")]<id-666f6f746e6f74653a6c697374>
+  - #"Item "#counter(footnote).update(6)#footnote[#"List note."]<id-666f6f746e6f74653a6c697374>
 
-#text("References ")#footnote(<id-666f6f746e6f74653a7469746c65>)#text(", ")#footnote(<id-666f6f746e6f74653a666f726d6174746564>)#text(", ")#footnote(<id-666f6f746e6f74653a63656c6c>)#text(", and ")#footnote(<id-666f6f746e6f74653a6c697374>)#text(".")
+#"References "#footnote(<id-666f6f746e6f74653a7469746c65>)#", "#footnote(<id-666f6f746e6f74653a666f726d6174746564>)#", "#footnote(<id-666f6f746e6f74653a63656c6c>)#", and "#footnote(<id-666f6f746e6f74653a6c697374>)#"."

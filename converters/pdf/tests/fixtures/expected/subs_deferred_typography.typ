@@ -1,7 +1,7 @@
 #set document(
   title: "deferred-code(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[deferred-code(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[deferred-code(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,19 +75,19 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("deferred-code(1)")]
+#text(size: 22pt, weight: "bold")[#"deferred-code(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("deferred-code - deferred typography in code")
+#"deferred-code - deferred typography in code"
 
-#heading(level: 1)[#text("Synopsis")] <id-5f73796e6f70736973>
+#heading(level: 1)[#"Synopsis"] <id-5f73796e6f70736973>
 
-#text("deferred-code")
+#"deferred-code"
 
-#heading(level: 1)[#text("Description")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
 #raw(block: true, "P01 © ® ™")
 
@@ -103,7 +103,7 @@
 
 #raw(block: true, "P07 (C) (R) (TM) ... word--word © ® ™")
 
-#text("P08 ")#text("©")#text(" ")#text("…")#text(" don")#text("’")#text("t word")#text("—​")#text("word")#text(" and (C).")
+#"P08 "#"©"#" "#"…"#" don"#"’"#"t word"#"—​"#"word"#" and (C)."
 
 #{
   // Slice highlighted text without discarding its syntax styles.
@@ -192,7 +192,7 @@
 #raw(block: true, "P15 © ® ™ (1)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Deferred replacements retain callout numbering.")],
+[#"(1)"], [#"Deferred replacements retain callout numbering."],
 )
 
-#text("P16 pass:r[")#text("©")#text("] and ")#text("©")#text(".")
+#"P16 pass:r["#"©"#"] and "#"©"#"."

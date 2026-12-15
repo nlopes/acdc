@@ -1,7 +1,7 @@
 #set document(
   title: "Link label brackets",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Link label brackets]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Link label brackets]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,50 +75,50 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Link label brackets")]
+#text(size: 22pt, weight: "bold")[#"Link label brackets"]
 ]
 #v(1em)
 
-#text("Before ")#link("https://example.org")[#text("One ")#text("]")#text(" two")]#text(" after.")
+#"Before "#link("https://example.org")[#"One "#"]"#" two"]#" after."
 
-#text("Before ")#link("https://example.org")[#text("One ")#text("]")#text(" two")]#text(" and ")#link("mailto:test@example.org")[#text("Mail ")#text("]")#text(" label")]#text(".")
+#"Before "#link("https://example.org")[#"One "#"]"#" two"]#" and "#link("mailto:test@example.org")[#"Mail "#"]"#" label"]#"."
 
-#link("guide.html")[#text("Relative ")#text("]")#text(" label")]
+#link("guide.html")[#"Relative "#"]"#" label"]
 
-#link("https://example.org")[#strong[#text("Bold ")#text("]")#text(" label")]#text(" and ")#emph[#text("italic")]]
+#link("https://example.org")[#strong[#"Bold "#"]"#" label"]#" and "#emph[#"italic"]]
 
-#text(fill: rgb("#006000"))[#link("https://example.org")[#text("Label ")#text("]")#text(" tail")]]
+#text(fill: rgb("#006000"))[#link("https://example.org")[#"Label "#"]"#" tail"]]
 
-#text(fill: rgb("#006000"))[#link("https://example.org")[#text("Quoted ")#text("]")#text(" label")]]
+#text(fill: rgb("#006000"))[#link("https://example.org")[#"Quoted "#"]"#" label"]]
 
-#text(fill: rgb("#006000"))[#link("https://example.org")[#text("Quoted ")#text("]")#text(" label")]]
+#text(fill: rgb("#006000"))[#link("https://example.org")[#"Quoted "#"]"#" label"]]
 
-#link("https://example.org")[#text("Window ")#text("]")#text(" label")]
+#link("https://example.org")[#"Window "#"]"#" label"]
 
-#text("α ")#link("https://example.org")[#text("é ")#text("]")#text(" café")]#text(" ω.")
+#"α "#link("https://example.org")[#"é "#"]"#" café"]#" ω."
 
-#link("https://example.org")[#text("Line ")#text("]")#text(" two")]
+#link("https://example.org")[#"Line "#"]"#" two"]
 
-#link("https://example.org")[#text("Expanded ")#text("]")#text(" tail")]
+#link("https://example.org")[#"Expanded "#"]"#" tail"]
 
-#link("https://example.org")[#text("Comma, ")#text("]")#text(" label")]
+#link("https://example.org")[#"Comma, "#"]"#" label"]
 
-#link("https://example.org")[#text("]")#text("first")]#text(" and ")#link("https://example.org")[#text("]")]#text(".")
+#link("https://example.org")[#"]"#"first"]#" and "#link("https://example.org")[#"]"]#"."
 
-#link("https://example.org")[#text("One ")#text("]")#text("]")#text(" two")]
+#link("https://example.org")[#"One "#"]"#"]"#" two"]
 
-#link("https://example.org")[#text("One [two")#text("]")#text(" three")]
+#link("https://example.org")[#"One [two"#"]"#" three"]
 
-#link("https://example.org")[#text("One ")#text("]")#text(" two")]#text(" ")#link("https://example.org")[#text("One ")#text("\\]")#text(" two")]#text(" ")#link("https://example.org")[#text("One ")#text("\\\\]")#text(" two")]#text(" ")#link("https://example.org")[#text("One ")#text("\\\\\\]")#text(" two")]
+#link("https://example.org")[#"One "#"]"#" two"]#" "#link("https://example.org")[#"One "#"\\]"#" two"]#" "#link("https://example.org")[#"One "#"\\\\]"#" two"]#" "#link("https://example.org")[#"One "#"\\\\\\]"#" two"]
 
-#text("Unfinished: ")#text("link:https://example.org")#text("[Label \\] tail.")
+#"Unfinished: "#"link:https://example.org"#"[Label \\] tail."
 
-#text("Escaped: \\")#link("https://example.org")[#text("One ")#text("]")#text(" two")]#text(".")
+#"Escaped: \\"#link("https://example.org")[#"One "#"]"#" two"]#"."
 
-#text("Control: ")#link("https://example.org")[#text("Plain")]#text(" and ")#link("https://example.org")[#text("One [two] three")]#text(".")
+#"Control: "#link("https://example.org")[#"Plain"]#" and "#link("https://example.org")[#"One [two] three"]#"."
 
-#link("https://example.org")[#text("One ")#text("]")#text(" ")#metadata(none)<__indexterm-1>#text("term")#text(" two")]
+#link("https://example.org")[#"One "#"]"#" "#metadata(none)<__indexterm-1>#"term"#" two"]
 
-#link("https://example.org")[#text("One ")#text("]")#text(" ")#counter(footnote).update(0)#footnote[#text("Note body.")]<id-666f6f746e6f74653a6e6f7465>#text(" two")]
+#link("https://example.org")[#"One "#"]"#" "#counter(footnote).update(0)#footnote[#"Note body."]<id-666f6f746e6f74653a6e6f7465>#" two"]
 
-#text("Reuse ")#footnote(<id-666f6f746e6f74653a6e6f7465>)#text(".")
+#"Reuse "#footnote(<id-666f6f746e6f74653a6e6f7465>)#"."

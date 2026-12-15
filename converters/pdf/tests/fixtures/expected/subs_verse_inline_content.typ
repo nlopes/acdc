@@ -1,7 +1,7 @@
 #set document(
   title: "verse-subs(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[verse-subs(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[verse-subs(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,30 +75,30 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("verse-subs(1)")]
+#text(size: 22pt, weight: "bold")[#"verse-subs(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("verse-subs - explicit verse substitutions")
+#"verse-subs - explicit verse substitutions"
 
-#heading(level: 1)[#text("Description")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
-#blocktitle[#text("S01 Normal title ")#text("©")]
-#verse[#text("S01 *Bold* {value} (C) link:https://example.org/inactive[Inactive].\n  S02 literal indent.")]
+#blocktitle[#"S01 Normal title "#"©"]
+#verse[#"S01 *Bold* {value} (C) link:https://example.org/inactive[Inactive].\n  S02 literal indent."]
 
-#blocktitle[#text("S03 Normal title ")#text("©")]
-#verse[#text("S03 *Bold* {value} (C) footnote:[Inactive].\n  S04 literal indent.\n\nS05 final line.")]
+#blocktitle[#"S03 Normal title "#"©"]
+#verse[#"S03 *Bold* {value} (C) footnote:[Inactive].\n  S04 literal indent.\n\nS05 final line."]
 
-#verse[#text("S06 ")#strong[#text("Bold")]#text(" expanded (C).\n  S07 ")#link("https://example.org/control")[#text("Control (R)")]#text(".")]
+#verse[#"S06 "#strong[#"Bold"]#" expanded (C).\n  S07 "#link("https://example.org/control")[#"Control (R)"]#"."]
 
-#verse[#text("S08 ")#strong[#text("Bold")]#text(" expanded (C).\n  S09 ")#text("™")#text(" and ")#text("(R)")#text(".")]
+#verse[#"S08 "#strong[#"Bold"]#" expanded (C).\n  S09 "#"™"#" and "#"(R)"#"."]
 
-#verse[#text("S10 ")#strong[#text("Bold")]#text(" {value} (C).\n  S11 ")#emph[#text("italic")]#text(" footnote:[Inactive].")]
+#verse[#"S10 "#strong[#"Bold"]#" {value} (C).\n  S11 "#emph[#"italic"]#" footnote:[Inactive]."]
 
-#verse[#text("S12 *Bold* {value} ")#text("©")#text(".\n  S13 ")#text("®")#text(" footnote:[Inactive].")]
+#verse[#"S12 *Bold* {value} "#"©"#".\n  S13 "#"®"#" footnote:[Inactive]."]
 
-#verse[#text("S14 ")#strong[#text("Bold")]#text(" expanded ")#text("©")#text(" ")#text("(R)")#text(".\n  S15 hard break")#linebreak()#text("    S16 after break.")]
+#verse[#"S14 "#strong[#"Bold"]#" expanded "#"©"#" "#"(R)"#".\n  S15 hard break"#linebreak()#"    S16 after break."]
 
-#text("After ")#text("©")#text(", ")#strong[#text("bold")]#text(", and ordinary wrapped prose.")
+#"After "#"©"#", "#strong[#"bold"]#", and ordinary wrapped prose."

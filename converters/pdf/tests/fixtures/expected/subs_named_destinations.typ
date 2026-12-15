@@ -1,7 +1,7 @@
 #set document(
   title: "named-contexts(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[named-contexts(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[named-contexts(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,11 +75,11 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("named-contexts(1)")]
+#text(size: 22pt, weight: "bold")[#"named-contexts(1)"]
 ]
 #v(1em)
 
-#heading(outlined: false, bookmarked: false)[#text("Table of Contents")]
+#heading(outlined: false, bookmarked: false)[#"Table of Contents"]
 #let _acdc_toc_entry(target, depth, body) = context {
   link(
     target,
@@ -95,23 +95,23 @@
     ),
   )
 }
-#_acdc_toc_entry(<id-5f6e616d65>, 0, [#text("Name")])
-#_acdc_toc_entry(<id-5f6465736372697074696f6e>, 0, [#text("Description")])
-#_acdc_toc_entry(<id-5f636f706965645f7469746c65>, 1, [#text("Copied ")#text("Title")])
-#_acdc_toc_entry(<id-5f7265666572656e636573>, 0, [#text("References")])
+#_acdc_toc_entry(<id-5f6e616d65>, 0, [#"Name"])
+#_acdc_toc_entry(<id-5f6465736372697074696f6e>, 0, [#"Description"])
+#_acdc_toc_entry(<id-5f636f706965645f7469746c65>, 1, [#"Copied "#"Title"])
+#_acdc_toc_entry(<id-5f7265666572656e636573>, 0, [#"References"])
 #pagebreak()
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("named-contexts - PDF destination ownership")
+#"named-contexts - PDF destination ownership"
 
-#heading(level: 1)[#text("Description")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
-#text("P01 Body content.")
+#"P01 Body content."
 
-#heading(level: 2)[#text("Copied ")#metadata(none)<id-68656164696e672d746172676574>#text("Title")] <id-5f636f706965645f7469746c65>
+#heading(level: 2)[#"Copied "#metadata(none)<id-68656164696e672d746172676574>#"Title"] <id-5f636f706965645f7469746c65>
 
-#text("P02 Heading body.")
+#"P02 Heading body."
 
 #{
   // Slice highlighted text without discarding its syntax styles.
@@ -151,10 +151,10 @@
   show raw.line: line => code-links(line)
   raw(block: true, "P03 xy.")
 }
-#text("P04 anchor:disabled[]Literal target.")
+#"P04 anchor:disabled[]Literal target."
 
-#text("P05 [#not-formatted]*Literal formatting*.")
+#"P05 [#not-formatted]*Literal formatting*."
 
-#heading(level: 1)[#text("References")] <id-5f7265666572656e636573>
+#heading(level: 1)[#"References"] <id-5f7265666572656e636573>
 
-#text("P06 See ")#context link(query(<id-68656164696e672d746172676574>).first().location())[#text("Heading")]#text(" and ")#context link(query(<id-636f64652d746172676574>).first().location())[#text("Code")]#text(".")
+#"P06 See "#context link(query(<id-68656164696e672d746172676574>).first().location())[#"Heading"]#" and "#context link(query(<id-636f64652d746172676574>).first().location())[#"Code"]#"."

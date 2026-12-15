@@ -1,7 +1,7 @@
 #set document(
   title: "Included references",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Included references]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Included references]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,14 +75,14 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Included references")]
+#text(size: 22pt, weight: "bold")[#"Included references"]
 ]
 #v(1em)
 
-#text(size: 1.25em)[#text("Forward: ")#context link(query(<id-696e636c756465642d746172676574>).first().location())[#text("Section 1")]#text(" and ")#context link(query(<id-696e636c756465642d746172676574>).first().location())[#text("Section 1")]#text(". Explicit: ")#context link(query(<id-646f747465642e6964>).first().location())[#text("Custom ")#strong[#text("label")]]#text(". External same ID: ")#link("other.pdf#included-target")[#text("other.pdf")]#text(". Missing local: ")#text("[missing.id]")#text(". URL: ")#link("https://example.org/other.pdf#included-target")[#text("External")]#text(".")]
+#text(size: 1.25em)[#"Forward: "#context link(query(<id-696e636c756465642d746172676574>).first().location())[#"Section 1"]#" and "#context link(query(<id-696e636c756465642d746172676574>).first().location())[#"Section 1"]#". Explicit: "#context link(query(<id-646f747465642e6964>).first().location())[#"Custom "#strong[#"label"]]#". External same ID: "#link("other.pdf#included-target")[#"other.pdf"]#". Missing local: "#"[missing.id]"#". URL: "#link("https://example.org/other.pdf#included-target")[#"External"]#"."]
 
-#heading(level: 1)[#text("1. ")#text("Included target")] <id-696e636c756465642d746172676574>
+#heading(level: 1)[#"1. "#"Included target"] <id-696e636c756465642d746172676574>
 
-#text("Target content with ")#metadata(none)<id-646f747465642e6964>#text("an anchor.")
+#"Target content with "#metadata(none)<id-646f747465642e6964>#"an anchor."
 
-#text("Backward: ")#context link(query(<id-696e636c756465642d746172676574>).first().location())[#text("Section 1")]#text(".")
+#"Backward: "#context link(query(<id-696e636c756465642d746172676574>).first().location())[#"Section 1"]#"."

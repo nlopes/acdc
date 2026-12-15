@@ -1,7 +1,7 @@
 #set document(
   title: "char-refs(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[char-refs(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[char-refs(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,69 +75,69 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("char-refs(1)")]
+#text(size: 22pt, weight: "bold")[#"char-refs(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("NAME")] <id-5f6e616d65>
+#heading(level: 1)[#"NAME"] <id-5f6e616d65>
 
-#text("char-refs - passthrough character references")
+#"char-refs - passthrough character references"
 
-#heading(level: 1)[#text("SYNOPSIS")] <id-5f73796e6f70736973>
+#heading(level: 1)[#"SYNOPSIS"] <id-5f73796e6f70736973>
 
-#text("Character references follow substitution order.")
+#"Character references follow substitution order."
 
-#heading(level: 1)[#text("DESCRIPTION")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"DESCRIPTION"] <id-5f6465736372697074696f6e>
 
-#text("P01 ")#text("©")#text(" ")#text("©")#text(" ")#text("©")#text(" ")#text("©")
+#"P01 "#"©"#" "#"©"#" "#"©"#" "#"©"
 
-#text("P02 ")#text("&#169;")#text(" ")#text("&#xA9;")#text(" ")#text("&#000169;")#text(" ")#text("&#x000A9;")
+#"P02 "#"&#169;"#" "#"&#xA9;"#" "#"&#000169;"#" "#"&#x000A9;"
 
-#text("P03 ")#text("©")#text(" ")#text("<")#text("tag")#text(">")#text(" ")#text("&")
+#"P03 "#"©"#" "#"<"#"tag"#">"#" "#"&"
 
-#text("P04 ")#text("&#169;")#text(" ")#text("<")#text("tag")#text(">")#text(" ")#text("&")
+#"P04 "#"&#169;"#" "#"<"#"tag"#">"#" "#"&"
 
-#text("P05 ")#text("&#169;")#text(" \\")#text("&#169;")#text(" \\\\")#text("&#169;")
+#"P05 "#"&#169;"#" \\"#"&#169;"#" \\\\"#"&#169;"
 
-#text("P06 ")#text("&#169;")#text(" \\")#text("&#169;")
+#"P06 "#"&#169;"#" \\"#"&#169;"
 
-#text("P07 ")#text("&#9;")#text(" ")#text("&#x9;")#text(" ")#text("&#0000169;")#text(" ")#text("&#X00A9;")#text(" ")#text("&#x0000A9;")#text(" ")#text("&#bad;")#text(" ")#text("&a;")#text(" ")#text("&ab123;")#text(" ")#text("&ab1c;")
+#"P07 "#"&#9;"#" "#"&#x9;"#" "#"&#0000169;"#" "#"&#X00A9;"#" "#"&#x0000A9;"#" "#"&#bad;"#" "#"&a;"#" "#"&ab123;"#" "#"&ab1c;"
 
-#text("P08 ")#text("&#169; &lt;tag&gt; &amp;")
+#"P08 "#"&#169; &lt;tag&gt; &amp;"
 
-#text("P09 ")#text("©")
+#"P09 "#"©"
 
-#text("P10 ")#text("&#169;")#text(" ")#text("&lt;")#text("tag")#text("&gt;")#text(" ")#text("&amp;")
+#"P10 "#"&#169;"#" "#"&lt;"#"tag"#"&gt;"#" "#"&amp;"
 
-#text("P11 ")#text("©")
+#"P11 "#"©"
 
-#text("P12 ")#text("©")
+#"P12 "#"©"
 
-#text("P13 ")#text("©")
+#"P13 "#"©"
 
-#text("P14 ")#text("©")
+#"P14 "#"©"
 
-#text("P15 ")#text("&#169;")
+#"P15 "#"&#169;"
 
-#text("P16 ")#text("©")
+#"P16 "#"©"
 
-#text("P17 ")#strong[#text("©")]
+#"P17 "#strong[#"©"]
 
-#text("P18 ")#text("pass:q,c,r[*&#169;*]")
+#"P18 "#"pass:q,c,r[*&#169;*]"
 
-#text("P19 ")#link("https://example.org")[#text("https://example.org")]#text("[")#text("©")#text("]")
+#"P19 "#link("https://example.org")[#"https://example.org"]#"["#"©"#"]"
 
-#text("P20 ")#text("pass:m,c,r[https://example.org[&#169;]")#text("]")
+#"P20 "#"pass:m,c,r[https://example.org[&#169;]"#"]"
 
-#text("P21 ")#text("café ")#text("©")#text("Ω ")#text("©")#text("©")
+#"P21 "#"café "#"©"#"Ω "#"©"#"©"
 
-#text("P22 ")#text("©")#text(" — ")#text("tail")
+#"P22 "#"©"#" — "#"tail"
 
-#text("P23 ")#text("head")#text(" — ")#text("©")
+#"P23 "#"head"#" — "#"©"
 
-#text("P24 ")#text("&amp;#169;")#text(" ")#text("&amp;")
+#"P24 "#"&amp;#169;"#" "#"&amp;"
 
-#text("P25 ")#text("&amp;#169;")
+#"P25 "#"&amp;#169;"
 
 #raw(block: true, "C01 © <tag> &\nC02 &#169; <tag> &\nC03 &#169; \\&#169;\nC04 &#9; &#x9; &#0000169; &#X00A9;")
 

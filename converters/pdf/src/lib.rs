@@ -549,6 +549,9 @@ impl Converter {
             visitor.register_heading_index_term(traversal, term)
         })?;
         preamble::write(&mut visitor.writer, config.theme, config.emit_options);
+        if preparation.has_tables {
+            write_table_strokes(&mut visitor.writer, config.theme);
+        }
         if preparation.has_unbreakable_blocks {
             visitor.writer.write_raw_markup(UNBREAKABLE_HELPER);
         }
@@ -1105,6 +1108,21 @@ fn code_wrap_columns(
         .clamp(20.0, 160.0) as usize
 }
 
+fn write_table_strokes(writer: &mut Writer, theme: &Theme) {
+    let table = &theme.table;
+    writer.write_raw_markup("#let _acdc_table_color = rgb(");
+    writer.write_string_literal(&table.border_color);
+    writer.write_raw_markup(")\n");
+    let _ = writeln!(
+        writer,
+        "#let _acdc_border = {}pt + _acdc_table_color
+#let _acdc_divider = {}pt + _acdc_table_color
+#let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
+#let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)",
+        table.border_width_pt, table.header_divider_width_pt,
+    );
+}
+
 fn write_autofit_helper(writer: &mut Writer, theme: &Theme) {
     let code_measure_size = theme.typography.code_size_em / TYPST_RAW_SIZE_EM;
     let minimum_scale = theme.typography.code_min_size_em / theme.typography.code_size_em;
@@ -1325,6 +1343,7 @@ struct PdfPreparation<'doc> {
     image_icons: Vec<ImageIconReference>,
     unsupported_font_icons: Vec<UnsupportedFontIcon>,
     has_index_terms: bool,
+    has_tables: bool,
     has_unbreakable_blocks: bool,
     has_autofit_blocks: bool,
     needs_admonition_label_helper: bool,
@@ -1529,6 +1548,7 @@ impl<'doc> BlockVisitor<'doc> for PreparationVisitor<'doc> {
             BlockKind::DelimitedSidebar(block) => traversal.visit_blocks(self, block.blocks())?,
             BlockKind::Admonition(block) => traversal.visit_blocks(self, block.blocks())?,
             BlockKind::DelimitedTable(table) => {
+                self.preparation.has_tables = true;
                 for row in table
                     .header()
                     .into_iter()
@@ -2795,7 +2815,7 @@ mod tests {
 
         let typst = converter.convert_to_typst_source(parsed.document(), &mut diagnostics)?;
 
-        assert!(!typst.contains("#heading(level: 1)[#text(\"Hidden Index\")]"));
+        assert!(!typst.contains("#heading(level: 1)[#\"Hidden Index\"]"));
         assert!(typst.contains(&format!(
             "#metadata(none) <{}>",
             encode_label("_hidden_index")
@@ -2838,20 +2858,22 @@ mod tests {
         );
         assert!(
             typst.contains(&format!(
-                "#place[#hide[#heading(level: 1)[#text(\"1. \")#text(\"Hidden \")#strong[#text(\"Section\")]] <{label}>]]"
+                "#place[#hide[#heading(level: 1)[#\"1. \"#\"Hidden \"#strong[#\"Section\"]] <{label}>]]"
             )),
             "{typst}"
         );
         assert!(
-            !typst.contains(&format!("\n#heading(level: 1)[#text(\"1. \")#text(\"Hidden \")#strong[#text(\"Section\")]] <{label}>")),
+            !typst.contains(&format!(
+                "\n#heading(level: 1)[#\"1. \"#\"Hidden \"#strong[#\"Section\"]] <{label}>"
+            )),
             "{typst}"
         );
         assert!(
-            typst.contains("#heading(level: 2)[#text(\"1.1. \")#text(\"Child Section\")]"),
+            typst.contains("#heading(level: 2)[#\"1.1. \"#\"Child Section\"]"),
             "{typst}"
         );
         assert!(
-            typst.contains("#heading(level: 2, outlined: false)[#text(\"Visible Discrete\")]"),
+            typst.contains("#heading(level: 2, outlined: false)[#\"Visible Discrete\"]"),
             "{typst}"
         );
 
@@ -2892,19 +2914,19 @@ mod tests {
         let typst = converter.convert_to_typst_source(parsed.document(), &mut diagnostics)?;
 
         assert!(
-            typst.contains("#text(size: 1.25em)[#text(\"Automatic lead paragraph.\")]"),
+            typst.contains("#text(size: 1.25em)[#\"Automatic lead paragraph.\"]"),
             "{typst}"
         );
         assert!(
-            typst.contains("#text(size: 1.25em)[#text(\"Explicit lead paragraph.\")]"),
+            typst.contains("#text(size: 1.25em)[#\"Explicit lead paragraph.\"]"),
             "{typst}"
         );
         assert!(
-            !typst.contains("#text(size: 1.25em)[#text(\"Second preamble paragraph.\")]"),
+            !typst.contains("#text(size: 1.25em)[#\"Second preamble paragraph.\"]"),
             "{typst}"
         );
         assert!(
-            !typst.contains("#text(size: 1.25em)[#text(\"Normal section paragraph.\")]"),
+            !typst.contains("#text(size: 1.25em)[#\"Normal section paragraph.\"]"),
             "{typst}"
         );
         assert!(warnings.is_empty(), "{warnings:?}");
@@ -2927,7 +2949,7 @@ mod tests {
         let typst = converter.convert_to_typst_source(parsed.document(), &mut diagnostics)?;
 
         assert!(
-            !typst.contains("#text(size: 1.25em)[#text(\"Role prevents automatic lead.\")]"),
+            !typst.contains("#text(size: 1.25em)[#\"Role prevents automatic lead.\"]"),
             "{typst}"
         );
         assert!(warnings.is_empty(), "{warnings:?}");
@@ -3057,12 +3079,12 @@ mod tests {
         let typst = converter.convert_to_typst_source(parsed.document(), &mut diagnostics)?;
 
         assert!(typst.contains(
-            "#text(\"►\u{a0}\")#link(\"media%20library/clips/demo%20episode.mp3\")[#text(\"media%20library/clips/demo%20episode.mp3\")]#text(\" \")#emph[#text(\"(audio)\")]"
+            "#\"►\u{a0}\"#link(\"media%20library/clips/demo%20episode.mp3\")[#\"media%20library/clips/demo%20episode.mp3\"]#\" \"#emph[#\"(audio)\"]"
         ));
         assert!(typst.contains(
-            "#text(\"►\u{a0}\")#link(\"https://example.com/podcast%20episode.mp3\")[#text(\"https://example.com/podcast%20episode.mp3\")]#text(\" \")#emph[#text(\"(audio)\")]"
+            "#\"►\u{a0}\"#link(\"https://example.com/podcast%20episode.mp3\")[#\"https://example.com/podcast%20episode.mp3\"]#\" \"#emph[#\"(audio)\"]"
         ));
-        assert!(typst.contains("#imagecaption[#text(\"Local episode\")]"));
+        assert!(typst.contains("#imagecaption[#\"Local episode\"]"));
         assert_eq!(warnings.len(), 1);
         let warning = warnings
             .first()
@@ -3140,12 +3162,12 @@ mod tests {
         ] {
             assert!(
                 typst.contains(&format!(
-                    "#link(\"{target}\")[#text(\"{target}\")]#text(\" \")#emph[#text(\"({kind})\")]"
+                    "#link(\"{target}\")[#\"{target}\"]#\" \"#emph[#\"({kind})\"]"
                 )),
                 "missing {target} in generated Typst",
             );
         }
-        assert!(typst.contains("#imagecaption[#text(\"Local formats\")]"));
+        assert!(typst.contains("#imagecaption[#\"Local formats\"]"));
         assert_eq!(warnings.len(), 1);
         assert_eq!(
             warnings.first().map(|warning| warning.message.as_ref()),
@@ -3215,9 +3237,9 @@ mod tests {
             typst.contains("alt: \"poster file\", destination: \"media%20library/demo.mp4\")"),
             "{typst}",
         );
-        assert!(typst.contains("#imagecaption[#text(\"Poster title\")]"));
+        assert!(typst.contains("#imagecaption[#\"Poster title\"]"));
         assert!(!typst.contains("Figure 1."));
-        assert!(!typst.contains("#text(\"demo.mp4\")"));
+        assert!(!typst.contains("#\"demo.mp4\""));
         assert_eq!(warnings.len(), 1);
         assert_eq!(
             warnings.first().map(|warning| warning.message.as_ref()),
@@ -3380,13 +3402,13 @@ mod tests {
 
         let typst = converter.convert_to_typst_source(parsed.document(), &mut diagnostics)?;
         for expected in [
-            "#link(\"Other.pdf\")[#text(\"Other.pdf\")]".to_string(),
-            "#link(\"Other.pdf\")[#text(\"Other\")]".to_string(),
+            "#link(\"Other.pdf\")[#\"Other.pdf\"]".to_string(),
+            "#link(\"Other.pdf\")[#\"Other\"]".to_string(),
             format!(
-                "#context link(query(<{}>).first().location())[#text(\"Other.adoc\")]",
+                "#context link(query(<{}>).first().location())[#\"Other.adoc\"]",
                 encode_label("_other_adoc")
             ),
-            "#link(\"Foo.pdf#Bar\")[#text(\"Foo.pdf\")]".to_string(),
+            "#link(\"Foo.pdf#Bar\")[#\"Foo.pdf\"]".to_string(),
         ] {
             assert!(
                 typst.contains(&expected),
@@ -3422,10 +3444,7 @@ mod tests {
 
         let typst = converter.convert_to_typst_source(parsed.document(), &mut diagnostics)?;
         let section_label = encode_label("_syntax_highlighting");
-        assert!(
-            typst.contains("#text(\"[Syntax Highlighting]\")"),
-            "{typst}"
-        );
+        assert!(typst.contains("#\"[Syntax Highlighting]\""), "{typst}");
         assert_eq!(
             typst
                 .matches(&format!(
@@ -3494,8 +3513,8 @@ mod tests {
                 count
             );
         }
-        assert_eq!(typst.matches("#text(\"[Target raw Title]\")").count(), 2);
-        assert_eq!(typst.matches("#text(\"[Missing raw Title]\")").count(), 2);
+        assert_eq!(typst.matches("#\"[Target raw Title]\"").count(), 2);
+        assert_eq!(typst.matches("#\"[Missing raw Title]\"").count(), 2);
         assert!(!typst.contains('\u{fffd}'), "{typst}");
 
         let rendered = render_pdf(&typst, &ImageMap::new(), &RenderConfig::default())?;
@@ -3550,10 +3569,10 @@ mod tests {
 
         let typst = converter.convert_to_typst_source(parsed.document(), &mut diagnostics)?;
         for expected in [
-            "#context link(query(<id-7461626c652d746172676574>).first().location())[#text(\"Caption \")#strong[#text(\"bold\")]#text(\" \")#emph[#text(\"italic\")]#text(\" \")#raw(\"mono\")#text(\" Ada\")]",
-            "#context link(query(<id-7461626c652d746172676574>).first().location())[#text(\"Own \")#strong[#text(\"bold\")]#text(\" \")#emph[#text(\"italic\")]#text(\" \")#raw(\"mono\")#text(\" Ada \")#link(\"https://example.com\")[#text(\"link\")]]",
-            "#context link(query(<id-7461626c652d746172676574>).first().location())[#text(\"Table 1\")#text(\", “\")#text(\"Caption \")#strong[#text(\"bold\")]#text(\" \")#emph[#text(\"italic\")]#text(\" \")#raw(\"mono\")#text(\" Ada\")#text(\"”\")]",
-            "#blocktitle[#text(\"Table 1. \")#text(\"Caption \")#strong[#text(\"bold\")]#text(\" \")#emph[#text(\"italic\")]#text(\" \")#raw(\"mono\")#text(\" Ada\")]",
+            "#context link(query(<id-7461626c652d746172676574>).first().location())[#\"Caption \"#strong[#\"bold\"]#\" \"#emph[#\"italic\"]#\" \"#raw(\"mono\")#\" Ada\"]",
+            "#context link(query(<id-7461626c652d746172676574>).first().location())[#\"Own \"#strong[#\"bold\"]#\" \"#emph[#\"italic\"]#\" \"#raw(\"mono\")#\" Ada \"#link(\"https://example.com\")[#\"link\"]]",
+            "#context link(query(<id-7461626c652d746172676574>).first().location())[#\"Table 1\"#\", “\"#\"Caption \"#strong[#\"bold\"]#\" \"#emph[#\"italic\"]#\" \"#raw(\"mono\")#\" Ada\"#\"”\"]",
+            "#blocktitle[#\"Table 1. \"#\"Caption \"#strong[#\"bold\"]#\" \"#emph[#\"italic\"]#\" \"#raw(\"mono\")#\" Ada\"]",
         ] {
             assert!(typst.contains(expected), "expected {expected:?} in {typst}");
         }
@@ -4510,10 +4529,7 @@ mod tests {
             &mut Diagnostics::new(&source, &mut warnings),
         )?;
         for text in ["©", "&", "&unknown;"] {
-            assert!(
-                typst.matches(&format!("#text({text:?})")).count() >= 2,
-                "{typst}"
-            );
+            assert!(typst.matches(&format!("#{text:?}")).count() >= 2, "{typst}");
         }
         assert!(warnings.is_empty(), "{warnings:?}");
         Ok(())

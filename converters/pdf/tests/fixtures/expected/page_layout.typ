@@ -1,7 +1,7 @@
 #set document(
   title: "Page layouts",
 )
-#set page(paper: "a4", margin: (top: 72pt, right: 36pt, bottom: 54pt, left: 18pt), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Page layouts]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (top: 72pt, right: 36pt, bottom: 54pt, left: 18pt), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Page layouts]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -70,48 +70,53 @@
   text(weight: 700, body)
 }
 
+#let _acdc_table_color = rgb("#dddddd")
+#let _acdc_border = 0.5pt + _acdc_table_color
+#let _acdc_divider = 1.25pt + _acdc_table_color
+#let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
+#let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Page layouts")]
+#text(size: 22pt, weight: "bold")[#"Page layouts"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Portrait introduction")] <id-5f706f7274726169745f696e74726f64756374696f6e>
+#heading(level: 1)[#"Portrait introduction"] <id-5f706f7274726169745f696e74726f64756374696f6e>
 
-#text("FirstPageMarker.")
+#"FirstPageMarker."
 
-#text("See ")#context link(query(<id-77696465>).first().location())[#text("Landscape section")]#text(" and ")#context link(query(<id-726573746f726564>).first().location())[#text("Restored portrait")]#text(".")
+#"See "#context link(query(<id-77696465>).first().location())[#"Landscape section"]#" and "#context link(query(<id-726573746f726564>).first().location())[#"Restored portrait"]#"."
 
 #pagebreak(weak: true)
 
 #set page(flipped: true)
 
-#heading(level: 1)[#text("Landscape section")] <id-77696465>
+#heading(level: 1)[#"Landscape section"] <id-77696465>
 
-#text("SecondPageMarker.")
+#"SecondPageMarker."
 
-  - #text("A list on the landscape page.")
+  - #"A list on the landscape page."
 
-#table(columns: (1fr, 2fr), align: (left + top, left + top), stroke: none, table.header(repeat: true, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 1.25pt + rgb("#dddddd"), ))[#tableheader[#text("Column")
+#table(columns: (1fr, 2fr), align: (left + top, left + top), stroke: none, table.header(repeat: true, table.cell(x: 0, y: 0, stroke: _acdc_header_border)[#tableheader[#"Column"
 
-]], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 1.25pt + rgb("#dddddd"), ))[#tableheader[#text("Content")
+]], table.cell(x: 1, y: 0, stroke: _acdc_header_border)[#tableheader[#"Content"
 
-]]), table.cell(x: 0, y: 1, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 1.25pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Layout")
+]]), table.cell(x: 0, y: 1, stroke: _acdc_after_header)[#"Layout"
 
-], table.cell(x: 1, y: 1, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 1.25pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Landscape")
+], table.cell(x: 1, y: 1, stroke: _acdc_after_header)[#"Landscape"
 
 ])
 
 #pagebreak(weak: true)
 
-#heading(level: 1)[#text("Landscape continued")] <id-5f6c616e6473636170655f636f6e74696e756564>
+#heading(level: 1)[#"Landscape continued"] <id-5f6c616e6473636170655f636f6e74696e756564>
 
-#text("ThirdPageMarker.")
+#"ThirdPageMarker."
 
-#text("A plain page break keeps the current layout.")
+#"A plain page break keeps the current layout."
 
 #pagebreak(weak: true)
 
@@ -119,28 +124,28 @@
 
 #set page(flipped: false)
 
-#heading(level: 1)[#text("Restored portrait")] <id-726573746f726564>
+#heading(level: 1)[#"Restored portrait"] <id-726573746f726564>
 
-#text("FourthPageMarker.")
+#"FourthPageMarker."
 
-#text("The layout change replaces the empty page.")
+#"The layout change replaces the empty page."
 
 #pagebreak(weak: true)
 
 #set page(flipped: true)
 
-#heading(level: 1)[#text("Attribute precedence")] <id-5f6174747269627574655f707265636564656e6365>
+#heading(level: 1)[#"Attribute precedence"] <id-5f6174747269627574655f707265636564656e6365>
 
-#text("FifthPageMarker.")
+#"FifthPageMarker."
 
-#text("The layout attribute takes precedence over the role.")
+#"The layout attribute takes precedence over the role."
 
 #pagebreak(weak: true)
 
 #set page(flipped: false)
 
-#heading(level: 1)[#text("Last matching role")] <id-5f6c6173745f6d61746368696e675f726f6c65>
+#heading(level: 1)[#"Last matching role"] <id-5f6c6173745f6d61746368696e675f726f6c65>
 
-#text("SixthPageMarker.")
+#"SixthPageMarker."
 
-#text("The last matching role selects portrait.")
+#"The last matching role selects portrait."

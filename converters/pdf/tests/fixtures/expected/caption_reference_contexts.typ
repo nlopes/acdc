@@ -1,7 +1,7 @@
 #set document(
   title: "Caption and reference contexts",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Caption and reference contexts]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Caption and reference contexts]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -70,60 +70,65 @@
   text(weight: 700, body)
 }
 
+#let _acdc_table_color = rgb("#dddddd")
+#let _acdc_border = 0.5pt + _acdc_table_color
+#let _acdc_divider = 1.25pt + _acdc_table_color
+#let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
+#let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Caption and reference contexts")]
+#text(size: 22pt, weight: "bold")[#"Caption and reference contexts"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Section context")] <id-5f73656374696f6e5f636f6e74657874>
+#heading(level: 1)[#"Section context"] <id-5f73656374696f6e5f636f6e74657874>
 
 #metadata(none) <id-73656374696f6e2d6578616d706c65>
-#blocktitle[#text("Example 1. ")#text("Section example")]
+#blocktitle[#"Example 1. "#"Section example"]
 #examplebox[
-#text("Section body.")
+#"Section body."
 
 ]
 
-#text("Section reference: ")#context link(query(<id-73656374696f6e2d6578616d706c65>).first().location())[#text("Example 1")#text(", “")#text("Section example")#text("”")]#text(".")
+#"Section reference: "#context link(query(<id-73656374696f6e2d6578616d706c65>).first().location())[#"Example 1"#", “"#"Section example"#"”"]#"."
 
-#heading(level: 1)[#text("List context")] <id-5f6c6973745f636f6e74657874>
+#heading(level: 1)[#"List context"] <id-5f6c6973745f636f6e74657874>
 
-  - #block(width: 100%)[#text("List item refers forward to ")#context link(query(<id-6c6973742d6c697374696e67>).first().location())[#text("Listing 1")#text(", “")#text("List listing")#text("”")]#text(".")
+  - #block(width: 100%)[#"List item refers forward to "#context link(query(<id-6c6973742d6c697374696e67>).first().location())[#"Listing 1"#", “"#"List listing"#"”"]#"."
 
 #metadata(none) <id-6c6973742d6c697374696e67>
-#blocktitle[#text("Listing 1. ")#text("List listing")]
+#blocktitle[#"Listing 1. "#"List listing"]
 #raw(block: true, "fn in_list() {}")
 
-#text("List item refers back to ")#context link(query(<id-73656374696f6e2d6578616d706c65>).first().location())[#text("Example 1")#text(", “")#text("Section example")#text("”")]#text(".")
+#"List item refers back to "#context link(query(<id-73656374696f6e2d6578616d706c65>).first().location())[#"Example 1"#", “"#"Section example"#"”"]#"."
 
   ]
 
-#text("After list: ")#context link(query(<id-6c6973742d6c697374696e67>).first().location())[#text("Listing 1")#text(", “")#text("List listing")#text("”")]#text(".")
+#"After list: "#context link(query(<id-6c6973742d6c697374696e67>).first().location())[#"Listing 1"#", “"#"List listing"#"”"]#"."
 
-#heading(level: 1)[#text("Table-cell context")] <id-5f7461626c655f63656c6c5f636f6e74657874>
+#heading(level: 1)[#"Table-cell context"] <id-5f7461626c655f63656c6c5f636f6e74657874>
 
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Cell refers forward to ")#context link(query(<id-63656c6c2d6578616d706c65>).first().location())[#text("Example 2")#text(", “")#text("Cell example")#text("”")]#text(".")
+#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Cell refers forward to "#context link(query(<id-63656c6c2d6578616d706c65>).first().location())[#"Example 2"#", “"#"Cell example"#"”"]#"."
 
 #metadata(none) <id-63656c6c2d6578616d706c65>
-#blocktitle[#text("Example 2. ")#text("Cell example")]
+#blocktitle[#"Example 2. "#"Cell example"]
 #examplebox[
-#text("Cell example body.")
+#"Cell example body."
 
 ]
 
-#text("Cell refers back to ")#context link(query(<id-73656374696f6e2d6578616d706c65>).first().location())[#text("Example 1")#text(", “")#text("Section example")#text("”")]#text(".")
+#"Cell refers back to "#context link(query(<id-73656374696f6e2d6578616d706c65>).first().location())[#"Example 1"#", “"#"Section example"#"”"]#"."
 
 ])
 
-#text("After table: ")#context link(query(<id-63656c6c2d6578616d706c65>).first().location())[#text("Example 2")#text(", “")#text("Cell example")#text("”")]#text(".")
+#"After table: "#context link(query(<id-63656c6c2d6578616d706c65>).first().location())[#"Example 2"#", “"#"Cell example"#"”"]#"."
 
-#heading(level: 1)[#text("Multi-page context")] <id-5f6d756c74695f706167655f636f6e74657874>
+#heading(level: 1)[#"Multi-page context"] <id-5f6d756c74695f706167655f636f6e74657874>
 
-#text("Forward across pages: ")#context link(query(<id-706167652d7461626c65>).first().location())[#text("Table 1")#text(", “")#text("Page table")#text("”")]#text(".")
+#"Forward across pages: "#context link(query(<id-706167652d7461626c65>).first().location())[#"Table 1"#", “"#"Page table"#"”"]#"."
 
 #pagebreak(weak: true)
 
@@ -131,12 +136,12 @@
 #metadata(none) <id-706167652d7461626c65>
 ]
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 1. ")#text("Page table")]
+#blocktitle[#"Table 1. "#"Page table"]
 ]
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Page target")
+#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Page target"
 
 ])
 
 #pagebreak(weak: true)
 
-#text("Backward across pages: ")#context link(query(<id-706167652d7461626c65>).first().location())[#text("Table 1")#text(", “")#text("Page table")#text("”")]#text(".")
+#"Backward across pages: "#context link(query(<id-706167652d7461626c65>).first().location())[#"Table 1"#", “"#"Page table"#"”"]#"."

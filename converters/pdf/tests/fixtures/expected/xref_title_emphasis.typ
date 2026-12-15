@@ -1,7 +1,7 @@
 #set document(
   title: "Reference title emphasis",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Reference title emphasis]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Reference title emphasis]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -70,12 +70,17 @@
   text(weight: 700, body)
 }
 
+#let _acdc_table_color = rgb("#dddddd")
+#let _acdc_border = 0.5pt + _acdc_table_color
+#let _acdc_divider = 1.25pt + _acdc_table_color
+#let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
+#let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #page(header: none, footer: none)[
 #v(30%)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Reference title emphasis")]
+#text(size: 22pt, weight: "bold")[#"Reference title emphasis"]
 ]
 ]
 
@@ -83,56 +88,56 @@
 #counter(page).update(1)
 #pagebreak(weak: true)
 
-#heading(level: 1)[#text("Preface")] <id-5f70726566616365>
+#heading(level: 1)[#"Preface"] <id-5f70726566616365>
 
-#text("Default: ")#context link(query(<id-63686170746572>).first().location())[#text("Chapter ")#strong[#text("bold")]]#text("; ")#context link(query(<id-706c61696e>).first().location())[#text("Unnumbered chapter")]#text("; ")#context link(query(<id-617070656e646978>).first().location())[#text("Appendix")]#text(".")
+#"Default: "#context link(query(<id-63686170746572>).first().location())[#"Chapter "#strong[#"bold"]]#"; "#context link(query(<id-706c61696e>).first().location())[#"Unnumbered chapter"]#"; "#context link(query(<id-617070656e646978>).first().location())[#"Appendix"]#"."
 
-#text("Basic: ")#context link(query(<id-63686170746572>).first().location())[#emph[#text("Chapter ")#strong[#text("bold")]]]#text("; ")#context link(query(<id-706c61696e>).first().location())[#emph[#text("Unnumbered chapter")]]#text("; ")#context link(query(<id-617070656e646978>).first().location())[#emph[#text("Appendix")]]#text(".")
+#"Basic: "#context link(query(<id-63686170746572>).first().location())[#emph[#"Chapter "#strong[#"bold"]]]#"; "#context link(query(<id-706c61696e>).first().location())[#emph[#"Unnumbered chapter"]]#"; "#context link(query(<id-617070656e646978>).first().location())[#emph[#"Appendix"]]#"."
 
-#text("Short: ")#context link(query(<id-63686170746572>).first().location())[#text("Chapter 1")]#text("; ")#context link(query(<id-706c61696e>).first().location())[#emph[#text("Unnumbered chapter")]]#text("; ")#context link(query(<id-617070656e646978>).first().location())[#text("Appendix A")]#text(".")
+#"Short: "#context link(query(<id-63686170746572>).first().location())[#"Chapter 1"]#"; "#context link(query(<id-706c61696e>).first().location())[#emph[#"Unnumbered chapter"]]#"; "#context link(query(<id-617070656e646978>).first().location())[#"Appendix A"]#"."
 
-#text("Full: ")#context link(query(<id-63686170746572>).first().location())[#text("Chapter 1")#text(", ")#emph[#text("Chapter ")#strong[#text("bold")]]]#text("; ")#context link(query(<id-706c61696e>).first().location())[#emph[#text("Unnumbered chapter")]]#text("; ")#context link(query(<id-617070656e646978>).first().location())[#text("Appendix A")#text(", ")#emph[#text("Appendix")]]#text(".")
+#"Full: "#context link(query(<id-63686170746572>).first().location())[#"Chapter 1"#", "#emph[#"Chapter "#strong[#"bold"]]]#"; "#context link(query(<id-706c61696e>).first().location())[#emph[#"Unnumbered chapter"]]#"; "#context link(query(<id-617070656e646978>).first().location())[#"Appendix A"#", "#emph[#"Appendix"]]#"."
 
-#text("Fallback: ")#context link(query(<id-63686170746572>).first().location())[#emph[#text("Chapter ")#strong[#text("bold")]]]#text("; ")#context link(query(<id-63686170746572>).first().location())[#emph[#text("Chapter ")#strong[#text("bold")]]]#text(".")
+#"Fallback: "#context link(query(<id-63686170746572>).first().location())[#emph[#"Chapter "#strong[#"bold"]]]#"; "#context link(query(<id-63686170746572>).first().location())[#emph[#"Chapter "#strong[#"bold"]]]#"."
 
-#text("Explicit: ")#context link(query(<id-63686170746572>).first().location())[#text("Custom ")#strong[#text("label")]]#text("; ")#context link(query(<id-6c6162656c6c6564>).first().location())[#text("Reference ")#strong[#text("label")]]#text(".")
+#"Explicit: "#context link(query(<id-63686170746572>).first().location())[#"Custom "#strong[#"label"]]#"; "#context link(query(<id-6c6162656c6c6564>).first().location())[#"Reference "#strong[#"label"]]#"."
 
-#text("Document basic: ")#context link(query(<id-63686170746572>).first().location())[#emph[#text("Chapter ")#strong[#text("bold")]]]#text("; ")#context link(query(<id-706c61696e>).first().location())[#emph[#text("Unnumbered chapter")]]#text("; ")#context link(query(<id-617070656e646978>).first().location())[#emph[#text("Appendix")]]#text("; ")#context link(query(<id-73656374696f6e>).first().location())[#text("Ordinary section")]#text("; ")#context link(query(<id-6c6162656c6c6564>).first().location())[#text("Reference ")#strong[#text("label")]]#text(".")
+#"Document basic: "#context link(query(<id-63686170746572>).first().location())[#emph[#"Chapter "#strong[#"bold"]]]#"; "#context link(query(<id-706c61696e>).first().location())[#emph[#"Unnumbered chapter"]]#"; "#context link(query(<id-617070656e646978>).first().location())[#emph[#"Appendix"]]#"; "#context link(query(<id-73656374696f6e>).first().location())[#"Ordinary section"]#"; "#context link(query(<id-6c6162656c6c6564>).first().location())[#"Reference "#strong[#"label"]]#"."
 
-#text("Document note.")#counter(footnote).update(0)#footnote[#context link(query(<id-63686170746572>).first().location())[#emph[#text("Chapter ")#strong[#text("bold")]]]#text(".")]
+#"Document note."#counter(footnote).update(0)#footnote[#context link(query(<id-63686170746572>).first().location())[#emph[#"Chapter "#strong[#"bold"]]]#"."]
 
-#text("Script: ")#super[#context link(query(<id-63686170746572>).first().location())[#emph[#text("Chapter ")#strong[#text("bold")]]]]#text(".")
+#"Script: "#super[#context link(query(<id-63686170746572>).first().location())[#emph[#"Chapter "#strong[#"bold"]]]]#"."
 
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Table")
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Table"
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#context link(query(<id-63686170746572>).first().location())[#emph[#text("Chapter ")#strong[#text("bold")]]]
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#context link(query(<id-63686170746572>).first().location())[#emph[#"Chapter "#strong[#"bold"]]]
 
 ])
 
-#text("Document short: ")#context link(query(<id-706c61696e>).first().location())[#emph[#text("Unnumbered chapter")]]#text("; ")#context link(query(<id-63686170746572>).first().location())[#emph[#text("Chapter ")#strong[#text("bold")]]]#text(".")
+#"Document short: "#context link(query(<id-706c61696e>).first().location())[#emph[#"Unnumbered chapter"]]#"; "#context link(query(<id-63686170746572>).first().location())[#emph[#"Chapter "#strong[#"bold"]]]#"."
 
-#text("Document full: ")#context link(query(<id-706c61696e>).first().location())[#emph[#text("Unnumbered chapter")]]#text("; ")#context link(query(<id-63686170746572>).first().location())[#text("Chapter 1")#text(", ")#emph[#text("Chapter ")#strong[#text("bold")]]]#text("; ")#context link(query(<id-617070656e646978>).first().location())[#emph[#text("Appendix")]]#text(".")
+#"Document full: "#context link(query(<id-706c61696e>).first().location())[#emph[#"Unnumbered chapter"]]#"; "#context link(query(<id-63686170746572>).first().location())[#"Chapter 1"#", "#emph[#"Chapter "#strong[#"bold"]]]#"; "#context link(query(<id-617070656e646978>).first().location())[#emph[#"Appendix"]]#"."
 
-#text("Unset: ")#context link(query(<id-63686170746572>).first().location())[#text("Chapter ")#strong[#text("bold")]]#text("; ")#context link(query(<id-706c61696e>).first().location())[#text("Unnumbered chapter")]#text("; ")#context link(query(<id-617070656e646978>).first().location())[#text("Appendix")]#text(".")
+#"Unset: "#context link(query(<id-63686170746572>).first().location())[#"Chapter "#strong[#"bold"]]#"; "#context link(query(<id-706c61696e>).first().location())[#"Unnumbered chapter"]#"; "#context link(query(<id-617070656e646978>).first().location())[#"Appendix"]#"."
 
-#text("Empty: ")#context link(query(<id-63686170746572>).first().location())[#emph[#text("Chapter ")#strong[#text("bold")]]]#text("; ")#context link(query(<id-706c61696e>).first().location())[#emph[#text("Unnumbered chapter")]]#text("; ")#context link(query(<id-617070656e646978>).first().location())[#emph[#text("Appendix")]]#text(".")
+#"Empty: "#context link(query(<id-63686170746572>).first().location())[#emph[#"Chapter "#strong[#"bold"]]]#"; "#context link(query(<id-706c61696e>).first().location())[#emph[#"Unnumbered chapter"]]#"; "#context link(query(<id-617070656e646978>).first().location())[#emph[#"Appendix"]]#"."
 
-#text("Unknown: ")#context link(query(<id-63686170746572>).first().location())[#emph[#text("Chapter ")#strong[#text("bold")]]]#text("; ")#context link(query(<id-706c61696e>).first().location())[#emph[#text("Unnumbered chapter")]]#text("; ")#context link(query(<id-617070656e646978>).first().location())[#emph[#text("Appendix")]]#text(".")
-
-#pagebreak(weak: true)
-
-#heading(level: 1)[#text("Chapter 1. ")#text("Chapter ")#strong[#text("bold")]] <id-63686170746572>
-
-#heading(level: 2)[#text("1.1. ")#text("Ordinary section")] <id-73656374696f6e>
+#"Unknown: "#context link(query(<id-63686170746572>).first().location())[#emph[#"Chapter "#strong[#"bold"]]]#"; "#context link(query(<id-706c61696e>).first().location())[#emph[#"Unnumbered chapter"]]#"; "#context link(query(<id-617070656e646978>).first().location())[#emph[#"Appendix"]]#"."
 
 #pagebreak(weak: true)
 
-#heading(level: 1)[#text("Unnumbered chapter")] <id-706c61696e>
+#heading(level: 1)[#"Chapter 1. "#"Chapter "#strong[#"bold"]] <id-63686170746572>
+
+#heading(level: 2)[#"1.1. "#"Ordinary section"] <id-73656374696f6e>
 
 #pagebreak(weak: true)
 
-#heading(level: 1)[#text("Chapter 2. ")#text("Labelled chapter")] <id-6c6162656c6c6564>
+#heading(level: 1)[#"Unnumbered chapter"] <id-706c61696e>
 
 #pagebreak(weak: true)
 
-#heading(level: 1)[#text("Appendix A: ")#text("Appendix")] <id-617070656e646978>
+#heading(level: 1)[#"Chapter 2. "#"Labelled chapter"] <id-6c6162656c6c6564>
+
+#pagebreak(weak: true)
+
+#heading(level: 1)[#"Appendix A: "#"Appendix"] <id-617070656e646978>

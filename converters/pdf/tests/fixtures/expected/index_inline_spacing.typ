@@ -1,7 +1,7 @@
 #set document(
   title: "index-spacing(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[index-spacing(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[index-spacing(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -70,62 +70,67 @@
   text(weight: 700, body)
 }
 
+#let _acdc_table_color = rgb("#dddddd")
+#let _acdc_border = 0.5pt + _acdc_table_color
+#let _acdc_divider = 1.25pt + _acdc_table_color
+#let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
+#let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("index-spacing(1)")]
+#text(size: 22pt, weight: "bold")[#"index-spacing(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("index-spacing - index terms preserve surrounding text")
+#"index-spacing - index terms preserve surrounding text"
 
-#heading(level: 1)[#text("Synopsis")] <id-5f73796e6f70736973>
+#heading(level: 1)[#"Synopsis"] <id-5f73796e6f70736973>
 
-#strong[#text("index-spacing")]
+#strong[#"index-spacing"]
 
-#heading(level: 1)[#text("Description")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
-#text("P01 x")#metadata(none)<__indexterm-1>#text("Term")#text("y.")
+#"P01 x"#metadata(none)<__indexterm-1>#"Term"#"y."
 
-#text("P02 x")#metadata(none)<__indexterm-2>#text("y.")
+#"P02 x"#metadata(none)<__indexterm-2>#"y."
 
-#text("P03 (")#metadata(none)<__indexterm-3>#text("Named")#text(")tail.")
+#"P03 ("#metadata(none)<__indexterm-3>#"Named"#")tail."
 
-#text("P04 x|")#metadata(none)<__indexterm-4>#text("|y.")
+#"P04 x|"#metadata(none)<__indexterm-4>#"|y."
 
-#text("P05 ")#metadata(none)<__indexterm-5>#text("One")#metadata(none)<__indexterm-6>#text("Two")#metadata(none)<__indexterm-7>#metadata(none)<__indexterm-8>#text("Three")#text(".")
+#"P05 "#metadata(none)<__indexterm-5>#"One"#metadata(none)<__indexterm-6>#"Two"#metadata(none)<__indexterm-7>#metadata(none)<__indexterm-8>#"Three"#"."
 
-#text("P06 x ")#metadata(none)<__indexterm-9>#text("Spaced")#text(" y.")
+#"P06 x "#metadata(none)<__indexterm-9>#"Spaced"#" y."
 
-#text("P07 ")#strong[#text("x")#metadata(none)<__indexterm-10>#text("Bold")#text("y")]#text(" and ")#emph[#text("x")#metadata(none)<__indexterm-11>#text("y")]#text(".")
+#"P07 "#strong[#"x"#metadata(none)<__indexterm-10>#"Bold"#"y"]#" and "#emph[#"x"#metadata(none)<__indexterm-11>#"y"]#"."
 
-#text("P08 ")#metadata(none)<__indexterm-12>#text("Punctuation")#text(", ")#metadata(none)<__indexterm-13>#text("!")
+#"P08 "#metadata(none)<__indexterm-12>#"Punctuation"#", "#metadata(none)<__indexterm-13>#"!"
 
-#text("P09 ")#link("https://example.org")[#text("x")#metadata(none)<__indexterm-14>#text("Linked")#text("y")]#text(".")
+#"P09 "#link("https://example.org")[#"x"#metadata(none)<__indexterm-14>#"Linked"#"y"]#"."
 
-#text("P10 Note")#counter(footnote).update(0)#footnote[#text("x")#metadata(none)<__indexterm-15>#text("Footnote")#text("y.")]#text(".")
+#"P10 Note"#counter(footnote).update(0)#footnote[#"x"#metadata(none)<__indexterm-15>#"Footnote"#"y."]#"."
 
-#text("P11 café")#metadata(none)<__indexterm-16>#text("Élan")#text("fin.")
+#"P11 café"#metadata(none)<__indexterm-16>#"Élan"#"fin."
 
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("P12 x")#metadata(none)<__indexterm-17>#text("Cell")#text("y.")
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"P12 x"#metadata(none)<__indexterm-17>#"Cell"#"y."
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("P13 x")#metadata(none)<__indexterm-18>#text("y.")
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"P13 x"#metadata(none)<__indexterm-18>#"y."
 
 ])
 
 #pagebreak(weak: true)
 
-#text("P14 ")#metadata(none)<__indexterm-19>#text("SecondPage")#text(" at the next page.")
+#"P14 "#metadata(none)<__indexterm-19>#"SecondPage"#" at the next page."
 
-#text("P15 ")#metadata(none)<__indexterm-20>#text("EndMarker.")
+#"P15 "#metadata(none)<__indexterm-20>#"EndMarker."
 
 #pagebreak(weak: true)
 
-#heading(level: 1)[#text("Catalog")] <id-5f636174616c6f67>
+#heading(level: 1)[#"Catalog"] <id-5f636174616c6f67>
 
 #let _acdc_index_pages(targets, sequence) = context {
   let occurrences = targets
@@ -164,62 +169,62 @@
   }
 }
 #columns(2, gutter: 12pt)[
-#text(weight: "bold")[#text("B")]
+#text(weight: "bold")[#"B"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Bold")#_acdc_index_pages((<__indexterm-10>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("C")]
+#text(weight: "bold")[#"C"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Cell")#_acdc_index_pages((<__indexterm-17>,), "term")]
 #par(hanging-indent: 1em)[#text("CellHidden")#_acdc_index_pages((<__indexterm-18>,), "term")]
 #par(hanging-indent: 1em)[#text("Concealed")#_acdc_index_pages((<__indexterm-4>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("F")]
+#text(weight: "bold")[#"F"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Footnote")#_acdc_index_pages((<__indexterm-15>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("H")]
+#text(weight: "bold")[#"H"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Hidden")#_acdc_index_pages((<__indexterm-2>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("I")]
+#text(weight: "bold")[#"I"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("ItalicHidden")#_acdc_index_pages((<__indexterm-11>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("L")]
+#text(weight: "bold")[#"L"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Linked")#_acdc_index_pages((<__indexterm-14>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("M")]
+#text(weight: "bold")[#"M"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Middle")#_acdc_index_pages((<__indexterm-7>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("N")]
+#text(weight: "bold")[#"N"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Named")#_acdc_index_pages((<__indexterm-3>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("O")]
+#text(weight: "bold")[#"O"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("One")#_acdc_index_pages((<__indexterm-5>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("P")]
+#text(weight: "bold")[#"P"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("PageEnd")#_acdc_index_pages((<__indexterm-20>,), "term")]
 #par(hanging-indent: 1em)[#text("Punctuation")#_acdc_index_pages((<__indexterm-12>,), "term")]
 #par(hanging-indent: 1em)[#text("PunctuationHidden")#_acdc_index_pages((<__indexterm-13>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("S")]
+#text(weight: "bold")[#"S"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("SecondPage")#_acdc_index_pages((<__indexterm-19>,), "term")]
 #par(hanging-indent: 1em)[#text("Spaced")#_acdc_index_pages((<__indexterm-9>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("T")]
+#text(weight: "bold")[#"T"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Term")#_acdc_index_pages((<__indexterm-1>,), "term")]
 #par(hanging-indent: 1em)[#text("Three")#_acdc_index_pages((<__indexterm-8>,), "term")]
 #par(hanging-indent: 1em)[#text("Two")#_acdc_index_pages((<__indexterm-6>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("É")]
+#text(weight: "bold")[#"É"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Élan")#_acdc_index_pages((<__indexterm-16>,), "term")]
 ]

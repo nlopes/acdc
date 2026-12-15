@@ -1,7 +1,7 @@
 #set document(
   title: "table-plain-paragraphs(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[table-plain-paragraphs(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[table-plain-paragraphs(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -70,59 +70,64 @@
   text(weight: 700, body)
 }
 
+#let _acdc_table_color = rgb("#dddddd")
+#let _acdc_border = 0.5pt + _acdc_table_color
+#let _acdc_divider = 1.25pt + _acdc_table_color
+#let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
+#let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("table-plain-paragraphs(1)")]
+#text(size: 22pt, weight: "bold")[#"table-plain-paragraphs(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("table-plain-paragraphs - preserve plain cell paragraph boundaries")
+#"table-plain-paragraphs - preserve plain cell paragraph boundaries"
 
-#heading(level: 1)[#text("Synopsis")] <id-5f73796e6f70736973>
+#heading(level: 1)[#"Synopsis"] <id-5f73796e6f70736973>
 
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("P01 Before. //// P01 Inside. //// P01 After.")
+#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"P01 Before. //// P01 Inside. //// P01 After."
 
-#text("P01 Second paragraph.")
+#"P01 Second paragraph."
 
-], table.cell(x: 0, y: 1, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("P02 Before. ---- P02 Listing-looking text. ---- [source] P02 After. * P02 List-looking text. == P02 Heading-looking text. image::example.png[Example] P02 End.")
+], table.cell(x: 0, y: 1, stroke: _acdc_border)[#"P02 Before. ---- P02 Listing-looking text. ---- [source] P02 After. * P02 List-looking text. == P02 Heading-looking text. image::example.png[Example] P02 End."
 
-], table.cell(x: 0, y: 2, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("[comment] P03 Visible paragraph.")
+], table.cell(x: 0, y: 2, stroke: _acdc_border)[#"[comment] P03 Visible paragraph."
 
-], table.cell(x: 0, y: 3, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("NOTE: P04 Ordinary paragraph text.")
+], table.cell(x: 0, y: 3, stroke: _acdc_border)[#"NOTE: P04 Ordinary paragraph text."
 
-], table.cell(x: 0, y: 4, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text(".P05 Block-looking title P05 Ordinary paragraph text.")
+], table.cell(x: 0, y: 4, stroke: _acdc_border)[#".P05 Block-looking title P05 Ordinary paragraph text."
 
-], table.cell(x: 0, y: 5, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("P06 Before. ==== P06 Example-looking text. ==== ")#text("…")#text(". P06 Literal-looking text. ")#text("…")#text(". ")#emph[#text("__")]#text(" P06 Quote-looking text. ")#emph[#text("__")]#text(" — ")#text("P06 Open-looking text.")#text(" — ")#text("P06 End.")
+], table.cell(x: 0, y: 5, stroke: _acdc_border)[#"P06 Before. ==== P06 Example-looking text. ==== "#"…"#". P06 Literal-looking text. "#"…"#". "#emph[#"__"]#" P06 Quote-looking text. "#emph[#"__"]#" — "#"P06 Open-looking text."#" — "#"P06 End."
 
-], table.cell(x: 0, y: 6, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("P07 Before. P07 After.")
+], table.cell(x: 0, y: 6, stroke: _acdc_border)[#"P07 Before. P07 After."
 
-], table.cell(x: 0, y: 7, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("P08 Before.")
+], table.cell(x: 0, y: 7, stroke: _acdc_border)[#"P08 Before."
 
-#text(" P08 Indented paragraph.")
+#" P08 Indented paragraph."
 
 ])
 
-#table(columns: (1fr, 1fr, 1fr, 1fr), align: (left + top, left + top, left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#tablestrong[#text("S09 Before. //// S09 Inside. //// S09 After.")
+#table(columns: (1fr, 1fr, 1fr, 1fr), align: (left + top, left + top, left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#tablestrong[#"S09 Before. //// S09 Inside. //// S09 After."
 
-#text("S09 Second paragraph.")
+#"S09 Second paragraph."
 
-]], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#tableemphasis[#text("E10 Before. ---- E10 Inside. ---- E10 After.")
+]], table.cell(x: 1, y: 0, stroke: _acdc_border)[#tableemphasis[#"E10 Before. ---- E10 Inside. ---- E10 After."
 
-]], table.cell(x: 2, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#tablemonospace[#text("M11 Before. ")#text("…")#text(". M11 Inside. ")#text("…")#text(". M11 After.")
+]], table.cell(x: 2, y: 0, stroke: _acdc_border)[#tablemonospace[#"M11 Before. "#"…"#". M11 Inside. "#"…"#". M11 After."
 
-]], table.cell(x: 3, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#tableheader[#text("H12 Before. ")#emph[#text("__")]#text(" H12 Inside. ")#emph[#text("__")]#text(" H12 After.")
+]], table.cell(x: 3, y: 0, stroke: _acdc_border)[#tableheader[#"H12 Before. "#emph[#"__"]#" H12 Inside. "#emph[#"__"]#" H12 After."
 
 ]])
 
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#raw(block: false, "L13 Before.\n////\nL13 Visible.\n////\n\nL13 After.")], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A14 Before.")
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#raw(block: false, "L13 Before.\n////\nL13 Visible.\n////\n\nL13 After.")], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"A14 Before."
 
-#text("A14 After.")
+#"A14 After."
 
 ])
 
-#text("P15 Outside.")
+#"P15 Outside."

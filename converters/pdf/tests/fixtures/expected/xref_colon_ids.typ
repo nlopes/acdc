@@ -1,7 +1,7 @@
 #set document(
   title: "colon-xrefs(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[colon-xrefs(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[colon-xrefs(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,54 +75,54 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("colon-xrefs(1)")]
+#text(size: 22pt, weight: "bold")[#"colon-xrefs(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("colon-xrefs - colon-containing local targets")
+#"colon-xrefs - colon-containing local targets"
 
-#heading(level: 1)[#text("Synopsis")] <id-5f73796e6f70736973>
+#heading(level: 1)[#"Synopsis"] <id-5f73796e6f70736973>
 
-#strong[#text("colon-xrefs")]
+#strong[#"colon-xrefs"]
 
-#heading(level: 1)[#text("Description")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
-#text("C01 ")#context link(query(<id-3a636f6c6f6e>).first().location())[#text("Leading colon")]#text(" and ")#context link(query(<id-3a636f6c6f6e>).first().location())[#text("Leading label")]#text(" and ")#context link(query(<id-3a636f6c6f6e>).first().location())[#text("Leading macro")]#text(" and ")#context link(query(<id-3a636f6c6f6e>).first().location())[#text("Leading fragment")]#text(".")
+#"C01 "#context link(query(<id-3a636f6c6f6e>).first().location())[#"Leading colon"]#" and "#context link(query(<id-3a636f6c6f6e>).first().location())[#"Leading label"]#" and "#context link(query(<id-3a636f6c6f6e>).first().location())[#"Leading macro"]#" and "#context link(query(<id-3a636f6c6f6e>).first().location())[#"Leading fragment"]#"."
 
-#text("C02 ")#context link(query(<id-612d622e633a64>).first().location())[#text("Mixed ID")]#text(" and ")#context link(query(<id-612d622e633a64>).first().location())[#text("Mixed shorthand")]#text(" and ")#link("a-b.c:d")[#text("a-b.c:d")]#text(" and ")#link("a-b.c:d")[#text("Mixed macro")]#text(" and ")#context link(query(<id-612d622e633a64>).first().location())[#text("Mixed fragment")]#text(".")
+#"C02 "#context link(query(<id-612d622e633a64>).first().location())[#"Mixed ID"]#" and "#context link(query(<id-612d622e633a64>).first().location())[#"Mixed shorthand"]#" and "#link("a-b.c:d")[#"a-b.c:d"]#" and "#link("a-b.c:d")[#"Mixed macro"]#" and "#context link(query(<id-612d622e633a64>).first().location())[#"Mixed fragment"]#"."
 
-#text("C03 ")#context link(query(<id-746f7069633a6f6e65>).first().location())[#text("Topic One")]#text(" and ")#context link(query(<id-746f7069633a6f6e65>).first().location())[#text("Topic One")]#text(" and ")#context link(query(<id-746f7069633a6f6e65>).first().location())[#text("Topic fragment")]#text(".")
+#"C03 "#context link(query(<id-746f7069633a6f6e65>).first().location())[#"Topic One"]#" and "#context link(query(<id-746f7069633a6f6e65>).first().location())[#"Topic One"]#" and "#context link(query(<id-746f7069633a6f6e65>).first().location())[#"Topic fragment"]#"."
 
-#text("C04 ")#context link(query(<id-687474703a6c6f63616c>).first().location())[#text("Scheme-like local")]#text(" and ")#context link(query(<id-687474703a6c6f63616c>).first().location())[#text("Scheme-like ID")]#text(".")
+#"C04 "#context link(query(<id-687474703a6c6f63616c>).first().location())[#"Scheme-like local"]#" and "#context link(query(<id-687474703a6c6f63616c>).first().location())[#"Scheme-like ID"]#"."
 
-#text("C05 ")#text("[missing:one]")#text(" and ")#text("Missing macro")#text(" and ")#text("Missing fragment")#text(".")
+#"C05 "#"[missing:one]"#" and "#"Missing macro"#" and "#"Missing fragment"#"."
 
-#text("C06 ")#link("guide.pdf#topic:one")[#text("Other document")]#text(" and ")#link("https://example.org/guide.pdf#topic:one")[#text("External URL")]#text(".")
+#"C06 "#link("guide.pdf#topic:one")[#"Other document"]#" and "#link("https://example.org/guide.pdf#topic:one")[#"External URL"]#"."
 
-#text("C07 ")#context link(query(<id-5f636861707465725f64657461696c73>).first().location())[#text("Chapter: Details")]#text(" and ")#context link(query(<id-6f7264696e617279>).first().location())[#text("Ordinary")]#text(".")
+#"C07 "#context link(query(<id-5f636861707465725f64657461696c73>).first().location())[#"Chapter: Details"]#" and "#context link(query(<id-6f7264696e617279>).first().location())[#"Ordinary"]#"."
 
-#metadata(none)<id-3a636f6c6f6e>#text("Leading target.")
+#metadata(none)<id-3a636f6c6f6e>#"Leading target."
 
 #metadata(none) <id-612d622e633a64>
-#text("Mixed target.")
+#"Mixed target."
 
 #metadata(none) <id-746f7069633a6f6e65>
-#text("Topic target.")
+#"Topic target."
 
 #metadata(none) <id-687474703a6c6f63616c>
-#text("Scheme-like target.")
+#"Scheme-like target."
 
 #metadata(none) <id-6f7264696e617279>
-#text("Ordinary target.")
+#"Ordinary target."
 
-#heading(level: 1)[#text("Chapter: Details")] <id-5f636861707465725f64657461696c73>
+#heading(level: 1)[#"Chapter: Details"] <id-5f636861707465725f64657461696c73>
 
-#text("C08 ")#context link(query(<id-746f7069633a6f6e65>).first().location())[#text("Topic One")]#text(" and ")#context link(query(<id-746f7069633a6f6e65>).first().location())[#text("Backward macro")]#text(".")
+#"C08 "#context link(query(<id-746f7069633a6f6e65>).first().location())[#"Topic One"]#" and "#context link(query(<id-746f7069633a6f6e65>).first().location())[#"Backward macro"]#"."
 
-#text("C09 ")#context link(query(<id-746f7069633a6f6e65>).first().location())[#text("Attribute")]#text(" and ")#context link(query(<id-746f7069633a6f6e65>).first().location())[#text("Passthrough")]#text(" and <<")#text("a-b.c:d")#text(",Passed shorthand>>.")
+#"C09 "#context link(query(<id-746f7069633a6f6e65>).first().location())[#"Attribute"]#" and "#context link(query(<id-746f7069633a6f6e65>).first().location())[#"Passthrough"]#" and <<"#"a-b.c:d"#",Passed shorthand>>."
 
-#text("C10 ")#text("xref:topic:one[Escaped]")#text(" and ")#text("<<topic:one>>")#text(" and xref:topic:one[unfinished.")
+#"C10 "#"xref:topic:one[Escaped]"#" and "#"<<topic:one>>"#" and xref:topic:one[unfinished."
 
-#text("C11 ")#text("Directory dot")#text(" and ")#text("Missing dotted shorthand")#text(" and ")#link("missing.id")[#text("External file")]#text(".")
+#"C11 "#"Directory dot"#" and "#"Missing dotted shorthand"#" and "#link("missing.id")[#"External file"]#"."

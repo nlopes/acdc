@@ -1293,13 +1293,18 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
     }
 
     fn write_text_or_raw_expr(&mut self, text: &str, kind: TableTextKind) {
-        self.writer.write_raw_markup(match kind {
-            TableTextKind::Text => "#text(",
-            TableTextKind::InlineVerbatim => "#raw(",
-            TableTextKind::Literal => "#raw(block: false, ",
-        });
+        let (prefix, suffix) = match kind {
+            // Index keys use the generated markup to distinguish otherwise
+            // identical terms. Preserve their order and link destinations.
+            TableTextKind::Text if self.index_catalog.capturing_term => ("#text(", ")"),
+            // A string in markup already inherits the surrounding text style.
+            TableTextKind::Text => ("#", ""),
+            TableTextKind::InlineVerbatim => ("#raw(", ")"),
+            TableTextKind::Literal => ("#raw(block: false, ", ")"),
+        };
+        self.writer.write_raw_markup(prefix);
         self.writer.write_string_literal(text);
-        self.writer.write_raw_markup(")");
+        self.writer.write_raw_markup(suffix);
     }
 
     pub(crate) fn write_block_anchor(&mut self, anchor: Option<AnchorRef<'_>>) {
@@ -3721,6 +3726,21 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         let right = x.saturating_add(cell_ref.colspan()).min(column_count);
         let bottom = y.saturating_add(cell_ref.rowspan()).min(row_count);
 
+        // Keep strokes on real cells. Setting a table-wide default would
+        // also draw borders on missing cells in incomplete rows.
+        let above = header_rows > 0 && y == header_rows;
+        let below = header_rows > 0 && bottom == header_rows;
+        if row_rule && column_rule && vertical_frame && horizontal_frame {
+            self.writer.write_raw_markup(if above {
+                ", stroke: _acdc_after_header"
+            } else if below {
+                ", stroke: _acdc_header_border"
+            } else {
+                ", stroke: _acdc_border"
+            });
+            return;
+        }
+
         self.writer.write_raw_markup(", stroke: (");
         self.write_table_stroke_side("left", if x == 0 { vertical_frame } else { column_rule });
         self.write_table_stroke_side(
@@ -3731,21 +3751,13 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
                 column_rule
             },
         );
-        if header_rows > 0 && y == header_rows {
-            let _ = write!(
-                self.writer,
-                "top: {}pt + rgb(\"{}\"), ",
-                self.table_theme.header_divider_width_pt, self.table_theme.border_color,
-            );
+        if above {
+            self.writer.write_raw_markup("top: _acdc_divider, ");
         } else {
             self.write_table_stroke_side("top", if y == 0 { horizontal_frame } else { row_rule });
         }
-        if header_rows > 0 && bottom == header_rows {
-            let _ = write!(
-                self.writer,
-                "bottom: {}pt + rgb(\"{}\"), ",
-                self.table_theme.header_divider_width_pt, self.table_theme.border_color,
-            );
+        if below {
+            self.writer.write_raw_markup("bottom: _acdc_divider, ");
         } else {
             self.write_table_stroke_side(
                 "bottom",
@@ -3760,15 +3772,8 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
     }
 
     fn write_table_stroke_side(&mut self, side: &str, enabled: bool) {
-        if enabled {
-            let _ = write!(
-                self.writer,
-                "{side}: {}pt + rgb(\"{}\"), ",
-                self.table_theme.border_width_pt, self.table_theme.border_color,
-            );
-        } else {
-            let _ = write!(self.writer, "{side}: none, ");
-        }
+        let stroke = if enabled { "_acdc_border" } else { "none" };
+        let _ = write!(self.writer, "{side}: {stroke}, ");
     }
 
     fn write_table_cell_fill(
@@ -4506,13 +4511,13 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
             .decode_char_refs(true)
             .content_to_string(inlines);
         let output = replace(&mut self.writer, Writer::new());
-        let previous = self.index_catalog.set_suspended(true);
+        let previous = replace(&mut self.index_catalog.capturing_term, true);
         let boundaries = replace(&mut self.text_boundaries, TextBoundaries::BOTH);
         let in_span = replace(&mut self.in_inline_span, false);
         let result = self.write_content(traversal, inlines);
         self.text_boundaries = boundaries;
         self.in_inline_span = in_span;
-        self.index_catalog.set_suspended(previous);
+        self.index_catalog.capturing_term = previous;
         let markup = replace(&mut self.writer, output).into_string();
         result?;
         Ok(CatalogTerm { plain, markup })

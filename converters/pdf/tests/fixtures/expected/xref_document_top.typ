@@ -1,7 +1,7 @@
 #set document(
   title: "Main: Subtitle",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Main: Subtitle]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Main: Subtitle]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,14 +75,14 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Main")]
+#text(size: 22pt, weight: "bold")[#"Main"]
 #v(0.2em)
-#text(size: 14pt, weight: "bold", style: "italic")[#text("Subtitle")]
+#text(size: 14pt, weight: "bold", style: "italic")[#"Subtitle"]
 ]
 #v(1em)
 
-#text(size: 1.25em)[#text("Top: ")#link((page: 1, x: 0pt, y: 0pt))[#text("[^top]")]#text(" and ")#link((page: 1, x: 0pt, y: 0pt))[#text("[^top]")]#text(". Explicit: ")#link((page: 1, x: 0pt, y: 0pt))[#text("Start")]#text(".")]
+#text(size: 1.25em)[#"Top: "#link((page: 1, x: 0pt, y: 0pt))[#"[^top]"]#" and "#link((page: 1, x: 0pt, y: 0pt))[#"[^top]"]#". Explicit: "#link((page: 1, x: 0pt, y: 0pt))[#"Start"]#"."]
 
-#heading(level: 1)[#text("Included target")] <id-696e636c756465642d746172676574>
+#heading(level: 1)[#"Included target"] <id-696e636c756465642d746172676574>
 
-#text("Target content with ")#metadata(none)<id-646f747465642e6964>#text("an anchor.")
+#"Target content with "#metadata(none)<id-646f747465642e6964>#"an anchor."

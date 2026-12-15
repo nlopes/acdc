@@ -1,7 +1,7 @@
 #set document(
   title: "mailto-query(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[mailto-query(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[mailto-query(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,58 +75,58 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("mailto-query(1)")]
+#text(size: 22pt, weight: "bold")[#"mailto-query(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("mailto-query - email subjects and bodies")
+#"mailto-query - email subjects and bodies"
 
-#heading(level: 1)[#text("Synopsis")] <id-5f73796e6f70736973>
+#heading(level: 1)[#"Synopsis"] <id-5f73796e6f70736973>
 
-#text("Email links.")
+#"Email links."
 
-#heading(level: 1)[#text("Description")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
-#link("mailto:subject@example.org?subject=Test%20subject")[#text("Subject")]
+#link("mailto:subject@example.org?subject=Test%20subject")[#"Subject"]
 
-#link("mailto:both@example.org?subject=Test%20subject&body=Message%20body")[#text("Both")]
+#link("mailto:both@example.org?subject=Test%20subject&body=Message%20body")[#"Both"]
 
-#link("mailto:fallback@example.org?subject=Test%20subject&body=Message%20body")[#text("fallback@example.org")]
+#link("mailto:fallback@example.org?subject=Test%20subject&body=Message%20body")[#"fallback@example.org"]
 
-#link("mailto:body@example.org?subject=&body=Message%20body")[#text("Body")]
+#link("mailto:body@example.org?subject=&body=Message%20body")[#"Body"]
 
-#link("mailto:empty@example.org?subject=&body=")[#text("Empty")]
+#link("mailto:empty@example.org?subject=&body=")[#"Empty"]
 
-#link("mailto:quoted@example.org?subject=Hello%2C%20world&body=Say%20%22hello%22%2C%20please")[#text("Quoted")]
+#link("mailto:quoted@example.org?subject=Hello%2C%20world&body=Say%20%22hello%22%2C%20please")[#"Quoted"]
 
-#link("mailto:unicode@example.org?subject=Caf%C3%A9%20%26%20tea%3F%20%2B%2050%25%20%231%20~&body=x%3Dy%20%2F%20caf%C3%A9")[#text("Unicode")]
+#link("mailto:unicode@example.org?subject=Caf%C3%A9%20%26%20tea%3F%20%2B%2050%25%20%231%20~&body=x%3Dy%20%2F%20caf%C3%A9")[#"Unicode"]
 
-#text(fill: rgb("#006000"))[#link("mailto:named@example.org")[#text("Named")]]
+#text(fill: rgb("#006000"))[#link("mailto:named@example.org")[#"Named"]]
 
-#link("mailto:named-only@example.org")[#text("Named only")]
+#link("mailto:named-only@example.org")[#"Named only"]
 
-#link("mailto:query@example.org?cc=copy@example.org&subject=New%20subject&body=New%20body")[#text("Query")]
+#link("mailto:query@example.org?cc=copy@example.org&subject=New%20subject&body=New%20body")[#"Query"]
 
-#link("mailto:escape@example.org?subject=Subject%5D&body=Body%5D")[#text("Escape")]
+#link("mailto:escape@example.org?subject=Subject%5D&body=Body%5D")[#"Escape"]
 
-#link("mailto:control@example.org")[#text("Control")]
+#link("mailto:control@example.org")[#"Control"]
 
-#link("mailto:trailing@example.org?subject=")[#text("Trailing")]
+#link("mailto:trailing@example.org?subject=")[#"Trailing"]
 
-#link("mailto:unquoted@example.org?subject=&body=Body")[#text("Unquoted")]
+#link("mailto:unquoted@example.org?subject=&body=Body")[#"Unquoted"]
 
-#link("mailto:numeric@example.org")[#text("Numeric")]
+#link("mailto:numeric@example.org")[#"Numeric"]
 
-#metadata(none)<id-6d61696c>#text(fill: rgb("#006000"))[#link("mailto:attributes@example.org?subject=Subject&body=Body")[#text("Styled")]]
+#metadata(none)<id-6d61696c>#text(fill: rgb("#006000"))[#link("mailto:attributes@example.org?subject=Subject&body=Body")[#"Styled"]]
 
-#link("mailto:single@example.org?subject=It%27s%20fine&body=Say%20%22hello%22")[#text("Single")]
+#link("mailto:single@example.org?subject=It%27s%20fine&body=Say%20%22hello%22")[#"Single"]
 
-#link("mailto:passarg@example.org?subject=one%2Ctwo&body=%2B")[#text("Pass argument")]
+#link("mailto:passarg@example.org?subject=one%2Ctwo&body=%2B")[#"Pass argument"]
 
-#link("mailto:empty-target@example.org")[#text("empty-target@example.org")]
+#link("mailto:empty-target@example.org")[#"empty-target@example.org"]
 
-#link("mailto:plain@example.org?subject=%2ABold%2A%20%3Ctag%3E%20%28C%29&body=a%20-%3E%20b")[#text("Plain text")]
+#link("mailto:plain@example.org?subject=%2ABold%2A%20%3Ctag%3E%20%28C%29&body=a%20-%3E%20b")[#"Plain text"]
 
-#text("mailto:literal@example.org[Literal,Subject,Body]")
+#"mailto:literal@example.org[Literal,Subject,Body]"

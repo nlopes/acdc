@@ -1,7 +1,7 @@
 #set document(
   title: "Footnote stages",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Footnote stages]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Footnote stages]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,7 +75,7 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Footnote stages")]
+#text(size: 22pt, weight: "bold")[#"Footnote stages"]
 ]
 #v(1em)
 
@@ -102,7 +102,7 @@
     }
   }
   let links = (
-    ((6, 9, body => [#counter(footnote).update(0)#footnote[#text("Early Early *literal* (C).")]]), (10, 13, body => [#counter(footnote).update(1)#footnote[#text("Attribute *body* Early.")]<id-666f6f746e6f74653a617474726962757465>]), ),
+    ((6, 9, body => [#counter(footnote).update(0)#footnote[#"Early Early *literal* (C)."]]), (10, 13, body => [#counter(footnote).update(1)#footnote[#"Attribute *body* Early."]<id-666f6f746e6f74653a617474726962757465>]), ),
   )
   let code-links(line) = {
     let start = 0
@@ -140,7 +140,7 @@
     }
   }
   let links = (
-    ((5, 8, body => [#counter(footnote).update(2)#footnote[#text("Late {name} *literal* (C).")]]), (38, 42, body => [#strong[#body]]), ),
+    ((5, 8, body => [#counter(footnote).update(2)#footnote[#"Late {name} *literal* (C)."]]), (38, 42, body => [#strong[#body]]), ),
   )
   let code-links(line) = {
     let start = 0
@@ -182,8 +182,8 @@
     }
   }
   let links = (
-    ((7, 10, body => [#counter(footnote).update(3)#footnote[#strong[#text("Bold")]#text(" and ")#text("©")#text(".")]]), ),
-    ((5, 8, body => [#counter(footnote).update(4)#footnote[#text("Term note.")]]), ),
+    ((7, 10, body => [#counter(footnote).update(3)#footnote[#strong[#"Bold"]#" and "#"©"#"."]]), ),
+    ((5, 8, body => [#counter(footnote).update(4)#footnote[#"Term note."]]), ),
   )
   let code-links(line) = {
     let start = 0
@@ -198,9 +198,9 @@
   show raw.line: line => index-anchors.at(line.number - 1, default: []) + code-links(line)
   raw(block: true, "Quotes ￼\nTerm ￼")
 }
-#text("After ")#counter(footnote).update(5)#footnote[#text("Last note.")]
+#"After "#counter(footnote).update(5)#footnote[#"Last note."]
 
-#heading(level: 1)[#text("Index")] <id-5f696e646578>
+#heading(level: 1)[#"Index"] <id-5f696e646578>
 
 #let _acdc_index_pages(targets, sequence) = context {
   let occurrences = targets
@@ -239,7 +239,7 @@
   }
 }
 #columns(2, gutter: 12pt)[
-#text(weight: "bold")[#text("T")]
+#text(weight: "bold")[#"T"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Term footnote:[Term note.]")#_acdc_index_pages((<__indexterm-1>,), "term")]
 ]

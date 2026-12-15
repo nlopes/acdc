@@ -1,7 +1,7 @@
 #set document(
   title: "title-code(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[title-code(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[title-code(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,23 +75,23 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("title-code(1)")]
+#text(size: 22pt, weight: "bold")[#"title-code(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("title-code - titles above highlighted code")
+#"title-code - titles above highlighted code"
 
-#heading(level: 1)[#text("Synopsis")] <id-5f73796e6f70736973>
+#heading(level: 1)[#"Synopsis"] <id-5f73796e6f70736973>
 
-#blocktitle[#text("H01 Default title ")#strong[#text("bold")]#text(" ")#text("©")#text(" and ")#text("*")#text("literal*")]
+#blocktitle[#"H01 Default title "#strong[#"bold"]#" "#"©"#" and "#"*"#"literal*"]
 #raw(block: true, lang: "rust", "let default = \"(C)\";")
 
-#blocktitle[#text("H02 Disabled title ")#text("®")#text(" and ")#text("(TM)")]
+#blocktitle[#"H02 Disabled title "#"®"#" and "#"(TM)"]
 #raw(block: true, lang: "rust", "let disabled = \"(R)\";")
 
-#blocktitle[#text("H03 Enabled title ")#text("™")]
+#blocktitle[#"H03 Enabled title "#"™"]
 #raw(block: true, lang: "rust", "let enabled = \"™\";")
 
-#text("H04 Following prose ")#text("©")#text(".")
+#"H04 Following prose "#"©"#"."

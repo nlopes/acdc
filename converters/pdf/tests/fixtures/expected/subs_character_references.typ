@@ -1,7 +1,7 @@
 #set document(
   title: "character-references(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[character-references(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[character-references(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,32 +75,32 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("character-references(1)")]
+#text(size: 22pt, weight: "bold")[#"character-references(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("character-references - character reference meanings")
+#"character-references - character reference meanings"
 
-#heading(level: 1)[#text("Description")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
-#heading(level: 1)[#text("Heading ")#text("©")] <id-5f68656164696e67>
+#heading(level: 1)[#"Heading "#"©"] <id-5f68656164696e67>
 
-#text("R01 Named ")#text("©")#text(" ")#text("≂̸")#text(" ")#text("fj")#text(" ")#text("&unknown;")#text(" and numeric ")#text("A")#text(" ")#text("©")#text(" ")#text("😀")#text(".")
+#"R01 Named "#"©"#" "#"≂̸"#" "#"fj"#" "#"&unknown;"#" and numeric "#"A"#" "#"©"#" "#"😀"#"."
 
-#text("R02 Literal &a; &ab123; &#9; &#X41; and bare & between words.")
+#"R02 Literal &a; &ab123; &#9; &#X41; and bare & between words."
 
-#text("R03 Escaped ")#text("&copy;")#text(" \\")#text("&copy;")#text(" ")#text("&#169;")#text(" and formatted ")#strong[#text("©")]#text(" ")#emph[#text("©")]#text(" ")#raw("&")#text(".")
+#"R03 Escaped "#"&copy;"#" \\"#"&copy;"#" "#"&#169;"#" and formatted "#strong[#"©"]#" "#emph[#"©"]#" "#raw("&")#"."
 
-#text("R04 ")#text("©")#text(" ")#text("©")#text(" ")#text("&copy;")#text(" ")#text("&copy;")#text(".")
+#"R04 "#"©"#" "#"©"#" "#"&copy;"#" "#"&copy;"#"."
 
-#text("R05 &copy; &#169; &amp;.")
+#"R05 &copy; &#169; &amp;."
 
-#text("R06 &copy; ")#text("&copy;")#text(" &#169; ")#text("&#169;")#text(".")
+#"R06 &copy; "#"&copy;"#" &#169; "#"&#169;"#"."
 
 #raw(block: true, "R07 Code © © &copy;.")
 
-#text("R08 ")#link("https://example.org")[#text("Label ")#text("©")]#text(" and ")#strong[#text("File")#text(" ")#text(size: 1.15em, fill: rgb("#374151"))[›]#text(" ")#text("Open ")#text(">")#text(" Close")]#text(".")
+#"R08 "#link("https://example.org")[#"Label "#"©"]#" and "#strong[#"File"#" "#text(size: 1.15em, fill: rgb("#374151"))[›]#" "#"Open "#">"#" Close"]#"."
 
-#text("R09 Expanded ")#text("©")#text(" ")#text("&copy;")#text(" ")#text("&copy;")#text(".")
+#"R09 Expanded "#"©"#" "#"&copy;"#" "#"&copy;"#"."

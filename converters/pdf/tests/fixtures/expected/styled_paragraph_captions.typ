@@ -1,7 +1,7 @@
 #set document(
   title: "Styled paragraph caption counters",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Styled paragraph caption counters]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Styled paragraph caption counters]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,52 +75,52 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Styled paragraph caption counters")]
+#text(size: 22pt, weight: "bold")[#"Styled paragraph caption counters"]
 ]
 #v(1em)
 
-#blocktitle[#text("Example 1. ")#text("Example paragraph")]
+#blocktitle[#"Example 1. "#"Example paragraph"]
 #examplebox[
-#text("Example paragraph content.")
+#"Example paragraph content."
 ]
 
 #examplebox[
-#text("Untitled examples do not consume a number.")
+#"Untitled examples do not consume a number."
 ]
 
-#blocktitle[#text("Example 2. ")#text("Example block")]
+#blocktitle[#"Example 2. "#"Example block"]
 #examplebox[
-#text("Example block content.")
+#"Example block content."
 
 ]
 
-#blocktitle[#text("Special: ")#text("Custom example paragraph")]
+#blocktitle[#"Special: "#"Custom example paragraph"]
 #examplebox[
-#text("Custom example paragraph content.")
+#"Custom example paragraph content."
 ]
 
-#blocktitle[#text("Example 3. ")#text("Example after custom caption")]
+#blocktitle[#"Example 3. "#"Example after custom caption"]
 #examplebox[
-#text("Example content after the custom caption.")
+#"Example content after the custom caption."
 
 ]
 
-#blocktitle[#text("Listing 1. ")#text("Listing paragraph")]
+#blocktitle[#"Listing 1. "#"Listing paragraph"]
 #raw(block: true, "listing paragraph")
 
-#blocktitle[#text("Listing 2. ")#text("Source paragraph")]
+#blocktitle[#"Listing 2. "#"Source paragraph"]
 #raw(block: true, "let paragraph = 1;")
 
 #raw(block: true, "untitled listing paragraph")
 
-#blocktitle[#text("Listing 3. ")#text("Listing block")]
+#blocktitle[#"Listing 3. "#"Listing block"]
 #raw(block: true, "listing block")
 
-#blocktitle[#text("Listing 4. ")#text("Source block")]
+#blocktitle[#"Listing 4. "#"Source block"]
 #raw(block: true, "let block = 2;")
 
-#blocktitle[#text("Snippet: ")#text("Custom listing paragraph")]
+#blocktitle[#"Snippet: "#"Custom listing paragraph"]
 #raw(block: true, "custom listing paragraph")
 
-#blocktitle[#text("Listing 5. ")#text("Listing after custom caption")]
+#blocktitle[#"Listing 5. "#"Listing after custom caption"]
 #raw(block: true, "listing after custom caption")

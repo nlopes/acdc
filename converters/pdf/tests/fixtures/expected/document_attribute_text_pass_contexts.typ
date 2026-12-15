@@ -1,7 +1,7 @@
 #set document(
   title: "attribute-text-contexts(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[attribute-text-contexts(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[attribute-text-contexts(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -70,46 +70,51 @@
   text(weight: 700, body)
 }
 
+#let _acdc_table_color = rgb("#dddddd")
+#let _acdc_border = 0.5pt + _acdc_table_color
+#let _acdc_divider = 1.25pt + _acdc_table_color
+#let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
+#let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("attribute-text-contexts(1)")]
+#text(size: 22pt, weight: "bold")[#"attribute-text-contexts(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("attribute-text-contexts - text-only attribute contexts")
+#"attribute-text-contexts - text-only attribute contexts"
 
-#heading(level: 1)[#text("Description")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
-#text("T01 ")#text("<")#text("tag")#text(">")#text(" ")#text("&")#text(" {name} | Early")
+#"T01 "#"<"#"tag"#">"#" "#"&"#" {name} | Early"
 
-#text("T02 ")#strong[#text("<")#text("tag")#text(">")#text(" ")#text("&")#text(" {name}")]#text(" | ")#emph[#text("<")#text("tag")#text(">")#text(" ")#text("&")#text(" {name}")]#text(" | ")#raw("<tag> & {name}")
+#"T02 "#strong[#"<"#"tag"#">"#" "#"&"#" {name}"]#" | "#emph[#"<"#"tag"#">"#" "#"&"#" {name}"]#" | "#raw("<tag> & {name}")
 
-#text("T03 ")#link("https://example.org")[#text("<")#text("tag")#text(">")#text(" ")#text("&")#text(" {name}")]
+#"T03 "#link("https://example.org")[#"<"#"tag"#">"#" "#"&"#" {name}"]
 
-#blocktitle[#text("T04 ")#text("<")#text("tag")#text(">")#text(" ")#text("&")#text(" {name}")]
-  - #text("T05 ")#text("<")#text("tag")#text(">")#text(" ")#text("&")#text(" {name}")
+#blocktitle[#"T04 "#"<"#"tag"#">"#" "#"&"#" {name}"]
+  - #"T05 "#"<"#"tag"#">"#" "#"&"#" {name}"
 
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("T06 ")#text("<")#text("tag")#text(">")#text(" ")#text("&")#text(" {name}")
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"T06 "#"<"#"tag"#">"#" "#"&"#" {name}"
 
-#text("T07 ")#text("<")#text("tag")#text(">")#text(" ")#text("&")#text(" {name}")
+#"T07 "#"<"#"tag"#">"#" "#"&"#" {name}"
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("T08 ")#text("<")#text("tag")#text(">")#text(" ")#text("&")#text(" {name}")
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"T08 "#"<"#"tag"#">"#" "#"&"#" {name}"
 
 ])
 
-#text("T09 ")#text("<")#text("tag")#text(">")#text(" ")#text("&")#text(" {name}")
+#"T09 "#"<"#"tag"#">"#" "#"&"#" {name}"
 
-#text("T10 Body Late")
+#"T10 Body Late"
 
-#text("T11 Before after.")
+#"T11 Before after."
 
-#text("T12 {value}")
+#"T12 {value}"
 
-#text("T13 Definition-time condition.")
+#"T13 Definition-time condition."
 
-#text("T14 Empty is set.")
+#"T14 Empty is set."

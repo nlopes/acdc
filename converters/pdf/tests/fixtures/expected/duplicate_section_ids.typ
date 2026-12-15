@@ -1,7 +1,7 @@
 #set document(
   title: "Duplicate section IDs",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Duplicate section IDs]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Duplicate section IDs]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,11 +75,11 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Duplicate section IDs")]
+#text(size: 22pt, weight: "bold")[#"Duplicate section IDs"]
 ]
 #v(1em)
 
-#heading(outlined: false, bookmarked: false)[#text("Table of Contents")]
+#heading(outlined: false, bookmarked: false)[#"Table of Contents"]
 #let _acdc_toc_entry(target, depth, body) = context {
   link(
     target,
@@ -95,16 +95,16 @@
     ),
   )
 }
-#_acdc_toc_entry(<id-73616d65>, 0, [#text("First")])
-#_acdc_toc_entry(<acdc-section-0>, 0, [#text("Second")])
+#_acdc_toc_entry(<id-73616d65>, 0, [#"First"])
+#_acdc_toc_entry(<acdc-section-0>, 0, [#"Second"])
 #pagebreak()
 
-#heading(level: 1)[#text("First")] <id-73616d65>
+#heading(level: 1)[#"First"] <id-73616d65>
 
-#text("First section content.")
+#"First section content."
 
 #pagebreak(weak: true)
 
-#heading(level: 1)[#text("Second")] <acdc-section-0>
+#heading(level: 1)[#"Second"] <acdc-section-0>
 
-#text("Second section content. See ")#context link(query(<id-73616d65>).first().location())[#text("First")]#text(".")
+#"Second section content. See "#context link(query(<id-73616d65>).first().location())[#"First"]#"."

@@ -1,7 +1,7 @@
 #set document(
   title: "Table footer pagination",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Table footer pagination]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Table footer pagination]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -70,384 +70,389 @@
   text(weight: 700, body)
 }
 
+#let _acdc_table_color = rgb("#dddddd")
+#let _acdc_border = 0.5pt + _acdc_table_color
+#let _acdc_divider = 1.25pt + _acdc_table_color
+#let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
+#let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Table footer pagination")]
+#text(size: 22pt, weight: "bold")[#"Table footer pagination"]
 ]
 #v(1em)
 
 #context {
 let acdc-table-body = [
-#table(columns: 2, align: (left + top, left + top), stroke: none, table.header(repeat: true, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 1.25pt + rgb("#dddddd"), ))[#tableheader[#text("Item")
+#table(columns: 2, align: (left + top, left + top), stroke: none, table.header(repeat: true, table.cell(x: 0, y: 0, stroke: _acdc_header_border)[#tableheader[#"Item"
 
-]], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 1.25pt + rgb("#dddddd"), ))[#tableheader[#text("Value")
+]], table.cell(x: 1, y: 0, stroke: _acdc_header_border)[#tableheader[#"Value"
 
-]]), table.cell(x: 0, y: 1, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 1.25pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 001")
+]]), table.cell(x: 0, y: 1, stroke: _acdc_after_header)[#"Row 001"
 
-], table.cell(x: 1, y: 1, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 1.25pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("1")
+], table.cell(x: 1, y: 1, stroke: _acdc_after_header)[#"1"
 
-], table.cell(x: 0, y: 2, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 002")
+], table.cell(x: 0, y: 2, stroke: _acdc_border)[#"Row 002"
 
-], table.cell(x: 1, y: 2, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("2")
+], table.cell(x: 1, y: 2, stroke: _acdc_border)[#"2"
 
-], table.cell(x: 0, y: 3, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 003")
+], table.cell(x: 0, y: 3, stroke: _acdc_border)[#"Row 003"
 
-], table.cell(x: 1, y: 3, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("3")
+], table.cell(x: 1, y: 3, stroke: _acdc_border)[#"3"
 
-], table.cell(x: 0, y: 4, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 004")
+], table.cell(x: 0, y: 4, stroke: _acdc_border)[#"Row 004"
 
-], table.cell(x: 1, y: 4, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("4")
+], table.cell(x: 1, y: 4, stroke: _acdc_border)[#"4"
 
-], table.cell(x: 0, y: 5, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 005")
+], table.cell(x: 0, y: 5, stroke: _acdc_border)[#"Row 005"
 
-], table.cell(x: 1, y: 5, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("5")
+], table.cell(x: 1, y: 5, stroke: _acdc_border)[#"5"
 
-], table.cell(x: 0, y: 6, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 006")
+], table.cell(x: 0, y: 6, stroke: _acdc_border)[#"Row 006"
 
-], table.cell(x: 1, y: 6, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("6")
+], table.cell(x: 1, y: 6, stroke: _acdc_border)[#"6"
 
-], table.cell(x: 0, y: 7, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 007")
+], table.cell(x: 0, y: 7, stroke: _acdc_border)[#"Row 007"
 
-], table.cell(x: 1, y: 7, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("7")
+], table.cell(x: 1, y: 7, stroke: _acdc_border)[#"7"
 
-], table.cell(x: 0, y: 8, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 008")
+], table.cell(x: 0, y: 8, stroke: _acdc_border)[#"Row 008"
 
-], table.cell(x: 1, y: 8, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("8")
+], table.cell(x: 1, y: 8, stroke: _acdc_border)[#"8"
 
-], table.cell(x: 0, y: 9, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 009")
+], table.cell(x: 0, y: 9, stroke: _acdc_border)[#"Row 009"
 
-], table.cell(x: 1, y: 9, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("9")
+], table.cell(x: 1, y: 9, stroke: _acdc_border)[#"9"
 
-], table.cell(x: 0, y: 10, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 010")
+], table.cell(x: 0, y: 10, stroke: _acdc_border)[#"Row 010"
 
-], table.cell(x: 1, y: 10, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("10")
+], table.cell(x: 1, y: 10, stroke: _acdc_border)[#"10"
 
-], table.cell(x: 0, y: 11, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 011")
+], table.cell(x: 0, y: 11, stroke: _acdc_border)[#"Row 011"
 
-], table.cell(x: 1, y: 11, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("11")
+], table.cell(x: 1, y: 11, stroke: _acdc_border)[#"11"
 
-], table.cell(x: 0, y: 12, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 012")
+], table.cell(x: 0, y: 12, stroke: _acdc_border)[#"Row 012"
 
-], table.cell(x: 1, y: 12, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("12")
+], table.cell(x: 1, y: 12, stroke: _acdc_border)[#"12"
 
-], table.cell(x: 0, y: 13, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 013")
+], table.cell(x: 0, y: 13, stroke: _acdc_border)[#"Row 013"
 
-], table.cell(x: 1, y: 13, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("13")
+], table.cell(x: 1, y: 13, stroke: _acdc_border)[#"13"
 
-], table.cell(x: 0, y: 14, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 014")
+], table.cell(x: 0, y: 14, stroke: _acdc_border)[#"Row 014"
 
-], table.cell(x: 1, y: 14, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("14")
+], table.cell(x: 1, y: 14, stroke: _acdc_border)[#"14"
 
-], table.cell(x: 0, y: 15, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 015")
+], table.cell(x: 0, y: 15, stroke: _acdc_border)[#"Row 015"
 
-], table.cell(x: 1, y: 15, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("15")
+], table.cell(x: 1, y: 15, stroke: _acdc_border)[#"15"
 
-], table.cell(x: 0, y: 16, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 016")
+], table.cell(x: 0, y: 16, stroke: _acdc_border)[#"Row 016"
 
-], table.cell(x: 1, y: 16, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("16")
+], table.cell(x: 1, y: 16, stroke: _acdc_border)[#"16"
 
-], table.cell(x: 0, y: 17, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 017")
+], table.cell(x: 0, y: 17, stroke: _acdc_border)[#"Row 017"
 
-], table.cell(x: 1, y: 17, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("17")
+], table.cell(x: 1, y: 17, stroke: _acdc_border)[#"17"
 
-], table.cell(x: 0, y: 18, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 018")
+], table.cell(x: 0, y: 18, stroke: _acdc_border)[#"Row 018"
 
-], table.cell(x: 1, y: 18, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("18")
+], table.cell(x: 1, y: 18, stroke: _acdc_border)[#"18"
 
-], table.cell(x: 0, y: 19, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 019")
+], table.cell(x: 0, y: 19, stroke: _acdc_border)[#"Row 019"
 
-], table.cell(x: 1, y: 19, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("19")
+], table.cell(x: 1, y: 19, stroke: _acdc_border)[#"19"
 
-], table.cell(x: 0, y: 20, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 020")
+], table.cell(x: 0, y: 20, stroke: _acdc_border)[#"Row 020"
 
-], table.cell(x: 1, y: 20, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("20")
+], table.cell(x: 1, y: 20, stroke: _acdc_border)[#"20"
 
-], table.cell(x: 0, y: 21, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 021")
+], table.cell(x: 0, y: 21, stroke: _acdc_border)[#"Row 021"
 
-], table.cell(x: 1, y: 21, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("21")
+], table.cell(x: 1, y: 21, stroke: _acdc_border)[#"21"
 
-], table.cell(x: 0, y: 22, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 022")
+], table.cell(x: 0, y: 22, stroke: _acdc_border)[#"Row 022"
 
-], table.cell(x: 1, y: 22, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("22")
+], table.cell(x: 1, y: 22, stroke: _acdc_border)[#"22"
 
-], table.cell(x: 0, y: 23, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 023")
+], table.cell(x: 0, y: 23, stroke: _acdc_border)[#"Row 023"
 
-], table.cell(x: 1, y: 23, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("23")
+], table.cell(x: 1, y: 23, stroke: _acdc_border)[#"23"
 
-], table.cell(x: 0, y: 24, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 024")
+], table.cell(x: 0, y: 24, stroke: _acdc_border)[#"Row 024"
 
-], table.cell(x: 1, y: 24, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("24")
+], table.cell(x: 1, y: 24, stroke: _acdc_border)[#"24"
 
-], table.cell(x: 0, y: 25, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 025")
+], table.cell(x: 0, y: 25, stroke: _acdc_border)[#"Row 025"
 
-], table.cell(x: 1, y: 25, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("25")
+], table.cell(x: 1, y: 25, stroke: _acdc_border)[#"25"
 
-], table.cell(x: 0, y: 26, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 026")
+], table.cell(x: 0, y: 26, stroke: _acdc_border)[#"Row 026"
 
-], table.cell(x: 1, y: 26, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("26")
+], table.cell(x: 1, y: 26, stroke: _acdc_border)[#"26"
 
-], table.cell(x: 0, y: 27, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 027")
+], table.cell(x: 0, y: 27, stroke: _acdc_border)[#"Row 027"
 
-], table.cell(x: 1, y: 27, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("27")
+], table.cell(x: 1, y: 27, stroke: _acdc_border)[#"27"
 
-], table.cell(x: 0, y: 28, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 028")
+], table.cell(x: 0, y: 28, stroke: _acdc_border)[#"Row 028"
 
-], table.cell(x: 1, y: 28, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("28")
+], table.cell(x: 1, y: 28, stroke: _acdc_border)[#"28"
 
-], table.cell(x: 0, y: 29, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 029")
+], table.cell(x: 0, y: 29, stroke: _acdc_border)[#"Row 029"
 
-], table.cell(x: 1, y: 29, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("29")
+], table.cell(x: 1, y: 29, stroke: _acdc_border)[#"29"
 
-], table.cell(x: 0, y: 30, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 030")
+], table.cell(x: 0, y: 30, stroke: _acdc_border)[#"Row 030"
 
-], table.cell(x: 1, y: 30, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("30")
+], table.cell(x: 1, y: 30, stroke: _acdc_border)[#"30"
 
-], table.cell(x: 0, y: 31, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 031")
+], table.cell(x: 0, y: 31, stroke: _acdc_border)[#"Row 031"
 
-], table.cell(x: 1, y: 31, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("31")
+], table.cell(x: 1, y: 31, stroke: _acdc_border)[#"31"
 
-], table.cell(x: 0, y: 32, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 032")
+], table.cell(x: 0, y: 32, stroke: _acdc_border)[#"Row 032"
 
-], table.cell(x: 1, y: 32, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("32")
+], table.cell(x: 1, y: 32, stroke: _acdc_border)[#"32"
 
-], table.cell(x: 0, y: 33, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 033")
+], table.cell(x: 0, y: 33, stroke: _acdc_border)[#"Row 033"
 
-], table.cell(x: 1, y: 33, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("33")
+], table.cell(x: 1, y: 33, stroke: _acdc_border)[#"33"
 
-], table.cell(x: 0, y: 34, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 034")
+], table.cell(x: 0, y: 34, stroke: _acdc_border)[#"Row 034"
 
-], table.cell(x: 1, y: 34, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("34")
+], table.cell(x: 1, y: 34, stroke: _acdc_border)[#"34"
 
-], table.cell(x: 0, y: 35, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 035")
+], table.cell(x: 0, y: 35, stroke: _acdc_border)[#"Row 035"
 
-], table.cell(x: 1, y: 35, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("35")
+], table.cell(x: 1, y: 35, stroke: _acdc_border)[#"35"
 
-], table.cell(x: 0, y: 36, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 036")
+], table.cell(x: 0, y: 36, stroke: _acdc_border)[#"Row 036"
 
-], table.cell(x: 1, y: 36, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("36")
+], table.cell(x: 1, y: 36, stroke: _acdc_border)[#"36"
 
-], table.cell(x: 0, y: 37, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 037")
+], table.cell(x: 0, y: 37, stroke: _acdc_border)[#"Row 037"
 
-], table.cell(x: 1, y: 37, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("37")
+], table.cell(x: 1, y: 37, stroke: _acdc_border)[#"37"
 
-], table.cell(x: 0, y: 38, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 038")
+], table.cell(x: 0, y: 38, stroke: _acdc_border)[#"Row 038"
 
-], table.cell(x: 1, y: 38, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("38")
+], table.cell(x: 1, y: 38, stroke: _acdc_border)[#"38"
 
-], table.cell(x: 0, y: 39, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 039")
+], table.cell(x: 0, y: 39, stroke: _acdc_border)[#"Row 039"
 
-], table.cell(x: 1, y: 39, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("39")
+], table.cell(x: 1, y: 39, stroke: _acdc_border)[#"39"
 
-], table.cell(x: 0, y: 40, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 040")
+], table.cell(x: 0, y: 40, stroke: _acdc_border)[#"Row 040"
 
-], table.cell(x: 1, y: 40, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("40")
+], table.cell(x: 1, y: 40, stroke: _acdc_border)[#"40"
 
-], table.cell(x: 0, y: 41, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 041")
+], table.cell(x: 0, y: 41, stroke: _acdc_border)[#"Row 041"
 
-], table.cell(x: 1, y: 41, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("41")
+], table.cell(x: 1, y: 41, stroke: _acdc_border)[#"41"
 
-], table.cell(x: 0, y: 42, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 042")
+], table.cell(x: 0, y: 42, stroke: _acdc_border)[#"Row 042"
 
-], table.cell(x: 1, y: 42, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("42")
+], table.cell(x: 1, y: 42, stroke: _acdc_border)[#"42"
 
-], table.cell(x: 0, y: 43, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 043")
+], table.cell(x: 0, y: 43, stroke: _acdc_border)[#"Row 043"
 
-], table.cell(x: 1, y: 43, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("43")
+], table.cell(x: 1, y: 43, stroke: _acdc_border)[#"43"
 
-], table.cell(x: 0, y: 44, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 044")
+], table.cell(x: 0, y: 44, stroke: _acdc_border)[#"Row 044"
 
-], table.cell(x: 1, y: 44, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("44")
+], table.cell(x: 1, y: 44, stroke: _acdc_border)[#"44"
 
-], table.cell(x: 0, y: 45, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 045")
+], table.cell(x: 0, y: 45, stroke: _acdc_border)[#"Row 045"
 
-], table.cell(x: 1, y: 45, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("45")
+], table.cell(x: 1, y: 45, stroke: _acdc_border)[#"45"
 
-], table.cell(x: 0, y: 46, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 046")
+], table.cell(x: 0, y: 46, stroke: _acdc_border)[#"Row 046"
 
-], table.cell(x: 1, y: 46, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("46")
+], table.cell(x: 1, y: 46, stroke: _acdc_border)[#"46"
 
-], table.cell(x: 0, y: 47, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 047")
+], table.cell(x: 0, y: 47, stroke: _acdc_border)[#"Row 047"
 
-], table.cell(x: 1, y: 47, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("47")
+], table.cell(x: 1, y: 47, stroke: _acdc_border)[#"47"
 
-], table.cell(x: 0, y: 48, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 048")
+], table.cell(x: 0, y: 48, stroke: _acdc_border)[#"Row 048"
 
-], table.cell(x: 1, y: 48, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("48")
+], table.cell(x: 1, y: 48, stroke: _acdc_border)[#"48"
 
-], table.cell(x: 0, y: 49, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 049")
+], table.cell(x: 0, y: 49, stroke: _acdc_border)[#"Row 049"
 
-], table.cell(x: 1, y: 49, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("49")
+], table.cell(x: 1, y: 49, stroke: _acdc_border)[#"49"
 
-], table.cell(x: 0, y: 50, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 050")
+], table.cell(x: 0, y: 50, stroke: _acdc_border)[#"Row 050"
 
-], table.cell(x: 1, y: 50, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("50")
+], table.cell(x: 1, y: 50, stroke: _acdc_border)[#"50"
 
-], table.cell(x: 0, y: 51, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 051")
+], table.cell(x: 0, y: 51, stroke: _acdc_border)[#"Row 051"
 
-], table.cell(x: 1, y: 51, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("51")
+], table.cell(x: 1, y: 51, stroke: _acdc_border)[#"51"
 
-], table.cell(x: 0, y: 52, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 052")
+], table.cell(x: 0, y: 52, stroke: _acdc_border)[#"Row 052"
 
-], table.cell(x: 1, y: 52, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("52")
+], table.cell(x: 1, y: 52, stroke: _acdc_border)[#"52"
 
-], table.cell(x: 0, y: 53, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 053")
+], table.cell(x: 0, y: 53, stroke: _acdc_border)[#"Row 053"
 
-], table.cell(x: 1, y: 53, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("53")
+], table.cell(x: 1, y: 53, stroke: _acdc_border)[#"53"
 
-], table.cell(x: 0, y: 54, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 054")
+], table.cell(x: 0, y: 54, stroke: _acdc_border)[#"Row 054"
 
-], table.cell(x: 1, y: 54, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("54")
+], table.cell(x: 1, y: 54, stroke: _acdc_border)[#"54"
 
-], table.cell(x: 0, y: 55, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 055")
+], table.cell(x: 0, y: 55, stroke: _acdc_border)[#"Row 055"
 
-], table.cell(x: 1, y: 55, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("55")
+], table.cell(x: 1, y: 55, stroke: _acdc_border)[#"55"
 
-], table.cell(x: 0, y: 56, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 056")
+], table.cell(x: 0, y: 56, stroke: _acdc_border)[#"Row 056"
 
-], table.cell(x: 1, y: 56, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("56")
+], table.cell(x: 1, y: 56, stroke: _acdc_border)[#"56"
 
-], table.cell(x: 0, y: 57, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 057")
+], table.cell(x: 0, y: 57, stroke: _acdc_border)[#"Row 057"
 
-], table.cell(x: 1, y: 57, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("57")
+], table.cell(x: 1, y: 57, stroke: _acdc_border)[#"57"
 
-], table.cell(x: 0, y: 58, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 058")
+], table.cell(x: 0, y: 58, stroke: _acdc_border)[#"Row 058"
 
-], table.cell(x: 1, y: 58, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("58")
+], table.cell(x: 1, y: 58, stroke: _acdc_border)[#"58"
 
-], table.cell(x: 0, y: 59, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 059")
+], table.cell(x: 0, y: 59, stroke: _acdc_border)[#"Row 059"
 
-], table.cell(x: 1, y: 59, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("59")
+], table.cell(x: 1, y: 59, stroke: _acdc_border)[#"59"
 
-], table.cell(x: 0, y: 60, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 060")
+], table.cell(x: 0, y: 60, stroke: _acdc_border)[#"Row 060"
 
-], table.cell(x: 1, y: 60, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("60")
+], table.cell(x: 1, y: 60, stroke: _acdc_border)[#"60"
 
-], table.cell(x: 0, y: 61, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 061")
+], table.cell(x: 0, y: 61, stroke: _acdc_border)[#"Row 061"
 
-], table.cell(x: 1, y: 61, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("61")
+], table.cell(x: 1, y: 61, stroke: _acdc_border)[#"61"
 
-], table.cell(x: 0, y: 62, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 062")
+], table.cell(x: 0, y: 62, stroke: _acdc_border)[#"Row 062"
 
-], table.cell(x: 1, y: 62, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("62")
+], table.cell(x: 1, y: 62, stroke: _acdc_border)[#"62"
 
-], table.cell(x: 0, y: 63, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 063")
+], table.cell(x: 0, y: 63, stroke: _acdc_border)[#"Row 063"
 
-], table.cell(x: 1, y: 63, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("63")
+], table.cell(x: 1, y: 63, stroke: _acdc_border)[#"63"
 
-], table.cell(x: 0, y: 64, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 064")
+], table.cell(x: 0, y: 64, stroke: _acdc_border)[#"Row 064"
 
-], table.cell(x: 1, y: 64, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("64")
+], table.cell(x: 1, y: 64, stroke: _acdc_border)[#"64"
 
-], table.cell(x: 0, y: 65, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 065")
+], table.cell(x: 0, y: 65, stroke: _acdc_border)[#"Row 065"
 
-], table.cell(x: 1, y: 65, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("65")
+], table.cell(x: 1, y: 65, stroke: _acdc_border)[#"65"
 
-], table.cell(x: 0, y: 66, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 066")
+], table.cell(x: 0, y: 66, stroke: _acdc_border)[#"Row 066"
 
-], table.cell(x: 1, y: 66, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("66")
+], table.cell(x: 1, y: 66, stroke: _acdc_border)[#"66"
 
-], table.cell(x: 0, y: 67, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 067")
+], table.cell(x: 0, y: 67, stroke: _acdc_border)[#"Row 067"
 
-], table.cell(x: 1, y: 67, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("67")
+], table.cell(x: 1, y: 67, stroke: _acdc_border)[#"67"
 
-], table.cell(x: 0, y: 68, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 068")
+], table.cell(x: 0, y: 68, stroke: _acdc_border)[#"Row 068"
 
-], table.cell(x: 1, y: 68, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("68")
+], table.cell(x: 1, y: 68, stroke: _acdc_border)[#"68"
 
-], table.cell(x: 0, y: 69, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 069")
+], table.cell(x: 0, y: 69, stroke: _acdc_border)[#"Row 069"
 
-], table.cell(x: 1, y: 69, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("69")
+], table.cell(x: 1, y: 69, stroke: _acdc_border)[#"69"
 
-], table.cell(x: 0, y: 70, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 070")
+], table.cell(x: 0, y: 70, stroke: _acdc_border)[#"Row 070"
 
-], table.cell(x: 1, y: 70, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("70")
+], table.cell(x: 1, y: 70, stroke: _acdc_border)[#"70"
 
-], table.cell(x: 0, y: 71, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 071")
+], table.cell(x: 0, y: 71, stroke: _acdc_border)[#"Row 071"
 
-], table.cell(x: 1, y: 71, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("71")
+], table.cell(x: 1, y: 71, stroke: _acdc_border)[#"71"
 
-], table.cell(x: 0, y: 72, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 072")
+], table.cell(x: 0, y: 72, stroke: _acdc_border)[#"Row 072"
 
-], table.cell(x: 1, y: 72, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("72")
+], table.cell(x: 1, y: 72, stroke: _acdc_border)[#"72"
 
-], table.cell(x: 0, y: 73, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 073")
+], table.cell(x: 0, y: 73, stroke: _acdc_border)[#"Row 073"
 
-], table.cell(x: 1, y: 73, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("73")
+], table.cell(x: 1, y: 73, stroke: _acdc_border)[#"73"
 
-], table.cell(x: 0, y: 74, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 074")
+], table.cell(x: 0, y: 74, stroke: _acdc_border)[#"Row 074"
 
-], table.cell(x: 1, y: 74, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("74")
+], table.cell(x: 1, y: 74, stroke: _acdc_border)[#"74"
 
-], table.cell(x: 0, y: 75, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 075")
+], table.cell(x: 0, y: 75, stroke: _acdc_border)[#"Row 075"
 
-], table.cell(x: 1, y: 75, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("75")
+], table.cell(x: 1, y: 75, stroke: _acdc_border)[#"75"
 
-], table.cell(x: 0, y: 76, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 076")
+], table.cell(x: 0, y: 76, stroke: _acdc_border)[#"Row 076"
 
-], table.cell(x: 1, y: 76, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("76")
+], table.cell(x: 1, y: 76, stroke: _acdc_border)[#"76"
 
-], table.cell(x: 0, y: 77, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 077")
+], table.cell(x: 0, y: 77, stroke: _acdc_border)[#"Row 077"
 
-], table.cell(x: 1, y: 77, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("77")
+], table.cell(x: 1, y: 77, stroke: _acdc_border)[#"77"
 
-], table.cell(x: 0, y: 78, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 078")
+], table.cell(x: 0, y: 78, stroke: _acdc_border)[#"Row 078"
 
-], table.cell(x: 1, y: 78, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("78")
+], table.cell(x: 1, y: 78, stroke: _acdc_border)[#"78"
 
-], table.cell(x: 0, y: 79, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 079")
+], table.cell(x: 0, y: 79, stroke: _acdc_border)[#"Row 079"
 
-], table.cell(x: 1, y: 79, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("79")
+], table.cell(x: 1, y: 79, stroke: _acdc_border)[#"79"
 
-], table.cell(x: 0, y: 80, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 080")
+], table.cell(x: 0, y: 80, stroke: _acdc_border)[#"Row 080"
 
-], table.cell(x: 1, y: 80, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("80")
+], table.cell(x: 1, y: 80, stroke: _acdc_border)[#"80"
 
-], table.cell(x: 0, y: 81, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 081")
+], table.cell(x: 0, y: 81, stroke: _acdc_border)[#"Row 081"
 
-], table.cell(x: 1, y: 81, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("81")
+], table.cell(x: 1, y: 81, stroke: _acdc_border)[#"81"
 
-], table.cell(x: 0, y: 82, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 082")
+], table.cell(x: 0, y: 82, stroke: _acdc_border)[#"Row 082"
 
-], table.cell(x: 1, y: 82, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("82")
+], table.cell(x: 1, y: 82, stroke: _acdc_border)[#"82"
 
-], table.cell(x: 0, y: 83, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 083")
+], table.cell(x: 0, y: 83, stroke: _acdc_border)[#"Row 083"
 
-], table.cell(x: 1, y: 83, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("83")
+], table.cell(x: 1, y: 83, stroke: _acdc_border)[#"83"
 
-], table.cell(x: 0, y: 84, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 084")
+], table.cell(x: 0, y: 84, stroke: _acdc_border)[#"Row 084"
 
-], table.cell(x: 1, y: 84, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("84")
+], table.cell(x: 1, y: 84, stroke: _acdc_border)[#"84"
 
-], table.cell(x: 0, y: 85, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 085")
+], table.cell(x: 0, y: 85, stroke: _acdc_border)[#"Row 085"
 
-], table.cell(x: 1, y: 85, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("85")
+], table.cell(x: 1, y: 85, stroke: _acdc_border)[#"85"
 
-], table.cell(x: 0, y: 86, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 086")
+], table.cell(x: 0, y: 86, stroke: _acdc_border)[#"Row 086"
 
-], table.cell(x: 1, y: 86, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("86")
+], table.cell(x: 1, y: 86, stroke: _acdc_border)[#"86"
 
-], table.cell(x: 0, y: 87, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 087")
+], table.cell(x: 0, y: 87, stroke: _acdc_border)[#"Row 087"
 
-], table.cell(x: 1, y: 87, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("87")
+], table.cell(x: 1, y: 87, stroke: _acdc_border)[#"87"
 
-], table.cell(x: 0, y: 88, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 088")
+], table.cell(x: 0, y: 88, stroke: _acdc_border)[#"Row 088"
 
-], table.cell(x: 1, y: 88, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("88")
+], table.cell(x: 1, y: 88, stroke: _acdc_border)[#"88"
 
-], table.cell(x: 0, y: 89, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 089")
+], table.cell(x: 0, y: 89, stroke: _acdc_border)[#"Row 089"
 
-], table.cell(x: 1, y: 89, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("89")
+], table.cell(x: 1, y: 89, stroke: _acdc_border)[#"89"
 
-], table.cell(x: 0, y: 90, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Row 090")
+], table.cell(x: 0, y: 90, stroke: _acdc_border)[#"Row 090"
 
-], table.cell(x: 1, y: 90, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("90")
+], table.cell(x: 1, y: 90, stroke: _acdc_border)[#"90"
 
-], table.footer(repeat: false, table.cell(x: 0, y: 91, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ), fill: rgb("#f0f0f0"))[#text("Grand total")
+], table.footer(repeat: false, table.cell(x: 0, y: 91, stroke: _acdc_border, fill: rgb("#f0f0f0"))[#"Grand total"
 
-], table.cell(x: 1, y: 91, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ), fill: rgb("#f0f0f0"))[#text("90")
+], table.cell(x: 1, y: 91, stroke: _acdc_border, fill: rgb("#f0f0f0"))[#"90"
 
 ]))
 
@@ -455,7 +460,7 @@ let acdc-table-body = [
 align(right, [
 #context block(width: measure(acdc-table-body).width)[
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 1. ")#text("Long right-aligned footer")]
+#blocktitle[#"Table 1. "#"Long right-aligned footer"]
 ]
 ]
 #acdc-table-body

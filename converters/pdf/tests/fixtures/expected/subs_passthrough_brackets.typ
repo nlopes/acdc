@@ -1,7 +1,7 @@
 #set document(
   title: "Passthrough bracket substitutions",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Passthrough bracket substitutions]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Passthrough bracket substitutions]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,19 +75,19 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Passthrough bracket substitutions")]
+#text(size: 22pt, weight: "bold")[#"Passthrough bracket substitutions"]
 ]
 #v(1em)
 
-#text("pass:m[link:https://example.org[Label\\]]")
+#"pass:m[link:https://example.org[Label\\]]"
 
-#text("pass:a,m[link:https://example.org[Expanded\\]]")
+#"pass:a,m[link:https://example.org[Expanded\\]]"
 
-#text("pass:m[link:https://example.org[Label\\]]")
+#"pass:m[link:https://example.org[Label\\]]"
 
-#link("https://example.org")[#text("Expanded")]
+#link("https://example.org")[#"Expanded"]
 
-#text("See ")#context link(query(<id-636f64652d746172676574>).first().location())[#text("Code target")]#text(".")
+#"See "#context link(query(<id-636f64652d746172676574>).first().location())[#"Code target"]#"."
 
 #{
   // Slice highlighted text without discarding its syntax styles.
@@ -152,7 +152,7 @@
   }
   let links = (
     ((12, 13, body => link("https://example.org", body)), ),
-    ((0, 3, body => [#counter(footnote).update(0)#footnote[#text("Code note.")]<id-666f6f746e6f74653a636f64652d6e6f7465>]), ),
+    ((0, 3, body => [#counter(footnote).update(0)#footnote[#"Code note."]<id-666f6f746e6f74653a636f64652d6e6f7465>]), ),
   )
   let code-links(line) = {
     let start = 0
@@ -167,6 +167,6 @@
   show raw.line: line => code-links(line)
   raw(block: true, lang: "rust", "let value = 1;\n￼")
 }
-#text("Reuse ")#footnote(<id-666f6f746e6f74653a636f64652d6e6f7465>)#text(".")
+#"Reuse "#footnote(<id-666f6f746e6f74653a636f64652d6e6f7465>)#"."
 
 #raw(block: true, "pass:m[link:https://example.org[Literal\\]]")

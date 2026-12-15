@@ -2,7 +2,7 @@
   title: "header-comments(1)",
   author: ("Correct Author", ),
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[header-comments(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[header-comments(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -76,20 +76,20 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("header-comments(1)")]
+#text(size: 22pt, weight: "bold")[#"header-comments(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("header-comments - check comment isolation")
+#"header-comments - check comment isolation"
 
-#heading(level: 1)[#text("Checks")] <id-5f636865636b73>
+#heading(level: 1)[#"Checks"] <id-5f636865636b73>
 
-#text("C01 kept=original; header=active; author=Correct Author; revision=1.0.")
+#"C01 kept=original; header=active; author=Correct Author; revision=1.0."
 
-#text("C02 {hidden-before} {hidden-author} {hidden-revision} {hidden-header}.")
+#"C02 {hidden-before} {hidden-author} {hidden-revision} {hidden-header}."
 
-#text("C03 kept=original; body={hidden-body}.")
+#"C03 kept=original; body={hidden-body}."
 
 #raw(block: true, "fn main() {}")

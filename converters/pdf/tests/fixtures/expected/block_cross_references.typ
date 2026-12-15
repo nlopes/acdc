@@ -1,7 +1,7 @@
 #set document(
   title: "Cross-reference coverage",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Cross-reference coverage]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Cross-reference coverage]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -70,134 +70,139 @@
   text(weight: 700, body)
 }
 
+#let _acdc_table_color = rgb("#dddddd")
+#let _acdc_border = 0.5pt + _acdc_table_color
+#let _acdc_divider = 1.25pt + _acdc_table_color
+#let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
+#let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Cross-reference coverage")]
+#text(size: 22pt, weight: "bold")[#"Cross-reference coverage"]
 ]
 #v(1em)
 
-#text(size: 1.25em)[#text("See ")#context link(query(<id-73656374696f6e2d6964>).first().location())[#text("Section Title")]#text(", ")#context link(query(<id-7061726167726170682d6964>).first().location())[#text("Paragraph Title")]#text(", ")#context link(query(<id-6c697374696e672d6964>).first().location())[#text("Listing Title")]#text(", ")#context link(query(<id-6c69746572616c2d6964>).first().location())[#text("Literal Title")]#text(", ")#context link(query(<id-736f757263652d6964>).first().location())[#text("Source Title")]#text(", ")#context link(query(<id-6578616d706c652d6964>).first().location())[#text("Example Title")]#text(", ")#context link(query(<id-6f70656e2d6964>).first().location())[#text("Open Title")]#text(", ")#context link(query(<id-736964656261722d6964>).first().location())[#text("Sidebar Title")]#text(", ")#context link(query(<id-71756f74652d6964>).first().location())[#text("Quote Title")]#text(", ")#context link(query(<id-76657273652d6964>).first().location())[#text("Verse Title")]#text(", ")#context link(query(<id-706173737468726f7567682d6964>).first().location())[#text("Passthrough Title")]#text(", ")#context link(query(<id-7374656d2d6964>).first().location())[#text("Stem Title")]#text(", ")#context link(query(<id-7461626c652d6964>).first().location())[#text("Table ")#strong[#text("Title")]]#text(", ")#context link(query(<id-6f7264657265642d6964>).first().location())[#text("Ordered List Title")]#text(", ")#context link(query(<id-756e6f7264657265642d6964>).first().location())[#text("Unordered List Title")]#text(", ")#context link(query(<id-6465736372697074696f6e2d6964>).first().location())[#text("Description List Title")]#text(", ")#context link(query(<id-63616c6c6f75742d6964>).first().location())[#text("Callout List Title")]#text(", ")#context link(query(<id-61646d6f6e6974696f6e2d6964>).first().location())[#text("Admonition ")#strong[#text("Title")]]#text(", ")#context link(query(<id-696d6167652d6964>).first().location())[#text("Image Title")]#text(", ")#context link(query(<id-766964656f2d6964>).first().location())[#text("Video Title")]#text(", ")#context link(query(<id-617564696f2d6964>).first().location())[#text("Audio Title")]#text(", ")#context link(query(<id-7468656d617469632d6964>).first().location())[#text("Thematic Title")]#text(", ")#context link(query(<id-706167652d6964>).first().location())[#text("Page Title")]#text(", and ")#context link(query(<id-64697363726574652d6964>).first().location())[#text("Discrete Title")]#text(".")]
+#text(size: 1.25em)[#"See "#context link(query(<id-73656374696f6e2d6964>).first().location())[#"Section Title"]#", "#context link(query(<id-7061726167726170682d6964>).first().location())[#"Paragraph Title"]#", "#context link(query(<id-6c697374696e672d6964>).first().location())[#"Listing Title"]#", "#context link(query(<id-6c69746572616c2d6964>).first().location())[#"Literal Title"]#", "#context link(query(<id-736f757263652d6964>).first().location())[#"Source Title"]#", "#context link(query(<id-6578616d706c652d6964>).first().location())[#"Example Title"]#", "#context link(query(<id-6f70656e2d6964>).first().location())[#"Open Title"]#", "#context link(query(<id-736964656261722d6964>).first().location())[#"Sidebar Title"]#", "#context link(query(<id-71756f74652d6964>).first().location())[#"Quote Title"]#", "#context link(query(<id-76657273652d6964>).first().location())[#"Verse Title"]#", "#context link(query(<id-706173737468726f7567682d6964>).first().location())[#"Passthrough Title"]#", "#context link(query(<id-7374656d2d6964>).first().location())[#"Stem Title"]#", "#context link(query(<id-7461626c652d6964>).first().location())[#"Table "#strong[#"Title"]]#", "#context link(query(<id-6f7264657265642d6964>).first().location())[#"Ordered List Title"]#", "#context link(query(<id-756e6f7264657265642d6964>).first().location())[#"Unordered List Title"]#", "#context link(query(<id-6465736372697074696f6e2d6964>).first().location())[#"Description List Title"]#", "#context link(query(<id-63616c6c6f75742d6964>).first().location())[#"Callout List Title"]#", "#context link(query(<id-61646d6f6e6974696f6e2d6964>).first().location())[#"Admonition "#strong[#"Title"]]#", "#context link(query(<id-696d6167652d6964>).first().location())[#"Image Title"]#", "#context link(query(<id-766964656f2d6964>).first().location())[#"Video Title"]#", "#context link(query(<id-617564696f2d6964>).first().location())[#"Audio Title"]#", "#context link(query(<id-7468656d617469632d6964>).first().location())[#"Thematic Title"]#", "#context link(query(<id-706167652d6964>).first().location())[#"Page Title"]#", and "#context link(query(<id-64697363726574652d6964>).first().location())[#"Discrete Title"]#"."]
 
-#text("See also ")#context link(query(<id-637573746f6d2d6c697374696e672d6964>).first().location())[#text("Custom Listing")]#text(" and ")#context link(query(<id-7465726d2d6964>).first().location())[#text("[term-id]")]#text(".")
+#"See also "#context link(query(<id-637573746f6d2d6c697374696e672d6964>).first().location())[#"Custom Listing"]#" and "#context link(query(<id-7465726d2d6964>).first().location())[#"[term-id]"]#"."
 
-#heading(level: 1)[#text("Section Title")] <id-73656374696f6e2d6964>
+#heading(level: 1)[#"Section Title"] <id-73656374696f6e2d6964>
 
 #metadata(none) <id-7061726167726170682d6964>
-#blocktitle[#text("Paragraph Title")]
-#text("Paragraph body.")
+#blocktitle[#"Paragraph Title"]
+#"Paragraph body."
 
 #metadata(none) <id-6c697374696e672d6964>
-#blocktitle[#text("Listing Title")]
+#blocktitle[#"Listing Title"]
 #raw(block: true, "listing")
 
 #metadata(none) <id-637573746f6d2d6c697374696e672d6964>
-#blocktitle[#text("Ignored Listing Title")]
+#blocktitle[#"Ignored Listing Title"]
 #raw(block: true, "custom listing")
 
 #metadata(none) <id-736f757263652d6964>
-#blocktitle[#text("Source Title")]
+#blocktitle[#"Source Title"]
 #raw(block: true, "fn main() {}")
 
 #metadata(none) <id-6c69746572616c2d6964>
-#blocktitle[#text("Literal Title")]
+#blocktitle[#"Literal Title"]
 #raw(block: true, "literal")
 
 #metadata(none) <id-6578616d706c652d6964>
-#blocktitle[#text("Example 1. ")#text("Example Title")]
+#blocktitle[#"Example 1. "#"Example Title"]
 #examplebox[
-#text("Example body.")
+#"Example body."
 
 ]
 
 #metadata(none) <id-6f70656e2d6964>
-#blocktitle[#text("Open Title")]
-#text("Open body.")
+#blocktitle[#"Open Title"]
+#"Open body."
 
 #metadata(none) <id-736964656261722d6964>
 #sidebarbox[
-#sidebartitle[#text("Sidebar Title")]
-#text("Sidebar body.")
+#sidebartitle[#"Sidebar Title"]
+#"Sidebar body."
 
 ]
 
 #metadata(none) <id-71756f74652d6964>
-#blocktitle[#text("Quote Title")]
+#blocktitle[#"Quote Title"]
 #blockquote[
-#text("Quote body.")
+#"Quote body."
 
 ]
 
 #metadata(none) <id-76657273652d6964>
-#blocktitle[#text("Verse Title")]
-#verse[#text("Verse line.")]
+#blocktitle[#"Verse Title"]
+#verse[#"Verse line."]
 
 #metadata(none) <id-706173737468726f7567682d6964>
 #block(width: 100%)[#raw(block: false, "passthrough")]
 
 #metadata(none) <id-7374656d2d6964>
-#blocktitle[#text("Stem Title")]
-#block[#text("x = 1")]
+#blocktitle[#"Stem Title"]
+#block[#"x = 1"]
 
 #block(sticky: true, above: 0pt, below: 0pt)[
 #metadata(none) <id-7461626c652d6964>
 ]
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 1. ")#text("Table ")#strong[#text("Title")]]
+#blocktitle[#"Table 1. "#"Table "#strong[#"Title"]]
 ]
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Cell")
+#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Cell"
 
 ])
 
 #metadata(none) <id-6f7264657265642d6964>
-#blocktitle[#text("Ordered List Title")]
+#blocktitle[#"Ordered List Title"]
 #[
 #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("1.", ..numbers.pos())))
-  + #text("ordered")
+  + #"ordered"
 ]
 
 #metadata(none) <id-756e6f7264657265642d6964>
-#blocktitle[#text("Unordered List Title")]
-  - #text("unordered")
+#blocktitle[#"Unordered List Title"]
+  - #"unordered"
 
 #metadata(none) <id-6465736372697074696f6e2d6964>
-#blocktitle[#text("Description List Title")]
+#blocktitle[#"Description List Title"]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("definition")]
+#text(weight: "bold")[#"Term"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"definition"]
 ]
 
 #raw(block: true, "code (1)")
 
 #metadata(none) <id-63616c6c6f75742d6964>
-#blocktitle[#text("Callout List Title")]
+#blocktitle[#"Callout List Title"]
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("callout")],
+[#"(1)"], [#"callout"],
 )
 
 #metadata(none) <id-61646d6f6e6974696f6e2d6964>
 #callout("note")[
-#admonitiontitle[#text("Admonition ")#strong[#text("Title")]]
-#text("note")
+#admonitiontitle[#"Admonition "#strong[#"Title"]]
+#"note"
 
 ]
 
 #metadata(none) <id-696d6167652d6964>
 #block(width: 100%, breakable: false)[
-#text("[")#text("Missing image")#text("]")#text(" | missing.png")
-#imagecaption[#text("Figure 1. ")#text("Image Title")]
+#"["#"Missing image"#"]"#" | missing.png"
+#imagecaption[#"Figure 1. "#"Image Title"]
 ]
 
 #metadata(none) <id-766964656f2d6964>
-#text("► ")#link("video.mp4")[#text("video.mp4")]#text(" ")#emph[#text("(video)")]
-#imagecaption[#text("Video Title")]
+#"► "#link("video.mp4")[#"video.mp4"]#" "#emph[#"(video)"]
+#imagecaption[#"Video Title"]
 
 
 #metadata(none) <id-617564696f2d6964>
-#text("► ")#link("audio.mp3")[#text("audio.mp3")]#text(" ")#emph[#text("(audio)")]
-#imagecaption[#text("Audio Title")]
+#"► "#link("audio.mp3")[#"audio.mp3"]#" "#emph[#"(audio)"]
+#imagecaption[#"Audio Title"]
 
 
 #metadata(none) <id-7468656d617469632d6964>
@@ -207,16 +212,16 @@
 #pagebreak(weak: true)
 
 #metadata(none) <id-64697363726574652d6964>
-#heading(level: 2, outlined: false)[#text("Discrete Title")]
+#heading(level: 2, outlined: false)[#"Discrete Title"]
 
 #metadata(none) <id-7465726d2d6964>
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Definition")]
+#text(weight: "bold")[#"Term"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Definition"]
 ]
 
-#text("Paragraph with ")#metadata(none)<id-696e6c696e652d6669727374>#text("one anchor and ")#metadata(none)<id-696e6c696e652d7365636f6e64>#text("a second anchor.")
+#"Paragraph with "#metadata(none)<id-696e6c696e652d6669727374>#"one anchor and "#metadata(none)<id-696e6c696e652d7365636f6e64>#"a second anchor."
 
-  - #text("List item with ")#metadata(none)<id-696e6c696e652d6c697374>#text("an anchor.")
+  - #"List item with "#metadata(none)<id-696e6c696e652d6c697374>#"an anchor."
 
-#text("See ")#context link(query(<id-696e6c696e652d6669727374>).first().location())[#text("Inline First")]#text(", ")#context link(query(<id-696e6c696e652d7365636f6e64>).first().location())[#text("Inline Second")]#text(", and ")#context link(query(<id-696e6c696e652d6c697374>).first().location())[#text("Inline List")]#text(".")
+#"See "#context link(query(<id-696e6c696e652d6669727374>).first().location())[#"Inline First"]#", "#context link(query(<id-696e6c696e652d7365636f6e64>).first().location())[#"Inline Second"]#", and "#context link(query(<id-696e6c696e652d6c697374>).first().location())[#"Inline List"]#"."

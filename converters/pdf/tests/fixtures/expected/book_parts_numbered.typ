@@ -1,7 +1,7 @@
 #set document(
   title: "Numbered Book Parts",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Numbered Book Parts]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Numbered Book Parts]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,30 +75,30 @@
 #page(header: none, footer: none)[
 #v(30%)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Numbered Book Parts")]
+#text(size: 22pt, weight: "bold")[#"Numbered Book Parts"]
 ]
 ]
 
 #set page(numbering: "1")
 #counter(page).update(1)
-#text(size: 1.25em)[#text("The part signifier remains ")#raw("{part-signifier}")#text(".")]
+#text(size: 1.25em)[#"The part signifier remains "#raw("{part-signifier}")#"."]
 
 #pagebreak(weak: true)
 
-#heading(level: 1)[#text("Part I: ")#text("Foundations")] <id-5f666f756e646174696f6e73>
+#heading(level: 1)[#"Part I: "#"Foundations"] <id-5f666f756e646174696f6e73>
 
 #pagebreak(weak: true)
 
-#heading(level: 1)[#text("Chapter 1. ")#text("First Chapter")] <id-5f66697273745f63686170746572>
+#heading(level: 1)[#"Chapter 1. "#"First Chapter"] <id-5f66697273745f63686170746572>
 
-#text("First chapter body.")
-
-#pagebreak(weak: true)
-
-#heading(level: 1)[#text("Part II: ")#text("Applications")] <id-5f6170706c69636174696f6e73>
+#"First chapter body."
 
 #pagebreak(weak: true)
 
-#heading(level: 1)[#text("Chapter 2. ")#text("Second Chapter")] <id-5f7365636f6e645f63686170746572>
+#heading(level: 1)[#"Part II: "#"Applications"] <id-5f6170706c69636174696f6e73>
 
-#text("Second chapter body.")
+#pagebreak(weak: true)
+
+#heading(level: 1)[#"Chapter 2. "#"Second Chapter"] <id-5f7365636f6e645f63686170746572>
+
+#"Second chapter body."

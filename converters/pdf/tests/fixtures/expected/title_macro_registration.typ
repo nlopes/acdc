@@ -1,7 +1,7 @@
 #set document(
   title: "title-macros(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[title-macros(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[title-macros(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,42 +75,42 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("title-macros(1)")]
+#text(size: 22pt, weight: "bold")[#"title-macros(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("title-macros - verify title macro registration")
+#"title-macros - verify title macro registration"
 
-#heading(level: 1)[#text("Synopsis")] <id-5f73796e6f70736973>
+#heading(level: 1)[#"Synopsis"] <id-5f73796e6f70736973>
 
 #metadata(none) <id-6e616d65642d746172676574>
-#blocktitle[#text("Named title ")#counter(footnote).update(0)#footnote[#text("Named title note.")]<id-666f6f746e6f74653a6e616d6564>#text(" ")#metadata(none)<__indexterm-1>#text("Named title term")]
-#text("Named paragraph.")
+#blocktitle[#"Named title "#counter(footnote).update(0)#footnote[#"Named title note."]<id-666f6f746e6f74653a6e616d6564>#" "#metadata(none)<__indexterm-1>#"Named title term"]
+#"Named paragraph."
 
 #metadata(none) <id-616e6f6e796d6f75732d746172676574>
-#blocktitle[#text("Anonymous title ")#counter(footnote).update(1)#footnote[#text("Anonymous title note with ")#metadata(none)<__indexterm-2>#text("Note term")#text(".")]#text(" ")#metadata(none)<__indexterm-3>#text("Anonymous title term")]
-#text("Anonymous paragraph.")
+#blocktitle[#"Anonymous title "#counter(footnote).update(1)#footnote[#"Anonymous title note with "#metadata(none)<__indexterm-2>#"Note term"#"."]#" "#metadata(none)<__indexterm-3>#"Anonymous title term"]
+#"Anonymous paragraph."
 
-#text("Body ")#counter(footnote).update(2)#footnote[#text("Body note.")]#text(" and reused ")#footnote(<id-666f6f746e6f74653a6e616d6564>)#text(".")
+#"Body "#counter(footnote).update(2)#footnote[#"Body note."]#" and reused "#footnote(<id-666f6f746e6f74653a6e616d6564>)#"."
 
-#blocktitle[#text("Repeated title ")#footnote(<id-666f6f746e6f74653a6e616d6564>)]
-#text("Repeated paragraph.")
+#blocktitle[#"Repeated title "#footnote(<id-666f6f746e6f74653a6e616d6564>)]
+#"Repeated paragraph."
 
-#blocktitle[#text("Referenced title ")#footnote(<id-666f6f746e6f74653a6e616d6564>)]
-#text("Reference paragraph.")
+#blocktitle[#"Referenced title "#footnote(<id-666f6f746e6f74653a6e616d6564>)]
+#"Reference paragraph."
 
-#blocktitle[#text("Éva title ")#link("https://example.org/title")[#text("Title link")]#text(" ")#metadata(none)<id-7469746c652d616e63686f72>]
-#text("Unicode paragraph.")
+#blocktitle[#"Éva title "#link("https://example.org/title")[#"Title link"]#" "#metadata(none)<id-7469746c652d616e63686f72>]
+#"Unicode paragraph."
 
 #metadata(none) <id-6174747269627574652d746172676574>
-#blocktitle[#text("Attribute title ")#counter(footnote).update(3)#footnote[#text("Metadata attribute note.")]<id-666f6f746e6f74653a617474726962757465>]
-#text("Attribute paragraph.")
+#blocktitle[#"Attribute title "#counter(footnote).update(3)#footnote[#"Metadata attribute note."]<id-666f6f746e6f74653a617474726962757465>]
+#"Attribute paragraph."
 
-#text("See ")#context link(query(<id-6e616d65642d746172676574>).first().location())[#text("Named title ")#super[1]#text(" ")#text("Named title term")]#text(", ")#context link(query(<id-616e6f6e796d6f75732d746172676574>).first().location())[#text("Anonymous title ")#super[2]#text(" ")#text("Anonymous title term")]#text(", and ")#context link(query(<id-7469746c652d616e63686f72>).first().location())[#text("Title anchor")]#text(".")
+#"See "#context link(query(<id-6e616d65642d746172676574>).first().location())[#"Named title "#super[1]#" "#"Named title term"]#", "#context link(query(<id-616e6f6e796d6f75732d746172676574>).first().location())[#"Anonymous title "#super[2]#" "#"Anonymous title term"]#", and "#context link(query(<id-7469746c652d616e63686f72>).first().location())[#"Title anchor"]#"."
 
-#heading(level: 1)[#text("Index")] <id-5f696e646578>
+#heading(level: 1)[#"Index"] <id-5f696e646578>
 
 #let _acdc_index_pages(targets, sequence) = context {
   let occurrences = targets
@@ -149,11 +149,11 @@
   }
 }
 #columns(2, gutter: 12pt)[
-#text(weight: "bold")[#text("A")]
+#text(weight: "bold")[#"A"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Anonymous title term")#_acdc_index_pages((<__indexterm-3>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("N")]
+#text(weight: "bold")[#"N"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Named title term")#_acdc_index_pages((<__indexterm-1>,), "term")]
 #par(hanging-indent: 1em)[#text("Note term")#_acdc_index_pages((<__indexterm-2>,), "term")]

@@ -1,7 +1,7 @@
 #set document(
   title: "indented-callout-subs(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[indented-callout-subs(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[indented-callout-subs(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,15 +75,15 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("indented-callout-subs(1)")]
+#text(size: 22pt, weight: "bold")[#"indented-callout-subs(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("indented-callout-subs - honor literal paragraph substitutions")
+#"indented-callout-subs - honor literal paragraph substitutions"
 
-#heading(level: 1)[#text("Synopsis")] <id-5f73796e6f70736973>
+#heading(level: 1)[#"Synopsis"] <id-5f73796e6f70736973>
 
 #raw(block: true, "S01 ordinary <1>\nS02 escaped \\<1>\nS03 XML <!--1-->")
 
@@ -129,12 +129,12 @@
   raw(block: true, "S05 bold expanded link (1)\nS06 italic (2)")
 }
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Enabled substitutions before the marker.")],
-[#text("(2)")], [#text("Formatting with XML callout.")],
+[#"(1)"], [#"Enabled substitutions before the marker."],
+[#"(2)"], [#"Formatting with XML callout."],
 )
 
 #raw(block: true, "S07 {word} *literal* (1)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Callouts without other substitutions.")],
+[#"(1)"], [#"Callouts without other substitutions."],
 )

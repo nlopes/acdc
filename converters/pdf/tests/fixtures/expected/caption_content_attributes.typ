@@ -1,7 +1,7 @@
 #set document(
   title: "Untitled",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Untitled]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Untitled]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -76,44 +76,44 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #block(width: 100%, breakable: false)[
-#text("[")#text("Description")#text("]")#text(" | photo.png")
-#imagecaption[#strong[#text("Custom")]#text(". ")#text("Caption")]
+#"["#"Description"#"]"#" | photo.png"
+#imagecaption[#strong[#"Custom"]#". "#"Caption"]
 ]
 
 #blockquote[
-#text("Literal attribution.")
+#"Literal attribution."
 
 
 #text(style: "normal")[
-#attribution[#text("A -- B")#text(", ")#text("C -- D")]
+#attribution[#"A -- B"#", "#"C -- D"]
 
 ]
 ]
 
 #blockquote[
-#text("Substituted attribution.")
+#"Substituted attribution."
 
 
 #text(style: "normal")[
-#attribution[#text("A")#text(" — ")#text("B")#text(", ")#text("C")#text(" — ")#text("D")]
+#attribution[#"A"#" — "#"B"#", "#"C"#" — "#"D"]
 
 ]
 ]
 
-#_acdc_image_callout([#strong[#text("Care")]])[
-#text("A custom admonition label.")
+#_acdc_image_callout([#strong[#"Care"]])[
+#"A custom admonition label."
 
 ]
 
 #block(width: 100%, breakable: false)[
-#text("[")#text("photo")#text("]")#text(" | photo.png")
-#imagecaption[#text("A -- B ")#text("Literal caption")]
+#"["#"photo"#"]"#" | photo.png"
+#imagecaption[#"A -- B "#"Literal caption"]
 ]
 
 #metadata(none) <id-637573746f6d2d696d616765>
 #block(width: 100%, breakable: false)[
-#text("[")#text("photo")#text("]")#text(" | photo.png")
-#imagecaption[#strong[#text("Custom")]#text(". ")#text("Image title")]
+#"["#"photo"#"]"#" | photo.png"
+#imagecaption[#strong[#"Custom"]#". "#"Image title"]
 ]
 
-#text("See ")#context link(query(<id-637573746f6d2d696d616765>).first().location())[#strong[#text("Custom")]]#text(".")
+#"See "#context link(query(<id-637573746f6d2d696d616765>).first().location())[#strong[#"Custom"]]#"."

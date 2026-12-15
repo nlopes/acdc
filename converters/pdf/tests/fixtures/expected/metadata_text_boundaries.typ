@@ -1,7 +1,7 @@
 #set document(
   title: "Attribute boundaries",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Attribute boundaries]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Attribute boundaries]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -76,61 +76,61 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Attribute boundaries")]
+#text(size: 22pt, weight: "bold")[#"Attribute boundaries"]
 ]
 #v(1em)
 
-#text("Earlier paragraph.")
+#"Earlier paragraph."
 
 #blockquote[
-#text("Quote body.")
+#"Quote body."
 
 
 #text(style: "normal")[
-#attribution[#text("π ")#text("©")#text(" ")#text("→")#text(" — ")#text(", ")#text("Book ")#text("→")#text(" — ")]
+#attribution[#"π "#"©"#" "#"→"#" — "#", "#"Book "#"→"#" — "]
 
 ]
 ]
 
-#verse[#text("Verse body.")]
+#verse[#"Verse body."]
 
-#attribution[#text("π ")#text("©")#text(" ")#text("→")#text(" — ")#text(", ")#text("Book ")#text("→")#text(" — ")]
+#attribution[#"π "#"©"#" "#"→"#" — "#", "#"Book "#"→"#" — "]
 
 #metadata(none) <id-666967757265>
 #block(width: 100%, breakable: false)[
-#text("[")#text("bird")#text("]")#text(" | bird.png")
-#imagecaption[#text("π ")#text("©")#text(" ")#text("→")#text(" — ")#text("Figure ")#text("→")#text(" — ")]
+#"["#"bird"#"]"#" | bird.png"
+#imagecaption[#"π "#"©"#" "#"→"#" — "#"Figure "#"→"#" — "]
 ]
 
-#context link(query(<id-666967757265>).first().location())[#text("π ")#text("©")#text(" ")#text("→")#text(" — ")#text(", “")#text("Figure ")#text("→")#text(" — ")#text("”")]#text(".")
+#context link(query(<id-666967757265>).first().location())[#"π "#"©"#" "#"→"#" — "#", “"#"Figure "#"→"#" — "#"”"]#"."
 
-#_acdc_image_callout([#text("π ")#text("©")#text(" ")#text("→")#text(" — ")])[
-#text("Admonition body.")
+#_acdc_image_callout([#"π "#"©"#" "#"→"#" — "])[
+#"Admonition body."
 
 ]
 
-#blocktitle[#text("π ")#text("©")#text(" ")#text("→")#text(" — ")]
-#text("Paragraph.")
+#blocktitle[#"π "#"©"#" "#"→"#" — "]
+#"Paragraph."
 
-#blocktitle[#text("π ")#text("©")#text(" ")#text("→")#text(" — ")]
-#text("Paragraph.")
+#blocktitle[#"π "#"©"#" "#"→"#" — "]
+#"Paragraph."
 
 #blockquote[
-#text("Nested credits.")
+#"Nested credits."
 
 
 #text(style: "normal")[
-#attribution[#link("https://example.org")[#text("--")]#text(" — ")#text(", ")#strong[#text("inner --")]#text(" — ")]
+#attribution[#link("https://example.org")[#"--"]#" — "#", "#strong[#"inner --"]#" — "]
 
 ]
 ]
 
 #blockquote[
-#text("Literal credits.")
+#"Literal credits."
 
 
 #text(style: "normal")[
-#attribution[#text("π (C) -> --")#text(", ")#text("*Book* --")]
+#attribution[#"π (C) -> --"#", "#"*Book* --"]
 
 ]
 ]

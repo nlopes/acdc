@@ -1,7 +1,7 @@
 #set document(
   title: "Highlighted anchor macros",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Highlighted anchor macros]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Highlighted anchor macros]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,11 +75,11 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Highlighted anchor macros")]
+#text(size: 22pt, weight: "bold")[#"Highlighted anchor macros"]
 ]
 #v(1em)
 
-#text("See ")#context link(query(<id-7374617274>).first().location())[#text("Start")]#text(", ")#context link(query(<id-6d6964646c65>).first().location())[#text("Middle")]#text(", ")#context link(query(<id-656e64>).first().location())[#text("End")]#text(", ")#context link(query(<id-6f6e6c79>).first().location())[#text("Only")]#text(", ")#context link(query(<id-73686f7274>).first().location())[#text("Short")]#text(", ")#context link(query(<id-6c617374>).first().location())[#text("Last")]#text(", ")#context link(query(<id-666f726d6174746564>).first().location())[#text("Formatted")]#text(".")
+#"See "#context link(query(<id-7374617274>).first().location())[#"Start"]#", "#context link(query(<id-6d6964646c65>).first().location())[#"Middle"]#", "#context link(query(<id-656e64>).first().location())[#"End"]#", "#context link(query(<id-6f6e6c79>).first().location())[#"Only"]#", "#context link(query(<id-73686f7274>).first().location())[#"Short"]#", "#context link(query(<id-6c617374>).first().location())[#"Last"]#", "#context link(query(<id-666f726d6174746564>).first().location())[#"Formatted"]#"."
 
 #pagebreak(weak: true)
 
@@ -178,4 +178,4 @@
   show raw.line: line => code-links(line)
   raw(block: true, lang: "rust", "before text after")
 }
-#text("A note ")#counter(footnote).update(0)#footnote[#text("Body.")]#text(" after the listing.")
+#"A note "#counter(footnote).update(0)#footnote[#"Body."]#" after the listing."

@@ -1,7 +1,7 @@
 #set document(
   title: "Attribute presentation contexts",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Attribute presentation contexts]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Attribute presentation contexts]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,25 +75,25 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Attribute presentation contexts")]
+#text(size: 22pt, weight: "bold")[#"Attribute presentation contexts"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Section")] <id-5f73656374696f6e>
+#heading(level: 1)[#"Section"] <id-5f73656374696f6e>
 
-#blocktitle[#text("Example & <label> 1. ")#text("Caption")]
+#blocktitle[#"Example & <label> 1. "#"Caption"]
 #examplebox[
-#text("Inside the example.")
+#"Inside the example."
 
 ]
 
-#text("Ordinary: Research ")#text("&")#text(" ")#text("<")#text("Development")#text(">")#text(".")
+#"Ordinary: Research "#"&"#" "#"<"#"Development"#">"#"."
 
-#text("Literal: {label} (C) &#169;.")
+#"Literal: {label} (C) &#169;."
 
-#text("Attributes only: Research ")#text("&")#text(" ")#text("<")#text("Development")#text(">")#text(" (C) &#169;.")
+#"Attributes only: Research "#"&"#" "#"<"#"Development"#">"#" (C) &#169;."
 
-#heading(outlined: false, bookmarked: false)[#text("Body &amp; and &#169;")]
+#heading(outlined: false, bookmarked: false)[#"Body &amp; and &#169;"]
 #let _acdc_toc_entry(target, depth, body) = context {
   link(
     target,
@@ -109,9 +109,9 @@
     ),
   )
 }
-#_acdc_toc_entry(<id-5f73656374696f6e>, 0, [#text("Section")])
+#_acdc_toc_entry(<id-5f73656374696f6e>, 0, [#"Section"])
 #pagebreak()
 
-#text("Body inline: Body ")#text("&")#text(" and ")#text("©")#text(".")
+#"Body inline: Body "#"&"#" and "#"©"#"."
 
-#text("Symbols: ")#text("©")#text(" ")#text("®")#text(" ")#text("™")#text(" ")#text("→")#text(" ")#text("…")#text(" and ")#text("(C)")#text(".")
+#"Symbols: "#"©"#" "#"®"#" "#"™"#" "#"→"#" "#"…"#" and "#"(C)"#"."

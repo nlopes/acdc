@@ -1,7 +1,7 @@
 #set document(
   title: "Index Term Relationships",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Index Term Relationships]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Index Term Relationships]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,33 +75,33 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Index Term Relationships")]
+#text(size: 22pt, weight: "bold")[#"Index Term Relationships"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Terms")] <id-5f7465726d73>
+#heading(level: 1)[#"Terms"] <id-5f7465726d73>
 
-#text("Visible shorthand redirect: ")#metadata(none)<__indexterm-1>#text("Flash")#text(".")
+#"Visible shorthand redirect: "#metadata(none)<__indexterm-1>#"Flash"#"."
 
-#text("Named visible redirect: ")#metadata(none)<__indexterm-2>#text("Shockwave")#text(".")
+#"Named visible redirect: "#metadata(none)<__indexterm-2>#"Shockwave"#"."
 
-#text("The ")#metadata(none)<__indexterm-3>#text("HTML 5")#text(" term is the redirect target.")
+#"The "#metadata(none)<__indexterm-3>#"HTML 5"#" term is the redirect target."
 
-#text("Primary related terms: ")#metadata(none)<__indexterm-4>#text("Desserts")#text(".")
+#"Primary related terms: "#metadata(none)<__indexterm-4>#"Desserts"#"."
 
-#metadata(none)<__indexterm-5>#text("The Cakes entry is nested.")
+#metadata(none)<__indexterm-5>#"The Cakes entry is nested."
 
-#metadata(none)<__indexterm-6>#text("Cookies")#text(" and ")#metadata(none)<__indexterm-7>#text("Candies")#text(" are related primary entries.")
+#metadata(none)<__indexterm-6>#"Cookies"#" and "#metadata(none)<__indexterm-7>#"Candies"#" are related primary entries."
 
-#metadata(none)<__indexterm-8>#text("The Cougars entry has a relationship.")
+#metadata(none)<__indexterm-8>#"The Cougars entry has a relationship."
 
-#metadata(none)<__indexterm-9>#text("Puma")#text(" is another primary entry.")
+#metadata(none)<__indexterm-9>#"Puma"#" is another primary entry."
 
-#text("Named concealed relationship: ")#metadata(none)<__indexterm-10>#text(".")
+#"Named concealed relationship: "#metadata(none)<__indexterm-10>#"."
 
-#text("Missing delimiter spacing stays literal: ")#metadata(none)<__indexterm-11>#text("A>>B")#text(" and ")#metadata(none)<__indexterm-12>#text("C &>D")#text(".")
+#"Missing delimiter spacing stays literal: "#metadata(none)<__indexterm-11>#"A>>B"#" and "#metadata(none)<__indexterm-12>#"C &>D"#"."
 
-#heading(level: 1)[#text("Index")] <id-5f696e646578>
+#heading(level: 1)[#"Index"] <id-5f696e646578>
 
 #let _acdc_index_pages(targets, sequence) = context {
   let occurrences = targets
@@ -140,17 +140,17 @@
   }
 }
 #columns(2, gutter: 12pt)[
-#text(weight: "bold")[#text("A")]
+#text(weight: "bold")[#"A"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("A>>B")#_acdc_index_pages((<__indexterm-11>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("B")]
+#text(weight: "bold")[#"B"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Big Cats")]
 #pad(left: 1 * 1.25em)[#par(hanging-indent: 1em)[#text("Cougars")#_acdc_index_pages((<__indexterm-8>,), "term")]]
 #pad(left: 2 * 1.25em)[#par(hanging-indent: 1em)[(see also #link(<__indextermdef-50756d61002374657874282250756d612229>)[#text("Puma")])]]
 #v(0.75em)
-#text(weight: "bold")[#text("C")]
+#text(weight: "bold")[#"C"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("C &>D")#_acdc_index_pages((<__indexterm-12>,), "term")]
 #metadata(none) <__indextermdef-43616e64696573002374657874282243616e646965732229>
@@ -158,28 +158,28 @@
 #metadata(none) <__indextermdef-436f6f6b6965730023746578742822436f6f6b6965732229>
 #par(hanging-indent: 1em)[#text("Cookies")#_acdc_index_pages((<__indexterm-6>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("D")]
+#text(weight: "bold")[#"D"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Desserts")#_acdc_index_pages((<__indexterm-4>,), "term")]
 #pad(left: 1 * 1.25em)[#par(hanging-indent: 1em)[(see also #link(<__indextermdef-43616e64696573002374657874282243616e646965732229>)[#text("Candies")])]]
 #pad(left: 1 * 1.25em)[#par(hanging-indent: 1em)[(see also #link(<__indextermdef-436f6f6b6965730023746578742822436f6f6b6965732229>)[#text("Cookies")])]]
 #pad(left: 1 * 1.25em)[#par(hanging-indent: 1em)[#text("Cakes")#_acdc_index_pages((<__indexterm-5>,), "term")]]
 #v(0.75em)
-#text(weight: "bold")[#text("F")]
+#text(weight: "bold")[#"F"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Flash") (see #link(<__indextermdef-48544d4c2035002374657874282248544d4c20352229>)[#text("HTML 5")])]
 #v(0.75em)
-#text(weight: "bold")[#text("H")]
+#text(weight: "bold")[#"H"]
 #v(0.25em)
 #metadata(none) <__indextermdef-48544d4c2035002374657874282248544d4c20352229>
 #par(hanging-indent: 1em)[#text("HTML 5")#_acdc_index_pages((<__indexterm-3>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("P")]
+#text(weight: "bold")[#"P"]
 #v(0.25em)
 #metadata(none) <__indextermdef-50756d61002374657874282250756d612229>
 #par(hanging-indent: 1em)[#text("Puma")#_acdc_index_pages((<__indexterm-9>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("S")]
+#text(weight: "bold")[#"S"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Shockwave") (see #link(<__indextermdef-48544d4c2035002374657874282248544d4c20352229>)[#strong[#text("HTML 5")]])]
 #par(hanging-indent: 1em)[#text("Standards")]

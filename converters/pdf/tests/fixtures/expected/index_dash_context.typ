@@ -1,7 +1,7 @@
 #set document(
   title: "index-dash-context(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[index-dash-context(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[index-dash-context(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,127 +75,127 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("index-dash-context(1)")]
+#text(size: 22pt, weight: "bold")[#"index-dash-context(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("NAME")] <id-5f6e616d65>
+#heading(level: 1)[#"NAME"] <id-5f6e616d65>
 
-#text("index-dash-context - neighboring index text")
+#"index-dash-context - neighboring index text"
 
-#heading(level: 1)[#text("SYNOPSIS")] <id-5f73796e6f70736973>
+#heading(level: 1)[#"SYNOPSIS"] <id-5f73796e6f70736973>
 
-#strong[#text("index-dash-context")]
+#strong[#"index-dash-context"]
 
-#heading(level: 1)[#text("DESCRIPTION")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"DESCRIPTION"] <id-5f6465736372697074696f6e>
 
-#text("P01 prefix")#metadata(none)<__indexterm-1>#text("—​")#text("tail")
+#"P01 prefix"#metadata(none)<__indexterm-1>#"—​"#"tail"
 
-#text("P02 prefix")#metadata(none)<__indexterm-2>#text("—​")#text("tail")
+#"P02 prefix"#metadata(none)<__indexterm-2>#"—​"#"tail"
 
-#text("P03 ")#metadata(none)<__indexterm-3>#text("prefix")#text("—​")#text("tail")
+#"P03 "#metadata(none)<__indexterm-3>#"prefix"#"—​"#"tail"
 
-#text("P04 prefix")#metadata(none)<__indexterm-4>#text("—​")#text("tail")
+#"P04 prefix"#metadata(none)<__indexterm-4>#"—​"#"tail"
 
-#text("P05 prefix")#metadata(none)<__indexterm-5>#metadata(none)<__indexterm-6>#text("—​")#text("tail")
+#"P05 prefix"#metadata(none)<__indexterm-5>#metadata(none)<__indexterm-6>#"—​"#"tail"
 
-#text("P06 prefix")#metadata(none)<__indexterm-7>#text("—​")#metadata(none)<__indexterm-8>#text("tail")
+#"P06 prefix"#metadata(none)<__indexterm-7>#"—​"#metadata(none)<__indexterm-8>#"tail"
 
-#text("P07 prefix")#metadata(none)<id-6265666f7265>#metadata(none)<__indexterm-9>#text("—​")#metadata(none)<id-6166746572>#text("tail")
+#"P07 prefix"#metadata(none)<id-6265666f7265>#metadata(none)<__indexterm-9>#"—​"#metadata(none)<id-6166746572>#"tail"
 
-#text("P08 prefix")#metadata(none)<__indexterm-10>#text("begin")#text("—​")#metadata(none)<__indexterm-11>#text("end")#text("tail")
+#"P08 prefix"#metadata(none)<__indexterm-10>#"begin"#"—​"#metadata(none)<__indexterm-11>#"end"#"tail"
 
-#text("P09 prefix")#metadata(none)<__indexterm-12>#text("begin")#metadata(none)<__indexterm-13>#text("—​")#text("end")#text("tail")
+#"P09 prefix"#metadata(none)<__indexterm-12>#"begin"#metadata(none)<__indexterm-13>#"—​"#"end"#"tail"
 
-#text("P10 pré")#metadata(none)<__indexterm-14>#text("—​")#text("été")
+#"P10 pré"#metadata(none)<__indexterm-14>#"—​"#"été"
 
-#text("P11 word_")#metadata(none)<__indexterm-15>#text("—​")#text("_tail")
+#"P11 word_"#metadata(none)<__indexterm-15>#"—​"#"_tail"
 
-#text("P12 prefix")#metadata(none)<__indexterm-16>#text("--")#text("tail")
+#"P12 prefix"#metadata(none)<__indexterm-16>#"--"#"tail"
 
-#text("P13 prefix")#metadata(none)<__indexterm-17>#text("---")#text("tail")
+#"P13 prefix"#metadata(none)<__indexterm-17>#"---"#"tail"
 
-#text("P14 prefix-")#metadata(none)<__indexterm-18>#text("--")#text("tail")
+#"P14 prefix-"#metadata(none)<__indexterm-18>#"--"#"tail"
 
-#text("P15 prefix")#metadata(none)<__indexterm-19>#text("--")#text("-tail")
+#"P15 prefix"#metadata(none)<__indexterm-19>#"--"#"-tail"
 
-#text("P16 prefix")#metadata(none)<__indexterm-20>#text("--")
+#"P16 prefix"#metadata(none)<__indexterm-20>#"--"
 
-#text("P17 ")#metadata(none)<__indexterm-21>#text("--")#text("tail")
+#"P17 "#metadata(none)<__indexterm-21>#"--"#"tail"
 
-#text("P18 prefix.")#metadata(none)<__indexterm-22>#text("--")#text("tail")
+#"P18 prefix."#metadata(none)<__indexterm-22>#"--"#"tail"
 
-#text("P19 prefix")#metadata(none)<__indexterm-23>#text("--")#text(".tail")
+#"P19 prefix"#metadata(none)<__indexterm-23>#"--"#".tail"
 
-#text("P20 prefix")#metadata(none)<__indexterm-24>#text(" — ")#text("tail")
+#"P20 prefix"#metadata(none)<__indexterm-24>#" — "#"tail"
 
-#text("P21 prefix")#metadata(none)<__indexterm-25>#text("--")#strong[#text("bold")]
+#"P21 prefix"#metadata(none)<__indexterm-25>#"--"#strong[#"bold"]
 
-#text("P22 prefix")#metadata(none)<__indexterm-26>#text("--")#text("tail")
+#"P22 prefix"#metadata(none)<__indexterm-26>#"--"#"tail"
 
-#text("P23 prefix")#metadata(none)<__indexterm-27>#text(" — ")#text("tail")
+#"P23 prefix"#metadata(none)<__indexterm-27>#" — "#"tail"
 
-#text("P24 prefix")#metadata(none)<__indexterm-28>#text("--")#text("tail")
+#"P24 prefix"#metadata(none)<__indexterm-28>#"--"#"tail"
 
-#text("P25 prefix")#metadata(none)<__indexterm-29>#text("--")#text(" ")#link("https://next.example/prose")[#text("Next")]
+#"P25 prefix"#metadata(none)<__indexterm-29>#"--"#" "#link("https://next.example/prose")[#"Next"]
 
-#blocktitle[#text("Standalone control")]
-#metadata(none)<__indexterm-30>#text(" — ")
+#blocktitle[#"Standalone control"]
+#metadata(none)<__indexterm-30>#" — "
 
-#blocktitle[#text("Hidden standalone control")]
-#metadata(none)<__indexterm-31>#metadata(none)<__indexterm-32>#text(" — ")
+#blocktitle[#"Hidden standalone control"]
+#metadata(none)<__indexterm-31>#metadata(none)<__indexterm-32>#" — "
 
-#text("P26 prefix")#text("—​")#metadata(none)<__indexterm-33>#text("tail")
+#"P26 prefix"#"—​"#metadata(none)<__indexterm-33>#"tail"
 
-#text("P27 prefix")#metadata(none)<__indexterm-34>#text("—​")#text("tail")
+#"P27 prefix"#metadata(none)<__indexterm-34>#"—​"#"tail"
 
-#text("P28 prefix")#metadata(none)<__indexterm-35>#text("—​")#metadata(none)<__indexterm-36>#text("tail")
+#"P28 prefix"#metadata(none)<__indexterm-35>#"—​"#metadata(none)<__indexterm-36>#"tail"
 
-#text("P29 prefix")#metadata(none)<__indexterm-37>#metadata(none)<__indexterm-38>#text(" — ")#text("tail")
+#"P29 prefix"#metadata(none)<__indexterm-37>#metadata(none)<__indexterm-38>#" — "#"tail"
 
-#text("P30 prefix")#metadata(none)<id-73706163652d6265666f7265>#metadata(none)<__indexterm-39>#text(" — ")#metadata(none)<id-73706163652d6166746572>#text("tail")
+#"P30 prefix"#metadata(none)<id-73706163652d6265666f7265>#metadata(none)<__indexterm-39>#" — "#metadata(none)<id-73706163652d6166746572>#"tail"
 
-#text("P31 prefix ")#metadata(none)<__indexterm-40>#text(" — ")#text(" tail")
+#"P31 prefix "#metadata(none)<__indexterm-40>#" — "#" tail"
 
-#text("P32 Sa")#metadata(none)<__indexterm-41>#text("m")#text("’")#text("s")
+#"P32 Sa"#metadata(none)<__indexterm-41>#"m"#"’"#"s"
 
-#text("P33 ")#metadata(none)<__indexterm-42>#text("Sam")#text("’")#text("s")
+#"P33 "#metadata(none)<__indexterm-42>#"Sam"#"’"#"s"
 
-#text("P34 Sam")#metadata(none)<__indexterm-43>#text("’")#text("s")
+#"P34 Sam"#metadata(none)<__indexterm-43>#"’"#"s"
 
-#text("P35 pré")#metadata(none)<__indexterm-44>#text("’")#text("été")
+#"P35 pré"#metadata(none)<__indexterm-44>#"’"#"été"
 
-#text("P36 3")#metadata(none)<__indexterm-45>#text("'")#text("4")
+#"P36 3"#metadata(none)<__indexterm-45>#"'"#"4"
 
-#text("P37 _")#metadata(none)<__indexterm-46>#text("'")#text("s")
+#"P37 _"#metadata(none)<__indexterm-46>#"'"#"s"
 
-#text("P38 Sam")#metadata(none)<__indexterm-47>#text("'")#text("s")
+#"P38 Sam"#metadata(none)<__indexterm-47>#"'"#"s"
 
-#text("P39 Sa")#metadata(none)<__indexterm-48>#metadata(none)<__indexterm-49>#text("m")#text("’")#text("s")
+#"P39 Sa"#metadata(none)<__indexterm-48>#metadata(none)<__indexterm-49>#"m"#"’"#"s"
 
-#text("P40 Sa")#metadata(none)<id-61706f7374726f706865>#metadata(none)<__indexterm-50>#text("m")#text("’")#text("s")
+#"P40 Sa"#metadata(none)<id-61706f7374726f706865>#metadata(none)<__indexterm-50>#"m"#"’"#"s"
 
-#text("P41 prefix")#text("-")#metadata(none)<__indexterm-51>#text("-")#text("tail")
+#"P41 prefix"#"-"#metadata(none)<__indexterm-51>#"-"#"tail"
 
-#text("P42 prefix")#text(" ")#metadata(none)<__indexterm-52>#text("--")#text(" tail")
+#"P42 prefix"#" "#metadata(none)<__indexterm-52>#"--"#" tail"
 
-#text("P43 prefix ")#metadata(none)<__indexterm-53>#text("--")#text(" ")#text("tail")
+#"P43 prefix "#metadata(none)<__indexterm-53>#"--"#" "#"tail"
 
-#text("P44 prefix ")#metadata(none)<__indexterm-54>#text(" — ")#text(" tail")
+#"P44 prefix "#metadata(none)<__indexterm-54>#" — "#" tail"
 
-#text("P45 prefix")#metadata(none)<__indexterm-55>#text(" — ")#strong[#text("Bold")]
+#"P45 prefix"#metadata(none)<__indexterm-55>#" — "#strong[#"Bold"]
 
-#text("P46 prefix-")#strong[#text("-")]#text("tail")
+#"P46 prefix-"#strong[#"-"]#"tail"
 
-#text("P47 prefix ")#metadata(none)<__indexterm-56>#text("--")#text(" — ")#metadata(none)<__indexterm-57>#text("--")#text(" tail")
+#"P47 prefix "#metadata(none)<__indexterm-56>#"--"#" — "#metadata(none)<__indexterm-57>#"--"#" tail"
 
-#text("P48 prefix")#metadata(none)<__indexterm-58>#text(" — ")#metadata(none)<__indexterm-59>#text(" — ")#text("tail")
+#"P48 prefix"#metadata(none)<__indexterm-58>#" — "#metadata(none)<__indexterm-59>#" — "#"tail"
 
-#text("P49 prefix")#metadata(none)<__indexterm-60>#text(" — ")#link("https://next.example/spaced")[#text("Spaced")]
+#"P49 prefix"#metadata(none)<__indexterm-60>#" — "#link("https://next.example/spaced")[#"Spaced"]
 
-#text("P50 ")#metadata(none)<__indexterm-61>#text("Sam")#text("’")#text("s ")#link("https://next.example/apostrophe")[#text("Apostrophe")]
+#"P50 "#metadata(none)<__indexterm-61>#"Sam"#"’"#"s "#link("https://next.example/apostrophe")[#"Apostrophe"]
 
-#heading(level: 1)[#text("Index")] <id-5f696e646578>
+#heading(level: 1)[#"Index"] <id-5f696e646578>
 
 #let _acdc_index_pages(targets, sequence) = context {
   let occurrences = targets
@@ -234,7 +234,7 @@
   }
 }
 #columns(2, gutter: 12pt)[
-#text(weight: "bold")[#text("@")]
+#text(weight: "bold")[#"@"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("'")#_acdc_index_pages((<__indexterm-43>,<__indexterm-44>,<__indexterm-45>,<__indexterm-46>,), "term")]
 #par(hanging-indent: 1em)[#text("-")#_acdc_index_pages((<__indexterm-33>,<__indexterm-34>,<__indexterm-35>,<__indexterm-36>,<__indexterm-51>,), "term")]
@@ -245,29 +245,29 @@
 #par(hanging-indent: 1em)[#text("\\'")#_acdc_index_pages((<__indexterm-47>,), "term")]
 #par(hanging-indent: 1em)[#text(" — ")#_acdc_index_pages((<__indexterm-1>,<__indexterm-4>,<__indexterm-6>,<__indexterm-7>,<__indexterm-9>,<__indexterm-14>,<__indexterm-15>,<__indexterm-18>,<__indexterm-19>,<__indexterm-20>,<__indexterm-21>,<__indexterm-22>,<__indexterm-23>,<__indexterm-24>,<__indexterm-25>,<__indexterm-27>,<__indexterm-29>,<__indexterm-30>,<__indexterm-32>,<__indexterm-38>,<__indexterm-39>,<__indexterm-40>,<__indexterm-52>,<__indexterm-53>,<__indexterm-54>,<__indexterm-55>,<__indexterm-56>,<__indexterm-57>,<__indexterm-58>,<__indexterm-59>,<__indexterm-60>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("B")]
+#text(weight: "bold")[#"B"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("begin")#_acdc_index_pages((<__indexterm-12>,), "term")]
 #par(hanging-indent: 1em)[#text("begin--")#_acdc_index_pages((<__indexterm-10>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("E")]
+#text(weight: "bold")[#"E"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("end")#_acdc_index_pages((<__indexterm-11>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("H")]
+#text(weight: "bold")[#"H"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Hidden")#_acdc_index_pages((<__indexterm-5>,<__indexterm-8>,<__indexterm-37>,<__indexterm-48>,), "term")]
 #par(hanging-indent: 1em)[#text("Hidden standalone")#_acdc_index_pages((<__indexterm-31>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("M")]
+#text(weight: "bold")[#"M"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("m")#_acdc_index_pages((<__indexterm-41>,<__indexterm-49>,<__indexterm-50>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("P")]
+#text(weight: "bold")[#"P"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("prefix--")#_acdc_index_pages((<__indexterm-3>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("S")]
+#text(weight: "bold")[#"S"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Sam'")#_acdc_index_pages((<__indexterm-42>,<__indexterm-61>,), "term")]
 ]

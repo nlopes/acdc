@@ -1,7 +1,7 @@
 #set document(
   title: "Styled block coverage",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Styled block coverage]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Styled block coverage]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,31 +75,31 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Styled block coverage")]
+#text(size: 22pt, weight: "bold")[#"Styled block coverage"]
 ]
 #v(1em)
 
 #blockquote[
-#text("A quote paragraph.")
+#"A quote paragraph."
 #text(style: "normal")[
-#attribution[#text("Ada *Lovelace*")#text(", ")#text("Notes on the `Analytical Engine`")]
+#attribution[#"Ada *Lovelace*"#", "#"Notes on the `Analytical Engine`"]
 
 ]
 ]
 
 #blockquote[
-#text("A quote block with literal attribution metadata.")
+#"A quote block with literal attribution metadata."
 
 
 #text(style: "normal")[
-#attribution[#text("https://example.com[Someone]")#text(", ")#text("Notes on the `Analytical Engine`")]
+#attribution[#"https://example.com[Someone]"#", "#"Notes on the `Analytical Engine`"]
 
 ]
 ]
 
-#verse[#text("Verse paragraph line one\n  indented line two")]
+#verse[#"Verse paragraph line one\n  indented line two"]
 
-#attribution[#text("Emily Dickinson")#text(", ")#text("Poem 1")]
+#attribution[#"Emily Dickinson"#", "#"Poem 1"]
 
 #raw(block: true, "literal paragraph")
 
@@ -108,55 +108,55 @@
 #raw(block: true, "let paragraph = 1;")
 
 #examplebox[
-#text("An example paragraph.")
+#"An example paragraph."
 ]
 
 #blockquote[
-#text("A quote block with an author and no citation.")
+#"A quote block with an author and no citation."
 
 
 #text(style: "normal")[
-#attribution[#text("Ada Lovelace")]
+#attribution[#"Ada Lovelace"]
 
 ]
 ]
 
-#verse[#text("A verse block with no attribution.")]
+#verse[#"A verse block with no attribution."]
 
-#blocktitle[#text("Example 1. ")#text("Example one")]
+#blocktitle[#"Example 1. "#"Example one"]
 #examplebox[
-#text("First example.")
+#"First example."
 
 ]
 
-#blocktitle[#text("Example 2. ")#text("Example two")]
+#blocktitle[#"Example 2. "#"Example two"]
 #examplebox[
-#text("Second example.")
+#"Second example."
 
 ]
 
 #examplebox[
-#text("An untitled example takes no caption.")
+#"An untitled example takes no caption."
 
 ]
 
-#blocktitle[#text("Open title")]
-#text("Open blocks take no frame.")
+#blocktitle[#"Open title"]
+#"Open blocks take no frame."
 
 #sidebarbox[
-#sidebartitle[#text("Sidebar title")]
-#text("A sidebar centres its title.")
+#sidebartitle[#"Sidebar title"]
+#"A sidebar centres its title."
 
 ]
 
 
 #abstract[
-#text("An abstract paragraph uses ")#strong[#text("abstract")]#text(" styling.")
+#"An abstract paragraph uses "#strong[#"abstract"]#" styling."
 ]
 
 
 #abstract[
-#text("An abstract open block uses abstract styling.")
+#"An abstract open block uses abstract styling."
 
 
 ]

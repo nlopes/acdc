@@ -1,7 +1,7 @@
 #set document(
   title: "Source languages",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Source languages]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Source languages]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,20 +75,20 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Source languages")]
+#text(size: 22pt, weight: "bold")[#"Source languages"]
 ]
 #v(1em)
 
-#blocktitle[#text("Positional language")]
+#blocktitle[#"Positional language"]
 #raw(block: true, lang: "rust", "fn main() {\n    println!(\"position\");\n}")
 
-#blocktitle[#text("Named language")]
+#blocktitle[#"Named language"]
 #raw(block: true, lang: "python", "print(\"named\")")
 
-#blocktitle[#text("Missing language")]
+#blocktitle[#"Missing language"]
 #raw(block: true, "plain source")
 
-#blocktitle[#text("Empty language slot")]
+#blocktitle[#"Empty language slot"]
 #{
   let numbers = (1, )
   let highlighted = (false, )
@@ -108,11 +108,11 @@
   raw(block: true, "empty language slot")
 }
 
-#blocktitle[#text("Unknown language")]
+#blocktitle[#"Unknown language"]
 #raw(block: true, "unknown_language()")
 
-#blocktitle[#text("Language-like attribute on a listing")]
+#blocktitle[#"Language-like attribute on a listing"]
 #raw(block: true, "puts \"listing\"")
 
-#blocktitle[#text("Source paragraph")]
+#blocktitle[#"Source paragraph"]
 #raw(block: true, lang: "ruby", "puts \"paragraph\"")

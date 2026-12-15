@@ -1,7 +1,7 @@
 #set document(
   title: "Attributed passthroughs",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Attributed passthroughs]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Attributed passthroughs]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,22 +75,22 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Attributed passthroughs")]
+#text(size: 22pt, weight: "bold")[#"Attributed passthroughs"]
 ]
 #v(1em)
 
-#text("P01 ")#text(fill: rgb("#bf0000"))[#text("<b>*protected*</b>")]#text(".")
+#"P01 "#text(fill: rgb("#bf0000"))[#"<b>*protected*</b>"]#"."
 
-#text("P02 ")#metadata(none)<id-726177>#text(fill: rgb("#bf0000"))[#text(fill: rgb("#0000bf"))[#text("<em>raw</em>")]]#text(".")
+#"P02 "#metadata(none)<id-726177>#text(fill: rgb("#bf0000"))[#text(fill: rgb("#0000bf"))[#"<em>raw</em>"]]#"."
 
-#text("P03 ")#underline[#text("*protected*")]#text(".")
+#"P03 "#underline[#"*protected*"]#"."
 
-#text("P04 [.red]")#text("<i>macro</i>")#text(".")
+#"P04 [.red]"#"<i>macro</i>"#"."
 
-#text("P05 ")#text("[.red]")#text("protected")#text(".")
+#"P05 "#"[.red]"#"protected"#"."
 
-#text("P06 x[.red]")#text("word")#text(". x")#text(fill: rgb("#bf0000"))[#text("word")]#text("y.")
+#"P06 x[.red]"#"word"#". x"#text(fill: rgb("#bf0000"))[#"word"]#"y."
 
-#text("P07 ")#context link(query(<id-726177>).first().location())[#text("[raw]")]#text(".")
+#"P07 "#context link(query(<id-726177>).first().location())[#"[raw]"]#"."
 
-#text("P08 ")#text(fill: rgb("#bf0000"))[#text("<b>protected</b>")]#text(".")
+#"P08 "#text(fill: rgb("#bf0000"))[#"<b>protected</b>"]#"."

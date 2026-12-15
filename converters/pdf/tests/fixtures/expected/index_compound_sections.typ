@@ -1,7 +1,7 @@
 #set document(
   title: "Compound index boundaries",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Compound index boundaries]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Compound index boundaries]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,50 +75,50 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Compound index boundaries")]
+#text(size: 22pt, weight: "bold")[#"Compound index boundaries"]
 ]
 #v(1em)
 
-#text(size: 1.25em)[#text("Before ")#metadata(none)<__indexterm-1>#text("BeforeTerm")#text(".")]
+#text(size: 1.25em)[#"Before "#metadata(none)<__indexterm-1>#"BeforeTerm"#"."]
 
-#text("== Open heading")
+#"== Open heading"
 
-#metadata(none)<__indexterm-2>#text("OpenTerm")#text(".")
+#metadata(none)<__indexterm-2>#"OpenTerm"#"."
 
-#text("== Open index")
+#"== Open index"
 
 #examplebox[
-#text("== Example heading")
+#"== Example heading"
 
-#metadata(none)<__indexterm-3>#text("ExampleTerm")#text(".")
+#metadata(none)<__indexterm-3>#"ExampleTerm"#"."
 
-#text("== Example index")
+#"== Example index"
 
 ]
 
 #sidebarbox[
-#text("== Sidebar heading")
+#"== Sidebar heading"
 
-#metadata(none)<__indexterm-4>#text("SidebarTerm")#text(".")
+#metadata(none)<__indexterm-4>#"SidebarTerm"#"."
 
-#text("== Sidebar index")
+#"== Sidebar index"
 
 ]
 
 #blockquote[
-#text("== Quote heading")
+#"== Quote heading"
 
-#metadata(none)<__indexterm-5>#text("QuoteTerm")#text(".")
+#metadata(none)<__indexterm-5>#"QuoteTerm"#"."
 
-#text("== Quote index")
+#"== Quote index"
 
 ]
 
-#heading(level: 1)[#text("After")] <id-5f6166746572>
+#heading(level: 1)[#"After"] <id-5f6166746572>
 
-#text("After ")#metadata(none)<__indexterm-6>#text("AfterTerm")#text(".")
+#"After "#metadata(none)<__indexterm-6>#"AfterTerm"#"."
 
-#heading(level: 1)[#text("Final Index")] <id-5f66696e616c5f696e646578>
+#heading(level: 1)[#"Final Index"] <id-5f66696e616c5f696e646578>
 
 #let _acdc_index_pages(targets, sequence) = context {
   let occurrences = targets
@@ -157,27 +157,27 @@
   }
 }
 #columns(2, gutter: 12pt)[
-#text(weight: "bold")[#text("A")]
+#text(weight: "bold")[#"A"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("AfterTerm")#_acdc_index_pages((<__indexterm-6>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("B")]
+#text(weight: "bold")[#"B"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("BeforeTerm")#_acdc_index_pages((<__indexterm-1>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("E")]
+#text(weight: "bold")[#"E"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("ExampleTerm")#_acdc_index_pages((<__indexterm-3>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("O")]
+#text(weight: "bold")[#"O"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("OpenTerm")#_acdc_index_pages((<__indexterm-2>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("Q")]
+#text(weight: "bold")[#"Q"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("QuoteTerm")#_acdc_index_pages((<__indexterm-5>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("S")]
+#text(weight: "bold")[#"S"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("SidebarTerm")#_acdc_index_pages((<__indexterm-4>,), "term")]
 ]

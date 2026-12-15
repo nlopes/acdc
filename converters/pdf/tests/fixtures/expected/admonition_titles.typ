@@ -1,7 +1,7 @@
 #set document(
   title: "Admonition title placement",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Admonition title placement]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Admonition title placement]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,49 +75,49 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Admonition title placement")]
+#text(size: 22pt, weight: "bold")[#"Admonition title placement"]
 ]
 #v(1em)
 
 #callout("note")[
-#admonitiontitle[#text("Simple title")]
-#text("Simple body.")
+#admonitiontitle[#"Simple title"]
+#"Simple body."
 
 ]
 
 #callout("note")[
-#admonitiontitle[#text("Compound title")]
-#text("First compound paragraph.")
+#admonitiontitle[#"Compound title"]
+#"First compound paragraph."
 
-#text("Second compound paragraph.")
+#"Second compound paragraph."
 
 ]
 
 #callout("tip")[
-#admonitiontitle[#text("Formatted ")#strong[#text("title")]#text(" with ")#raw("code")]
-#text("Formatted body.")
+#admonitiontitle[#"Formatted "#strong[#"title"]#" with "#raw("code")]
+#"Formatted body."
 
 ]
 
 #callout("important")[
-#admonitiontitle[#text("Important title")]
-#text("Important body.")
+#admonitiontitle[#"Important title"]
+#"Important body."
 
 ]
 
 #callout("caution")[
-#admonitiontitle[#text("Caution title")]
-#text("Caution body.")
+#admonitiontitle[#"Caution title"]
+#"Caution body."
 
 ]
 
 #callout("warning")[
-#admonitiontitle[#text("Warning title")]
-#text("Warning body.")
+#admonitiontitle[#"Warning title"]
+#"Warning body."
 
 ]
 
 #callout("note")[
-#text("Untitled body.")
+#"Untitled body."
 
 ]

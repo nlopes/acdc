@@ -2,7 +2,7 @@
   title: "mailto-subs(1)",
   description: "Expanded subject",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[mailto-subs(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[mailto-subs(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -76,25 +76,25 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("mailto-subs(1)")]
+#text(size: 22pt, weight: "bold")[#"mailto-subs(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("mailto-subs - substitution ordering")
+#"mailto-subs - substitution ordering"
 
-#heading(level: 1)[#text("Synopsis")] <id-5f73796e6f70736973>
+#heading(level: 1)[#"Synopsis"] <id-5f73796e6f70736973>
 
-#text("Email links.")
+#"Email links."
 
-#heading(level: 1)[#text("Description")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
-#link("mailto:normal@example.org?subject=Expanded%20subject&body=Caf%C3%A9%20%26%20tea")[#text("Normal")]
+#link("mailto:normal@example.org?subject=Expanded%20subject&body=Caf%C3%A9%20%26%20tea")[#"Normal"]
 
-#text(fill: rgb("#006000"))[#link("mailto:late@example.org?subject=%7Bsubject%7D&body=%7Bbody%7D")[#text("One, two")]]
+#text(fill: rgb("#006000"))[#link("mailto:late@example.org?subject=%7Bsubject%7D&body=%7Bbody%7D")[#"One, two"]]
 
-#link("mailto:early@example.org?subject=Expanded%20subject&body=Caf%C3%A9%20%26%20tea")[#text("Early")]
+#link("mailto:early@example.org?subject=Expanded%20subject&body=Caf%C3%A9%20%26%20tea")[#"Early"]
 
 #{
   // Slice highlighted text without discarding its syntax styles.
@@ -134,8 +134,8 @@
   show raw.line: line => code-links(line)
   raw(block: true, "Code")
 }
-#link("mailto:label@example.org")[#text("One, two")]
+#link("mailto:label@example.org")[#"One, two"]
 
-#link("mailto:pass@example.org?subject=Subject&body=Body")[#text("Pass")]
+#link("mailto:pass@example.org?subject=Subject&body=Body")[#"Pass"]
 
-#text("mailto:disabled@example.org[Disabled,Subject,Body]")
+#"mailto:disabled@example.org[Disabled,Subject,Body]"

@@ -1,7 +1,7 @@
 #set document(
   title: "incomplete-links(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[incomplete-links(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[incomplete-links(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,78 +75,78 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("incomplete-links(1)")]
+#text(size: 22pt, weight: "bold")[#"incomplete-links(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("incomplete-links - preserve unfinished links as text")
+#"incomplete-links - preserve unfinished links as text"
 
-#heading(level: 1)[#text("Synopsis")] <id-5f73796e6f70736973>
+#heading(level: 1)[#"Synopsis"] <id-5f73796e6f70736973>
 
-#text("L01 ")#text("link:https://unfinished.example")
+#"L01 "#"link:https://unfinished.example"
 
-#text("L02 ")#text("link:https://unfinished.example")#text("[Unfinished")
+#"L02 "#"link:https://unfinished.example"#"[Unfinished"
 
-#text("L03 ")#text("link:https://unfinished.example")#text("[Escaped\\]")
+#"L03 "#"link:https://unfinished.example"#"[Escaped\\]"
 
-#text("L04 ")#link("https://complete.example")[#text("Complete")]
+#"L04 "#link("https://complete.example")[#"Complete"]
 
-#text("L05 ")#link("https://bare.example")[#text("https://bare.example")]
+#"L05 "#link("https://bare.example")[#"https://bare.example"]
 
-#text("L06 link: ")#link("https://separate.example")[#text("Label")]
+#"L06 link: "#link("https://separate.example")[#"Label"]
 
-#text("L07 x")#text("link:https://unfinished.example")
+#"L07 x"#"link:https://unfinished.example"
 
-#text("L08 Link:https://boundary.example")
+#"L08 Link:https://boundary.example"
 
-#text("L09 ")#text("link:http://unfinished.example")
+#"L09 "#"link:http://unfinished.example"
 
-#text("L10 ")#text("link:ftp://unfinished.example")
+#"L10 "#"link:ftp://unfinished.example"
 
-#text("L11 ")#text("link:irc://unfinished.example")
+#"L11 "#"link:irc://unfinished.example"
 
-#text("L12 ")#text("link:mailto:user@example.org")
+#"L12 "#"link:mailto:user@example.org"
 
-#text("L13 ")#text("link:user@example.org")
+#"L13 "#"link:user@example.org"
 
-#text("L14 \\")#text("link:https://unfinished.example")#text("[Unfinished")
+#"L14 \\"#"link:https://unfinished.example"#"[Unfinished"
 
-#text("L15 ")#text("link:\\https://unfinished.example")
+#"L15 "#"link:\\https://unfinished.example"
 
-#text("L16 ")#link("https://suffix.example")[#text("path")]#text("suffix")
+#"L16 "#link("https://suffix.example")[#"path"]#"suffix"
 
-#text("L17 ")#text("link:https://unfinished.example")#text("[Unfinished ")#link("https://inner.example")[#text("Inner")]
+#"L17 "#"link:https://unfinished.example"#"[Unfinished "#link("https://inner.example")[#"Inner"]
 
-#text("L18 ")#strong[#text("link:https://unfinished.example")]
+#"L18 "#strong[#"link:https://unfinished.example"]
 
-#text("L19 ")#text("link:https://unfinished.example")#text("[")#strong[#text("Bold")]#text(" text")
+#"L19 "#"link:https://unfinished.example"#"["#strong[#"Bold"]#" text"
 
-#text("L20 ")#link("https://implicit.example")[#text("https://implicit.example")]#text("[Unfinished")
+#"L20 "#link("https://implicit.example")[#"https://implicit.example"]#"[Unfinished"
 
-#text("L21 ")#link("https://angle.example")[#text("https://angle.example")]
+#"L21 "#link("https://angle.example")[#"https://angle.example"]
 
-#text("L22 link:")#link("https://angle.example")[#text("https://angle.example")]
+#"L22 link:"#link("https://angle.example")[#"https://angle.example"]
 
-#text("L23 ")#text("link:https://user@unfinished.example")#text("[Unfinished")
+#"L23 "#"link:https://user@unfinished.example"#"[Unfinished"
 
-#text("L24 link:école.html[Unfinished")
+#"L24 link:école.html[Unfinished"
 
-#text("L25 ")#text("link:manual.html")#text("[Unfinished ")#link("https://inner.example")[#text("Inner")]
+#"L25 "#"link:manual.html"#"[Unfinished "#link("https://inner.example")[#"Inner"]
 
-#text("L26 ")#text("link:https://unfinished.example")#text("[Unfinished")
+#"L26 "#"link:https://unfinished.example"#"[Unfinished"
 
-#text("L27 ")#text("link:https://unfinished.example")#text("[Unfinished still unfinished")
+#"L27 "#"link:https://unfinished.example"#"[Unfinished still unfinished"
 
-#text("L28 ")#text("link:https://unfinished.example")#text("[Unfinished ")#strong[#text("bold")]#text(" and ")#link("https://other.example")[#text("https://other.example")]#text(".")
+#"L28 "#"link:https://unfinished.example"#"[Unfinished "#strong[#"bold"]#" and "#link("https://other.example")[#"https://other.example"]#"."
 
-#text("L29 ")#text("link:https://unfinished.example")#text("[Unfinished ")#link("mailto:inner@example.org")[#text("Mail")]#text(".")
+#"L29 "#"link:https://unfinished.example"#"[Unfinished "#link("mailto:inner@example.org")[#"Mail"]#"."
 
-#text("L30 ")#text("link:https://unfinished.example")#text("[Unfinished ")#metadata(none)<__indexterm-1>#text("Term")#text(" ")#counter(footnote).update(0)#footnote[#text("Only note.")]<id-666f6f746e6f74653a6f6e65>
+#"L30 "#"link:https://unfinished.example"#"[Unfinished "#metadata(none)<__indexterm-1>#"Term"#" "#counter(footnote).update(0)#footnote[#"Only note."]<id-666f6f746e6f74653a6f6e65>
 
-#text("Reuse ")#footnote(<id-666f6f746e6f74653a6f6e65>)#text(".")
+#"Reuse "#footnote(<id-666f6f746e6f74653a6f6e65>)#"."
 
-#text("L31 ")#text("link:\\\\https://unfinished.example")#text("[Unfinished")
+#"L31 "#"link:\\\\https://unfinished.example"#"[Unfinished"
 
-#text("L32 \\\\")#text("link:https://unfinished.example")#text("[Unfinished")
+#"L32 \\\\"#"link:https://unfinished.example"#"[Unfinished"

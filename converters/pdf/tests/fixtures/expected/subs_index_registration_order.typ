@@ -1,7 +1,7 @@
 #set document(
   title: "Index registration order",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Index registration order]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Index registration order]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,21 +75,21 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Index registration order")]
+#text(size: 22pt, weight: "bold")[#"Index registration order"]
 ]
 #v(1em)
 
-#text(size: 1.25em)[#text("Default ")#metadata(none)<__indexterm-1>#text("Early Expanded")#text(" and ")#metadata(none)<__indexterm-2>#text("Early ")#strong[#text("bold")]#text(".")]
+#text(size: 1.25em)[#"Default "#metadata(none)<__indexterm-1>#"Early Expanded"#" and "#metadata(none)<__indexterm-2>#"Early "#strong[#"bold"]#"."]
 
-#text("Late ")#metadata(none)<__indexterm-3>#text("Late Expanded ")#strong[#text("bold")]#text(" and ")#metadata(none)<__indexterm-4>#text("Macro Expanded ")#strong[#text("bold")]#text(".")
+#"Late "#metadata(none)<__indexterm-3>#"Late Expanded "#strong[#"bold"]#" and "#metadata(none)<__indexterm-4>#"Macro Expanded "#strong[#"bold"]#"."
 
-#text("Hidden ")#metadata(none)<__indexterm-5>#text(" and ")#metadata(none)<__indexterm-6>#text(".")
+#"Hidden "#metadata(none)<__indexterm-5>#" and "#metadata(none)<__indexterm-6>#"."
 
-#metadata(none)<__indexterm-7>#text(" ")#metadata(none)<__indexterm-8>
+#metadata(none)<__indexterm-7>#" "#metadata(none)<__indexterm-8>
 
-#strong[#text("Outer ")#metadata(none)<__indexterm-9>#text("Nested Expanded")#text(" word")]#text(" and ")#metadata(none)<__indexterm-10>#text("Early ")#strong[#text("bold")]#text(" Expanded")#text(".")
+#strong[#"Outer "#metadata(none)<__indexterm-9>#"Nested Expanded"#" word"]#" and "#metadata(none)<__indexterm-10>#"Early "#strong[#"bold"]#" Expanded"#"."
 
-#metadata(none)<__indexterm-11>#text("Expanded ")#strong[#text("Styled")]#text(" and ")#metadata(none)<__indexterm-12>#text(".")
+#metadata(none)<__indexterm-11>#"Expanded "#strong[#"Styled"]#" and "#metadata(none)<__indexterm-12>#"."
 
 #{
   let index-anchors = (
@@ -136,11 +136,11 @@
   show raw.line: line => index-anchors.at(line.number - 1, default: []) + code-links(line)
   raw(block: true, "Before\nCode Expanded bold and Gone\nAfter")
 }
-#metadata(none)<__indexterm-15>#text("Footnote ")#counter(footnote).update(0)#footnote[#text("Only once")]#text(" and ")#counter(footnote).update(1)#footnote[#text("Second note")]#text(".")
+#metadata(none)<__indexterm-15>#"Footnote "#counter(footnote).update(0)#footnote[#"Only once"]#" and "#counter(footnote).update(1)#footnote[#"Second note"]#"."
 
-#metadata(none)<__indexterm-16>#text("Character ")#text("&")#text(" ")#text("*")#text(" and ")#metadata(none)<__indexterm-17>#text("Protected ")#text("{name}")#text(" ")#text("*plain*")#text(".")
+#metadata(none)<__indexterm-16>#"Character "#"&"#" "#"*"#" and "#metadata(none)<__indexterm-17>#"Protected "#"{name}"#" "#"*plain*"#"."
 
-#heading(level: 1)[#text("Index")] <id-5f696e646578>
+#heading(level: 1)[#"Index"] <id-5f696e646578>
 
 #let _acdc_index_pages(targets, sequence) = context {
   let occurrences = targets
@@ -179,56 +179,56 @@
   }
 }
 #columns(2, gutter: 12pt)[
-#text(weight: "bold")[#text("@")]
+#text(weight: "bold")[#"@"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("{pair}")]
 #pad(left: 1 * 1.25em)[#par(hanging-indent: 1em)[#text("Second")#_acdc_index_pages((<__indexterm-6>,), "term")]]
 #v(0.75em)
-#text(weight: "bold")[#text("A")]
+#text(weight: "bold")[#"A"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Alias {name}") (see #text("Target {name}"))]
 #v(0.75em)
-#text(weight: "bold")[#text("C")]
+#text(weight: "bold")[#"C"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Character {amp} {asterisk}")#_acdc_index_pages((<__indexterm-16>,), "term")]
 #par(hanging-indent: 1em)[#text("Code {name} *bold*")#_acdc_index_pages((<__indexterm-13>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("E")]
+#text(weight: "bold")[#"E"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Early ")#strong[#text("bold")]#_acdc_index_pages((<__indexterm-2>,), "term")]
 #par(hanging-indent: 1em)[#text("Early ")#strong[#text("bold")]#text(" {name}")#_acdc_index_pages((<__indexterm-10>,), "term")]
 #par(hanging-indent: 1em)[#text("Early Expanded")#_acdc_index_pages((<__indexterm-1>,), "term")]
 #par(hanging-indent: 1em)[#text("Expanded *Styled*")#_acdc_index_pages((<__indexterm-11>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("F")]
+#text(weight: "bold")[#"F"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Footnote footnote:[Only once]")#_acdc_index_pages((<__indexterm-15>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("G")]
+#text(weight: "bold")[#"G"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Gone{empty}")#_acdc_index_pages((<__indexterm-14>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("H")]
+#text(weight: "bold")[#"H"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Hidden *bold*")#_acdc_index_pages((<__indexterm-12>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("L")]
+#text(weight: "bold")[#"L"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Late {name} *bold*")#_acdc_index_pages((<__indexterm-3>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("M")]
+#text(weight: "bold")[#"M"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Macro {name} *bold*")#_acdc_index_pages((<__indexterm-4>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("N")]
+#text(weight: "bold")[#"N"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Nested {name}")#_acdc_index_pages((<__indexterm-9>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("P")]
+#text(weight: "bold")[#"P"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Protected \\{name} ")#text("*plain*")#_acdc_index_pages((<__indexterm-17>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("R")]
+#text(weight: "bold")[#"R"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Related *bold*")#_acdc_index_pages((<__indexterm-8>,), "term")]
 #pad(left: 1 * 1.25em)[#par(hanging-indent: 1em)[(see also #text("Other *bold*"))]]

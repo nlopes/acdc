@@ -1,7 +1,7 @@
 #set document(
   title: "mono-contexts(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[mono-contexts(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[mono-contexts(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -70,34 +70,39 @@
   text(weight: 700, body)
 }
 
+#let _acdc_table_color = rgb("#dddddd")
+#let _acdc_border = 0.5pt + _acdc_table_color
+#let _acdc_divider = 1.25pt + _acdc_table_color
+#let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
+#let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("mono-contexts(1)")]
+#text(size: 22pt, weight: "bold")[#"mono-contexts(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("mono-contexts - adjacent code and substitution contexts")
+#"mono-contexts - adjacent code and substitution contexts"
 
-#heading(level: 1)[#text("Description")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
-#text("P01 `Code`**End**.")
+#"P01 `Code`**End**."
 
-#text("P02 ")#raw("anchor:literal[]")#strong[#text("End")]#text(".")
+#"P02 "#raw("anchor:literal[]")#strong[#"End"]#"."
 
-#text("P03 ``")#strong[#text("End")]#text(".")
+#"P03 ``"#strong[#"End"]#"."
 
-#text("P04 ")#raw("")#strong[#text("End")]#text(".")
+#"P04 "#raw("")#strong[#"End"]#"."
 
-#text("P05 ")#raw("Value")#strong[#text("End")]#text(".")
+#"P05 "#raw("Value")#strong[#"End"]#"."
 
-#text("P06 ")#link("https://example.org/context")[#raw("Site")]#raw("")#strong[#text("End")]#text(".")
+#"P06 "#link("https://example.org/context")[#raw("Site")]#raw("")#strong[#"End"]#"."
 
-#text("P07 ")#text("[.red")#raw("café")#strong[#text("Fin")]#text("].")
+#"P07 "#"[.red"#raw("café")#strong[#"Fin"]#"]."
 
 #{
   // Slice highlighted text without discarding its syntax styles.
@@ -175,18 +180,18 @@
   show raw.line: line => code-links(line)
   raw(block: true, "P09 CodeEnd.")
 }
-#text("P10 ")#raw("Code")#text(" ")#strong[#text("End")]#text(".")
+#"P10 "#raw("Code")#" "#strong[#"End"]#"."
 
-  - #text("P11 ")#raw("Code")#strong[#text("End")]#text(".")
+  - #"P11 "#raw("Code")#strong[#"End"]#"."
 
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("P12 ")#raw("Code")#strong[#text("End")]#text(".")
+#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"P12 "#raw("Code")#strong[#"End"]#"."
 
 ])
 
-#text("P13 ")#metadata(none)<id-636f64652d6964>#text(fill: rgb("#bf0000"))[#raw("Code")]#strong[#text("End")]#text(".")
+#"P13 "#metadata(none)<id-636f64652d6964>#text(fill: rgb("#bf0000"))[#raw("Code")]#strong[#"End"]#"."
 
-#text("P14 ")#strong[#text("Before ")#raw("Code")#text(" after")]#text(".")
+#"P14 "#strong[#"Before "#raw("Code")#" after"]#"."
 
-#text("P15 ")#raw("Code")#strong[#text("End")]#raw("Next")#strong[#text("Tail")]#text(".")
+#"P15 "#raw("Code")#strong[#"End"]#raw("Next")#strong[#"Tail"]#"."
 
-#text("P16 `` ")#strong[#text("End")]#text(".")
+#"P16 `` "#strong[#"End"]#"."

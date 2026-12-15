@@ -1,7 +1,7 @@
 #set document(
   title: "Unresolved cross-reference coverage",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Unresolved cross-reference coverage]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Unresolved cross-reference coverage]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,35 +75,35 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Unresolved cross-reference coverage")]
+#text(size: 22pt, weight: "bold")[#"Unresolved cross-reference coverage"]
 ]
 #v(1em)
 
-#text("Typst fails a whole compilation on a link to a label no element defines, so an unresolved target renders as text alone.")
+#"Typst fails a whole compilation on a link to a label no element defines, so an unresolved target renders as text alone."
 
-#text("See ")#text("[no-such-id]")#text(" and ")#text("explicit text")#text(".")
+#"See "#"[no-such-id]"#" and "#"explicit text"#"."
 
-#text("A reference whose target")#text("’")#text("s reference text holds a reference of its own resolves one level, then falls back to ")#raw("[id]")#text(".")
+#"A reference whose target"#"’"#"s reference text holds a reference of its own resolves one level, then falls back to "#raw("[id]")#"."
 
 #metadata(none) <id-73656c662d7265666572656e6365>
-#blocktitle[#text("Example 1. ")#text("See ")#context link(query(<id-73656c662d7265666572656e6365>).first().location())[#text("See ")#text("[self-reference]")#text(" again")]#text(" again")]
+#blocktitle[#"Example 1. "#"See "#context link(query(<id-73656c662d7265666572656e6365>).first().location())[#"See "#"[self-reference]"#" again"]#" again"]
 #examplebox[
-#text("body")
+#"body"
 
 ]
 
 #metadata(none) <id-6d757475616c2d6669727374>
-#blocktitle[#text("Example 2. ")#text("First title with ")#context link(query(<id-6d757475616c2d7365636f6e64>).first().location())[#text("Second title with ")#text("[mutual-first]")]]
+#blocktitle[#"Example 2. "#"First title with "#context link(query(<id-6d757475616c2d7365636f6e64>).first().location())[#"Second title with "#"[mutual-first]"]]
 #examplebox[
-#text("body")
+#"body"
 
 ]
 
 #metadata(none) <id-6d757475616c2d7365636f6e64>
-#blocktitle[#text("Example 3. ")#text("Second title with ")#context link(query(<id-6d757475616c2d6669727374>).first().location())[#text("First title with ")#text("[mutual-second]")]]
+#blocktitle[#"Example 3. "#"Second title with "#context link(query(<id-6d757475616c2d6669727374>).first().location())[#"First title with "#"[mutual-second]"]]
 #examplebox[
-#text("body")
+#"body"
 
 ]
 
-#text("See ")#context link(query(<id-73656c662d7265666572656e6365>).first().location())[#text("See ")#text("[self-reference]")#text(" again")]#text(", ")#context link(query(<id-6d757475616c2d6669727374>).first().location())[#text("First title with ")#text("[mutual-second]")]#text(", and ")#context link(query(<id-6d757475616c2d7365636f6e64>).first().location())[#text("Second title with ")#text("[mutual-first]")]#text(".")
+#"See "#context link(query(<id-73656c662d7265666572656e6365>).first().location())[#"See "#"[self-reference]"#" again"]#", "#context link(query(<id-6d757475616c2d6669727374>).first().location())[#"First title with "#"[mutual-second]"]#", and "#context link(query(<id-6d757475616c2d7365636f6e64>).first().location())[#"Second title with "#"[mutual-first]"]#"."

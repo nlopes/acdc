@@ -1,7 +1,7 @@
 #set document(
   title: "shared-terms(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[shared-terms(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[shared-terms(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,63 +75,63 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("shared-terms(1)")]
+#text(size: 22pt, weight: "bold")[#"shared-terms(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("shared-terms - shared description definitions")
+#"shared-terms - shared description definitions"
 
-#heading(level: 1)[#text("Synopsis")] <id-5f73796e6f70736973>
+#heading(level: 1)[#"Synopsis"] <id-5f73796e6f70736973>
 
-#text("Shared term groups.")
+#"Shared term groups."
 
-#heading(level: 1)[#text("Description")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#metadata(none)<id-66697273742d7465726d>#text("First")]#linebreak()#text(weight: "bold")[#metadata(none)<id-7365636f6e642d7465726d>#text("Second")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Shared ")#counter(footnote).update(0)#footnote[#text("One shared note.")]<id-666f6f746e6f74653a736861726564>#text(" and ")#metadata(none)<__indexterm-1>#text("Shared index")#text(".")
+#text(weight: "bold")[#metadata(none)<id-66697273742d7465726d>#"First"]#linebreak()#text(weight: "bold")[#metadata(none)<id-7365636f6e642d7465726d>#"Second"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Shared "#counter(footnote).update(0)#footnote[#"One shared note."]<id-666f6f746e6f74653a736861726564>#" and "#metadata(none)<__indexterm-1>#"Shared index"#"."
 
-#text("Attached body refers to ")#footnote(<id-666f6f746e6f74653a736861726564>)#text(".")
+#"Attached body refers to "#footnote(<id-666f6f746e6f74653a736861726564>)#"."
 
 ]
 ]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Empty")]
+#text(weight: "bold")[#"Empty"]
 #block(above: 0pt, below: 0pt, inset: (left: 1.5em))[]
 ]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Following")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("A separate definition.")]
+#text(weight: "bold")[#"Following"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"A separate definition."]
 ]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Absent one")]#linebreak()#text(weight: "bold")[#text("Absent two")]
+#text(weight: "bold")[#"Absent one"]#linebreak()#text(weight: "bold")[#"Absent two"]
 ]
 
 #layout(size => {
 let term-width = calc.min(calc.max(0pt,
-measure([#text(weight: "bold")[#text("Horizontal one")]#linebreak()#text(weight: "bold")[#text("Horizontal two")]]).width,
+measure([#text(weight: "bold")[#"Horizontal one"]#linebreak()#text(weight: "bold")[#"Horizontal two"]]).width,
 ), size.width * 50%)
 grid(columns: (term-width, 1fr), column-gutter: 20pt, row-gutter: 0.5em, align: top,
-[#text(weight: "bold")[#text("Horizontal one")]#linebreak()#text(weight: "bold")[#text("Horizontal two")]], [#text("Shared horizontal body.")],
+[#text(weight: "bold")[#"Horizontal one"]#linebreak()#text(weight: "bold")[#"Horizontal two"]], [#"Shared horizontal body."],
 )
 })
 
 #[
 #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("1.", ..numbers.pos())), spacing: 1em)
-  + #block(width: 100%)[#block(width: 100%, breakable: false)[#emph[#text("Question one?")]#linebreak()#emph[#text("Question two?")]#linebreak()
-#text("One answer.")]]
+  + #block(width: 100%)[#block(width: 100%, breakable: false)[#emph[#"Question one?"]#linebreak()#emph[#"Question two?"]#linebreak()
+#"One answer."]]
 ]
 
 #[
 #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("1.", ..numbers.pos())))
-  + #block(width: 100%)[#strong[#text("Ordered one")#text(":")]#linebreak()#strong[#text("Ordered two")#text(":")] #text("Shared ordered body.")]
+  + #block(width: 100%)[#strong[#"Ordered one"#":"]#linebreak()#strong[#"Ordered two"#":"] #"Shared ordered body."]
 ]
 
 #[
 #set list(marker: box(baseline: -0.2em, circle(radius: 0.14em, fill: rgb("#6b7280"))))
-  - #block(width: 100%)[#strong[#text("Unordered one")#text(":")]#linebreak()#strong[#text("Unordered two")#text(":")] #text("Shared unordered body.")]
+  - #block(width: 100%)[#strong[#"Unordered one"#":"]#linebreak()#strong[#"Unordered two"#":"] #"Shared unordered body."]
 ]
 
-#text("See ")#context link(query(<id-66697273742d7465726d>).first().location())[#text("[first-term]")]#text(" and ")#context link(query(<id-7365636f6e642d7465726d>).first().location())[#text("[second-term]")]#text(".")
+#"See "#context link(query(<id-66697273742d7465726d>).first().location())[#"[first-term]"]#" and "#context link(query(<id-7365636f6e642d7465726d>).first().location())[#"[second-term]"]#"."

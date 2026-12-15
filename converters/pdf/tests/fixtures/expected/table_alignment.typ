@@ -1,7 +1,7 @@
 #set document(
   title: "Table alignment",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Table alignment]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Table alignment]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -70,22 +70,27 @@
   text(weight: 700, body)
 }
 
+#let _acdc_table_color = rgb("#dddddd")
+#let _acdc_border = 0.5pt + _acdc_table_color
+#let _acdc_divider = 1.25pt + _acdc_table_color
+#let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
+#let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Table alignment")]
+#text(size: 22pt, weight: "bold")[#"Table alignment"]
 ]
 #v(1em)
 
 #block(width: 45%)[
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 1. ")#text("Default left alignment")]
+#blocktitle[#"Table 1. "#"Default left alignment"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Default left")
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Default left"
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A wider second cell")
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"A wider second cell"
 
 ])
 
@@ -94,11 +99,11 @@
 #align(center)[
 #block(width: 45%)[
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 2. ")#text("Explicit center alignment")]
+#blocktitle[#"Table 2. "#"Explicit center alignment"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Explicit center")
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Explicit center"
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A wider second cell")
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"A wider second cell"
 
 ])
 
@@ -108,11 +113,11 @@
 #align(right)[
 #block(width: 45%)[
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 3. ")#text("Explicit right alignment")]
+#blocktitle[#"Table 3. "#"Explicit right alignment"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Explicit right")
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Explicit right"
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A wider second cell")
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"A wider second cell"
 
 ])
 
@@ -122,11 +127,11 @@
 #align(center)[
 #block(width: 45%)[
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 4. ")#text("Role attribute alignment")]
+#blocktitle[#"Table 4. "#"Role attribute alignment"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Role attribute")
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Role attribute"
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A wider second cell")
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"A wider second cell"
 
 ])
 
@@ -135,11 +140,11 @@
 
 #block(width: 45%)[
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 5. ")#text("Alignment attribute takes precedence over role")]
+#blocktitle[#"Table 5. "#"Alignment attribute takes precedence over role"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Attribute left")
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Attribute left"
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A wider second cell")
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"A wider second cell"
 
 ])
 
@@ -148,11 +153,11 @@
 #align(right)[
 #block(width: 45%)[
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 6. ")#text("Invalid alignment falls through to role")]
+#blocktitle[#"Table 6. "#"Invalid alignment falls through to role"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Fallback right")
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Fallback right"
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A wider second cell")
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"A wider second cell"
 
 ])
 
@@ -162,11 +167,11 @@
 #align(center)[
 #block(width: 45%)[
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 7. ")#text("Blank alignment falls through to role")]
+#blocktitle[#"Table 7. "#"Blank alignment falls through to role"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Fallback center")
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Fallback center"
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A wider second cell")
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"A wider second cell"
 
 ])
 
@@ -176,11 +181,11 @@
 #align(center)[
 #block(width: 45%)[
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 8. ")#text("Alignment values are case-sensitive")]
+#blocktitle[#"Table 8. "#"Alignment values are case-sensitive"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Case fallback center")
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Case fallback center"
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A wider second cell")
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"A wider second cell"
 
 ])
 
@@ -190,11 +195,11 @@
 #align(right)[
 #block(width: 45%)[
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 9. ")#text("Last valid alignment role wins")]
+#blocktitle[#"Table 9. "#"Last valid alignment role wins"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Last role right")
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Last role right"
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A wider second cell")
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"A wider second cell"
 
 ])
 
@@ -203,11 +208,11 @@
 
 #block(width: 45%)[
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 10. ")#text("Float attribute does not float in print")]
+#blocktitle[#"Table 10. "#"Float attribute does not float in print"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Float ignored")
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Float ignored"
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A wider second cell")
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"A wider second cell"
 
 ])
 
@@ -215,11 +220,11 @@
 
 #block(width: 45%)[
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 11. ")#text("Float-style role does not float in print")]
+#blocktitle[#"Table 11. "#"Float-style role does not float in print"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Float role ignored")
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Float role ignored"
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A wider second cell")
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"A wider second cell"
 
 ])
 
@@ -227,9 +232,9 @@
 
 #context {
 let acdc-table-body = [
-#table(columns: 2, align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Auto")
+#table(columns: 2, align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Auto"
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Width")
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"Width"
 
 ])
 
@@ -237,7 +242,7 @@ let acdc-table-body = [
 align(center, [
 #context block(width: measure(acdc-table-body).width)[
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 12. ")#text("Centered content-sized autowidth")]
+#blocktitle[#"Table 12. "#"Centered content-sized autowidth"]
 ]
 ]
 #acdc-table-body
@@ -246,9 +251,9 @@ align(center, [
 
 #context {
 let acdc-table-body = [
-#table(columns: 2, align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Auto")
+#table(columns: 2, align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Auto"
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Width")
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"Width"
 
 ])
 
@@ -256,7 +261,7 @@ let acdc-table-body = [
 align(right, [
 #context block(width: measure(acdc-table-body).width)[
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 13. ")#text("Right-aligned content-sized autowidth")]
+#blocktitle[#"Table 13. "#"Right-aligned content-sized autowidth"]
 ]
 ]
 #acdc-table-body
@@ -264,10 +269,10 @@ align(right, [
 }
 
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 14. ")#text("Full-width alignment has no visible effect")]
+#blocktitle[#"Table 14. "#"Full-width alignment has no visible effect"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Full")
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Full"
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Width")
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"Width"
 
 ])

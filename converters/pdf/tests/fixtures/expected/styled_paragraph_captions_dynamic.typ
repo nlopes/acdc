@@ -1,7 +1,7 @@
 #set document(
   title: "Dynamic styled paragraph captions",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Dynamic styled paragraph captions]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Dynamic styled paragraph captions]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,46 +75,46 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Dynamic styled paragraph captions")]
+#text(size: 22pt, weight: "bold")[#"Dynamic styled paragraph captions"]
 ]
 #v(1em)
 
-#blocktitle[#text("Header Example 1. ")#text("Header example")]
+#blocktitle[#"Header Example 1. "#"Header example"]
 #examplebox[
-#text("Header example content.")
+#"Header example content."
 ]
 
-#blocktitle[#text("Metadata Example 2. ")#text("Metadata example")]
+#blocktitle[#"Metadata Example 2. "#"Metadata example"]
 #examplebox[
-#text("Metadata example content.")
+#"Metadata example content."
 ]
 
-#blocktitle[#text("Disabled example")]
+#blocktitle[#"Disabled example"]
 #examplebox[
-#text("Disabled example content.")
+#"Disabled example content."
 ]
 
-#blocktitle[#text("Later Example 3. ")#text("Later example")]
+#blocktitle[#"Later Example 3. "#"Later example"]
 #examplebox[
-#text("Later example content.")
+#"Later example content."
 ]
 
-#blocktitle[#text(" 4. ")#text("Blank example")]
+#blocktitle[#" 4. "#"Blank example"]
 #examplebox[
-#text("Blank example content.")
+#"Blank example content."
 ]
 
-#blocktitle[#text("Header Listing 1. ")#text("Header listing")]
+#blocktitle[#"Header Listing 1. "#"Header listing"]
 #raw(block: true, "header listing")
 
-#blocktitle[#text("Metadata Listing 2. ")#text("Metadata listing")]
+#blocktitle[#"Metadata Listing 2. "#"Metadata listing"]
 #raw(block: true, "metadata listing")
 
-#blocktitle[#text("Disabled listing")]
+#blocktitle[#"Disabled listing"]
 #raw(block: true, "let disabled = 1;")
 
-#blocktitle[#text("Later Listing 3. ")#text("Later listing")]
+#blocktitle[#"Later Listing 3. "#"Later listing"]
 #raw(block: true, "later listing")
 
-#blocktitle[#text(" 4. ")#text("Blank listing")]
+#blocktitle[#" 4. "#"Blank listing"]
 #raw(block: true, "let blank = 2;")

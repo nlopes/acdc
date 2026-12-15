@@ -1,7 +1,7 @@
 #set document(
   title: "incomplete-link-subs(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[incomplete-link-subs(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[incomplete-link-subs(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,15 +75,15 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("incomplete-link-subs(1)")]
+#text(size: 22pt, weight: "bold")[#"incomplete-link-subs(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("incomplete-link-subs - respect enabled link substitutions")
+#"incomplete-link-subs - respect enabled link substitutions"
 
-#heading(level: 1)[#text("Synopsis")] <id-5f73796e6f70736973>
+#heading(level: 1)[#"Synopsis"] <id-5f73796e6f70736973>
 
 #{
   // Slice highlighted text without discarding its syntax styles.
@@ -128,24 +128,24 @@
 }
 #raw(block: true, "S05 link:https://unfinished.example[Unfinished")
 
-#text("S06 link:https://unfinished.example[Unfinished *bold* and https://other.example.")
+#"S06 link:https://unfinished.example[Unfinished *bold* and https://other.example."
 
-#text("S07 ")#text("link:https://unfinished.example")#text("[Late]")
+#"S07 "#"link:https://unfinished.example"#"[Late]"
 
-#text("S08 ")#link("https://complete.example")[#text("Early")]
+#"S08 "#link("https://complete.example")[#"Early"]
 
-#text("S09 ")#text("link:https://unfinished.example")#text("[Late]")
+#"S09 "#"link:https://unfinished.example"#"[Late]"
 
-#text("S10 ")#link("https://complete.example")[#text("Early")]
+#"S10 "#link("https://complete.example")[#"Early"]
 
-#text("S11 ")#link("https://attribute.example")[#text("Complete")]
+#"S11 "#link("https://attribute.example")[#"Complete"]
 
-#text("S12 ")#text("link:https://attribute.example")#text("[Unfinished")
+#"S12 "#"link:https://attribute.example"#"[Unfinished"
 
-#text("S13 ")#text("link:https://unfinished.example")#text("[Unfinished")
+#"S13 "#"link:https://unfinished.example"#"[Unfinished"
 
-#text("S14 ")#link("https://complete.example")[#text("Complete")]
+#"S14 "#link("https://complete.example")[#"Complete"]
 
-#text("S15 ")#text("link:https://unfinished.example")#text("[Late")#text("]")
+#"S15 "#"link:https://unfinished.example"#"[Late"#"]"
 
-#text("S16 ")#link("https://complete.example")[#text("Early")]
+#"S16 "#link("https://complete.example")[#"Early"]

@@ -1,7 +1,7 @@
 #set document(
   title: "Paragraph styles",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Paragraph styles]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Paragraph styles]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,17 +75,17 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Paragraph styles")]
+#text(size: 22pt, weight: "bold")[#"Paragraph styles"]
 ]
 #v(1em)
 
 #metadata(none) <id-73696465>
 #sidebarbox[
-#sidebartitle[#text("Sidebar title")]
-#text("Sidebar ")#strong[#text("Bold")]#text(" expanded.")]
+#sidebartitle[#"Sidebar title"]
+#"Sidebar "#strong[#"Bold"]#" expanded."]
 
 #sidebarbox[
-#text(" Indented ")#strong[#text("Bold")]#text(".")]
+#" Indented "#strong[#"Bold"]#"."]
 
 #block(width: 100%)[#raw(block: false, "RAW *unparsed* {word}.")]
 
@@ -93,27 +93,27 @@
 
 #metadata(none) <id-6e6f7465>
 #callout("note")[
-#admonitiontitle[#text("Note title")]
-#text("Note ")#strong[#text("Bold")]#text(".")
+#admonitiontitle[#"Note title"]
+#"Note "#strong[#"Bold"]#"."
 
 ]
 
 #metadata(none) <id-746970>
 #callout("tip")[
-#admonitiontitle[#text("Tip title")]
-#text("*Raw* {word}.")
+#admonitiontitle[#"Tip title"]
+#"*Raw* {word}."
 
 ]
 
 #callout("note")[
-#text("Compound ")#strong[#text("Body")]#text(".")
+#"Compound "#strong[#"Body"]#"."
 
 ]
 
 #blockquote[
-#text("Quote ")#strong[#text("Bold")]#text(".")
+#"Quote "#strong[#"Bold"]#"."
 #text(style: "normal")[
-#attribution[#text("Author")#text(", ")#text("Citation")]
+#attribution[#"Author"#", "#"Citation"]
 
 ]
 ]

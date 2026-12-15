@@ -1,7 +1,7 @@
 #set document(
   title: "Table decorations",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Table decorations]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Table decorations]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -70,255 +70,260 @@
   text(weight: 700, body)
 }
 
+#let _acdc_table_color = rgb("#dddddd")
+#let _acdc_border = 0.5pt + _acdc_table_color
+#let _acdc_divider = 1.25pt + _acdc_table_color
+#let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
+#let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Table decorations")]
+#text(size: 22pt, weight: "bold")[#"Table decorations"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Frame and grid")] <id-5f6672616d655f616e645f67726964>
+#heading(level: 1)[#"Frame and grid"] <id-5f6672616d655f616e645f67726964>
 
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 1. ")#text("Default all")]
+#blocktitle[#"Table 1. "#"Default all"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A")
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"A"
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("B")
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"B"
 
-], table.cell(x: 0, y: 1, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("C")
+], table.cell(x: 0, y: 1, stroke: _acdc_border)[#"C"
 
-], table.cell(x: 1, y: 1, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("D")
+], table.cell(x: 1, y: 1, stroke: _acdc_border)[#"D"
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 2. ")#text("Ends and rows")]
+#blocktitle[#"Table 2. "#"Ends and rows"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: none, right: none, top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A")
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: none, right: none, top: _acdc_border, bottom: _acdc_border, ))[#"A"
 
-], table.cell(x: 1, y: 0, stroke: (left: none, right: none, top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("B")
+], table.cell(x: 1, y: 0, stroke: (left: none, right: none, top: _acdc_border, bottom: _acdc_border, ))[#"B"
 
-], table.cell(x: 0, y: 1, stroke: (left: none, right: none, top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("C")
+], table.cell(x: 0, y: 1, stroke: (left: none, right: none, top: _acdc_border, bottom: _acdc_border, ))[#"C"
 
-], table.cell(x: 1, y: 1, stroke: (left: none, right: none, top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("D")
+], table.cell(x: 1, y: 1, stroke: (left: none, right: none, top: _acdc_border, bottom: _acdc_border, ))[#"D"
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 3. ")#text("Legacy topbot and columns")]
+#blocktitle[#"Table 3. "#"Legacy topbot and columns"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: none, right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: none, ))[#text("A")
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: none, right: _acdc_border, top: _acdc_border, bottom: none, ))[#"A"
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: none, top: 0.5pt + rgb("#dddddd"), bottom: none, ))[#text("B")
+], table.cell(x: 1, y: 0, stroke: (left: _acdc_border, right: none, top: _acdc_border, bottom: none, ))[#"B"
 
-], table.cell(x: 0, y: 1, stroke: (left: none, right: 0.5pt + rgb("#dddddd"), top: none, bottom: 0.5pt + rgb("#dddddd"), ))[#text("C")
+], table.cell(x: 0, y: 1, stroke: (left: none, right: _acdc_border, top: none, bottom: _acdc_border, ))[#"C"
 
-], table.cell(x: 1, y: 1, stroke: (left: 0.5pt + rgb("#dddddd"), right: none, top: none, bottom: 0.5pt + rgb("#dddddd"), ))[#text("D")
+], table.cell(x: 1, y: 1, stroke: (left: _acdc_border, right: none, top: none, bottom: _acdc_border, ))[#"D"
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 4. ")#text("Sides and no grid")]
+#blocktitle[#"Table 4. "#"Sides and no grid"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: none, top: none, bottom: none, ))[#text("A")
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: _acdc_border, right: none, top: none, bottom: none, ))[#"A"
 
-], table.cell(x: 1, y: 0, stroke: (left: none, right: 0.5pt + rgb("#dddddd"), top: none, bottom: none, ))[#text("B")
+], table.cell(x: 1, y: 0, stroke: (left: none, right: _acdc_border, top: none, bottom: none, ))[#"B"
 
-], table.cell(x: 0, y: 1, stroke: (left: 0.5pt + rgb("#dddddd"), right: none, top: none, bottom: none, ))[#text("C")
+], table.cell(x: 0, y: 1, stroke: (left: _acdc_border, right: none, top: none, bottom: none, ))[#"C"
 
-], table.cell(x: 1, y: 1, stroke: (left: none, right: 0.5pt + rgb("#dddddd"), top: none, bottom: none, ))[#text("D")
+], table.cell(x: 1, y: 1, stroke: (left: none, right: _acdc_border, top: none, bottom: none, ))[#"D"
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 5. ")#text("No frame and no grid")]
+#blocktitle[#"Table 5. "#"No frame and no grid"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: none, right: none, top: none, bottom: none, ))[#text("A")
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: none, right: none, top: none, bottom: none, ))[#"A"
 
-], table.cell(x: 1, y: 0, stroke: (left: none, right: none, top: none, bottom: none, ))[#text("B")
+], table.cell(x: 1, y: 0, stroke: (left: none, right: none, top: none, bottom: none, ))[#"B"
 
-], table.cell(x: 0, y: 1, stroke: (left: none, right: none, top: none, bottom: none, ))[#text("C")
+], table.cell(x: 0, y: 1, stroke: (left: none, right: none, top: none, bottom: none, ))[#"C"
 
-], table.cell(x: 1, y: 1, stroke: (left: none, right: none, top: none, bottom: none, ))[#text("D")
+], table.cell(x: 1, y: 1, stroke: (left: none, right: none, top: none, bottom: none, ))[#"D"
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 6. ")#text("Invalid values disable decoration")]
+#blocktitle[#"Table 6. "#"Invalid values disable decoration"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: none, right: none, top: none, bottom: none, ))[#text("A")
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: none, right: none, top: none, bottom: none, ))[#"A"
 
-], table.cell(x: 1, y: 0, stroke: (left: none, right: none, top: none, bottom: none, ))[#text("B")
+], table.cell(x: 1, y: 0, stroke: (left: none, right: none, top: none, bottom: none, ))[#"B"
 
-], table.cell(x: 0, y: 1, stroke: (left: none, right: none, top: none, bottom: none, ))[#text("C")
+], table.cell(x: 0, y: 1, stroke: (left: none, right: none, top: none, bottom: none, ))[#"C"
 
-], table.cell(x: 1, y: 1, stroke: (left: none, right: none, top: none, bottom: none, ))[#text("D")
+], table.cell(x: 1, y: 1, stroke: (left: none, right: none, top: none, bottom: none, ))[#"D"
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 7. ")#text("Header divider remains without frame or grid")]
+#blocktitle[#"Table 7. "#"Header divider remains without frame or grid"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.header(repeat: true, table.cell(x: 0, y: 0, stroke: (left: none, right: none, top: none, bottom: 1.25pt + rgb("#dddddd"), ))[#tableheader[#text("Name")
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.header(repeat: true, table.cell(x: 0, y: 0, stroke: (left: none, right: none, top: none, bottom: _acdc_divider, ))[#tableheader[#"Name"
 
-]], table.cell(x: 1, y: 0, stroke: (left: none, right: none, top: none, bottom: 1.25pt + rgb("#dddddd"), ))[#tableheader[#text("Value")
+]], table.cell(x: 1, y: 0, stroke: (left: none, right: none, top: none, bottom: _acdc_divider, ))[#tableheader[#"Value"
 
-]]), table.cell(x: 0, y: 1, stroke: (left: none, right: none, top: 1.25pt + rgb("#dddddd"), bottom: none, ))[#text("A")
+]]), table.cell(x: 0, y: 1, stroke: (left: none, right: none, top: _acdc_divider, bottom: none, ))[#"A"
 
-], table.cell(x: 1, y: 1, stroke: (left: none, right: none, top: 1.25pt + rgb("#dddddd"), bottom: none, ))[#text("1")
+], table.cell(x: 1, y: 1, stroke: (left: none, right: none, top: _acdc_divider, bottom: none, ))[#"1"
 
 ])
 
-#heading(level: 1)[#text("Stripes and sections")] <id-5f737472697065735f616e645f73656374696f6e73>
+#heading(level: 1)[#"Stripes and sections"] <id-5f737472697065735f616e645f73656374696f6e73>
 
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 8. ")#text("Odd body rows")]
+#blocktitle[#"Table 8. "#"Odd body rows"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.header(repeat: true, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 1.25pt + rgb("#dddddd"), ))[#tableheader[#text("Name")
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.header(repeat: true, table.cell(x: 0, y: 0, stroke: _acdc_header_border)[#tableheader[#"Name"
 
-]], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 1.25pt + rgb("#dddddd"), ))[#tableheader[#text("Value")
+]], table.cell(x: 1, y: 0, stroke: _acdc_header_border)[#tableheader[#"Value"
 
-]]), table.cell(x: 0, y: 1, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 1.25pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ), fill: rgb("#f9f9f9"))[#text("A")
+]]), table.cell(x: 0, y: 1, stroke: _acdc_after_header, fill: rgb("#f9f9f9"))[#"A"
 
-], table.cell(x: 1, y: 1, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 1.25pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ), fill: rgb("#f9f9f9"))[#text("1")
+], table.cell(x: 1, y: 1, stroke: _acdc_after_header, fill: rgb("#f9f9f9"))[#"1"
 
-], table.cell(x: 0, y: 2, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("B")
+], table.cell(x: 0, y: 2, stroke: _acdc_border)[#"B"
 
-], table.cell(x: 1, y: 2, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("2")
+], table.cell(x: 1, y: 2, stroke: _acdc_border)[#"2"
 
-], table.cell(x: 0, y: 3, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ), fill: rgb("#f9f9f9"))[#text("C")
+], table.cell(x: 0, y: 3, stroke: _acdc_border, fill: rgb("#f9f9f9"))[#"C"
 
-], table.cell(x: 1, y: 3, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ), fill: rgb("#f9f9f9"))[#text("3")
+], table.cell(x: 1, y: 3, stroke: _acdc_border, fill: rgb("#f9f9f9"))[#"3"
 
-], table.footer(repeat: false, table.cell(x: 0, y: 4, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ), fill: rgb("#f0f0f0"))[#text("Total")
+], table.footer(repeat: false, table.cell(x: 0, y: 4, stroke: _acdc_border, fill: rgb("#f0f0f0"))[#"Total"
 
-], table.cell(x: 1, y: 4, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ), fill: rgb("#f0f0f0"))[#text("6")
+], table.cell(x: 1, y: 4, stroke: _acdc_border, fill: rgb("#f0f0f0"))[#"6"
 
 ]))
 
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 9. ")#text("Even body rows")]
+#blocktitle[#"Table 9. "#"Even body rows"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.header(repeat: true, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 1.25pt + rgb("#dddddd"), ))[#tableheader[#text("Name")
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.header(repeat: true, table.cell(x: 0, y: 0, stroke: _acdc_header_border)[#tableheader[#"Name"
 
-]], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 1.25pt + rgb("#dddddd"), ))[#tableheader[#text("Value")
+]], table.cell(x: 1, y: 0, stroke: _acdc_header_border)[#tableheader[#"Value"
 
-]]), table.cell(x: 0, y: 1, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 1.25pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A")
+]]), table.cell(x: 0, y: 1, stroke: _acdc_after_header)[#"A"
 
-], table.cell(x: 1, y: 1, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 1.25pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("1")
+], table.cell(x: 1, y: 1, stroke: _acdc_after_header)[#"1"
 
-], table.cell(x: 0, y: 2, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ), fill: rgb("#f9f9f9"))[#text("B")
+], table.cell(x: 0, y: 2, stroke: _acdc_border, fill: rgb("#f9f9f9"))[#"B"
 
-], table.cell(x: 1, y: 2, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ), fill: rgb("#f9f9f9"))[#text("2")
+], table.cell(x: 1, y: 2, stroke: _acdc_border, fill: rgb("#f9f9f9"))[#"2"
 
-], table.cell(x: 0, y: 3, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("C")
+], table.cell(x: 0, y: 3, stroke: _acdc_border)[#"C"
 
-], table.cell(x: 1, y: 3, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("3")
+], table.cell(x: 1, y: 3, stroke: _acdc_border)[#"3"
 
-], table.footer(repeat: false, table.cell(x: 0, y: 4, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ), fill: rgb("#f0f0f0"))[#text("Total")
+], table.footer(repeat: false, table.cell(x: 0, y: 4, stroke: _acdc_border, fill: rgb("#f0f0f0"))[#"Total"
 
-], table.cell(x: 1, y: 4, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ), fill: rgb("#f0f0f0"))[#text("6")
+], table.cell(x: 1, y: 4, stroke: _acdc_border, fill: rgb("#f0f0f0"))[#"6"
 
 ]))
 
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 10. ")#text("All body rows")]
+#blocktitle[#"Table 10. "#"All body rows"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ), fill: rgb("#f9f9f9"))[#text("A")
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border, fill: rgb("#f9f9f9"))[#"A"
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ), fill: rgb("#f9f9f9"))[#text("1")
+], table.cell(x: 1, y: 0, stroke: _acdc_border, fill: rgb("#f9f9f9"))[#"1"
 
-], table.cell(x: 0, y: 1, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ), fill: rgb("#f9f9f9"))[#text("B")
+], table.cell(x: 0, y: 1, stroke: _acdc_border, fill: rgb("#f9f9f9"))[#"B"
 
-], table.cell(x: 1, y: 1, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ), fill: rgb("#f9f9f9"))[#text("2")
+], table.cell(x: 1, y: 1, stroke: _acdc_border, fill: rgb("#f9f9f9"))[#"2"
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 11. ")#text("Hover has no static effect")]
+#blocktitle[#"Table 11. "#"Hover has no static effect"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A")
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"A"
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("1")
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"1"
 
-], table.cell(x: 0, y: 1, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("B")
+], table.cell(x: 0, y: 1, stroke: _acdc_border)[#"B"
 
-], table.cell(x: 1, y: 1, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("2")
+], table.cell(x: 1, y: 1, stroke: _acdc_border)[#"2"
 
 ])
 
-#heading(level: 1)[#text("Spans")] <id-5f7370616e73>
+#heading(level: 1)[#"Spans"] <id-5f7370616e73>
 
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 12. ")#text("Merged cells keep rule gaps and their origin stripe")]
+#blocktitle[#"Table 12. "#"Merged cells keep rule gaps and their origin stripe"]
 ]
-#table(columns: (1fr, 1fr, 1fr), align: (left + top, left + top, left + top), stroke: none, table.cell(x: 0, y: 0, colspan: 2, rowspan: 2, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ), fill: rgb("#f9f9f9"))[#text("Combined")
+#table(columns: (1fr, 1fr, 1fr), align: (left + top, left + top, left + top), stroke: none, table.cell(x: 0, y: 0, colspan: 2, rowspan: 2, stroke: _acdc_border, fill: rgb("#f9f9f9"))[#"Combined"
 
-], table.cell(x: 2, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ), fill: rgb("#f9f9f9"))[#text("Top")
+], table.cell(x: 2, y: 0, stroke: _acdc_border, fill: rgb("#f9f9f9"))[#"Top"
 
-], table.cell(x: 2, y: 1, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Bottom")
+], table.cell(x: 2, y: 1, stroke: _acdc_border)[#"Bottom"
 
-], table.cell(x: 0, y: 2, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ), fill: rgb("#f9f9f9"))[#text("Left")
+], table.cell(x: 0, y: 2, stroke: _acdc_border, fill: rgb("#f9f9f9"))[#"Left"
 
-], table.cell(x: 1, y: 2, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ), fill: rgb("#f9f9f9"))[#text("Middle")
+], table.cell(x: 1, y: 2, stroke: _acdc_border, fill: rgb("#f9f9f9"))[#"Middle"
 
-], table.cell(x: 2, y: 2, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ), fill: rgb("#f9f9f9"))[#text("Right")
+], table.cell(x: 2, y: 2, stroke: _acdc_border, fill: rgb("#f9f9f9"))[#"Right"
 
 ])
 
-#heading(level: 1)[#text("Source-order document defaults")] <id-5f736f757263655f6f726465725f646f63756d656e745f64656661756c7473>
+#heading(level: 1)[#"Source-order document defaults"] <id-5f736f757263655f6f726465725f646f63756d656e745f64656661756c7473>
 
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 13. ")#text("Initial document values")]
+#blocktitle[#"Table 13. "#"Initial document values"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: none, top: none, bottom: 0.5pt + rgb("#dddddd"), ), fill: rgb("#f9f9f9"))[#text("A")
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: _acdc_border, right: none, top: none, bottom: _acdc_border, ), fill: rgb("#f9f9f9"))[#"A"
 
-], table.cell(x: 1, y: 0, stroke: (left: none, right: 0.5pt + rgb("#dddddd"), top: none, bottom: 0.5pt + rgb("#dddddd"), ), fill: rgb("#f9f9f9"))[#text("1")
+], table.cell(x: 1, y: 0, stroke: (left: none, right: _acdc_border, top: none, bottom: _acdc_border, ), fill: rgb("#f9f9f9"))[#"1"
 
-], table.cell(x: 0, y: 1, stroke: (left: 0.5pt + rgb("#dddddd"), right: none, top: 0.5pt + rgb("#dddddd"), bottom: none, ))[#text("B")
+], table.cell(x: 0, y: 1, stroke: (left: _acdc_border, right: none, top: _acdc_border, bottom: none, ))[#"B"
 
-], table.cell(x: 1, y: 1, stroke: (left: none, right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: none, ))[#text("2")
-
-])
-
-#block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 14. ")#text("Changed document values")]
-]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: none, right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: none, ))[#text("A")
-
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: none, top: 0.5pt + rgb("#dddddd"), bottom: none, ))[#text("1")
-
-], table.cell(x: 0, y: 1, stroke: (left: none, right: 0.5pt + rgb("#dddddd"), top: none, bottom: 0.5pt + rgb("#dddddd"), ), fill: rgb("#f9f9f9"))[#text("B")
-
-], table.cell(x: 1, y: 1, stroke: (left: 0.5pt + rgb("#dddddd"), right: none, top: none, bottom: 0.5pt + rgb("#dddddd"), ), fill: rgb("#f9f9f9"))[#text("2")
+], table.cell(x: 1, y: 1, stroke: (left: none, right: _acdc_border, top: _acdc_border, bottom: none, ))[#"2"
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 15. ")#text("Local values override document values")]
+#blocktitle[#"Table 14. "#"Changed document values"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ), fill: rgb("#f9f9f9"))[#text("A")
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: none, right: _acdc_border, top: _acdc_border, bottom: none, ))[#"A"
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ), fill: rgb("#f9f9f9"))[#text("1")
+], table.cell(x: 1, y: 0, stroke: (left: _acdc_border, right: none, top: _acdc_border, bottom: none, ))[#"1"
 
-], table.cell(x: 0, y: 1, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ), fill: rgb("#f9f9f9"))[#text("B")
+], table.cell(x: 0, y: 1, stroke: (left: none, right: _acdc_border, top: none, bottom: _acdc_border, ), fill: rgb("#f9f9f9"))[#"B"
 
-], table.cell(x: 1, y: 1, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ), fill: rgb("#f9f9f9"))[#text("2")
+], table.cell(x: 1, y: 1, stroke: (left: _acdc_border, right: none, top: none, bottom: _acdc_border, ), fill: rgb("#f9f9f9"))[#"2"
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 16. ")#text("Unset document values restore defaults")]
+#blocktitle[#"Table 15. "#"Local values override document values"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A")
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border, fill: rgb("#f9f9f9"))[#"A"
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("1")
+], table.cell(x: 1, y: 0, stroke: _acdc_border, fill: rgb("#f9f9f9"))[#"1"
 
-], table.cell(x: 0, y: 1, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("B")
+], table.cell(x: 0, y: 1, stroke: _acdc_border, fill: rgb("#f9f9f9"))[#"B"
 
-], table.cell(x: 1, y: 1, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("2")
+], table.cell(x: 1, y: 1, stroke: _acdc_border, fill: rgb("#f9f9f9"))[#"2"
+
+])
+
+#block(sticky: true, above: 0pt, below: 0pt)[
+#blocktitle[#"Table 16. "#"Unset document values restore defaults"]
+]
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"A"
+
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"1"
+
+], table.cell(x: 0, y: 1, stroke: _acdc_border)[#"B"
+
+], table.cell(x: 1, y: 1, stroke: _acdc_border)[#"2"
 
 ])

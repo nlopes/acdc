@@ -1,7 +1,7 @@
 #set document(
   title: "Untitled",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Untitled]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Untitled]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -70,75 +70,80 @@
   text(weight: 700, body)
 }
 
+#let _acdc_table_color = rgb("#dddddd")
+#let _acdc_border = 0.5pt + _acdc_table_color
+#let _acdc_divider = 1.25pt + _acdc_table_color
+#let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
+#let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
-#blocktitle[#text("Named ")#strong[#text("paragraph")]#text(" title")]
-#text("Text.")
+#blocktitle[#"Named "#strong[#"paragraph"]#" title"]
+#"Text."
 
-#blocktitle[#text("Named ")#strong[#text("listing")]#text(" title")]
+#blocktitle[#"Named "#strong[#"listing"]#" title"]
 #raw(block: true, "code")
 
-#blocktitle[#text("Example 1. ")#text("Named ")#strong[#text("example")]#text(" title")]
+#blocktitle[#"Example 1. "#"Named "#strong[#"example"]#" title"]
 #examplebox[
-#text("Example content.")
+#"Example content."
 
 ]
 
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 1. ")#text("Named ")#strong[#text("table")]#text(" title")]
+#blocktitle[#"Table 1. "#"Named "#strong[#"table"]#" title"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("One")
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"One"
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Two")
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"Two"
 
 ])
 
-#blocktitle[#text("Named ")#strong[#text("list")]#text(" title")]
-  - #text("Item")
+#blocktitle[#"Named "#strong[#"list"]#" title"]
+  - #"Item"
 
 #block(width: 100%, breakable: false)[
 #block(width: 100%, radius: 4pt, clip: true)[#align(center)[#link("https://example.org/view")[#image("/images/de454d7e4e1cfda7.svg", alt: "Named & alternate", width: 60pt)]]]
-#imagecaption[#text("Figure 1. ")#text("Image ")#strong[#text("caption")]]
+#imagecaption[#"Figure 1. "#"Image "#strong[#"caption"]]
 ]
 
 #block(width: 100%, breakable: false)[
 #docimage("/images/de454d7e4e1cfda7.svg", alt: "", width: 30pt)
-#imagecaption[#text("Figure 2. ")]
+#imagecaption[#"Figure 2. "]
 ]
 
-#text("Inline ")#box(image("/images/de454d7e4e1cfda7.svg", alt: "Named & alternate", width: 30pt))#text(" and ")#box(image("/images/de454d7e4e1cfda7.svg", alt: "inline image dimensions"))#text(".")
+#"Inline "#box(image("/images/de454d7e4e1cfda7.svg", alt: "Named & alternate", width: 30pt))#" and "#box(image("/images/de454d7e4e1cfda7.svg", alt: "inline image dimensions"))#"."
 
-#text("Empty slots: ")#box(image("/images/de454d7e4e1cfda7.svg", alt: "inline image dimensions", width: 30pt))#text(" and ")#box(image("/images/de454d7e4e1cfda7.svg", alt: "", width: 30pt))#text(" and ")#box(image("/images/de454d7e4e1cfda7.svg", alt: ""))#text(".")
+#"Empty slots: "#box(image("/images/de454d7e4e1cfda7.svg", alt: "inline image dimensions", width: 30pt))#" and "#box(image("/images/de454d7e4e1cfda7.svg", alt: "", width: 30pt))#" and "#box(image("/images/de454d7e4e1cfda7.svg", alt: ""))#"."
 
-#text("► ")#link("sample.ogg")[#text("sample.ogg")]#text(" ")#emph[#text("(audio)")]
-#imagecaption[#text("Audio ")#strong[#text("title")]]
-
-
-#text("► ")#link("sample.mp4#t=,12")[#text("sample.mp4#t=,12")]#text(" ")#emph[#text("(video)")]
-#imagecaption[#text("Video ")#strong[#text("title")]]
+#"► "#link("sample.ogg")[#"sample.ogg"]#" "#emph[#"(audio)"]
+#imagecaption[#"Audio "#strong[#"title"]]
 
 
-#text("► ")#link("https://www.youtube.com/watch?v=abc&t=5&end=12&list=PL123")[#text("https://www.youtube.com/watch?v=abc&t=5&end=12&list=PL123")]#text(" ")#emph[#text("(YouTube video)")]
-#imagecaption[#text("Playlist title")]
+#"► "#link("sample.mp4#t=,12")[#"sample.mp4#t=,12"]#" "#emph[#"(video)"]
+#imagecaption[#"Video "#strong[#"title"]]
 
 
-#text("► ")#link("https://www.youtube.com/watch?v=abc&playlist=abc,def,ghi")[#text("https://www.youtube.com/watch?v=abc&playlist=abc,def,ghi")]#text(" ")#emph[#text("(YouTube video)")]
+#"► "#link("https://www.youtube.com/watch?v=abc&t=5&end=12&list=PL123")[#"https://www.youtube.com/watch?v=abc&t=5&end=12&list=PL123"]#" "#emph[#"(YouTube video)"]
+#imagecaption[#"Playlist title"]
 
 
-#text("► ")#link("https://vimeo.com/12345/secret#t=5")[#text("https://vimeo.com/12345/secret#t=5")]#text(" ")#emph[#text("(Vimeo video)")]
+#"► "#link("https://www.youtube.com/watch?v=abc&playlist=abc,def,ghi")[#"https://www.youtube.com/watch?v=abc&playlist=abc,def,ghi"]#" "#emph[#"(YouTube video)"]
 
 
-#text("► ")#link("https://www.youtube.com/watch?v=abc")[#text("https://www.youtube.com/watch?v=abc")]#text(" ")#emph[#text("(YouTube video)")]
+#"► "#link("https://vimeo.com/12345/secret#t=5")[#"https://vimeo.com/12345/secret#t=5"]#" "#emph[#"(Vimeo video)"]
 
 
-#text("► ")#link("local.mp4")[#text("local.mp4")]#text(" ")#emph[#text("(video)")]
+#"► "#link("https://www.youtube.com/watch?v=abc")[#"https://www.youtube.com/watch?v=abc"]#" "#emph[#"(YouTube video)"]
+
+
+#"► "#link("local.mp4")[#"local.mp4"]#" "#emph[#"(video)"]
 
 
 #block(width: 100%, breakable: false)[
 #docimage("/images/de454d7e4e1cfda7.svg", alt: "A \"quote\"")
-#imagecaption[#text("Figure 3. ")#text("Quoted alt")]
+#imagecaption[#"Figure 3. "#"Quoted alt"]
 ]
 
-#text("Inline ")#box(image("/images/de454d7e4e1cfda7.svg", alt: "A \"quote\""))#text(".")
+#"Inline "#box(image("/images/de454d7e4e1cfda7.svg", alt: "A \"quote\""))#"."

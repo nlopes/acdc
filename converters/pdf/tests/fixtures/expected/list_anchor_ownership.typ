@@ -1,7 +1,7 @@
 #set document(
   title: "List anchor ownership",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[List anchor ownership]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[List anchor ownership]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,104 +75,104 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("List anchor ownership")]
+#text(size: 22pt, weight: "bold")[#"List anchor ownership"]
 ]
 #v(1em)
 
-#text(size: 1.25em)[#text("See ")#context link(query(<id-61667465722d6465736372697074696f6e>).first().location())[#text("Following paragraph")]#text(", ")#context link(query(<id-6e6578742d6465736372697074696f6e>).first().location())[#text("Next description list")]#text(", ")#context link(query(<id-6e65737465642d756e6f726465726564>).first().location())[#text("Nested bullets")]#text(", ")#context link(query(<id-6e65737465642d6f726465726564>).first().location())[#text("Nested steps")]#text(", ")#context link(query(<id-61667465722d6174746163686564>).first().location())[#text("After attached paragraph")]#text(", ")#context link(query(<id-6174746163686564>).first().location())[#text("Attached paragraph")]#text(", and ")#context link(query(<id-706172616772617068>).first().location())[#text("Second paragraph")]#text(".")]
+#text(size: 1.25em)[#"See "#context link(query(<id-61667465722d6465736372697074696f6e>).first().location())[#"Following paragraph"]#", "#context link(query(<id-6e6578742d6465736372697074696f6e>).first().location())[#"Next description list"]#", "#context link(query(<id-6e65737465642d756e6f726465726564>).first().location())[#"Nested bullets"]#", "#context link(query(<id-6e65737465642d6f726465726564>).first().location())[#"Nested steps"]#", "#context link(query(<id-61667465722d6174746163686564>).first().location())[#"After attached paragraph"]#", "#context link(query(<id-6174746163686564>).first().location())[#"Attached paragraph"]#", and "#context link(query(<id-706172616772617068>).first().location())[#"Second paragraph"]#"."]
 
-#heading(level: 1)[#text("Description paragraph boundary")] <id-5f6465736372697074696f6e5f7061726167726170685f626f756e64617279>
+#heading(level: 1)[#"Description paragraph boundary"] <id-5f6465736372697074696f6e5f7061726167726170685f626f756e64617279>
 
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Description text.")]
+#text(weight: "bold")[#"Term"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Description text."]
 ]
 
 #metadata(none) <id-61667465722d6465736372697074696f6e>
-#text("Following paragraph.")
+#"Following paragraph."
 
-#heading(level: 1)[#text("Description list boundary")] <id-5f6465736372697074696f6e5f6c6973745f626f756e64617279>
+#heading(level: 1)[#"Description list boundary"] <id-5f6465736372697074696f6e5f6c6973745f626f756e64617279>
 
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("First")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("First description.")]
+#text(weight: "bold")[#"First"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"First description."]
 ]
 
 #metadata(none) <id-6e6578742d6465736372697074696f6e>
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Next")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Second description.")]
+#text(weight: "bold")[#"Next"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Second description."]
 ]
 
-#heading(level: 1)[#text("Nested unordered list")] <id-5f6e65737465645f756e6f7264657265645f6c697374>
+#heading(level: 1)[#"Nested unordered list"] <id-5f6e65737465645f756e6f7264657265645f6c697374>
 
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Description before nested bullets.")
+#text(weight: "bold")[#"Term"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Description before nested bullets."
 
 #metadata(none) <id-6e65737465642d756e6f726465726564>
-    - #text("Nested bullet.")
+    - #"Nested bullet."
 
 ]
 ]
 
-#heading(level: 1)[#text("Nested ordered list after a blank")] <id-5f6e65737465645f6f7264657265645f6c6973745f61667465725f615f626c616e6b>
+#heading(level: 1)[#"Nested ordered list after a blank"] <id-5f6e65737465645f6f7264657265645f6c6973745f61667465725f615f626c616e6b>
 
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Description before nested steps.")
+#text(weight: "bold")[#"Term"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Description before nested steps."
 
 #metadata(none) <id-6e65737465642d6f726465726564>
   #[
   #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("a.", ..numbers.pos())))
-    + #text("Nested step.")
+    + #"Nested step."
   ]
 
 ]
 ]
 
-#heading(level: 1)[#text("Attached paragraph boundary")] <id-5f61747461636865645f7061726167726170685f626f756e64617279>
+#heading(level: 1)[#"Attached paragraph boundary"] <id-5f61747461636865645f7061726167726170685f626f756e64617279>
 
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Principal text.")
+#text(weight: "bold")[#"Term"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Principal text."
 
-#text("Attached paragraph.")
+#"Attached paragraph."
 
 ]
 ]
 
 #metadata(none) <id-61667465722d6174746163686564>
-#text("Following paragraph outside the list.")
+#"Following paragraph outside the list."
 
-#heading(level: 1)[#text("Explicit continuation")] <id-5f6578706c696369745f636f6e74696e756174696f6e>
+#heading(level: 1)[#"Explicit continuation"] <id-5f6578706c696369745f636f6e74696e756174696f6e>
 
-  - #block(width: 100%)[#text("Principal text.")
+  - #block(width: 100%)[#"Principal text."
 
 #metadata(none) <id-6174746163686564>
-#text("Attached paragraph with its own ID.")
+#"Attached paragraph with its own ID."
 
   ]
 
-#heading(level: 1)[#text("Ordinary paragraph boundary")] <id-5f6f7264696e6172795f7061726167726170685f626f756e64617279>
+#heading(level: 1)[#"Ordinary paragraph boundary"] <id-5f6f7264696e6172795f7061726167726170685f626f756e64617279>
 
-#text("First paragraph.")
+#"First paragraph."
 
 #metadata(none) <id-706172616772617068>
-#text("Second paragraph.")
+#"Second paragraph."
 
-#heading(level: 1)[#text("Preserved list anchors")] <id-5f7072657365727665645f6c6973745f616e63686f7273>
+#heading(level: 1)[#"Preserved list anchors"] <id-5f7072657365727665645f6c6973745f616e63686f7273>
 
-  - #text("Principal text. ")#metadata(none)<id-707265736572766564>#text(" Continued principal text.")
+  - #"Principal text. "#metadata(none)<id-707265736572766564>#" Continued principal text."
 
-#text("See ")#context link(query(<id-707265736572766564>).first().location())[#text("Preserved target")]#text(".")
+#"See "#context link(query(<id-707265736572766564>).first().location())[#"Preserved target"]#"."
 
-#heading(level: 1)[#text("Inline and escaped controls")] <id-5f696e6c696e655f616e645f657363617065645f636f6e74726f6c73>
+#heading(level: 1)[#"Inline and escaped controls"] <id-5f696e6c696e655f616e645f657363617065645f636f6e74726f6c73>
 
-  - #metadata(none)<id-696e6c696e65>#text("Principal text. ")#metadata(none)<id-696e6c696e652d776974682d74657874>#text("More principal text. ")#text("[[escaped]]")
+  - #metadata(none)<id-696e6c696e65>#"Principal text. "#metadata(none)<id-696e6c696e652d776974682d74657874>#"More principal text. "#"[[escaped]]"
 
-#text("See ")#context link(query(<id-696e6c696e65>).first().location())[#text("Inline target")]#text(" and ")#context link(query(<id-696e6c696e652d776974682d74657874>).first().location())[#text("[inline-with-text]")]#text(".")
+#"See "#context link(query(<id-696e6c696e65>).first().location())[#"Inline target"]#" and "#context link(query(<id-696e6c696e652d776974682d74657874>).first().location())[#"[inline-with-text]"]#"."
 
-#heading(level: 1)[#text("Verbatim control")] <id-5f766572626174696d5f636f6e74726f6c>
+#heading(level: 1)[#"Verbatim control"] <id-5f766572626174696d5f636f6e74726f6c>
 
 #raw(block: true, "Before.\n[[literal-anchor]]\nAfter.")

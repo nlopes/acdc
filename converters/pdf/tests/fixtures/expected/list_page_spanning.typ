@@ -1,7 +1,7 @@
 #set document(
   title: "List pagination",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[List pagination]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[List pagination]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,27 +75,27 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("List pagination")]
+#text(size: 22pt, weight: "bold")[#"List pagination"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Continued block across pages")] <id-5f636f6e74696e7565645f626c6f636b5f6163726f73735f7061676573>
+#heading(level: 1)[#"Continued block across pages"] <id-5f636f6e74696e7565645f626c6f636b5f6163726f73735f7061676573>
 
 #[
 #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("1.", ..numbers.pos())))
-  + #block(width: 100%)[#text("The owner starts before the continued block.")
+  + #block(width: 100%)[#"The owner starts before the continued block."
 
 #raw(block: true, "continued line 01\ncontinued line 02\ncontinued line 03\ncontinued line 04\ncontinued line 05\ncontinued line 06\ncontinued line 07\ncontinued line 08\ncontinued line 09\ncontinued line 10\ncontinued line 11\ncontinued line 12\ncontinued line 13\ncontinued line 14\ncontinued line 15\ncontinued line 16\ncontinued line 17\ncontinued line 18\ncontinued line 19\ncontinued line 20\ncontinued line 21\ncontinued line 22\ncontinued line 23\ncontinued line 24\ncontinued line 25\ncontinued line 26\ncontinued line 27\ncontinued line 28\ncontinued line 29\ncontinued line 30\ncontinued line 31\ncontinued line 32\ncontinued line 33\ncontinued line 34\ncontinued line 35\ncontinued line 36\ncontinued line 37\ncontinued line 38\ncontinued line 39\ncontinued line 40\ncontinued line 41\ncontinued line 42\ncontinued line 43\ncontinued line 44\ncontinued line 45\ncontinued line 46\ncontinued line 47\ncontinued line 48\ncontinued line 49\ncontinued line 50\ncontinued line 51\ncontinued line 52\ncontinued line 53\ncontinued line 54\ncontinued line 55\ncontinued line 56\ncontinued line 57\ncontinued line 58\ncontinued line 59\ncontinued line 60\ncontinued line 61\ncontinued line 62\ncontinued line 63\ncontinued line 64\ncontinued line 65\ncontinued line 66\ncontinued line 67\ncontinued line 68\ncontinued line 69\ncontinued line 70")
 
-#text("The owner continues after the page-spanning block.")
+#"The owner continues after the page-spanning block."
 
-      - #block(width: 100%)[#text("An unordered child remains inside the ordered item.")
+      - #block(width: 100%)[#"An unordered child remains inside the ordered item."
 
-          - #block(width: 100%)[#text("Its unordered grandchild keeps the deeper indentation.")
+          - #block(width: 100%)[#"Its unordered grandchild keeps the deeper indentation."
 
             #[
             #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("1.", ..numbers.pos())))
-              + #text("An ordered child follows inside the same continuation.")
+              + #"An ordered child follows inside the same continuation."
             ]
 
           ]
@@ -103,171 +103,171 @@
       ]
 
   ]
-  + #text("The following ordered sibling remains outside the continuation.")
+  + #"The following ordered sibling remains outside the continuation."
 ]
 
-#heading(level: 1)[#text("Unordered list across pages")] <id-5f756e6f7264657265645f6c6973745f6163726f73735f7061676573>
+#heading(level: 1)[#"Unordered list across pages"] <id-5f756e6f7264657265645f6c6973745f6163726f73735f7061676573>
 
-  - #text("Unordered item 01.")
-  - #text("Unordered item 02.")
-  - #text("Unordered item 03.")
-  - #text("Unordered item 04.")
-  - #text("Unordered item 05.")
-  - #text("Unordered item 06.")
-  - #text("Unordered item 07.")
-  - #text("Unordered item 08.")
-  - #text("Unordered item 09.")
-  - #text("Unordered item 10.")
-  - #text("Unordered item 11.")
-  - #text("Unordered item 12.")
-  - #text("Unordered item 13.")
-  - #text("Unordered item 14.")
-  - #text("Unordered item 15.")
-  - #text("Unordered item 16.")
-  - #text("Unordered item 17.")
-  - #text("Unordered item 18.")
-  - #text("Unordered item 19.")
-  - #text("Unordered item 20.")
-  - #text("Unordered item 21.")
-  - #text("Unordered item 22.")
-  - #text("Unordered item 23.")
-  - #text("Unordered item 24.")
-  - #text("Unordered item 25.")
-  - #text("Unordered item 26.")
-  - #text("Unordered item 27.")
-  - #text("Unordered item 28.")
-  - #text("Unordered item 29.")
-  - #text("Unordered item 30.")
-  - #text("Unordered item 31.")
-  - #text("Unordered item 32.")
-  - #text("Unordered item 33.")
-  - #text("Unordered item 34.")
-  - #text("Unordered item 35.")
-  - #text("Unordered item 36.")
-  - #text("Unordered item 37.")
-  - #text("Unordered item 38.")
-  - #text("Unordered item 39.")
-  - #text("Unordered item 40.")
+  - #"Unordered item 01."
+  - #"Unordered item 02."
+  - #"Unordered item 03."
+  - #"Unordered item 04."
+  - #"Unordered item 05."
+  - #"Unordered item 06."
+  - #"Unordered item 07."
+  - #"Unordered item 08."
+  - #"Unordered item 09."
+  - #"Unordered item 10."
+  - #"Unordered item 11."
+  - #"Unordered item 12."
+  - #"Unordered item 13."
+  - #"Unordered item 14."
+  - #"Unordered item 15."
+  - #"Unordered item 16."
+  - #"Unordered item 17."
+  - #"Unordered item 18."
+  - #"Unordered item 19."
+  - #"Unordered item 20."
+  - #"Unordered item 21."
+  - #"Unordered item 22."
+  - #"Unordered item 23."
+  - #"Unordered item 24."
+  - #"Unordered item 25."
+  - #"Unordered item 26."
+  - #"Unordered item 27."
+  - #"Unordered item 28."
+  - #"Unordered item 29."
+  - #"Unordered item 30."
+  - #"Unordered item 31."
+  - #"Unordered item 32."
+  - #"Unordered item 33."
+  - #"Unordered item 34."
+  - #"Unordered item 35."
+  - #"Unordered item 36."
+  - #"Unordered item 37."
+  - #"Unordered item 38."
+  - #"Unordered item 39."
+  - #"Unordered item 40."
 
-#heading(level: 1)[#text("Description list across pages")] <id-5f6465736372697074696f6e5f6c6973745f6163726f73735f7061676573>
+#heading(level: 1)[#"Description list across pages"] <id-5f6465736372697074696f6e5f6c6973745f6163726f73735f7061676573>
 
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term 01")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Description 01.")]
+#text(weight: "bold")[#"Term 01"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Description 01."]
 ]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term 02")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Description 02.")]
+#text(weight: "bold")[#"Term 02"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Description 02."]
 ]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term 03")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Description 03.")]
+#text(weight: "bold")[#"Term 03"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Description 03."]
 ]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term 04")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Description 04.")]
+#text(weight: "bold")[#"Term 04"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Description 04."]
 ]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term 05")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Description 05.")]
+#text(weight: "bold")[#"Term 05"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Description 05."]
 ]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term 06")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Description 06.")]
+#text(weight: "bold")[#"Term 06"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Description 06."]
 ]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term 07")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Description 07.")]
+#text(weight: "bold")[#"Term 07"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Description 07."]
 ]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term 08")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Description 08.")]
+#text(weight: "bold")[#"Term 08"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Description 08."]
 ]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term 09")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Description 09.")]
+#text(weight: "bold")[#"Term 09"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Description 09."]
 ]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term 10")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Description 10.")]
+#text(weight: "bold")[#"Term 10"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Description 10."]
 ]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term 11")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Description 11.")]
+#text(weight: "bold")[#"Term 11"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Description 11."]
 ]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term 12")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Description 12.")]
+#text(weight: "bold")[#"Term 12"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Description 12."]
 ]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term 13")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Description 13.")]
+#text(weight: "bold")[#"Term 13"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Description 13."]
 ]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term 14")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Description 14.")]
+#text(weight: "bold")[#"Term 14"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Description 14."]
 ]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term 15")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Description 15.")]
+#text(weight: "bold")[#"Term 15"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Description 15."]
 ]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term 16")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Description 16.")]
+#text(weight: "bold")[#"Term 16"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Description 16."]
 ]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term 17")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Description 17.")]
+#text(weight: "bold")[#"Term 17"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Description 17."]
 ]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term 18")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Description 18.")]
+#text(weight: "bold")[#"Term 18"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Description 18."]
 ]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term 19")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Description 19.")]
+#text(weight: "bold")[#"Term 19"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Description 19."]
 ]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term 20")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Description 20.")]
+#text(weight: "bold")[#"Term 20"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Description 20."]
 ]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term 21")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Description 21.")]
+#text(weight: "bold")[#"Term 21"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Description 21."]
 ]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term 22")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Description 22.")]
+#text(weight: "bold")[#"Term 22"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Description 22."]
 ]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term 23")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Description 23.")]
+#text(weight: "bold")[#"Term 23"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Description 23."]
 ]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term 24")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Description 24.")]
+#text(weight: "bold")[#"Term 24"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Description 24."]
 ]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term 25")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Description 25.")]
+#text(weight: "bold")[#"Term 25"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Description 25."]
 ]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term 26")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Description 26.")]
+#text(weight: "bold")[#"Term 26"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Description 26."]
 ]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term 27")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Description 27.")]
+#text(weight: "bold")[#"Term 27"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Description 27."]
 ]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term 28")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Description 28.")]
+#text(weight: "bold")[#"Term 28"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Description 28."]
 ]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term 29")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Description 29.")]
+#text(weight: "bold")[#"Term 29"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Description 29."]
 ]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term 30")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Description 30.")]
+#text(weight: "bold")[#"Term 30"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Description 30."]
 ]

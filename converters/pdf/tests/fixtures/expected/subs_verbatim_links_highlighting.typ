@@ -1,7 +1,7 @@
 #set document(
   title: "Highlighted links",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Highlighted links]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Highlighted links]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,7 +75,7 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Highlighted links")]
+#text(size: 22pt, weight: "bold")[#"Highlighted links"]
 ]
 #v(1em)
 
@@ -148,7 +148,7 @@
 }
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Callout text.")],
+[#"(1)"], [#"Callout text."],
 )
 
 #{
@@ -300,15 +300,15 @@
   raw(block: true, lang: "rust", "let first = First\nsecond;\nlet second = First\nsecond;")
 }
 
-#context link(query(<id-6d756c74696c696e652d6c696e6b>).first().location())[#text("[multiline-link]")]
+#context link(query(<id-6d756c74696c696e652d6c696e6b>).first().location())[#"[multiline-link]"]
 
 #pagebreak(weak: true)
 
-#heading(level: 1)[#text("Destination")] <id-64657374696e6174696f6e>
+#heading(level: 1)[#"Destination"] <id-64657374696e6174696f6e>
 
-#text("Target body.")
+#"Target body."
 
-#heading(level: 1)[#text("Index")] <id-5f696e646578>
+#heading(level: 1)[#"Index"] <id-5f696e646578>
 
 #let _acdc_index_pages(targets, sequence) = context {
   let occurrences = targets
@@ -347,11 +347,11 @@
   }
 }
 #columns(2, gutter: 12pt)[
-#text(weight: "bold")[#text("H")]
+#text(weight: "bold")[#"H"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Hidden")#_acdc_index_pages((<__indexterm-2>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("V")]
+#text(weight: "bold")[#"V"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Visible")#_acdc_index_pages((<__indexterm-1>,), "term")]
 ]

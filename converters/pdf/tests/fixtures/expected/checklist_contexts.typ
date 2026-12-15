@@ -1,7 +1,7 @@
 #set document(
   title: "Checklist contexts",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Checklist contexts]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Checklist contexts]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,78 +75,78 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Checklist contexts")]
+#text(size: 22pt, weight: "bold")[#"Checklist contexts"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Nested checklist states")] <id-5f6e65737465645f636865636b6c6973745f737461746573>
+#heading(level: 1)[#"Nested checklist states"] <id-5f6e65737465645f636865636b6c6973745f737461746573>
 
-  - #block(width: 100%)[#checkbox(false) #text("Unchecked parent")
+  - #block(width: 100%)[#checkbox(false) #"Unchecked parent"
 
-      - #checkbox(true) #text("Lowercase checked child")
-      - #checkbox(true) #text("Uppercase checked child")
-      - #checkbox(true) #text("Star checked child")
+      - #checkbox(true) #"Lowercase checked child"
+      - #checkbox(true) #"Uppercase checked child"
+      - #checkbox(true) #"Star checked child"
 
   ]
-  - #checkbox(true) #text("Checked sibling")
+  - #checkbox(true) #"Checked sibling"
 
-#heading(level: 1)[#text("Checklist nested under an ordered item")] <id-5f636865636b6c6973745f6e65737465645f756e6465725f616e5f6f7264657265645f6974656d>
+#heading(level: 1)[#"Checklist nested under an ordered item"] <id-5f636865636b6c6973745f6e65737465645f756e6465725f616e5f6f7264657265645f6974656d>
 
 #[
 #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("1.", ..numbers.pos())))
-  + #block(width: 100%)[#text("Ordered parent")
+  + #block(width: 100%)[#"Ordered parent"
 
-      - #block(width: 100%)[#checkbox(false) #text("Unchecked child")
+      - #block(width: 100%)[#checkbox(false) #"Unchecked child"
 
-          - #checkbox(true) #text("Checked grandchild")
+          - #checkbox(true) #"Checked grandchild"
 
       ]
-      - #checkbox(true) #text("Checked sibling")
+      - #checkbox(true) #"Checked sibling"
 
   ]
-  + #text("Ordered sibling")
+  + #"Ordered sibling"
 ]
 
-#heading(level: 1)[#text("Ordered list nested under a checklist item")] <id-5f6f7264657265645f6c6973745f6e65737465645f756e6465725f615f636865636b6c6973745f6974656d>
+#heading(level: 1)[#"Ordered list nested under a checklist item"] <id-5f6f7264657265645f6c6973745f6e65737465645f756e6465725f615f636865636b6c6973745f6974656d>
 
-  - #block(width: 100%)[#checkbox(true) #text("Checklist parent")
+  - #block(width: 100%)[#checkbox(true) #"Checklist parent"
 
     #[
     #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("1.", ..numbers.pos())))
-      + #block(width: 100%)[#text("Ordered child")
+      + #block(width: 100%)[#"Ordered child"
 
         #[
         #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("a.", ..numbers.pos())))
-          + #text("[x] Literal lowercase marker")
-          + #text("[X] Literal uppercase marker")
-          + #text("[*] Literal star marker")
-          + #text("[ ] Literal unchecked marker")
+          + #"[x] Literal lowercase marker"
+          + #"[X] Literal uppercase marker"
+          + #"[*] Literal star marker"
+          + #"[ ] Literal unchecked marker"
         ]
 
       ]
     ]
 
   ]
-  - #checkbox(false) #text("Checklist sibling")
+  - #checkbox(false) #"Checklist sibling"
 
-#heading(level: 1)[#text("Ordinary bullet nested under a checklist item")] <id-5f6f7264696e6172795f62756c6c65745f6e65737465645f756e6465725f615f636865636b6c6973745f6974656d>
+#heading(level: 1)[#"Ordinary bullet nested under a checklist item"] <id-5f6f7264696e6172795f62756c6c65745f6e65737465645f756e6465725f615f636865636b6c6973745f6974656d>
 
-  - #block(width: 100%)[#checkbox(true) #text("Checklist parent")
+  - #block(width: 100%)[#checkbox(true) #"Checklist parent"
 
-      - #block(width: 100%)[#text("Ordinary bullet")
+      - #block(width: 100%)[#"Ordinary bullet"
 
-          - #checkbox(false) #text("Nested checklist")
+          - #checkbox(false) #"Nested checklist"
 
       ]
 
   ]
 
-#heading(level: 1)[#text("Checklist-like markers in an ordered list")] <id-5f636865636b6c6973745f6c696b655f6d61726b6572735f696e5f616e5f6f7264657265645f6c697374>
+#heading(level: 1)[#"Checklist-like markers in an ordered list"] <id-5f636865636b6c6973745f6c696b655f6d61726b6572735f696e5f616e5f6f7264657265645f6c697374>
 
 #[
 #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("1.", ..numbers.pos())))
-  + #text("[ ] Literal unchecked marker")
-  + #text("[x] Literal lowercase marker")
-  + #text("[X] Literal uppercase marker")
-  + #text("[*] Literal star marker")
+  + #"[ ] Literal unchecked marker"
+  + #"[x] Literal lowercase marker"
+  + #"[X] Literal uppercase marker"
+  + #"[*] Literal star marker"
 ]

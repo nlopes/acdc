@@ -1,7 +1,7 @@
 #set document(
   title: "nested-fonts(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[nested-fonts(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[nested-fonts(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -70,51 +70,56 @@
   text(weight: 700, body)
 }
 
+#let _acdc_table_color = rgb("#dddddd")
+#let _acdc_border = 0.5pt + _acdc_table_color
+#let _acdc_divider = 1.25pt + _acdc_table_color
+#let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
+#let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("nested-fonts(1)")]
+#text(size: 22pt, weight: "bold")[#"nested-fonts(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("nested-fonts - combined PDF font styles")
+#"nested-fonts - combined PDF font styles"
 
-#heading(level: 1)[#text("Description")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
-#strong[#text("BoldLeft ")#emph[#text("BothOne")]#text(" BoldRight")]#text(" PlainEnd.")
+#strong[#"BoldLeft "#emph[#"BothOne"]#" BoldRight"]#" PlainEnd."
 
-#emph[#text("ItalicLeft ")#strong[#text("BothTwo")]#text(" ItalicRight")]#text(" PlainEnd.")
+#emph[#"ItalicLeft "#strong[#"BothTwo"]#" ItalicRight"]#" PlainEnd."
 
-#raw("MonoLeft ")#strong[#raw("MonoBold")]#raw(" ")#emph[#raw("MonoItalic")]#raw(" ")#strong[#emph[#raw("MonoBoth")]]#raw(" MonoRight")#text(" PlainEnd.")
+#raw("MonoLeft ")#strong[#raw("MonoBold")]#raw(" ")#emph[#raw("MonoItalic")]#raw(" ")#strong[#emph[#raw("MonoBoth")]]#raw(" MonoRight")#" PlainEnd."
 
-#strong[#text("BoldOuter ")#raw("MonoInBold")#text(" BoldTail")]#text(" PlainEnd.")
+#strong[#"BoldOuter "#raw("MonoInBold")#" BoldTail"]#" PlainEnd."
 
-#emph[#text("ItalicOuter ")#raw("MonoInItalic")#text(" ItalicTail")]#text(" PlainEnd.")
+#emph[#"ItalicOuter "#raw("MonoInItalic")#" ItalicTail"]#" PlainEnd."
 
-#strong[#text("BoldWide ")#emph[#text("BothWide")]#text(" BoldWideTail")]#text(" PlainEnd.")
+#strong[#"BoldWide "#emph[#"BothWide"]#" BoldWideTail"]#" PlainEnd."
 
-#strong[#text("BoldLink ")#link("https://example.org")[#emph[#text("LinkBoth")]]#text(" BoldLinkTail")]#text(" PlainEnd.")
+#strong[#"BoldLink "#link("https://example.org")[#emph[#"LinkBoth"]]#" BoldLinkTail"]#" PlainEnd."
 
-#raw("MonoLink ")#strong[#emph[#link("https://example.org/code")[#raw("CodeLinkBoth")]]]#raw(" MonoLinkTail")#text(" PlainEnd.")
+#raw("MonoLink ")#strong[#emph[#link("https://example.org/code")[#raw("CodeLinkBoth")]]]#raw(" MonoLinkTail")#" PlainEnd."
 
-#raw("MonoTarget ")#metadata(none)<id-7374796c6564>#strong[#raw("BoldTarget ")]#strong[#emph[#raw("BothTarget")]]#strong[#raw(" TargetTail")]#raw(" MonoTargetTail")#text(" PlainEnd.")
+#raw("MonoTarget ")#metadata(none)<id-7374796c6564>#strong[#raw("BoldTarget ")]#strong[#emph[#raw("BothTarget")]]#strong[#raw(" TargetTail")]#raw(" MonoTargetTail")#" PlainEnd."
 
-#raw("Empty ")#metadata(none)<id-656d707479>#raw("after")#text(" PlainEnd.")
+#raw("Empty ")#metadata(none)<id-656d707479>#raw("after")#" PlainEnd."
 
-#raw("Literal . # <tag> {text} \\path")#text(" PlainEnd.")
+#raw("Literal . # <tag> {text} \\path")#" PlainEnd."
 
-#text("Footnote ")#counter(footnote).update(0)#footnote[#strong[#text("NoteBold ")#emph[#text("NoteBoth")]#text(" NoteTail")]]<id-666f6f746e6f74653a6e6f7465>#text(".")
+#"Footnote "#counter(footnote).update(0)#footnote[#strong[#"NoteBold "#emph[#"NoteBoth"]#" NoteTail"]]<id-666f6f746e6f74653a6e6f7465>#"."
 
-#heading(level: 1)[#text("Heading ")#emph[#text("HeadingBoth")]#text(" ")#raw("HeadingCode")] <id-5f68656164696e675f68656164696e67626f74685f68656164696e67636f6465>
+#heading(level: 1)[#"Heading "#emph[#"HeadingBoth"]#" "#raw("HeadingCode")] <id-5f68656164696e675f68656164696e67626f74685f68656164696e67636f6465>
 
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#strong[#text("CellBold ")#emph[#text("CellBoth")]#text(" CellTail")]
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#strong[#"CellBold "#emph[#"CellBoth"]#" CellTail"]
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#emph[#text("CellItalic ")#strong[#text("CellReverse")]#text(" CellEnd")]
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#emph[#"CellItalic "#strong[#"CellReverse"]#" CellEnd"]
 
 ])
 
-#text("See ")#context link(query(<id-7374796c6564>).first().location())[#text("Styled")]#text(", ")#context link(query(<id-656d707479>).first().location())[#text("Empty")]#text(".")
+#"See "#context link(query(<id-7374796c6564>).first().location())[#"Styled"]#", "#context link(query(<id-656d707479>).first().location())[#"Empty"]#"."

@@ -1,7 +1,7 @@
 #set document(
   title: "macro-escapes(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[macro-escapes(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[macro-escapes(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,29 +75,29 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("macro-escapes(1)")]
+#text(size: 22pt, weight: "bold")[#"macro-escapes(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("macro-escapes - outer macro escapes")
+#"macro-escapes - outer macro escapes"
 
-#heading(level: 1)[#text("Synopsis")] <id-5f73796e6f70736973>
+#heading(level: 1)[#"Synopsis"] <id-5f73796e6f70736973>
 
-#strong[#text("macro-escapes")]
+#strong[#"macro-escapes"]
 
-#heading(level: 1)[#text("Description")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
-#text("S01 \\indexterm2:[Disabled] and \\xref:target[Disabled] and \\footnote:[Disabled] and \\anchor:unused[Disabled].")
+#"S01 \\indexterm2:[Disabled] and \\xref:target[Disabled] and \\footnote:[Disabled] and \\anchor:unused[Disabled]."
 
-#text("S02 \\link:https://example.org[Disabled] and \\https://example.org[Disabled] and \\mailto:user@example.org[Disabled].")
+#"S02 \\link:https://example.org[Disabled] and \\https://example.org[Disabled] and \\mailto:user@example.org[Disabled]."
 
-#text("S03 \\indexterm2:[None] and \\\\xref:target[None] and \\footnote:[None] and \\https://example.org[None].")
+#"S03 \\indexterm2:[None] and \\\\xref:target[None] and \\footnote:[None] and \\https://example.org[None]."
 
-#text("S04 ")#text("indexterm2:[Attribute]")#text(" and ")#text("xref:target[Attribute]")#text(".")
+#"S04 "#"indexterm2:[Attribute]"#" and "#"xref:target[Attribute]"#"."
 
-#text("S05 ")#text("indexterm2:[Attribute]")#text(" and ")#text("xref:target[Attribute]")#text(".")
+#"S05 "#"indexterm2:[Attribute]"#" and "#"xref:target[Attribute]"#"."
 
 #{
   // Slice highlighted text without discarding its syntax styles.
@@ -141,13 +141,13 @@
 }
 #raw(block: true, "S09 \\indexterm2:[Disabled] \\xref:target[Disabled] \\https://example.org[Disabled]")
 
-#text("S10 \\\\")#metadata(none)<__indexterm-1>#text("Late index")#text(" and \\\\")#context link(query(<id-746172676574>).first().location())[#text("Late reference")]#text(".")
+#"S10 \\\\"#metadata(none)<__indexterm-1>#"Late index"#" and \\\\"#context link(query(<id-746172676574>).first().location())[#"Late reference"]#"."
 
-#text("S11 \\")#text("indexterm2:[Early index]")#text(" and \\")#text("xref:target[Early reference]")#text(".")
+#"S11 \\"#"indexterm2:[Early index]"#" and \\"#"xref:target[Early reference]"#"."
 
-#text("S12 ")#text("\\\\https://example.org[Late URL]")#text(".")
+#"S12 "#"\\\\https://example.org[Late URL]"#"."
 
-#text("S13 ")#text("\\\\https://example.org[Early URL]")#text(".")
+#"S13 "#"\\\\https://example.org[Early URL]"#"."
 
 #metadata(none) <id-746172676574>
-#text("Target paragraph.")
+#"Target paragraph."

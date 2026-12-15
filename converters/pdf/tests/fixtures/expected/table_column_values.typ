@@ -1,7 +1,7 @@
 #set document(
   title: "Table column controls",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Table column controls]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Table column controls]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -70,148 +70,153 @@
   text(weight: 700, body)
 }
 
+#let _acdc_table_color = rgb("#dddddd")
+#let _acdc_border = 0.5pt + _acdc_table_color
+#let _acdc_divider = 1.25pt + _acdc_table_color
+#let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
+#let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Table column controls")]
+#text(size: 22pt, weight: "bold")[#"Table column controls"]
 ]
 #v(1em)
 
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 1. ")#text("Literal quote characters")]
+#blocktitle[#"Table 1. "#"Literal quote characters"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#strong[#text("Cell 1")]
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#strong[#"Cell 1"]
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#strong[#text("Cell 2")]
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#strong[#"Cell 2"]
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 2. ")#text("Invalid beside valid")]
+#blocktitle[#"Table 2. "#"Invalid beside valid"]
 ]
-#table(columns: (2fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#strong[#text("Cell 1")]
+#table(columns: (2fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#strong[#"Cell 1"]
 
-], table.cell(x: 0, y: 1, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#strong[#text("Cell 2")]
+], table.cell(x: 0, y: 1, stroke: _acdc_border)[#strong[#"Cell 2"]
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 3. ")#text("No partial alignment")]
+#blocktitle[#"Table 3. "#"No partial alignment"]
 ]
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#strong[#text("Cell 1")]
+#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#strong[#"Cell 1"]
 
-], table.cell(x: 0, y: 1, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#strong[#text("Cell 2")]
+], table.cell(x: 0, y: 1, stroke: _acdc_border)[#strong[#"Cell 2"]
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 4. ")#text("No partial multiplier")]
+#blocktitle[#"Table 4. "#"No partial multiplier"]
 ]
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#strong[#text("Cell 1")]
+#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#strong[#"Cell 1"]
 
-], table.cell(x: 0, y: 1, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#strong[#text("Cell 2")]
+], table.cell(x: 0, y: 1, stroke: _acdc_border)[#strong[#"Cell 2"]
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 5. ")#text("Full repeated specification")]
+#blocktitle[#"Table 5. "#"Full repeated specification"]
 ]
-#table(columns: (3%, 3%, 1fr), align: (left + bottom, left + bottom, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#strong[#text("Cell 1")]
+#table(columns: (3%, 3%, 1fr), align: (left + bottom, left + bottom, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#strong[#"Cell 1"]
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#strong[#text("Cell 2")]
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#strong[#"Cell 2"]
 
-], table.cell(x: 2, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#tablemonospace[#strong[#text("Cell 3")]
+], table.cell(x: 2, y: 0, stroke: _acdc_border)[#tablemonospace[#strong[#"Cell 3"]
 
 ]])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 6. ")#text("Alignment defaults")]
+#blocktitle[#"Table 6. "#"Alignment defaults"]
 ]
-#table(columns: (1fr, 1fr), align: (right + top, left + horizon), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#strong[#text("Cell 1")]
+#table(columns: (1fr, 1fr), align: (right + top, left + horizon), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#strong[#"Cell 1"]
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#strong[#text("Cell 2")]
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#strong[#"Cell 2"]
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 7. ")#text("Count shorthand")]
+#blocktitle[#"Table 7. "#"Count shorthand"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#strong[#text("Cell 1")]
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#strong[#"Cell 1"]
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#strong[#text("Cell 2")]
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#strong[#"Cell 2"]
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 8. ")#text("Semicolon records")]
+#blocktitle[#"Table 8. "#"Semicolon records"]
 ]
-#table(columns: (1fr, 2fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#strong[#text("Cell 1")]
+#table(columns: (1fr, 2fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#strong[#"Cell 1"]
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#strong[#text("Cell 2")]
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#strong[#"Cell 2"]
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 9. ")#text("Embedded spaces")]
+#blocktitle[#"Table 9. "#"Embedded spaces"]
 ]
-#table(columns: (1fr, 2fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#strong[#text("Cell 1")]
+#table(columns: (1fr, 2fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#strong[#"Cell 1"]
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#strong[#text("Cell 2")]
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#strong[#"Cell 2"]
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 10. ")#text("Empty records")]
+#blocktitle[#"Table 10. "#"Empty records"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#strong[#text("Cell 1")]
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#strong[#"Cell 1"]
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#strong[#text("Cell 2")]
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#strong[#"Cell 2"]
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 11. ")#text("Unknown style")]
+#blocktitle[#"Table 11. "#"Unknown style"]
 ]
-#table(columns: (1fr, 2fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#strong[#text("Cell 1")]
+#table(columns: (1fr, 2fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#strong[#"Cell 1"]
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#strong[#text("Cell 2")]
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#strong[#"Cell 2"]
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 12. ")#text("Zero repetition")]
+#blocktitle[#"Table 12. "#"Zero repetition"]
 ]
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#strong[#text("Cell 1")]
+#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#strong[#"Cell 1"]
 
-], table.cell(x: 0, y: 1, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#strong[#text("Cell 2")]
+], table.cell(x: 0, y: 1, stroke: _acdc_border)[#strong[#"Cell 2"]
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 13. ")#text("Percentage widths")]
+#blocktitle[#"Table 13. "#"Percentage widths"]
 ]
-#table(columns: (25fr, 75fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#strong[#text("Cell 1")]
+#table(columns: (25fr, 75fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#strong[#"Cell 1"]
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#strong[#text("Cell 2")]
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#strong[#"Cell 2"]
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 14. ")#text("Unicode junk")]
+#blocktitle[#"Table 14. "#"Unicode junk"]
 ]
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#strong[#text("Cell 1")]
+#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#strong[#"Cell 1"]
 
-], table.cell(x: 0, y: 1, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#strong[#text("Cell 2")]
+], table.cell(x: 0, y: 1, stroke: _acdc_border)[#strong[#"Cell 2"]
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 15. ")#text("Syntactic outer quotes")]
+#blocktitle[#"Table 15. "#"Syntactic outer quotes"]
 ]
-#table(columns: (1fr, 2fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#strong[#text("First")]
+#table(columns: (1fr, 2fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#strong[#"First"]
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#strong[#text("Second")]
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#strong[#"Second"]
 
 ])

@@ -1,7 +1,7 @@
 #set document(
   title: "Raw markup controls",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Raw markup controls]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Raw markup controls]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,54 +75,54 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Raw markup controls")]
+#text(size: 22pt, weight: "bold")[#"Raw markup controls"]
 ]
 #v(1em)
 
-#text("P01 ")#text("<em>single protected</em>")#text(".")
+#"P01 "#"<em>single protected</em>"#"."
 
-#text("P02 ")#text("<em>double protected</em>")#text(".")
+#"P02 "#"<em>double protected</em>"#"."
 
-#text("P03 ")#text("<em>raw emphasis</em>")#text(".")
+#"P03 "#"<em>raw emphasis</em>"#"."
 
-#text("P04 ")#text("<strong>raw strong</strong>")#text(".")
+#"P04 "#"<strong>raw strong</strong>"#"."
 
-#text("P05 ")#text("<em>outer <strong>nested</strong></em>")#text(".")
+#"P05 "#"<em>outer <strong>nested</strong></em>"#"."
 
-#text("P06 ")#text("<widget>unknown</widget>")#text(".")
+#"P06 "#"<widget>unknown</widget>"#"."
 
-#text("P07 ")#text("<em>unclosed")#text(".")
+#"P07 "#"<em>unclosed"#"."
 
-#text("P08 ")#text("</em>unopened")#text(".")
+#"P08 "#"</em>unopened"#"."
 
-#text("P09 ")#text("<em></em>")#text(".")
+#"P09 "#"<em></em>"#"."
 
-#text("P10 A ")#text("")#text(" B.")
+#"P10 A "#""#" B."
 
-#text("P11 ")#text("&lt;em&gt;encoded&lt;/em&gt;")#text(".")
+#"P11 "#"&lt;em&gt;encoded&lt;/em&gt;"#"."
 
-#text("P12 ")#text("+")#text("<em>escaped</em>")#text("+")#text(".")
+#"P12 "#"+"#"<em>escaped</em>"#"+"#"."
 
-#text("P13 ")#text("<em>")#text("expanded")#text("</em>")#text(".")
+#"P13 "#"<em>"#"expanded"#"</em>"#"."
 
-#text("P14 ")#text("<em>{word}</em>")#text(".")
+#"P14 "#"<em>{word}</em>"#"."
 
-#text("P15 ")#text("<em>")#strong[#text("AsciiDoc bold")]#text("</em>")#text(".")
+#"P15 "#"<em>"#strong[#"AsciiDoc bold"]#"</em>"#"."
 
-#text("P16 ")#text("<em>")#text("expanded")#text("</em>")#text(".")
+#"P16 "#"<em>"#"expanded"#"</em>"#"."
 
-#text("P17 ")#text("<em>{word}</em>")#text(".")
+#"P17 "#"<em>{word}</em>"#"."
 
 #metadata(none) <id-6e6174697665>
-#text("P18 ")#text(fill: rgb("#bf0000"))[#text("<em>styled</em>")]#text(".")
+#"P18 "#text(fill: rgb("#bf0000"))[#"<em>styled</em>"]#"."
 
-#text("P19 ")#context link(query(<id-6e6174697665>).first().location())[#text("[native]")]#text(".")
+#"P19 "#context link(query(<id-6e6174697665>).first().location())[#"[native]"]#"."
 
-#text("P20 ")#text("<a id=\"html-only\" href=\"https://example.org/raw\">raw link</a>")#text(".")
+#"P20 "#"<a id=\"html-only\" href=\"https://example.org/raw\">raw link</a>"#"."
 
-#text("P21 ")#link("https://example.org/native")[#text("Native link")]#text(".")
+#"P21 "#link("https://example.org/native")[#"Native link"]#"."
 
-#text("P22 ")#text("#panic(\"literal Typst\")")#text(".")
+#"P22 "#"#panic(\"literal Typst\")"#"."
 
 #metadata(none) <id-626c6f636b2d616e63686f72>
 #block(width: 100%)[#raw(block: false, "B01 <em>block raw</em>")]
@@ -133,4 +133,4 @@
 
 #block(width: 100%)[#raw(block: false, "B04 <em>AsciiDoc bold expanded</em>")]
 
-#text("B05 ")#context link(query(<id-626c6f636b2d616e63686f72>).first().location())[#text("[block-anchor]")]#text(".")
+#"B05 "#context link(query(<id-626c6f636b2d616e63686f72>).first().location())[#"[block-anchor]"]#"."

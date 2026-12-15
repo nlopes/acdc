@@ -1,7 +1,7 @@
 #set document(
   title: "named-index(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[named-index(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[named-index(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,80 +75,80 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("named-index(1)")]
+#text(size: 22pt, weight: "bold")[#"named-index(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("named-index - keep complete macros in index labels")
+#"named-index - keep complete macros in index labels"
 
-#heading(level: 1)[#text("Synopsis")] <id-5f73796e6f70736973>
+#heading(level: 1)[#"Synopsis"] <id-5f73796e6f70736973>
 
 #metadata(none) <id-746172676574>
-#text("Destination.")
+#"Destination."
 
-#text("N01 ")#metadata(none)<__indexterm-1>#text("Before ")#link("https://example.org/url")[#text("Link")]#text(" after")#text(" end.")
+#"N01 "#metadata(none)<__indexterm-1>#"Before "#link("https://example.org/url")[#"Link"]#" after"#" end."
 
-#text("N02 ")#metadata(none)<__indexterm-2>#text("Before ")#link("https://example.org/link")[#text("Link")]#text(" after")#text(" end.")
+#"N02 "#metadata(none)<__indexterm-2>#"Before "#link("https://example.org/link")[#"Link"]#" after"#" end."
 
-#text("N03 ")#metadata(none)<__indexterm-3>#text("Before ")#link("mailto:user@example.org")[#text("Mail")]#text(" after")#text(" end.")
+#"N03 "#metadata(none)<__indexterm-3>#"Before "#link("mailto:user@example.org")[#"Mail"]#" after"#" end."
 
-#text("N04 ")#metadata(none)<__indexterm-4>#text("Before ")#context link(query(<id-746172676574>).first().location())[#text("Target")]#text(" after")#text(" end.")
+#"N04 "#metadata(none)<__indexterm-4>#"Before "#context link(query(<id-746172676574>).first().location())[#"Target"]#" after"#" end."
 
-#text("N05 ")#metadata(none)<__indexterm-5>#text("Before ")#counter(footnote).update(0)#footnote[#text("Only note.")]<id-666f6f746e6f74653a6f6e65>#text(" after")#text(" end. Reuse ")#footnote(<id-666f6f746e6f74653a6f6e65>)#text(".")
+#"N05 "#metadata(none)<__indexterm-5>#"Before "#counter(footnote).update(0)#footnote[#"Only note."]<id-666f6f746e6f74653a6f6e65>#" after"#" end. Reuse "#footnote(<id-666f6f746e6f74653a6f6e65>)#"."
 
-#text("N06 ")#metadata(none)<__indexterm-6>#text("Before [literal")#text(" after] end.")
+#"N06 "#metadata(none)<__indexterm-6>#"Before [literal"#" after] end."
 
-#text("N07 ")#metadata(none)<__indexterm-7>#text("Before [literal")#text("]")#text(" after")#text(" end.")
+#"N07 "#metadata(none)<__indexterm-7>#"Before [literal"#"]"#" after"#" end."
 
-#text("N08 ")#metadata(none)<__indexterm-8>#text("Before ")#link("https://example.org/incomplete")[#text("https://example.org/incomplete")]#text("[Link")#text(" end.")
+#"N08 "#metadata(none)<__indexterm-8>#"Before "#link("https://example.org/incomplete")[#"https://example.org/incomplete"]#"[Link"#" end."
 
-#text("N09 ")#metadata(none)<__indexterm-9>#text("Before ")#link("https://example.org/escaped")[#text("https://example.org/escaped")]#text("[Link")#text("]")#text(" after")#text(" end.")
+#"N09 "#metadata(none)<__indexterm-9>#"Before "#link("https://example.org/escaped")[#"https://example.org/escaped"]#"[Link"#"]"#" after"#" end."
 
-#text("N10 ")#metadata(none)<__indexterm-10>#text("Before ")#text("https://example.org/inactive[Link]")#text(" after")#text(" end.")
+#"N10 "#metadata(none)<__indexterm-10>#"Before "#"https://example.org/inactive[Link]"#" after"#" end."
 
-#text("N11 ")#metadata(none)<__indexterm-11>#text(" end.")
+#"N11 "#metadata(none)<__indexterm-11>#" end."
 
-#text("N12 ")#metadata(none)<__indexterm-12>#text("Before ")#metadata(none)<id-696e6e6572>#text(" after")#text(" end. See ")#context link(query(<id-696e6e6572>).first().location())[#text("Inner")]#text(".")
+#"N12 "#metadata(none)<__indexterm-12>#"Before "#metadata(none)<id-696e6e6572>#" after"#" end. See "#context link(query(<id-696e6e6572>).first().location())[#"Inner"]#"."
 
-#text("N13 ")#metadata(none)<__indexterm-13>#text("Before ")#strong[\[ #text("Save") \]]#text(" after")#text(" end.")
+#"N13 "#metadata(none)<__indexterm-13>#"Before "#strong[\[ #"Save" \]]#" after"#" end."
 
-#text("N14 ")#metadata(none)<__indexterm-14>#text("Before ")#box(baseline: 15%, fill: rgb("#f3f4f6"), stroke: 0.5pt + rgb("#e5e7eb"), radius: 2pt, inset: (x: 2pt, y: 0.5pt))[#text("Ctrl")]#text(" + ")#box(baseline: 15%, fill: rgb("#f3f4f6"), stroke: 0.5pt + rgb("#e5e7eb"), radius: 2pt, inset: (x: 2pt, y: 0.5pt))[#text("C")]#text(" after")#text(" end.")
+#"N14 "#metadata(none)<__indexterm-14>#"Before "#box(baseline: 15%, fill: rgb("#f3f4f6"), stroke: 0.5pt + rgb("#e5e7eb"), radius: 2pt, inset: (x: 2pt, y: 0.5pt))[#"Ctrl"]#" + "#box(baseline: 15%, fill: rgb("#f3f4f6"), stroke: 0.5pt + rgb("#e5e7eb"), radius: 2pt, inset: (x: 2pt, y: 0.5pt))[#"C"]#" after"#" end."
 
-#text("N15 ")#metadata(none)<__indexterm-15>#text("Before ")#strong[#text("File")#text(" ")#text(size: 1.15em, fill: rgb("#374151"))[›]#text(" ")#text("Open")#text(" ")#text(size: 1.15em, fill: rgb("#374151"))[›]#text(" ")#text("Recent")]#text(" after")#text(" end.")
+#"N15 "#metadata(none)<__indexterm-15>#"Before "#strong[#"File"#" "#text(size: 1.15em, fill: rgb("#374151"))[›]#" "#"Open"#" "#text(size: 1.15em, fill: rgb("#374151"))[›]#" "#"Recent"]#" after"#" end."
 
-#text("N16 ")#metadata(none)<__indexterm-16>#text("Before ")#context link(query(<id-746172676574>).first().location())[#text("Target] text")]#text(" after")#text(" end.")
+#"N16 "#metadata(none)<__indexterm-16>#"Before "#context link(query(<id-746172676574>).first().location())[#"Target] text"]#" after"#" end."
 
-#text("N17 ")#metadata(none)<__indexterm-17>#text("Before ")#link("https://example.org/format")[#strong[#text("Bold")]]#text(" after")#text(" end.")
+#"N17 "#metadata(none)<__indexterm-17>#"Before "#link("https://example.org/format")[#strong[#"Bold"]]#" after"#" end."
 
-#text("N18 ")#metadata(none)<__indexterm-18>#text("Before ")#link("https://outer.example")[#text("Outer ")#link("mailto:inner@example.org")[#text("Inner")]#text(" tail")]#text(" after")#text(" end.")
+#"N18 "#metadata(none)<__indexterm-18>#"Before "#link("https://outer.example")[#"Outer "#link("mailto:inner@example.org")[#"Inner"]#" tail"]#" after"#" end."
 
-#text("N19 ")#metadata(none)<__indexterm-19>#text("Before indexterm2:[Nested")#text(" after] end.")
+#"N19 "#metadata(none)<__indexterm-19>#"Before indexterm2:[Nested"#" after] end."
 
-#text("N20 ")#metadata(none)<__indexterm-20>#text("Before ")#footnote(<id-666f6f746e6f74653a6f6e65>)#text(" after")#text(" end.")
+#"N20 "#metadata(none)<__indexterm-20>#"Before "#footnote(<id-666f6f746e6f74653a6f6e65>)#" after"#" end."
 
-#text("N21 ")#metadata(none)<__indexterm-21>#text("Before ")#link("https://example.org/unicode")[#text("café")]#text(" after")#text(" end.")
+#"N21 "#metadata(none)<__indexterm-21>#"Before "#link("https://example.org/unicode")[#"café"]#" after"#" end."
 
-#text("N22 ")#metadata(none)<__indexterm-22>#text("Before ")#link("https://example.org/bracket")[#text("Bracket")#text("]")#text(" label")]#text(" after")#text(" end.")
+#"N22 "#metadata(none)<__indexterm-22>#"Before "#link("https://example.org/bracket")[#"Bracket"#"]"#" label"]#" after"#" end."
 
-#text("N23 ")#metadata(none)<__indexterm-23>#text("Before ")#link("https://example.org/multiline")[#text("Multiline label")]#text(" after")#text(" end.")
+#"N23 "#metadata(none)<__indexterm-23>#"Before "#link("https://example.org/multiline")[#"Multiline label"]#" after"#" end."
 
-#text("N24 ")#metadata(none)<__indexterm-24>#text("Before ")#link("https://one.example")[#text("One")]#text(" and ")#link("https://two.example")[#text("Two")]#text(" after")#text(" end.")
+#"N24 "#metadata(none)<__indexterm-24>#"Before "#link("https://one.example")[#"One"]#" and "#link("https://two.example")[#"Two"]#" after"#" end."
 
-#text("N25 ")#metadata(none)<__indexterm-25>#text("Before ")#strong[#text("Protected")]#text(" after")#text(" end.")
+#"N25 "#metadata(none)<__indexterm-25>#"Before "#strong[#"Protected"]#" after"#" end."
 
-#text("N26 ")#metadata(none)<__indexterm-26>#text(" end.")
+#"N26 "#metadata(none)<__indexterm-26>#" end."
 
-#text("N27 ")#text("indexterm2:[Before ")#link("https://example.org/outer-escape")[#text("Link")]#text(" after]")#text(" end.")
+#"N27 "#"indexterm2:[Before "#link("https://example.org/outer-escape")[#"Link"]#" after]"#" end."
 
-#text("N28 ")#metadata(none)<__indexterm-27>#text("Before unknown:[Literal")#text(" after] end.")
+#"N28 "#metadata(none)<__indexterm-27>#"Before unknown:[Literal"#" after] end."
 
-#text("N29 ")#metadata(none)<__indexterm-28>#text("Before ")#link("https://example.org/quoted")[#text("Label, comma")]#text(" after")#text(" end.")
+#"N29 "#metadata(none)<__indexterm-28>#"Before "#link("https://example.org/quoted")[#"Label, comma"]#" after"#" end."
 
-#text("N30 ")#metadata(none)<__indexterm-29>#text("First ")#link("https://example.org/adjacent")[#text("Link")]#metadata(none)<__indexterm-30>#text("Second")#text(".")
+#"N30 "#metadata(none)<__indexterm-29>#"First "#link("https://example.org/adjacent")[#"Link"]#metadata(none)<__indexterm-30>#"Second"#"."
 
-#heading(level: 1)[#text("Index")] <id-5f696e646578>
+#heading(level: 1)[#"Index"] <id-5f696e646578>
 
 #let _acdc_index_pages(targets, sequence) = context {
   let occurrences = targets
@@ -187,7 +187,7 @@
   }
 }
 #columns(2, gutter: 12pt)[
-#text(weight: "bold")[#text("B")]
+#text(weight: "bold")[#"B"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Before <<target,Target] text>> after")#_acdc_index_pages((<__indexterm-16>,), "term")]
 #par(hanging-indent: 1em)[#text("Before [literal")#_acdc_index_pages((<__indexterm-6>,), "term")]
@@ -216,7 +216,7 @@
 #par(hanging-indent: 1em)[#text("Before unknown:[Literal")#_acdc_index_pages((<__indexterm-27>,), "term")]
 #par(hanging-indent: 1em)[#text("Before xref:target[Target] after")#_acdc_index_pages((<__indexterm-4>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("C")]
+#text(weight: "bold")[#"C"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Category")]
 #pad(left: 1 * 1.25em)[#par(hanging-indent: 1em)[#text("https://example.org/comma[Link, label]")]]
@@ -224,11 +224,11 @@
 #pad(left: 1 * 1.25em)[#par(hanging-indent: 1em)[#text("https://example.org/unquoted[Link")]]
 #pad(left: 2 * 1.25em)[#par(hanging-indent: 1em)[#text("label]")#_acdc_index_pages((<__indexterm-26>,), "term")]]
 #v(0.75em)
-#text(weight: "bold")[#text("F")]
+#text(weight: "bold")[#"F"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("First https://example.org/adjacent[Link]")#_acdc_index_pages((<__indexterm-29>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("S")]
+#text(weight: "bold")[#"S"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Second")#_acdc_index_pages((<__indexterm-30>,), "term")]
 ]

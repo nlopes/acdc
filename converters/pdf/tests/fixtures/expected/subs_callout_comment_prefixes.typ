@@ -1,7 +1,7 @@
 #set document(
   title: "callout-prefix-subs(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[callout-prefix-subs(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[callout-prefix-subs(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,15 +75,15 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("callout-prefix-subs(1)")]
+#text(size: 22pt, weight: "bold")[#"callout-prefix-subs(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("callout-prefix-subs - substitutions beside comment prefixes")
+#"callout-prefix-subs - substitutions beside comment prefixes"
 
-#heading(level: 1)[#text("Synopsis")] <id-5f73796e6f70736973>
+#heading(level: 1)[#"Synopsis"] <id-5f73796e6f70736973>
 
 #{
   let index-anchors = (
@@ -121,7 +121,7 @@
     ((4, 8, body => [#strong[#body]]), ),
     (),
     (),
-    ((4, 7, body => [#counter(footnote).update(0)#footnote[#text("Note.")]<id-666f6f746e6f74653a6e6f7465>]), ),
+    ((4, 7, body => [#counter(footnote).update(0)#footnote[#"Note."]<id-666f6f746e6f74653a6e6f7465>]), ),
     (),
     ((4, 4, body => [#metadata(none)<id-746172676574>] + []), ),
   )
@@ -139,7 +139,7 @@
   raw(block: true, "S01 Before (1)\nS02 Bold (1)\nS03 attribute (1)\nS04 % (1)\nS05 ￼ (1)\nS06 code Index (1)\nS07 code (1)")
 }
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Enabled substitutions and targets.")],
+[#"(1)"], [#"Enabled substitutions and targets."],
 )
 
 #{
@@ -182,7 +182,7 @@
   raw(block: true, "S08 Bold // (1)\nS09 Empty // (1)")
 }
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Empty setting preserves prefixes after formatted text.")],
+[#"(1)"], [#"Empty setting preserves prefixes after formatted text."],
 )
 
 #raw(block: true, "S10 disabled % <1>\nS11 disabled // <1>\nS12 disabled % \\<1>")
@@ -227,12 +227,12 @@
   raw(block: true, "S13 % (1)\nS14 percent % (1)")
 }
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Protected and formatted prefixes retain ownership.")],
+[#"(1)"], [#"Protected and formatted prefixes retain ownership."],
 )
 
-#text("See ")#context link(query(<id-746172676574>).first().location())[#text("[target]")]#text(", ")#footnote(<id-666f6f746e6f74653a6e6f7465>)#text(", and ")#context link(query(<id-5f696e646578>).first().location())[#text("Index")]#text(".")
+#"See "#context link(query(<id-746172676574>).first().location())[#"[target]"]#", "#footnote(<id-666f6f746e6f74653a6e6f7465>)#", and "#context link(query(<id-5f696e646578>).first().location())[#"Index"]#"."
 
-#heading(level: 1)[#text("Index")] <id-5f696e646578>
+#heading(level: 1)[#"Index"] <id-5f696e646578>
 
 #let _acdc_index_pages(targets, sequence) = context {
   let occurrences = targets
@@ -271,7 +271,7 @@
   }
 }
 #columns(2, gutter: 12pt)[
-#text(weight: "bold")[#text("I")]
+#text(weight: "bold")[#"I"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Index")#_acdc_index_pages((<__indexterm-1>,), "term")]
 ]

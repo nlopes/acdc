@@ -1,7 +1,7 @@
 #set document(
   title: "inline-contexts(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[inline-contexts(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[inline-contexts(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,11 +75,11 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("inline-contexts(1)")]
+#text(size: 22pt, weight: "bold")[#"inline-contexts(1)"]
 ]
 #v(1em)
 
-#heading(outlined: false, bookmarked: false)[#text("Table of Contents")]
+#heading(outlined: false, bookmarked: false)[#"Table of Contents"]
 #let _acdc_toc_entry(target, depth, body) = context {
   link(
     target,
@@ -95,43 +95,43 @@
     ),
   )
 }
-#_acdc_toc_entry(<id-5f6e616d65>, 0, [#text("Name")])
-#_acdc_toc_entry(<id-5f6465736372697074696f6e>, 0, [#text("Description")])
-#_acdc_toc_entry(<id-5f636f706965645f68656164696e67>, 1, [#text("Copied ")#raw("Heading")])
+#_acdc_toc_entry(<id-5f6e616d65>, 0, [#"Name"])
+#_acdc_toc_entry(<id-5f6465736372697074696f6e>, 0, [#"Description"])
+#_acdc_toc_entry(<id-5f636f706965645f68656164696e67>, 1, [#"Copied "#raw("Heading")])
 #pagebreak()
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("inline-contexts - inline code link contexts")
+#"inline-contexts - inline code link contexts"
 
-#heading(level: 1)[#text("Description")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
-#text("P01 ")#strong[#text("Before ")#link("https://example.org/bold")[#raw("Bold")]#raw("")#text(" after")]#text(".")
+#"P01 "#strong[#"Before "#link("https://example.org/bold")[#raw("Bold")]#raw("")#" after"]#"."
 
-#text("P02 ")#underline[#text("Before ")#link("https://example.org/role")[#raw("Role")]#raw("")#text(" after")]#text(".")
+#"P02 "#underline[#"Before "#link("https://example.org/role")[#raw("Role")]#raw("")#" after"]#"."
 
-#text("P03 ")#link("https://example.org/pass")[#raw("Pass")]#raw("")#text(".")
+#"P03 "#link("https://example.org/pass")[#raw("Pass")]#raw("")#"."
 
-#text("P04 ")#link("https://example.org/attribute")[#raw("Attribute")]#raw("")#text(".")
+#"P04 "#link("https://example.org/attribute")[#raw("Attribute")]#raw("")#"."
 
-#text("P05 ")#link("https://example.org/multiline")[#raw("First second")]#raw("")#text(".")
+#"P05 "#link("https://example.org/multiline")[#raw("First second")]#raw("")#"."
 
-#text("P06 ")#raw("Before ")#link("https://example.org/spaces")[#raw("Spaced label")]#raw(" after")#text(".")
+#"P06 "#raw("Before ")#link("https://example.org/spaces")[#raw("Spaced label")]#raw(" after")#"."
 
-#text("P07 ")#raw("https://example.org/disabled[Literal]")#text(".")
+#"P07 "#raw("https://example.org/disabled[Literal]")#"."
 
-#text("P08 `https://example.org/quotes-off[Quotes off]`.")
+#"P08 `https://example.org/quotes-off[Quotes off]`."
 
-#text("P09 ")#link("other.manual.pdf#target")[#raw("Custom")]#raw("")#text(".")
+#"P09 "#link("other.manual.pdf#target")[#raw("Custom")]#raw("")#"."
 
-#text("P10 ")#link("other.pdf#target")[#raw("Default")]#raw("")#text(".")
+#"P10 "#link("other.pdf#target")[#raw("Default")]#raw("")#"."
 
-#text("P11 ")#raw("Missing")#text(".")
+#"P11 "#raw("Missing")#"."
 
-#heading(level: 2)[#text("Copied ")#metadata(none)<id-68656164696e672d6964>#link("https://example.org/heading")[#raw("Heading")]#raw("")] <id-5f636f706965645f68656164696e67>
+#heading(level: 2)[#"Copied "#metadata(none)<id-68656164696e672d6964>#link("https://example.org/heading")[#raw("Heading")]#raw("")] <id-5f636f706965645f68656164696e67>
 
-#text("P12 Heading body.")
+#"P12 Heading body."
 
-#text("P13 ")#link("https://example.org/surrounding")[#text("Before ")#link("https://example.org/nested-code")[#raw("Code")]#raw("")#text(" after")]#text(".")
+#"P13 "#link("https://example.org/surrounding")[#"Before "#link("https://example.org/nested-code")[#raw("Code")]#raw("")#" after"]#"."
 
-#text("P14 ")#link("https://example.org/hidden")[#raw("example.org/hidden")]#raw("")#text(" and ")#link("https://example.org/hidden-two")[#raw("example.org/hidden-two")]#raw("")#text(".")
+#"P14 "#link("https://example.org/hidden")[#raw("example.org/hidden")]#raw("")#" and "#link("https://example.org/hidden-two")[#raw("example.org/hidden-two")]#raw("")#"."

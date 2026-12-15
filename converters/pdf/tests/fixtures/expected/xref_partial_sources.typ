@@ -1,7 +1,7 @@
 #set document(
   title: "Partial include",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Partial include]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Partial include]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,12 +75,12 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Partial include")]
+#text(size: 22pt, weight: "bold")[#"Partial include"]
 ]
 #v(1em)
 
-#text(size: 1.25em)[#text("External: ")#link("../includes/xref_include_target.pdf#included-target")[#text("../includes/xref_include_target.pdf")]#text(" and ")#link("../includes/xref_include_target.pdf#included-target")[#text("../includes/xref_include_target.pdf")]#text(". Local: ")#context link(query(<id-696e636c756465642d746172676574>).first().location())[#text("Included target")]#text(".")]
+#text(size: 1.25em)[#"External: "#link("../includes/xref_include_target.pdf#included-target")[#"../includes/xref_include_target.pdf"]#" and "#link("../includes/xref_include_target.pdf#included-target")[#"../includes/xref_include_target.pdf"]#". Local: "#context link(query(<id-696e636c756465642d746172676574>).first().location())[#"Included target"]#"."]
 
-#heading(level: 1)[#text("Included target")] <id-696e636c756465642d746172676574>
+#heading(level: 1)[#"Included target"] <id-696e636c756465642d746172676574>
 
-#text("Target content with ")#metadata(none)<id-646f747465642e6964>#text("an anchor.")
+#"Target content with "#metadata(none)<id-646f747465642e6964>#"an anchor."

@@ -1,7 +1,7 @@
 #set document(
   title: "nested-links(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[nested-links(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[nested-links(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,11 +75,11 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("nested-links(1)")]
+#text(size: 22pt, weight: "bold")[#"nested-links(1)"]
 ]
 #v(1em)
 
-#heading(outlined: false, bookmarked: false)[#text("Table of Contents")]
+#heading(outlined: false, bookmarked: false)[#"Table of Contents"]
 #let _acdc_toc_entry(target, depth, body) = context {
   link(
     target,
@@ -95,70 +95,70 @@
     ),
   )
 }
-#_acdc_toc_entry(<id-5f6e616d65>, 0, [#text("Name")])
-#_acdc_toc_entry(<id-5f73796e6f70736973>, 0, [#text("Synopsis")])
-#_acdc_toc_entry(<id-5f6465736372697074696f6e>, 0, [#text("Description")])
-#_acdc_toc_entry(<id-746172676574>, 1, [#text("Target ")#link("mailto:title@example.org")[#text("Title link")]])
-#_acdc_toc_entry(<id-5f696e646578>, 0, [#text("Index")])
+#_acdc_toc_entry(<id-5f6e616d65>, 0, [#"Name"])
+#_acdc_toc_entry(<id-5f73796e6f70736973>, 0, [#"Synopsis"])
+#_acdc_toc_entry(<id-5f6465736372697074696f6e>, 0, [#"Description"])
+#_acdc_toc_entry(<id-746172676574>, 1, [#"Target "#link("mailto:title@example.org")[#"Title link"]])
+#_acdc_toc_entry(<id-5f696e646578>, 0, [#"Index"])
 #pagebreak()
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("nested-links - links inside labels")
+#"nested-links - links inside labels"
 
-#heading(level: 1)[#text("Synopsis")] <id-5f73796e6f70736973>
+#heading(level: 1)[#"Synopsis"] <id-5f73796e6f70736973>
 
-#text("Nested link examples.")
+#"Nested link examples."
 
-#heading(level: 1)[#text("Description")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
-#link("https://outer.example")[#text("Before ")#link("mailto:test@example.org")[#text("Inner")]#text(" after")]#text(".")
+#link("https://outer.example")[#"Before "#link("mailto:test@example.org")[#"Inner"]#" after"]#"."
 
-#text(fill: rgb("#006000"))[#link("https://quoted.example")[#text("Outer ")#link("mailto:test@example.org")[#text("\\\"Quoted\\\"")]#text(" tail")]]
+#text(fill: rgb("#006000"))[#link("https://quoted.example")[#"Outer "#link("mailto:test@example.org")[#"\\\"Quoted\\\""]#" tail"]]
 
-#link("https://outer.example")[#text("Before ")#strong[#text("bold ")#link("mailto:bold@example.org")[#emph[#text("inner")]]#text(" end")]#text(" after")]#text(".")
+#link("https://outer.example")[#"Before "#strong[#"bold "#link("mailto:bold@example.org")[#emph[#"inner"]]#" end"]#" after"]#"."
 
-#link("https://outer.example")[#text("Before ")#link("https://middle.example")[#text("Middle ")#link("mailto:deep@example.org")[#text("Deep")]#text(" tail")]#text(" after")]#text(".")
+#link("https://outer.example")[#"Before "#link("https://middle.example")[#"Middle "#link("mailto:deep@example.org")[#"Deep"]#" tail"]#" after"]#"."
 
-#link("mailto:outer@example.org")[#text("Before ")#link("https://inner.example")[#text("Inner")]#text(" after")]#text(".")
+#link("mailto:outer@example.org")[#"Before "#link("https://inner.example")[#"Inner"]#" after"]#"."
 
-#link("https://outer.example")[#text("Before https://bare.example after")]#text(".")
+#link("https://outer.example")[#"Before https://bare.example after"]#"."
 
-#link("https://outer.example")[#text("Before ")#link("mailto:empty@example.org")[#text("empty@example.org")]#text(" after")]#text(".")
+#link("https://outer.example")[#"Before "#link("mailto:empty@example.org")[#"empty@example.org"]#" after"]#"."
 
-#metadata(none)<id-6f757465722d6964>#text(fill: rgb("#006000"))[#link("https://outer.example")[#link("mailto:first@example.org")[#text("First")]#text(" after")]]
+#metadata(none)<id-6f757465722d6964>#text(fill: rgb("#006000"))[#link("https://outer.example")[#link("mailto:first@example.org")[#"First"]#" after"]]
 
-#metadata(none)<id-6f6e6c792d6964>#link("https://outer.example")[#link("mailto:only@example.org")[#text("Only")]]
+#metadata(none)<id-6f6e6c792d6964>#link("https://outer.example")[#link("mailto:only@example.org")[#"Only"]]
 
-#link("https://outer.example")[#strong[#link("mailto:styled@example.org")[#text("Styled only")]]]
+#link("https://outer.example")[#strong[#link("mailto:styled@example.org")[#"Styled only"]]]
 
-#underline[#link("https://outer.example")[#link("mailto:role@example.org")[#text("Role only")]]]
+#underline[#link("https://outer.example")[#link("mailto:role@example.org")[#"Role only"]]]
 
-#link("https://outer.example")[#text("Before ")#link("mailto:test@example.org")[#text("Inner")]#text(",after")]#text(".")
+#link("https://outer.example")[#"Before "#link("mailto:test@example.org")[#"Inner"]#",after"]#"."
 
-#link("https://outer.example")[#text("Before ")#link("mailto:test@example.org")[#text("Inner")]#strong[#link("https://adjacent.example")[#text("Adjacent")]]#text(" after")]#text(".")
+#link("https://outer.example")[#"Before "#link("mailto:test@example.org")[#"Inner"]#strong[#link("https://adjacent.example")[#"Adjacent"]]#" after"]#"."
 
-#link("https://outer.example")[#text("Before ")#context link(query(<id-746172676574>).first().location())[#text("Explicit")]#text(" and ")#context link(query(<id-746172676574>).first().location())[#text("Target ")#link("mailto:title@example.org")[#text("Title link")]]#text(" after")]#text(".")
+#link("https://outer.example")[#"Before "#context link(query(<id-746172676574>).first().location())[#"Explicit"]#" and "#context link(query(<id-746172676574>).first().location())[#"Target "#link("mailto:title@example.org")[#"Title link"]]#" after"]#"."
 
-#context link(query(<id-746172676574>).first().location())[#text("Before ")#link("mailto:ref@example.org")[#text("Inner")]#text(" after")]
+#context link(query(<id-746172676574>).first().location())[#"Before "#link("mailto:ref@example.org")[#"Inner"]#" after"]
 
-#link("https://outer.example")[#text("Before ")#counter(footnote).update(0)#footnote[#text("Footnote with ")#link("https://note.example")[#text("Note")]#text(".")]<id-666f6f746e6f74653a6e6573746564>#text(" ")#metadata(none)<id-6c6162656c2d616e63686f72>#link("mailto:test@example.org")[#text("Inner")]#text(" after")]#text(".")
+#link("https://outer.example")[#"Before "#counter(footnote).update(0)#footnote[#"Footnote with "#link("https://note.example")[#"Note"]#"."]<id-666f6f746e6f74653a6e6573746564>#" "#metadata(none)<id-6c6162656c2d616e63686f72>#link("mailto:test@example.org")[#"Inner"]#" after"]#"."
 
-#link("https://outer.example")[#text("Début ")#link("https://unicode.example")[#text("Été & soleil")]#text(" fin")]#text(".")
+#link("https://outer.example")[#"Début "#link("https://unicode.example")[#"Été & soleil"]#" fin"]#"."
 
-#heading(level: 2)[#text("Target ")#link("mailto:title@example.org")[#text("Title link")]] <id-746172676574>
+#heading(level: 2)[#"Target "#link("mailto:title@example.org")[#"Title link"]] <id-746172676574>
 
-#text("See ")#context link(query(<id-746172676574>).first().location())[#text("Target ")#link("mailto:title@example.org")[#text("Title link")]]#text(", ")#context link(query(<id-6f757465722d6964>).first().location())[#text("Outer")]#text(", ")#context link(query(<id-6f6e6c792d6964>).first().location())[#text("Only")]#text(", and ")#context link(query(<id-6c6162656c2d616e63686f72>).first().location())[#text("Anchor")]#text(".")
+#"See "#context link(query(<id-746172676574>).first().location())[#"Target "#link("mailto:title@example.org")[#"Title link"]]#", "#context link(query(<id-6f757465722d6964>).first().location())[#"Outer"]#", "#context link(query(<id-6f6e6c792d6964>).first().location())[#"Only"]#", and "#context link(query(<id-6c6162656c2d616e63686f72>).first().location())[#"Anchor"]#"."
 
-#link("https://outer.example")[#text("Before ")#box(link("https://image.example")[#image("/images/de454d7e4e1cfda7.svg", alt: "Picture")])#text(" after")]#text(".")
+#link("https://outer.example")[#"Before "#box(link("https://image.example")[#image("/images/de454d7e4e1cfda7.svg", alt: "Picture")])#" after"]#"."
 
-#link("https://outer.example")[#text("Before ")#strong[#text("bold ")#metadata(none)<__indexterm-1>#text("Index ")#link("mailto:index@example.org")[#text("Inner")]]#text(" ")#metadata(none)<__indexterm-2>#text(" after")]#text(".")
+#link("https://outer.example")[#"Before "#strong[#"bold "#metadata(none)<__indexterm-1>#"Index "#link("mailto:index@example.org")[#"Inner"]]#" "#metadata(none)<__indexterm-2>#" after"]#"."
 
-#text("Ordinary ")#link("https://control.example")[#text("Control")]#text(" and ")#link("mailto:control@example.org")[#text("Mail")]#text(".")
+#"Ordinary "#link("https://control.example")[#"Control"]#" and "#link("mailto:control@example.org")[#"Mail"]#"."
 
 #raw(block: true, "link:https://literal.example[Outer mailto:literal@example.org[Inner] tail]")
 
-#heading(level: 1)[#text("Index")] <id-5f696e646578>
+#heading(level: 1)[#"Index"] <id-5f696e646578>
 
 #let _acdc_index_pages(targets, sequence) = context {
   let occurrences = targets
@@ -197,11 +197,11 @@
   }
 }
 #columns(2, gutter: 12pt)[
-#text(weight: "bold")[#text("H")]
+#text(weight: "bold")[#"H"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Hidden")#_acdc_index_pages((<__indexterm-2>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("I")]
+#text(weight: "bold")[#"I"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Index mailto:index@example.org[Inner]")#_acdc_index_pages((<__indexterm-1>,), "term")]
 ]

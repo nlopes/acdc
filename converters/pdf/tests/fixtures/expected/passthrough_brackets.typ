@@ -1,7 +1,7 @@
 #set document(
   title: "Passthrough brackets",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Passthrough brackets]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Passthrough brackets]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,46 +75,46 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Passthrough brackets")]
+#text(size: 22pt, weight: "bold")[#"Passthrough brackets"]
 ]
 #v(1em)
 
-#text("Before ")#link("https://example.org")[#text("Label")]#text(" after.")
+#"Before "#link("https://example.org")[#"Label"]#" after."
 
-#text("α ")#link("https://example.org")[#text("é")]#text(" / ")#link("https://example.net")[#text("東京")]#text(" ω.")
+#"α "#link("https://example.org")[#"é"]#" / "#link("https://example.net")[#"東京"]#" ω."
 
-#metadata(none)<id-746172676574>#text("Destination.")
+#metadata(none)<id-746172676574>#"Destination."
 
-#text("See ")#context link(query(<id-746172676574>).first().location())[#text("Destination")]#text(" and ")#context link(query(<id-746172676574>).first().location())[#text("Reference")]#text(".")
+#"See "#context link(query(<id-746172676574>).first().location())[#"Destination"]#" and "#context link(query(<id-746172676574>).first().location())[#"Reference"]#"."
 
-#text("Note ")#counter(footnote).update(0)#footnote[#text("Note body.")]<id-666f6f746e6f74653a6e6f7465>#text(".")
+#"Note "#counter(footnote).update(0)#footnote[#"Note body."]<id-666f6f746e6f74653a6e6f7465>#"."
 
-#text("Reuse ")#footnote(<id-666f6f746e6f74653a6e6f7465>)#text(".")
+#"Reuse "#footnote(<id-666f6f746e6f74653a6e6f7465>)#"."
 
-#text("Before ")#text("one")#text("]")#text("two")#text(" after ")#text("three")#text("]")#text("four")#text(".")
+#"Before "#"one"#"]"#"two"#" after "#"three"#"]"#"four"#"."
 
-#text("Before ")#strong[#text("one")#text("]")#text("two")]#text(" after.")
+#"Before "#strong[#"one"#"]"#"two"]#" after."
 
-#link("https://example.org")[#text("Expanded")]
+#link("https://example.org")[#"Expanded"]
 
-#link("https://example.org")[#text("Expanded")]
+#link("https://example.org")[#"Expanded"]
 
-#link("https://example.org")[#text("Label")]
+#link("https://example.org")[#"Label"]
 
-#text("link:https://example.org")#text("[Label")#text("]")
+#"link:https://example.org"#"[Label"#"]"
 
-#text("one")#text("]")#text("two ")#metadata(none)<__indexterm-1>#text("Expanded term")
+#"one"#"]"#"two "#metadata(none)<__indexterm-1>#"Expanded term"
 
-#link("https://example.org")[#text("One")]#text(" ")#link("https://example.net")[#text("Two")]
+#link("https://example.org")[#"One"]#" "#link("https://example.net")[#"Two"]
 
-#text("")#text(" ")#text("]")#text(" ")#link("https://example.org")[#text("https://example.org")]
+#""#" "#"]"#" "#link("https://example.org")[#"https://example.org"]
 
-#text("Unescaped inner closing bracket: ")#text("link:https://example.org")#text("[Label")#text("].")
+#"Unescaped inner closing bracket: "#"link:https://example.org"#"[Label"#"]."
 
-#text("Unfinished passthrough: pass:m[")#text("link:https://example.org")#text("[Label\\] after.")
+#"Unfinished passthrough: pass:m["#"link:https://example.org"#"[Label\\] after."
 
-#text("Escaped passthrough: ")#text("pass:m[link:https://example.org[Label\\]]")#text(".")
+#"Escaped passthrough: "#"pass:m[link:https://example.org[Label\\]]"#"."
 
-#text("Macros disabled inside: ")#text("link:https://example.org[Label")#text("]")#text(".")
+#"Macros disabled inside: "#"link:https://example.org[Label"#"]"#"."
 
-#text("Backslashes: ")#text("one")#text("]")#text("two")#text(" ")#text("one\\")#text("]")#text("two")#text(" ")#text("one\\\\")#text("]")#text("two")#text(" ")#text("one\\\\\\")#text("]")#text("two")#text(".")
+#"Backslashes: "#"one"#"]"#"two"#" "#"one\\"#"]"#"two"#" "#"one\\\\"#"]"#"two"#" "#"one\\\\\\"#"]"#"two"#"."

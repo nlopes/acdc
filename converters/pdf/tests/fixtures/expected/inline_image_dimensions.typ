@@ -1,7 +1,7 @@
 #set document(
   title: "Inline image dimensions",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Inline image dimensions]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Inline image dimensions]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,26 +75,26 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Inline image dimensions")]
+#text(size: 22pt, weight: "bold")[#"Inline image dimensions"]
 ]
 #v(1em)
 
-#text("No dimensions: before ")#box(image("/images/de454d7e4e1cfda7.svg", alt: "Intrinsic"))#text(" after.")
+#"No dimensions: before "#box(image("/images/de454d7e4e1cfda7.svg", alt: "Intrinsic"))#" after."
 
-#text("Positional width: before ")#box(image("/images/de454d7e4e1cfda7.svg", alt: "Numeric", width: 90pt))#text(" after.")
+#"Positional width: before "#box(image("/images/de454d7e4e1cfda7.svg", alt: "Numeric", width: 90pt))#" after."
 
-#text("Named width: before ")#box(image("/images/de454d7e4e1cfda7.svg", alt: "Named", width: 90pt))#text(" after.")
+#"Named width: before "#box(image("/images/de454d7e4e1cfda7.svg", alt: "Named", width: 90pt))#" after."
 
-#text("Percentage width: before ")#box(image("/images/de454d7e4e1cfda7.svg", alt: "Percentage", width: 40%))#text(" after.")
+#"Percentage width: before "#box(image("/images/de454d7e4e1cfda7.svg", alt: "Percentage", width: 40%))#" after."
 
-#text("Width and height: before ")#box(image("/images/de454d7e4e1cfda7.svg", alt: "Both", width: 90pt))#text(" after.")
+#"Width and height: before "#box(image("/images/de454d7e4e1cfda7.svg", alt: "Both", width: 90pt))#" after."
 
-#text("Named width and height: before ")#box(image("/images/de454d7e4e1cfda7.svg", alt: "Named both", width: 90pt))#text(" after.")
+#"Named width and height: before "#box(image("/images/de454d7e4e1cfda7.svg", alt: "Named both", width: 90pt))#" after."
 
-#text("Height only: before ")#box(image("/images/de454d7e4e1cfda7.svg", alt: "Height"))#text(" after.")
+#"Height only: before "#box(image("/images/de454d7e4e1cfda7.svg", alt: "Height"))#" after."
 
-#text("Unit-suffixed width: before ")#box(image("/images/de454d7e4e1cfda7.svg", alt: "Units"))#text(" after.")
+#"Unit-suffixed width: before "#box(image("/images/de454d7e4e1cfda7.svg", alt: "Units"))#" after."
 
-#text("Oversized percentage: before ")#box(image("/images/de454d7e4e1cfda7.svg", alt: "Oversized", width: 100%))#text(" after.")
+#"Oversized percentage: before "#box(image("/images/de454d7e4e1cfda7.svg", alt: "Oversized", width: 100%))#" after."
 
-#text("Zero width: before ")#box(image("/images/de454d7e4e1cfda7.svg", alt: "Zero", width: 0pt))#text(" after.")
+#"Zero width: before "#box(image("/images/de454d7e4e1cfda7.svg", alt: "Zero", width: 0pt))#" after."

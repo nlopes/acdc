@@ -1,7 +1,7 @@
 #set document(
   title: "Link display attributes",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Link display attributes]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Link display attributes]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,33 +75,33 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Link display attributes")]
+#text(size: 22pt, weight: "bold")[#"Link display attributes"]
 ]
 #v(1em)
 
-#text("Before bare URL: ")#link("https://before.example/path")[#text("https://before.example/path")]
+#"Before bare URL: "#link("https://before.example/path")[#"https://before.example/path"]
 
-#text("Before URL macro: ")#link("https://before.example/path")[#text("https://before.example/path")]
+#"Before URL macro: "#link("https://before.example/path")[#"https://before.example/path"]
 
-#text("Before link macro: ")#link("https://before.example/path")[#text("https://before.example/path")]
+#"Before link macro: "#link("https://before.example/path")[#"https://before.example/path"]
 
-#text("Enabled bare URL: ")#link("https://enabled.example/path")[#text("enabled.example/path")]
+#"Enabled bare URL: "#link("https://enabled.example/path")[#"enabled.example/path"]
 
-#text("Enabled URL macro: ")#link("https://enabled.example/path")[#text("enabled.example/path")]
+#"Enabled URL macro: "#link("https://enabled.example/path")[#"enabled.example/path"]
 
-#text("Enabled link macro: ")#link("https://enabled.example/path")[#text("enabled.example/path")]
+#"Enabled link macro: "#link("https://enabled.example/path")[#"enabled.example/path"]
 
-#text("Explicit text: ")#link("https://enabled.example/path")[#text("example site")]
+#"Explicit text: "#link("https://enabled.example/path")[#"example site"]
 
-#text("FTP URL: ")#link("ftp://files.example/readme.txt")[#text("files.example/readme.txt")]
+#"FTP URL: "#link("ftp://files.example/readme.txt")[#"files.example/readme.txt"]
 
-#text("Mailto macro: ")#link("mailto:person@example.com")[#text("person@example.com")]
+#"Mailto macro: "#link("mailto:person@example.com")[#"person@example.com"]
 
-#text("Bare email: ")#link("mailto:person@example.com")[#text("person@example.com")]
+#"Bare email: "#link("mailto:person@example.com")[#"person@example.com"]
 
-#text("False value: ")#link("http://false.example/page")[#text("false.example/page")]
+#"False value: "#link("http://false.example/page")[#"false.example/page"]
 
-#text("After unset: ")#link("https://after.example/path")[#text("https://after.example/path")]
+#"After unset: "#link("https://after.example/path")[#"https://after.example/path"]
 
-#blocktitle[#text("Metadata-local setting")]
-#link("irc://irc.example/channel")[#text("irc.example/channel")]
+#blocktitle[#"Metadata-local setting"]
+#link("irc://irc.example/channel")[#"irc.example/channel"]

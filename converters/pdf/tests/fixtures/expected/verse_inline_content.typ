@@ -1,7 +1,7 @@
 #set document(
   title: "verse-content(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[verse-content(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[verse-content(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -70,51 +70,56 @@
   text(weight: 700, body)
 }
 
+#let _acdc_table_color = rgb("#dddddd")
+#let _acdc_border = 0.5pt + _acdc_table_color
+#let _acdc_divider = 1.25pt + _acdc_table_color
+#let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
+#let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("verse-content(1)")]
+#text(size: 22pt, weight: "bold")[#"verse-content(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("verse-content - preserve verse content and layout")
+#"verse-content - preserve verse content and layout"
 
-#heading(level: 1)[#text("Description")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
-#blocktitle[#text("P01 Title ")#text("©")]
-#verse[#text("P01 ")#strong[#text("Bold")]#text(" ")#emph[#text("italic")]#text(" expanded ")#text("©")#text(" ")#text("®")#text(" ")#text("™")#text(".\n  P02 ")#strong[#text("indented\n    formatting")]#text(" and ")#raw("code")#text(".\nP03 ")#link("https://example.org/paragraph")[#text("Link ")#text("©")]#text(" ")#counter(footnote).update(0)#footnote[#text("Paragraph note ")#text("®")#text(".")]<id-666f6f746e6f74653a706172616772617068>#text("\nP04 ")#text("(C)")#text(" ")#text("(R)")#text(" ")#metadata(none)<id-7061726167726170682d746172676574>#metadata(none)<__indexterm-1>#text("Paragraph term")#text(".")]
+#blocktitle[#"P01 Title "#"©"]
+#verse[#"P01 "#strong[#"Bold"]#" "#emph[#"italic"]#" expanded "#"©"#" "#"®"#" "#"™"#".\n  P02 "#strong[#"indented\n    formatting"]#" and "#raw("code")#".\nP03 "#link("https://example.org/paragraph")[#"Link "#"©"]#" "#counter(footnote).update(0)#footnote[#"Paragraph note "#"®"#"."]<id-666f6f746e6f74653a706172616772617068>#"\nP04 "#"(C)"#" "#"(R)"#" "#metadata(none)<id-7061726167726170682d746172676574>#metadata(none)<__indexterm-1>#"Paragraph term"#"."]
 
-#attribution[#text("Writer")#text(", ")#text("Work")]
+#attribution[#"Writer"#", "#"Work"]
 
-#blocktitle[#text("D01 Title ")#text("©")]
-#verse[#text("D01 ")#strong[#text("Bold")]#text(" ")#emph[#text("italic")]#text(" expanded ")#text("©")#text(" ")#text("®")#text(" ")#text("™")#text(".\n  D02 ")#strong[#text("indented\n    formatting")]#text(" and ")#raw("code")#text(".\n\nD03 ")#link("https://example.org/delimited")[#text("Link ")#text("©")]#text(" ")#counter(footnote).update(1)#footnote[#text("Delimited note ")#text("®")#text(".")]<id-666f6f746e6f74653a64656c696d69746564>#text("\nD04 ")#text("(C)")#text(" ")#text("(R)")#text(" ")#metadata(none)<id-64656c696d697465642d746172676574>#metadata(none)<__indexterm-2>#text("Delimited term")#text(".\n  D05 repeated  spaces.\n.D06 leading period.\n'D07 leading apostrophe.")]
+#blocktitle[#"D01 Title "#"©"]
+#verse[#"D01 "#strong[#"Bold"]#" "#emph[#"italic"]#" expanded "#"©"#" "#"®"#" "#"™"#".\n  D02 "#strong[#"indented\n    formatting"]#" and "#raw("code")#".\n\nD03 "#link("https://example.org/delimited")[#"Link "#"©"]#" "#counter(footnote).update(1)#footnote[#"Delimited note "#"®"#"."]<id-666f6f746e6f74653a64656c696d69746564>#"\nD04 "#"(C)"#" "#"(R)"#" "#metadata(none)<id-64656c696d697465642d746172676574>#metadata(none)<__indexterm-2>#"Delimited term"#".\n  D05 repeated  spaces.\n.D06 leading period.\n'D07 leading apostrophe."]
 
-#attribution[#text("Writer")#text(", ")#text("Work")]
+#attribution[#"Writer"#", "#"Work"]
 
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 1. ")#text("T01 Table")]
+#blocktitle[#"Table 1. "#"T01 Table"]
 ]
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#verse[#text("T01 ")#strong[#text("Cell")]#text(" ")#text("©")#text(".\n  T02 second line.")]
+#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#verse[#"T01 "#strong[#"Cell"]#" "#"©"#".\n  T02 second line."]
 
-#verse[#text("T03 ")#strong[#text("Cell block")]#text(" ")#text("®")#text(".\n  T04 second line.\n\nT05 final line.")]
+#verse[#"T03 "#strong[#"Cell block"]#" "#"®"#".\n  T04 second line.\n\nT05 final line."]
 
 ])
 
-  - #block(width: 100%)[#text("Attached verse")
+  - #block(width: 100%)[#"Attached verse"
 
-#verse[#text("L01 ")#strong[#text("Attached")]#text(" ")#text("™")#text(".\n  L02 second line.")]
+#verse[#"L01 "#strong[#"Attached"]#" "#"™"#".\n  L02 second line."]
 
   ]
 
 #verse[]
 
-#text("After ")#text("©")#text(". Reuse ")#footnote(<id-666f6f746e6f74653a706172616772617068>)#text(" and ")#footnote(<id-666f6f746e6f74653a64656c696d69746564>)#text(". See ")#context link(query(<id-7061726167726170682d746172676574>).first().location())[#text("Paragraph")]#text(" and ")#context link(query(<id-64656c696d697465642d746172676574>).first().location())[#text("Delimited")]#text(".")
+#"After "#"©"#". Reuse "#footnote(<id-666f6f746e6f74653a706172616772617068>)#" and "#footnote(<id-666f6f746e6f74653a64656c696d69746564>)#". See "#context link(query(<id-7061726167726170682d746172676574>).first().location())[#"Paragraph"]#" and "#context link(query(<id-64656c696d697465642d746172676574>).first().location())[#"Delimited"]#"."
 
-#heading(level: 1)[#text("Index")] <id-5f696e646578>
+#heading(level: 1)[#"Index"] <id-5f696e646578>
 
 #let _acdc_index_pages(targets, sequence) = context {
   let occurrences = targets
@@ -153,11 +158,11 @@
   }
 }
 #columns(2, gutter: 12pt)[
-#text(weight: "bold")[#text("D")]
+#text(weight: "bold")[#"D"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Delimited term")#_acdc_index_pages((<__indexterm-2>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("P")]
+#text(weight: "bold")[#"P"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Paragraph term")#_acdc_index_pages((<__indexterm-1>,), "term")]
 ]

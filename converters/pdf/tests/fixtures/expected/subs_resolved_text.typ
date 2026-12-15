@@ -1,7 +1,7 @@
 #set document(
   title: "Selected text",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Selected text]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Selected text]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,29 +75,29 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Selected text")]
+#text(size: 22pt, weight: "bold")[#"Selected text"]
 ]
 #v(1em)
 
-#text("R01 X ")#text("*")#text("word* ")#text("(C)")#text(" ")#text("->")#text(".")
+#"R01 X "#"*"#"word* "#"(C)"#" "#"->"#"."
 
-#text("R02 X \\*word* (C) -> *literal*.")
+#"R02 X \\*word* (C) -> *literal*."
 
-#text("R03 X \\*word* (C) -> *literal*.")
+#"R03 X \\*word* (C) -> *literal*."
 
 #raw(block: true, "R04 tail © → — ")
 
 #raw(block: true, "R05 X \\*word* (C) ->")
 
-#text("R06 ")#text("\\*word* ")#text("©")#text(" ")#text("→")#text(".")
+#"R06 "#"\\*word* "#"©"#" "#"→"#"."
 
-#blocktitle[#text("Title ")#text("©")#text(" ")#strong[#text("bold")]]
+#blocktitle[#"Title "#"©"#" "#strong[#"bold"]]
 #blockquote[
-#text("R07 Body (C) *literal*.")]
+#"R07 Body (C) *literal*."]
 
-#text("R08 Normal ")#text("©")#text(" ")#text("→")#text(" — ")#text("end.")
+#"R08 Normal "#"©"#" "#"→"#" — "#"end."
 
-#text("R09 ")#text("\\*literal* \\'word\\' ")#text("©")#text(" ")#text("→")#text(".")
+#"R09 "#"\\*literal* \\'word\\' "#"©"#" "#"→"#"."
 
 #{
   // Slice highlighted text without discarding its syntax styles.
@@ -137,4 +137,4 @@
   show raw.line: line => code-links(line)
   raw(block: true, "R10 © Next")
 }
-#text("After ")#context link(query(<id-68657265>).first().location())[#text("[here]")]#text(".")
+#"After "#context link(query(<id-68657265>).first().location())[#"[here]"]#"."

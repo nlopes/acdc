@@ -1,7 +1,7 @@
 #set document(
   title: "Ordered list nesting",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Ordered list nesting]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Ordered list nesting]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,78 +75,78 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Ordered list nesting")]
+#text(size: 22pt, weight: "bold")[#"Ordered list nesting"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Automatic styles")] <id-5f6175746f6d617469635f7374796c6573>
+#heading(level: 1)[#"Automatic styles"] <id-5f6175746f6d617469635f7374796c6573>
 
 #[
 #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("1.", ..numbers.pos())))
-  + #block(width: 100%)[#text("Level 1 one")
+  + #block(width: 100%)[#"Level 1 one"
 
     #[
     #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("a.", ..numbers.pos())))
-      + #block(width: 100%)[#text("Level 2 one")
+      + #block(width: 100%)[#"Level 2 one"
 
         #[
         #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("i.", ..numbers.pos())))
-          + #block(width: 100%)[#text("Level 3 one")
+          + #block(width: 100%)[#"Level 3 one"
 
             #[
             #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("A.", ..numbers.pos())))
-              + #block(width: 100%)[#text("Level 4 one")
+              + #block(width: 100%)[#"Level 4 one"
 
                 #[
                 #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("I.", ..numbers.pos())))
-                  + #block(width: 100%)[#text("Level 5 one")
+                  + #block(width: 100%)[#"Level 5 one"
 
                     #[
                     #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("1.", ..numbers.pos())))
-                      + #block(width: 100%)[#text("Level 6 one")
+                      + #block(width: 100%)[#"Level 6 one"
 
                         #[
                         #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("1.", ..numbers.pos())))
-                          + #text("Level 7 one")
-                          + #text("Level 7 two")
+                          + #"Level 7 one"
+                          + #"Level 7 two"
                         ]
 
                       ]
-                      + #text("Level 6 two")
+                      + #"Level 6 two"
                     ]
 
                   ]
-                  + #text("Level 5 two")
+                  + #"Level 5 two"
                 ]
 
               ]
-              + #text("Level 4 two")
+              + #"Level 4 two"
             ]
 
           ]
-          + #text("Level 3 two")
+          + #"Level 3 two"
         ]
 
       ]
-      + #text("Level 2 two")
+      + #"Level 2 two"
     ]
 
   ]
-  + #text("Level 1 two")
+  + #"Level 1 two"
 ]
 
-#heading(level: 1)[#text("Explicit parent")] <id-5f6578706c696369745f706172656e74>
+#heading(level: 1)[#"Explicit parent"] <id-5f6578706c696369745f706172656e74>
 
 #[
 #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("A.", ..numbers.pos())))
-  + #block(width: 100%)[#text("Parent one")
+  + #block(width: 100%)[#"Parent one"
 
     #[
     #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("a.", ..numbers.pos())))
-      + #text("Child one")
-      + #text("Child two")
+      + #"Child one"
+      + #"Child two"
     ]
 
   ]
-  + #text("Parent two")
+  + #"Parent two"
 ]

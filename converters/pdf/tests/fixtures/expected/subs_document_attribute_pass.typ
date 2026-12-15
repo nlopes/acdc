@@ -1,7 +1,7 @@
 #set document(
   title: "attribute-pass(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[attribute-pass(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[attribute-pass(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,34 +75,34 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("attribute-pass(1)")]
+#text(size: 22pt, weight: "bold")[#"attribute-pass(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("attribute-pass - passthrough attribute values")
+#"attribute-pass - passthrough attribute values"
 
-#heading(level: 1)[#text("Description")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
 #raw(block: true, "A01 Generated\nA02 {name}\nA03 \\{name}\nA04 Before  after.\nA05 prefix pass:[Embedded]\nA06 \\pass:[Escaped]\nA07 a[b\\]c]d\nA08 Generated / {name}\nA09 pass:[Nested]\nA10 first second\nA11 café α\nA15 ©")
 
-#text("P01 Generated | {name} | Generated / {name} | pass:[Nested]")
+#"P01 Generated | {name} | Generated / {name} | pass:[Nested]"
 
-#text("P02 ")#strong[#text("{name}")]#text(" | ")#emph[#text("pass:[Nested]")]#text(" | ")#raw("{name}")
+#"P02 "#strong[#"{name}"]#" | "#emph[#"pass:[Nested]"]#" | "#raw("{name}")
 
-#text("P03 prefix pass:[Embedded] | \\pass:[Escaped]")
+#"P03 prefix pass:[Embedded] | \\pass:[Escaped]"
 
-#text("P04 first second | café α")
+#"P04 first second | café α"
 
-#text("P05 Before after.")
+#"P05 Before after."
 
-#text("P07 ")#text("©")
+#"P07 "#"©"
 
-#text("P08 \\{name} | ")#strong[#text("\\{name}")]
+#"P08 \\{name} | "#strong[#"\\{name}"]
 
 #raw(block: true, "A12 Body\nA13 Generated / {name}")
 
-#text("P06 Body")
+#"P06 Body"
 
 #raw(block: true, "A14 {plain}")

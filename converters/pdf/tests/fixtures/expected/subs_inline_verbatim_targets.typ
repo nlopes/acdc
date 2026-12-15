@@ -1,7 +1,7 @@
 #set document(
   title: "verbatim-contexts(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[verbatim-contexts(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[verbatim-contexts(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,11 +75,11 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("verbatim-contexts(1)")]
+#text(size: 22pt, weight: "bold")[#"verbatim-contexts(1)"]
 ]
 #v(1em)
 
-#heading(outlined: false, bookmarked: false)[#text("Table of Contents")]
+#heading(outlined: false, bookmarked: false)[#"Table of Contents"]
 #let _acdc_toc_entry(target, depth, body) = context {
   link(
     target,
@@ -95,37 +95,37 @@
     ),
   )
 }
-#_acdc_toc_entry(<id-5f6e616d65>, 0, [#text("Name")])
-#_acdc_toc_entry(<id-5f6465736372697074696f6e>, 0, [#text("Description")])
-#_acdc_toc_entry(<id-5f636f706965645f68656164696e67>, 1, [#text("Copied ")#raw("Heading")])
+#_acdc_toc_entry(<id-5f6e616d65>, 0, [#"Name"])
+#_acdc_toc_entry(<id-5f6465736372697074696f6e>, 0, [#"Description"])
+#_acdc_toc_entry(<id-5f636f706965645f68656164696e67>, 1, [#"Copied "#raw("Heading")])
 #pagebreak()
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("verbatim-contexts - inline targets with substitution controls")
+#"verbatim-contexts - inline targets with substitution controls"
 
-#heading(level: 1)[#text("Description")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
-#text("P01 ")#strong[#text("Before ")#raw("x")#metadata(none)<id-626f6c642d746172676574>#raw("y")#text(" after")]#text(".")
+#"P01 "#strong[#"Before "#raw("x")#metadata(none)<id-626f6c642d746172676574>#raw("y")#" after"]#"."
 
-#text("P02 ")#underline[#text("Before ")#raw("x")#metadata(none)<id-726f6c652d746172676574>#raw("y")#text(" after")]#text(".")
+#"P02 "#underline[#"Before "#raw("x")#metadata(none)<id-726f6c652d746172676574>#raw("y")#" after"]#"."
 
-#text("P03 ")#raw("x")#metadata(none)<id-706173732d746172676574>#raw("y")#text(".")
+#"P03 "#raw("x")#metadata(none)<id-706173732d746172676574>#raw("y")#"."
 
-#text("P04 ")#raw("anchor:disabled[]Literal")#text(".")
+#"P04 "#raw("anchor:disabled[]Literal")#"."
 
-#text("P05 `")#metadata(none)<id-71756f7465732d6f6666>#text("Text`.")
+#"P05 `"#metadata(none)<id-71756f7465732d6f6666>#"Text`."
 
-#text("P06 ")#raw("first ")#metadata(none)<id-707265777261702d746172676574>#raw("second")#text(".")
+#"P06 "#raw("first ")#metadata(none)<id-707265777261702d746172676574>#raw("second")#"."
 
-#heading(level: 2)[#text("Copied ")#metadata(none)<id-68656164696e672d746172676574>#raw("Heading")] <id-5f636f706965645f68656164696e67>
+#heading(level: 2)[#"Copied "#metadata(none)<id-68656164696e672d746172676574>#raw("Heading")] <id-5f636f706965645f68656164696e67>
 
-#text("P07 Heading body.")
+#"P07 Heading body."
 
-#text("P08 ")#raw("Original")#metadata(none)<id-6475706c6963617465>#raw("")#text(".")
+#"P08 "#raw("Original")#metadata(none)<id-6475706c6963617465>#raw("")#"."
 
 #pagebreak(weak: true)
 
-#text("P09 ")#raw("Repeated")#text(".")
+#"P09 "#raw("Repeated")#"."
 
-#text("See ")#context link(query(<id-626f6c642d746172676574>).first().location())[#text("Bold")]#text(", ")#context link(query(<id-726f6c652d746172676574>).first().location())[#text("Role")]#text(", ")#context link(query(<id-706173732d746172676574>).first().location())[#text("Pass")]#text(", ")#context link(query(<id-71756f7465732d6f6666>).first().location())[#text("Quotes off")]#text(", ")#context link(query(<id-707265777261702d746172676574>).first().location())[#text("Pre-wrap")]#text(", ")#context link(query(<id-68656164696e672d746172676574>).first().location())[#text("Heading")]#text(", and ")#context link(query(<id-6475706c6963617465>).first().location())[#text("Original")]#text(".")
+#"See "#context link(query(<id-626f6c642d746172676574>).first().location())[#"Bold"]#", "#context link(query(<id-726f6c652d746172676574>).first().location())[#"Role"]#", "#context link(query(<id-706173732d746172676574>).first().location())[#"Pass"]#", "#context link(query(<id-71756f7465732d6f6666>).first().location())[#"Quotes off"]#", "#context link(query(<id-707265777261702d746172676574>).first().location())[#"Pre-wrap"]#", "#context link(query(<id-68656164696e672d746172676574>).first().location())[#"Heading"]#", and "#context link(query(<id-6475706c6963617465>).first().location())[#"Original"]#"."

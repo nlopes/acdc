@@ -1,7 +1,7 @@
 #set document(
   title: "Section destinations",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Section destinations]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Section destinations]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,11 +75,11 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Section destinations")]
+#text(size: 22pt, weight: "bold")[#"Section destinations"]
 ]
 #v(1em)
 
-#heading(outlined: false, bookmarked: false)[#text("Table of Contents")]
+#heading(outlined: false, bookmarked: false)[#"Table of Contents"]
 #let _acdc_toc_entry(target, depth, body) = context {
   link(
     target,
@@ -95,27 +95,27 @@
     ),
   )
 }
-#_acdc_toc_entry(<id-736861726564>, 0, [#text("Included heading")])
-#_acdc_toc_entry(<acdc-section-0>, 0, [#text("Included heading")])
-#_acdc_toc_entry(<id-7461696c>, 0, [#text("Final heading")])
+#_acdc_toc_entry(<id-736861726564>, 0, [#"Included heading"])
+#_acdc_toc_entry(<acdc-section-0>, 0, [#"Included heading"])
+#_acdc_toc_entry(<id-7461696c>, 0, [#"Final heading"])
 #pagebreak()
 
-#text(size: 1.25em)[#text("See ")#context link(query(<id-736861726564>).first().location())[#text("Included heading")]#text(" and ")#context link(query(<id-7461696c>).first().location())[#text("Final heading")]#text(".")]
+#text(size: 1.25em)[#"See "#context link(query(<id-736861726564>).first().location())[#"Included heading"]#" and "#context link(query(<id-7461696c>).first().location())[#"Final heading"]#"."]
 
 #pagebreak(weak: true)
 
-#heading(level: 1)[#text("Included heading")] <id-736861726564>
+#heading(level: 1)[#"Included heading"] <id-736861726564>
 
-#text("Included body.")
-
-#pagebreak(weak: true)
-
-#heading(level: 1)[#text("Included heading")] <acdc-section-0>
-
-#text("Included body.")
+#"Included body."
 
 #pagebreak(weak: true)
 
-#heading(level: 1)[#text("Final heading")] <id-7461696c>
+#heading(level: 1)[#"Included heading"] <acdc-section-0>
 
-#text("Final body.")
+#"Included body."
+
+#pagebreak(weak: true)
+
+#heading(level: 1)[#"Final heading"] <id-7461696c>
+
+#"Final body."

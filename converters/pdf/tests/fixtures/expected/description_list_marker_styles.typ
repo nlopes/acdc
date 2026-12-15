@@ -1,7 +1,7 @@
 #set document(
   title: "Ordered and unordered description lists",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Ordered and unordered description lists]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Ordered and unordered description lists]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,96 +75,96 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Ordered and unordered description lists")]
+#text(size: 22pt, weight: "bold")[#"Ordered and unordered description lists"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Ordered style")] <id-5f6f7264657265645f7374796c65>
+#heading(level: 1)[#"Ordered style"] <id-5f6f7264657265645f7374796c65>
 
 #metadata(none) <id-6f7264657265642d7465726d73>
 #[
 #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("1.", ..numbers.pos())))
-  + #block(width: 100%)[#strong[#text("First term")#text(":")] #text("First definition.")]
-  + #block(width: 100%)[#strong[#text("Question?")] #text("The punctuation is not duplicated.")]
-  + #block(width: 100%)[#strong[#text("Third term")#text(":")] #text("The answer has ")#strong[#text("strong")]#text(" and ")#raw("code")#text(" text.")]
+  + #block(width: 100%)[#strong[#"First term"#":"] #"First definition."]
+  + #block(width: 100%)[#strong[#"Question?"] #"The punctuation is not duplicated."]
+  + #block(width: 100%)[#strong[#"Third term"#":"] #"The answer has "#strong[#"strong"]#" and "#raw("code")#" text."]
 ]
 
-#text("See ")#context link(query(<id-6f7264657265642d7465726d73>).first().location())[#text("Ordered terms")]#text(".")
+#"See "#context link(query(<id-6f7264657265642d7465726d73>).first().location())[#"Ordered terms"]#"."
 
-#heading(level: 1)[#text("Unordered style")] <id-5f756e6f7264657265645f7374796c65>
+#heading(level: 1)[#"Unordered style"] <id-5f756e6f7264657265645f7374796c65>
 
 #[
 #set list(marker: box(baseline: -0.2em, circle(radius: 0.14em, fill: rgb("#6b7280"))))
-  - #block(width: 100%)[#strong[#text("Alpha")#text(":")] #text("Value A.")]
-  - #block(width: 100%)[#strong[#text("Beta")#text(":")] #text("Value B.")]
+  - #block(width: 100%)[#strong[#"Alpha"#":"] #"Value A."]
+  - #block(width: 100%)[#strong[#"Beta"#":"] #"Value B."]
 ]
 
-#heading(level: 1)[#text("Stacked answer")] <id-5f737461636b65645f616e73776572>
+#heading(level: 1)[#"Stacked answer"] <id-5f737461636b65645f616e73776572>
 
 #[
 #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("1.", ..numbers.pos())))
-  + #block(width: 100%)[#strong[#text("Stacked term")]#linebreak()
-#text("The answer starts on the next line.")]
-  + #block(width: 100%)[#strong[#text("Second stacked term")]#linebreak()
-#text("Another answer.")]
+  + #block(width: 100%)[#strong[#"Stacked term"]#linebreak()
+#"The answer starts on the next line."]
+  + #block(width: 100%)[#strong[#"Second stacked term"]#linebreak()
+#"Another answer."]
 ]
 
-#heading(level: 1)[#text("Stacked custom subject stop")] <id-5f737461636b65645f637573746f6d5f7375626a6563745f73746f70>
+#heading(level: 1)[#"Stacked custom subject stop"] <id-5f737461636b65645f637573746f6d5f7375626a6563745f73746f70>
 
 #[
 #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("1.", ..numbers.pos())))
-  + #block(width: 100%)[#strong[#text("Explicit stop")#text(";")]#linebreak()
-#text("The answer is stacked after a semicolon.")]
+  + #block(width: 100%)[#strong[#"Explicit stop"#";"]#linebreak()
+#"The answer is stacked after a semicolon."]
 ]
 
-#heading(level: 1)[#text("Custom subject stop")] <id-5f637573746f6d5f7375626a6563745f73746f70>
+#heading(level: 1)[#"Custom subject stop"] <id-5f637573746f6d5f7375626a6563745f73746f70>
 
 #[
 #set list(marker: box(baseline: -0.2em, circle(radius: 0.14em, fill: rgb("#6b7280"))))
-  - #block(width: 100%)[#strong[#text("Custom stop")#text(";")] #text("The term ends with a semicolon.")]
-  - #block(width: 100%)[#strong[#text("Already punctuated!")] #text("The existing punctuation remains.")]
+  - #block(width: 100%)[#strong[#"Custom stop"#";"] #"The term ends with a semicolon."]
+  - #block(width: 100%)[#strong[#"Already punctuated!"] #"The existing punctuation remains."]
 ]
 
-#heading(level: 1)[#text("Ignored alignment role")] <id-5f69676e6f7265645f616c69676e6d656e745f726f6c65>
+#heading(level: 1)[#"Ignored alignment role"] <id-5f69676e6f7265645f616c69676e6d656e745f726f6c65>
 
 #[
 #set list(marker: box(baseline: -0.2em, circle(radius: 0.14em, fill: rgb("#6b7280"))))
-  - #block(width: 100%)[#strong[#text("Left aligned")#text(":")] #text("The ordinary role does not change list alignment.")]
+  - #block(width: 100%)[#strong[#"Left aligned"#":"] #"The ordinary role does not change list alignment."]
 ]
 
-#heading(level: 1)[#text("Shared terms")] <id-5f7368617265645f7465726d73>
+#heading(level: 1)[#"Shared terms"] <id-5f7368617265645f7465726d73>
 
 #[
 #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("1.", ..numbers.pos())))
-  + #block(width: 100%)[#strong[#text("Short name")#text(":")]#linebreak()#strong[#text("Long name")#text(":")] #text("Both terms share this answer.")]
+  + #block(width: 100%)[#strong[#"Short name"#":"]#linebreak()#strong[#"Long name"#":"] #"Both terms share this answer."]
 ]
 
-#heading(level: 1)[#text("Attached content")] <id-5f61747461636865645f636f6e74656e74>
+#heading(level: 1)[#"Attached content"] <id-5f61747461636865645f636f6e74656e74>
 
 #[
 #set list(marker: box(baseline: -0.2em, circle(radius: 0.14em, fill: rgb("#6b7280"))))
-  - #block(width: 100%)[#strong[#text("Steps")#text(":")] #text("Start here.")
+  - #block(width: 100%)[#strong[#"Steps"#":"] #"Start here."
 
-  - #text("First supporting point")
-  - #text("Second supporting point")
+  - #"First supporting point"
+  - #"Second supporting point"
 
 ]
-  - #block(width: 100%)[#strong[#text("More detail")#text(":")]
+  - #block(width: 100%)[#strong[#"More detail"#":"]
 
-#text("An attached paragraph.")
+#"An attached paragraph."
 
 #[
 #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("1.", ..numbers.pos())))
-  + #block(width: 100%)[#strong[#text("Nested term")#text(":")] #text("Nested answer.")]
+  + #block(width: 100%)[#strong[#"Nested term"#":"] #"Nested answer."]
 ]
 
 ]
 ]
 
-#heading(level: 1)[#text("Ignored numbering controls")] <id-5f69676e6f7265645f6e756d626572696e675f636f6e74726f6c73>
+#heading(level: 1)[#"Ignored numbering controls"] <id-5f69676e6f7265645f6e756d626572696e675f636f6e74726f6c73>
 
 #[
 #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("1.", ..numbers.pos())))
-  + #block(width: 100%)[#strong[#text("One")#text(":")] #text("Starts at one.")]
-  + #block(width: 100%)[#strong[#text("Two")#text(":")] #text("Continues at two.")]
+  + #block(width: 100%)[#strong[#"One"#":"] #"Starts at one."]
+  + #block(width: 100%)[#strong[#"Two"#":"] #"Continues at two."]
 ]

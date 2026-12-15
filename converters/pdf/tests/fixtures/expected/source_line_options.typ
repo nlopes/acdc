@@ -1,7 +1,7 @@
 #set document(
   title: "Source line options",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Source line options]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Source line options]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,11 +75,11 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Source line options")]
+#text(size: 22pt, weight: "bold")[#"Source line options"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Number forms")] <id-5f6e756d6265725f666f726d73>
+#heading(level: 1)[#"Number forms"] <id-5f6e756d6265725f666f726d73>
 
 #{
   let numbers = (1, 2, )
@@ -138,7 +138,7 @@
   raw(block: true, lang: "rust", "fn invalid_start() {}")
 }
 
-#heading(level: 1)[#text("Highlight selectors")] <id-5f686967686c696768745f73656c6563746f7273>
+#heading(level: 1)[#"Highlight selectors"] <id-5f686967686c696768745f73656c6563746f7273>
 
 #{
   let numbers = none
@@ -216,7 +216,7 @@
   raw(block: true, lang: "rust", "fn open_one() {}\nfn open_two() {}\nfn open_three() {}\nfn open_four() {}")
 }
 
-#heading(level: 1)[#text("Source forms")] <id-5f736f757263655f666f726d73>
+#heading(level: 1)[#"Source forms"] <id-5f736f757263655f666f726d73>
 
 #{
   let numbers = (1, 2, )
@@ -276,11 +276,11 @@
 }
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("First callout.")],
-[#text("(2)")], [#text("Second callout.")],
+[#"(1)"], [#"First callout."],
+[#"(2)"], [#"Second callout."],
 )
 
-#heading(level: 1)[#text("Document options")] <id-5f646f63756d656e745f6f7074696f6e73>
+#heading(level: 1)[#"Document options"] <id-5f646f63756d656e745f6f7074696f6e73>
 
 #{
   let numbers = (1, 2, )
@@ -303,7 +303,7 @@
 
 #raw(block: true, lang: "rust", "fn after_unset() {}")
 
-#heading(level: 1)[#text("Wrapping")] <id-5f7772617070696e67>
+#heading(level: 1)[#"Wrapping"] <id-5f7772617070696e67>
 
 #{
   let numbers = (1, none, )

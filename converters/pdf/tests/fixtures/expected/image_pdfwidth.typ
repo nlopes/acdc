@@ -1,7 +1,7 @@
 #set document(
   title: "Image pdfwidth",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Image pdfwidth]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Image pdfwidth]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,88 +75,88 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Image pdfwidth")]
+#text(size: 22pt, weight: "bold")[#"Image pdfwidth"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Block images")] <id-5f626c6f636b5f696d61676573>
+#heading(level: 1)[#"Block images"] <id-5f626c6f636b5f696d61676573>
 
-#text("No local dimensions; the document attribute does not provide a default:")
+#"No local dimensions; the document attribute does not provide a default:"
 
 #docimage("/images/de454d7e4e1cfda7.svg", alt: "Document attribute only")
 
-#text("Generic positional width, 40px:")
+#"Generic positional width, 40px:"
 
 #docimage("/images/de454d7e4e1cfda7.svg", alt: "Generic positional", width: 30pt)
 
-#text("Generic named width, 40px:")
+#"Generic named width, 40px:"
 
 #docimage("/images/de454d7e4e1cfda7.svg", alt: "Generic named", width: 30pt)
 
-#text("PDF width, 40pt:")
+#"PDF width, 40pt:"
 
 #block(width: 100%, radius: 4pt, clip: false)[#image("/images/de454d7e4e1cfda7.svg", alt: "PDF points", width: 40pt)]
 
-#text("PDF width overrides generic width:")
+#"PDF width overrides generic width:"
 
 #block(width: 100%, radius: 4pt, clip: false)[#image("/images/de454d7e4e1cfda7.svg", alt: "Precedence", width: 60pt)]
 
-#text("Generic percentage, capped at the content width:")
+#"Generic percentage, capped at the content width:"
 
 #docimage("/images/de454d7e4e1cfda7.svg", alt: "Generic percentage", ratio: 1)
 
-#text("PDF percentage, allowed to exceed the content width:")
+#"PDF percentage, allowed to exceed the content width:"
 
 #block(width: 100%, radius: 4pt, clip: false)[#image("/images/de454d7e4e1cfda7.svg", alt: "PDF percentage", width: 200%)]
 
-#text("Generic unit-suffixed width is ignored:")
+#"Generic unit-suffixed width is ignored:"
 
 #docimage("/images/de454d7e4e1cfda7.svg", alt: "Generic units")
 
-#text("PDF width accepts CSS pixels:")
+#"PDF width accepts CSS pixels:"
 
 #block(width: 100%, radius: 4pt, clip: false)[#image("/images/de454d7e4e1cfda7.svg", alt: "PDF pixels", width: 30pt)]
 
-#text("PDF width accepts physical units:")
+#"PDF width accepts physical units:"
 
 #block(width: 100%, radius: 4pt, clip: false)[#image("/images/de454d7e4e1cfda7.svg", alt: "PDF inches", width: 72pt)]
 
-#text("PDF width can scale the intrinsic width:")
+#"PDF width can scale the intrinsic width:"
 
 #block(width: 100%, radius: 4pt, clip: false)[#context layout(size => { let body = scale(x: 50%, y: 50%, reflow: true, image("/images/de454d7e4e1cfda7.svg", alt: "Intrinsic ratio")); let body-width = measure(body).width; if body-width > size.width { let factor = size.width / body-width * 100%; scale(x: factor, y: factor, reflow: true, body) } else { body } })]
 
-#text("PDF width can use the page width:")
+#"PDF width can use the page width:"
 
 #block(width: 100%, radius: 4pt, clip: false)[#image("/images/de454d7e4e1cfda7.svg", alt: "Viewport ratio", width: 297.638pt)]
 
-#text("An invalid PDF width still overrides the generic width:")
+#"An invalid PDF width still overrides the generic width:"
 
 #block(width: 100%, radius: 4pt, clip: false)[#image("/images/de454d7e4e1cfda7.svg", alt: "Invalid PDF width", width: 0pt)]
 
-#heading(level: 1)[#text("Inline images")] <id-5f696e6c696e655f696d61676573>
+#heading(level: 1)[#"Inline images"] <id-5f696e6c696e655f696d61676573>
 
-#text("No local dimensions: before ")#box(image("/images/de454d7e4e1cfda7.svg", alt: "Document attribute only"))#text(" after.")
+#"No local dimensions: before "#box(image("/images/de454d7e4e1cfda7.svg", alt: "Document attribute only"))#" after."
 
-#text("Generic positional width: before ")#box(image("/images/de454d7e4e1cfda7.svg", alt: "Generic positional", width: 30pt))#text(" after.")
+#"Generic positional width: before "#box(image("/images/de454d7e4e1cfda7.svg", alt: "Generic positional", width: 30pt))#" after."
 
-#text("Generic named width: before ")#box(image("/images/de454d7e4e1cfda7.svg", alt: "Generic named", width: 30pt))#text(" after.")
+#"Generic named width: before "#box(image("/images/de454d7e4e1cfda7.svg", alt: "Generic named", width: 30pt))#" after."
 
-#text("PDF width: before ")#box(image("/images/de454d7e4e1cfda7.svg", alt: "PDF points", width: 40pt))#text(" after.")
+#"PDF width: before "#box(image("/images/de454d7e4e1cfda7.svg", alt: "PDF points", width: 40pt))#" after."
 
-#text("PDF width overrides generic width: before ")#box(image("/images/de454d7e4e1cfda7.svg", alt: "Precedence", width: 60pt))#text(" after.")
+#"PDF width overrides generic width: before "#box(image("/images/de454d7e4e1cfda7.svg", alt: "Precedence", width: 60pt))#" after."
 
-#text("Generic oversized percentage: before ")#box(image("/images/de454d7e4e1cfda7.svg", alt: "Generic percentage", width: 100%))#text(" after.")
+#"Generic oversized percentage: before "#box(image("/images/de454d7e4e1cfda7.svg", alt: "Generic percentage", width: 100%))#" after."
 
-#text("PDF oversized percentage: before ")#box(image("/images/de454d7e4e1cfda7.svg", alt: "PDF percentage", width: 100%))#text(" after.")
+#"PDF oversized percentage: before "#box(image("/images/de454d7e4e1cfda7.svg", alt: "PDF percentage", width: 100%))#" after."
 
-#text("Generic unit-suffixed width: before ")#box(image("/images/de454d7e4e1cfda7.svg", alt: "Generic units"))#text(" after.")
+#"Generic unit-suffixed width: before "#box(image("/images/de454d7e4e1cfda7.svg", alt: "Generic units"))#" after."
 
-#text("PDF width in CSS pixels: before ")#box(image("/images/de454d7e4e1cfda7.svg", alt: "PDF pixels", width: 30pt))#text(" after.")
+#"PDF width in CSS pixels: before "#box(image("/images/de454d7e4e1cfda7.svg", alt: "PDF pixels", width: 30pt))#" after."
 
-#text("PDF width in inches: before ")#box(image("/images/de454d7e4e1cfda7.svg", alt: "PDF inches", width: 72pt))#text(" after.")
+#"PDF width in inches: before "#box(image("/images/de454d7e4e1cfda7.svg", alt: "PDF inches", width: 72pt))#" after."
 
-#text("PDF intrinsic ratio: before ")#box(context layout(size => { let body = scale(x: 50%, y: 50%, reflow: true, image("/images/de454d7e4e1cfda7.svg", alt: "Intrinsic ratio")); let body-width = measure(body).width; if body-width > size.width { let factor = size.width / body-width * 100%; scale(x: factor, y: factor, reflow: true, body) } else { body } }))#text(" after.")
+#"PDF intrinsic ratio: before "#box(context layout(size => { let body = scale(x: 50%, y: 50%, reflow: true, image("/images/de454d7e4e1cfda7.svg", alt: "Intrinsic ratio")); let body-width = measure(body).width; if body-width > size.width { let factor = size.width / body-width * 100%; scale(x: factor, y: factor, reflow: true, body) } else { body } }))#" after."
 
-#text("Inline PDF viewport units fall back to points: before ")#box(image("/images/de454d7e4e1cfda7.svg", alt: "Viewport fallback", width: 50pt))#text(" after.")
+#"Inline PDF viewport units fall back to points: before "#box(image("/images/de454d7e4e1cfda7.svg", alt: "Viewport fallback", width: 50pt))#" after."
 
-#text("Invalid PDF width: before ")#box(image("/images/de454d7e4e1cfda7.svg", alt: "Invalid PDF width", width: 0pt))#text(" after.")
+#"Invalid PDF width: before "#box(image("/images/de454d7e4e1cfda7.svg", alt: "Invalid PDF width", width: 0pt))#" after."
