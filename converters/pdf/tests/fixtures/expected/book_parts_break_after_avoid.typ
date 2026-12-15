@@ -40,9 +40,13 @@
 
 #pagebreak(weak: true)
 
+#block(width: 100%)[
 #heading(level: 1)[#"Chapter 2. "#"Second Chapter"] <id-5f7365636f6e645f63686170746572>
 
 #"Second chapter body."
+
+
+]
 
 #pagebreak(weak: true)
 

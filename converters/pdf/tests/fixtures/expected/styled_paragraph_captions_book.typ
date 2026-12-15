@@ -60,6 +60,7 @@
 #counter(page).update(1)
 #pagebreak(weak: true)
 
+#block(width: 100%)[
 #heading(level: 1)[#"First Chapter"] <id-5f66697273745f63686170746572>
 
 #blocktitle[#"Example 1. "#"First example"]
@@ -70,8 +71,12 @@
 #blocktitle[#"Listing 1. "#"First listing"]
 #raw(block: true, "first listing")
 
+
+]
+
 #pagebreak(weak: true)
 
+#block(width: 100%)[
 #heading(level: 1)[#"Second Chapter"] <id-5f7365636f6e645f63686170746572>
 
 #blocktitle[#"Example 2. "#"Second example"]
@@ -82,3 +87,6 @@
 
 #blocktitle[#"Listing 2. "#"Second source"]
 #raw(block: true, "let second = 2;")
+
+
+]

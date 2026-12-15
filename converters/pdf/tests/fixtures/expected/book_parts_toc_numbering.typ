@@ -97,11 +97,15 @@
 
 #pagebreak(weak: true)
 
+#block(width: 100%)[
 #heading(level: 1)[#"Unit 1. "#"First Chapter"] <id-5f66697273745f63686170746572>
 
 #heading(level: 2)[#"1.1. "#"First Topic"] <id-5f66697273745f746f706963>
 
 #"First chapter body."
+
+
+]
 
 #pagebreak(weak: true)
 
@@ -109,8 +113,12 @@
 
 #pagebreak(weak: true)
 
+#block(width: 100%)[
 #heading(level: 1)[#"Unit 2. "#"Second Chapter"] <id-5f7365636f6e645f63686170746572>
 
 #heading(level: 2)[#"2.1. "#"Second Topic"] <id-5f7365636f6e645f746f706963>
 
 #"Second chapter body."
+
+
+]
