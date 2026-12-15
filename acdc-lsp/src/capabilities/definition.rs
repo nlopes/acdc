@@ -50,8 +50,7 @@ pub(crate) fn find_definition_at_position(
     position: Position,
 ) -> Option<(Uri, Location)> {
     let source_position = crate::convert::position_to_scalar_position(doc_state.text(), position)?;
-    let ast_guard = doc_state.ast()?;
-    let ast = ast_guard.document();
+    let ast = doc_state.ast()?.document();
     tracing::info!(
         ?position,
         ?source_position,
@@ -256,10 +255,8 @@ Content.
             .ok_or("a.adoc should be indexed")?;
         assert!(!a_doc.xrefs.is_empty(), "a.adoc should have xrefs");
 
-        // Drop the AST guard before go-to-definition acquires it again.
         {
-            let ast_guard = a_doc.ast().ok_or("a.adoc should have AST")?;
-            let ast = ast_guard.document();
+            let ast = a_doc.ast().ok_or("a.adoc should have AST")?.document();
             let source_position =
                 crate::convert::position_to_scalar_position(a_content, Position::new(4, 20))
                     .ok_or("source position")?;
@@ -400,8 +397,9 @@ Content.
         workspace.update_document(uri.clone(), content.to_string(), 1);
         let doc = workspace.get_document(&uri).ok_or("document not found")?;
         let registered = {
-            let ast_guard = doc.ast().ok_or("document should have an AST")?;
-            let reference = ast_guard
+            let reference = doc
+                .ast()
+                .ok_or("document should have an AST")?
                 .document()
                 .references()
                 .get("_same")

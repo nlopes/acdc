@@ -3,7 +3,7 @@
 use std::{
     collections::{HashMap, HashSet},
     path::PathBuf,
-    sync::{PoisonError, RwLock},
+    sync::{Arc, PoisonError, RwLock},
 };
 
 use acdc_parser::{Location, Options, SourceLocation, parse};
@@ -11,7 +11,7 @@ use dashmap::{DashMap, mapref::one::Ref};
 
 use tower_lsp_server::ls_types::{Diagnostic, Uri};
 
-#[cfg(any(feature = "preview", test))]
+#[cfg(test)]
 use crate::config::AnalysisBackend;
 use crate::{
     capabilities::{
@@ -184,11 +184,6 @@ impl Workspace {
             .settings_for(uri)
     }
 
-    #[cfg(feature = "preview")]
-    fn backend_for(&self, uri: &Uri) -> AnalysisBackend {
-        self.settings_for(uri).backend
-    }
-
     /// Return resource-scoped parser options with include loading disabled.
     pub(crate) fn parser_options_for(&self, uri: &Uri) -> &Options {
         self.parser_profiles.get(self.settings_for(uri))
@@ -213,18 +208,13 @@ impl Workspace {
         options: &acdc_parser::Options,
     ) -> Vec<Uri> {
         let diagnostic_uri = uri.clone();
-        let mut affected = self.index_document_with_options(uri, text, version, options);
+        let state = Self::parse_and_index(Arc::new(text), version, options);
+        let mut affected = self.index_document(uri, state);
         affected.extend(self.refresh_document_diagnostics(&diagnostic_uri));
         affected
     }
 
-    fn index_document_with_options(
-        &self,
-        uri: Uri,
-        text: String,
-        version: i32,
-        options: &acdc_parser::Options,
-    ) -> Vec<Uri> {
+    fn index_document(&self, uri: Uri, state: DocumentState) -> Vec<Uri> {
         let mut affected = self
             .documents
             .get(&uri)
@@ -234,8 +224,6 @@ impl Workspace {
 
         // Remove old anchors for this URI from the global index
         self.remove_anchors_for_uri(&uri);
-
-        let state = Self::parse_and_index(text, version, options);
 
         // Keep all declarations; the per-document lookup selects one per ID.
         if let Some(ast) = state.ast() {
@@ -748,7 +736,7 @@ impl Workspace {
 
     /// Parse document and extract all navigation data
     fn parse_and_index(
-        text: String,
+        text: Arc<String>,
         version: i32,
         options: &acdc_parser::Options,
     ) -> DocumentState {
@@ -768,7 +756,7 @@ impl Workspace {
                 "document exceeds LSP indexing size limit; skipping parse"
             );
             parse_diagnostics.push((None, Self::oversized_document_message(text.len())));
-            ParsedText::from_source(text.into_boxed_str())
+            ParsedText::from_source(text)
         } else {
             match parse(&text, options) {
                 Ok(mut parse_result) => {
@@ -793,23 +781,21 @@ impl Workspace {
                             &parse_result,
                         ));
                     }
-                    // Drain warnings into LSP diagnostics before handing the
-                    // (warning-free) `ParseResult` to `ParsedText`, which will
-                    // hold it behind a `Mutex`.
+                    // Keep the diagnostics separate from the shared parse.
                     for warning in parse_result.take_warnings() {
                         parse_diagnostics.push((
                             warning.source_location().cloned(),
                             diagnostics::warning_message(&warning),
                         ));
                     }
-                    ParsedText::from_parsed(text.clone().into_boxed_str(), parse_result)
+                    ParsedText::from_parsed(text, parse_result)
                 }
                 Err(error) => {
                     parse_diagnostics.push((
                         error.location().cloned(),
                         diagnostics::error_message(&error),
                     ));
-                    ParsedText::from_source(text.into_boxed_str())
+                    ParsedText::from_source(text)
                 }
             }
         };
@@ -828,6 +814,8 @@ impl Workspace {
 
         DocumentState {
             parsed,
+            #[cfg(feature = "preview-pdf")]
+            pdf_mode: None,
             version,
             diagnostics: Vec::new(),
             included_diagnostics: HashMap::new(),
@@ -1030,7 +1018,6 @@ mod tests {
                 .and_then(|value| value.text()),
             Some("html5")
         );
-        drop(ast);
         assert!(document.anchors.contains_key("html-only"));
         assert!(!document.anchors.contains_key("pdf-only"));
         assert_eq!(
@@ -1071,7 +1058,6 @@ mod tests {
             Some("pdf")
         );
         assert!(ast.document().attributes().contains("title-page"));
-        drop(ast);
         assert!(document.anchors.contains_key("pdf-or-docbook"));
         assert!(
             document

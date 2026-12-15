@@ -84,15 +84,16 @@ impl AnalysisBackend {
     )]
     fn parser_options(self, mode: CompatibilityMode) -> Options {
         let (backend_profile, doctype) = self.profile();
+        let mut builder = Options::builder()
+            .with_compatibility_mode(mode)
+            .with_safe_mode(acdc_parser::SafeMode::Server)
+            .with_include_loader(acdc_parser::IncludeLoader::Disabled);
+        if self == Self::Pdf {
+            // Match the PDF preview's explicit ban on remote reads.
+            builder = builder.with_attribute("allow-uri-read", false);
+        }
         backend_profile
-            .apply(
-                Options::builder()
-                    .with_compatibility_mode(mode)
-                    .with_safe_mode(acdc_parser::SafeMode::Server)
-                    .with_include_loader(acdc_parser::IncludeLoader::Disabled),
-                doctype,
-                false,
-            )
+            .apply(builder, doctype, false)
             .build()
             .expect("built-in backend profile must be valid")
     }

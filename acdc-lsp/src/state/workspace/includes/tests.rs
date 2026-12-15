@@ -336,6 +336,50 @@ fn attributes_optional_targets_and_inactive_includes_use_parser_policy() -> Test
 }
 
 #[test]
+#[cfg(feature = "preview-pdf")]
+fn pdf_preview_reparses_after_an_include_attempt_or_settings_change() -> TestResult {
+    use crate::config::{AnalysisBackend, ServerOptions};
+
+    let project = Project::new()?;
+    let workspace = Workspace::new();
+    let book = project.uri("book.adoc")?;
+    let mut settings = ServerOptions {
+        backend: AnalysisBackend::Pdf,
+        compatibility_mode: acdc_parser::CompatibilityMode::Asciidoctor,
+    };
+    workspace.initialize_analysis(settings, Vec::new());
+    let source = "= Book\n\ninclude::chapter.adoc[opts=optional]\n";
+    workspace.update_document(book.clone(), source.to_owned(), 1);
+    assert!(
+        workspace
+            .preview_input(book.clone(), false)?
+            .pdf_parse
+            .is_none()
+    );
+    project.write("chapter.adoc", "== New chapter\n")?;
+    workspace.update_document(book.clone(), source.to_owned(), 2);
+    assert!(has_anchor(&workspace, &book, "_new_chapter"));
+    assert!(
+        workspace
+            .preview_input(book.clone(), false)?
+            .pdf_parse
+            .is_none()
+    );
+
+    workspace.update_document(book.clone(), "No includes.".to_owned(), 3);
+    assert!(
+        workspace
+            .preview_input(book.clone(), false)?
+            .pdf_parse
+            .is_some()
+    );
+    settings.compatibility_mode = acdc_parser::CompatibilityMode::Draft;
+    workspace.initialize_analysis(settings, Vec::new());
+    assert!(workspace.preview_input(book, false)?.pdf_parse.is_none());
+    Ok(())
+}
+
+#[test]
 fn non_file_documents_keep_includes_disabled() -> TestResult {
     let workspace = Workspace::new();
     let uri: Uri = "untitled:book".parse()?;

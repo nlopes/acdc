@@ -21,8 +21,7 @@ pub(crate) fn prepare_rename(
     position: Position,
 ) -> Option<PrepareRenameResponse> {
     let source_position = position_to_scalar_position(doc.text(), position)?;
-    let ast_guard = doc.ast()?;
-    let ast = ast_guard.document();
+    let ast = doc.ast()?.document();
 
     // Check if cursor is on an xref
     if let Some((target, xref_loc)) = super::hover::find_xref_at_position(ast, &source_position)
@@ -63,8 +62,7 @@ pub(crate) fn compute_rename(
     new_name: &str,
 ) -> Option<WorkspaceEdit> {
     let source_position = position_to_scalar_position(doc.text(), position)?;
-    let ast_guard = doc.ast()?;
-    let ast = ast_guard.document();
+    let ast = doc.ast()?.document();
 
     // Find the target ID (from either xref or anchor)
     let target_id =
@@ -76,7 +74,6 @@ pub(crate) fn compute_rename(
                 .id
                 .to_owned()
         };
-    drop(ast_guard);
 
     let mut changes: HashMap<Uri, Vec<TextEdit>> = HashMap::new();
 

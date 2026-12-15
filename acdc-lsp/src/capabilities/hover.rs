@@ -25,8 +25,7 @@ pub(crate) fn compute_hover(
     position: Position,
 ) -> Option<Hover> {
     let position = position_to_scalar_position(doc.text(), position)?;
-    let ast_guard = doc.ast()?;
-    let ast = ast_guard.document();
+    let ast = doc.ast()?.document();
 
     // Check for xref at this position
     if let Some((target, xref_loc)) = find_xref_at_position(ast, &position) {
