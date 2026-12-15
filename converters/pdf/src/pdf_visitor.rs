@@ -690,9 +690,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
             self.writer.write_raw_markup("]\n");
         }
 
-        self.writer.write_raw_markup(
-            "#let _acdc_toc_entry(target, depth, body) = context {\n  link(\n    target,\n    pad(\n      left: depth * 1.25em,\n      grid(\n        columns: (auto, 1fr, auto),\n        column-gutter: 0.5em,\n        body,\n        repeat[.],\n        counter(page).display(at: target),\n      ),\n    ),\n  )\n}\n",
-        );
+        self.writer.write_raw_markup(include_str!("toc.typ"));
 
         let document = self.document;
         let numbers = number_prefixes(
@@ -744,12 +742,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
                 }
                 level => level,
             };
-            let _ = write!(self.writer, "#_acdc_toc_entry(<{label}>, {depth}, [");
-            if let Some(number) = number {
-                self.write_text_expr(&number);
-            }
-            self.write_title_copy(traversal, entry.title())?;
-            self.writer.write_raw_markup("])\n");
+            self.write_toc_entry(traversal, &label, depth, number.as_deref(), entry.title())?;
             first_label.get_or_insert(label);
             visible_entries += 1;
         }
@@ -763,6 +756,40 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         if placement == "auto" && self.page_numbering.plan.starts_after_toc() {
             self.page_numbering.start_arabic(&mut self.writer);
         }
+        Ok(())
+    }
+
+    fn write_toc_entry(
+        &mut self,
+        traversal: &mut TraversalContext<'a>,
+        label: &str,
+        depth: u8,
+        number: Option<&str>,
+        title: Option<ContentRef<'_>>,
+    ) -> Result<(), Error> {
+        let _ = write!(self.writer, "#_acdc_toc_entry(<{label}>, {depth}, [");
+        if let Some(number) = number {
+            self.write_text_expr(number);
+        }
+        self.write_title_copy(traversal, title)?;
+        // Only measure plain titles. Rich content can carry links, notes,
+        // and other elements that need the full grid layout.
+        let simple = title.is_some_and(|title| {
+            title.inlines().all(|node| {
+                matches!(
+                    node.kind(),
+                    InlineKind::Plain(_)
+                        | InlineKind::Symbol(_)
+                        | InlineKind::CharacterReference(_)
+                        | InlineKind::StandaloneCurvedApostrophe(_)
+                )
+            })
+        });
+        self.writer.write_raw_markup(if simple {
+            "])\n"
+        } else {
+            "], simple: false)\n"
+        });
         Ok(())
     }
 
