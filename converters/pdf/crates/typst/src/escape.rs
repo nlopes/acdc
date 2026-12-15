@@ -78,6 +78,15 @@ fn ordered_marker_index(chars: &[char]) -> Option<usize> {
 /// Escape text for inclusion inside a Typst string literal (`"…"`), used for
 /// paths, raw code content, and language tags.
 pub(crate) fn escape_string(out: &mut String, text: &str) {
+    // The only non-ASCII controls (U+0080..U+009F) start with 0xC2
+    // in UTF-8. Leave those to the character loop, along with escapes.
+    if !text
+        .bytes()
+        .any(|b| b.is_ascii_control() || matches!(b, b'\\' | b'"' | 0xc2))
+    {
+        out.push_str(text);
+        return;
+    }
     for ch in text.chars() {
         match ch {
             '\\' => out.push_str("\\\\"),
@@ -180,6 +189,16 @@ mod tests {
         assert_eq!(string("del\u{7f}c1\u{85}"), "del\\u{7f}c1\\u{85}");
         // Backticks and markup chars are NOT special inside a string literal.
         assert_eq!(string("`#*_"), "`#*_");
+    }
+
+    #[test]
+    fn string_literal_checks_c1_controls_between_ordinary_unicode() {
+        assert_eq!(string("€中文🦀\u{a0}"), "€中文🦀\u{a0}");
+        for ch in '\u{80}'..='\u{9f}' {
+            let text = format!("é{ch}🦀");
+            let expected = format!("é\\u{{{:x}}}🦀", u32::from(ch));
+            assert_eq!(string(&text), expected);
+        }
     }
 
     #[test]

@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Generating Typst source for long runs of ordinary text takes less time.
+  Control characters are still escaped in string literals.
+
 - Generated documents omit unused styles and helpers. Callers writing their
   own Typst can still request the complete preamble.
 
