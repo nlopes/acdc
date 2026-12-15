@@ -3901,6 +3901,51 @@ fn toc_links_reach_sections_without_ids() -> Result<(), Error> {
 }
 
 #[test]
+fn toc_keeps_page_numbers_at_the_edge_with_bidirectional_titles() -> Result<(), Error> {
+    let source = "= Guide\n:toc:\n:sectnums:\n\n== שלום\n\nBody.\n\n<<<\n\n== Second\n\nBody.\n";
+    let parsed = parse(source, &Options::default())?;
+    let (pdf, warnings) = render_document_with_warnings(parsed.document())?;
+    // The bundled fonts lack Hebrew glyphs. The text still determines direction.
+    assert_missing_glyph_codes(&warnings, &["U+05E9", "U+05DC", "U+05D5", "U+05DD"]);
+    assert_eq!(internal_link_pages(&pdf, 1)?, [2, 3]);
+    let (first, _) = text_origin(&pdf, 1, "2")?;
+    let (second, _) = text_origin(&pdf, 1, "3")?;
+    assert!((first - second).abs() < 1.0, "{first} vs {second}");
+    Ok(())
+}
+
+#[test]
+fn toc_marks_only_the_dots_as_decoration_in_a_short_entry() -> Result<(), Error> {
+    let mut pdf = render_input("= Guide\n:toc:\n\n== Install\n\nBody.\n")?;
+    assert_eq!(internal_link_pages(&pdf, 1)?, [2]);
+    assert!(pdf.extract_text(&[1])?.contains("..."));
+
+    // Read the text again without artifacts, as a tagged PDF reader would.
+    let page = *pdf.get_pages().get(&1).ok_or("missing contents page")?;
+    let mut content = pdf.get_and_decode_page_content(page)?;
+    let mut artifacts = Vec::new();
+    content.operations.retain(|op| {
+        match op.operator.as_str() {
+            "BMC" | "BDC" => artifacts.push(matches!(
+                op.operands.first(),
+                Some(Object::Name(name)) if name == b"Artifact"
+            )),
+            "EMC" => {
+                artifacts.pop();
+            }
+            "Tj" | "TJ" => return !artifacts.contains(&true),
+            _ => {}
+        }
+        true
+    });
+    pdf.change_page_content(page, content.encode()?)?;
+    let text = pdf.extract_text(&[1])?;
+    assert!(text.contains("Install") && text.contains('2'), "{text}");
+    assert!(!text.contains("..."), "{text}");
+    Ok(())
+}
+
+#[test]
 fn multipage_toc_links_follow_final_pagination() -> Result<(), Error> {
     const SECTIONS: u32 = 32;
     let wrapped = "A long heading with *formatted words* that wrap across several lines ".repeat(3);
