@@ -20,7 +20,7 @@ use acdc_parser::{
 
 use crossterm::{
     QueueableCommand,
-    style::{Attribute, Color, Print, PrintStyledContent, SetAttribute, Stylize},
+    style::{Attribute, Color, Print, PrintStyledContent, SetAttribute, Stylize, style},
 };
 
 use crate::{Converter, Error, IndexCatalogRelationship, IndexTermEntry, IndexTermLabel};
@@ -673,7 +673,7 @@ impl<'a, W: Write> crate::TerminalVisitor<'a, '_, W> {
                 // Render footnote as superscript number in terminal
                 // For terminal output, we'll show [n] format since true superscript is limited
                 self.writer.queue(PrintStyledContent(
-                    format!("[{}]", footnote.number()).cyan().bold(),
+                    style(format_args!("[{}]", footnote.number())).cyan().bold(),
                 ))?;
             }
             InlineKind::Button(b) => self.render_button(traversal, b)?,

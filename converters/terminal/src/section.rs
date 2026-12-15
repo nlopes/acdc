@@ -13,7 +13,7 @@ use acdc_parser::{
 };
 use crossterm::{
     QueueableCommand,
-    style::{PrintStyledContent, Stylize},
+    style::{PrintStyledContent, Stylize, style},
 };
 
 use crate::TerminalVisitor;
@@ -52,7 +52,8 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         });
 
         let raw_title = crate::extract_heading_content(section.title(), converter.references);
-        let title = format!("{prefix}{raw_title}");
+        let title = format_args!("{prefix}{raw_title}");
+        let title = style(title);
 
         let tw = converter.terminal_width();
         let w = self.writer_mut();
@@ -63,7 +64,7 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
                 // Level 0/1: Full-width rule above, bold title, rule below
                 let color = converter.appearance.colors.section_h1;
                 let rule = "━".repeat(tw);
-                w.queue(PrintStyledContent(rule.clone().with(color)))?;
+                w.queue(PrintStyledContent(rule.as_str().with(color)))?;
                 writeln!(w)?;
                 w.queue(PrintStyledContent(title.bold().with(color)))?;
                 writeln!(w)?;
