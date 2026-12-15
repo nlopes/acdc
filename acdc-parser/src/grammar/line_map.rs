@@ -102,13 +102,30 @@ impl LineMap {
         clippy::indexing_slicing,
         reason = "chunks cover every byte and the end position"
     )]
-    pub(crate) fn for_compact(input: &str) -> Self {
-        if input.len() < 256 || input.len() >= u32::MAX as usize {
+    pub(crate) fn for_document(input: &str) -> Self {
+        if input.len() >= u32::MAX as usize || (input.len() < 256 && !input.contains('\n')) {
             return Self::new(input);
         }
         let ascii = input.is_ascii();
         let newlines = memchr::memchr_iter(b'\n', input.as_bytes()).count();
-        if !ascii || newlines <= input.len() / 16 {
+        // Small ASCII documents can share the line index without first
+        // allocating a growable buffer of offsets.
+        if ascii && newlines < 16 {
+            let mut starts = [0; 16];
+            for (slot, i) in starts[1..]
+                .iter_mut()
+                .zip(memchr::memchr_iter(b'\n', input.as_bytes()))
+            {
+                *slot = u32::try_from(i + 1).unwrap_or_default();
+            }
+            return Self {
+                line_starts: Starts::Shared(Arc::from(&starts[..=newlines])),
+                line_is_ascii: Vec::new(),
+                last_line: Cell::new(None),
+                dense: None,
+            };
+        }
+        if input.len() < 256 || !ascii || newlines <= input.len() / 16 {
             let mut starts = Vec::with_capacity(newlines + 1);
             let mut flags = Vec::new();
             starts.push(0);
@@ -200,13 +217,13 @@ impl LineMap {
         }
     }
 
-    /// Share the document's line starts with compact rows. Only
-    /// documents whose byte offsets fit in u32 reach the compact builder.
+    /// Share line starts with the finished document. All offsets
+    /// have been checked to fit in `u32` before construction.
     #[expect(
         clippy::cast_possible_truncation,
         reason = "input length checked before construction"
     )]
-    pub(crate) fn compact_starts(&self) -> Arc<[u32]> {
+    pub(crate) fn shared_starts(&self) -> Arc<[u32]> {
         match &self.line_starts {
             Starts::Single => Arc::from([0]),
             Starts::Shared(starts) => Arc::clone(starts),

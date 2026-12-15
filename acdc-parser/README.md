@@ -90,17 +90,10 @@ are both `Send + Sync`. Share either in an `Arc` for concurrent reads.
 Keep an `ExtensionParseResult` on its original thread until `finish()` returns
 the shareable `ParseResult`.
 
-The parser now builds compact documents by default. Keep using `parse()`,
-`parse_file()` or `parse_from_reader()` and the same converters. The result
-owns its source. Reading text and positions again does not build up a cache.
-To use the previous storage, pass
-`Options::builder().with_compact_document(false).build()?`.
-
-Savings depend on the input. Short paragraphs, formatting spans and simple
-list items benefit most. Small documents, tables and nested lists can keep
-their original storage. Extension sessions stay editable until `finish()`.
-Compacting a finished session or calling `parsed.into_compact()` on a result
-that uses the previous storage can temporarily increase peak memory.
+The result of `parse()`, `parse_file()` or `parse_from_reader()` owns its
+source. The parser stores ordinary paragraphs, formatting and simple list
+items as it reads them. Reading text and positions again does not build up
+a cache. Extension sessions remain editable until `finish()`.
 Checked ASG export and conversion that expands deferred labels or inline
 macros can still build a temporary copy.
 

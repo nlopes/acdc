@@ -122,11 +122,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Document parsing uses compact storage by default. Documents with many
-  short paragraphs, formatting spans, non-ASCII text or simple list items
-  can use less memory during parsing and while you keep the result. The read
-  API and converters work as before. Use `with_compact_document(false)` to select
-  the previous storage. You can still call `parsed.into_compact()` later.
+- Documents with many short paragraphs, formatting spans, non-ASCII text or
+  simple list items can use less memory during parsing and while you keep the
+  result. The read API and converters work as before.
 - Parsing short paragraphs, hyphenated prose and tables with simple cells
   is faster. Documents with many headings use less memory for the table of
   contents and cross-references.

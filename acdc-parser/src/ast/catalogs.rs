@@ -2,8 +2,8 @@ use std::{borrow::Cow, collections::HashMap, iter::FusedIterator};
 
 use crate::{
     ReferenceTarget, SectionKind, TocEntry,
-    compact::{Heading, Packed},
     model::SectionOccurrence,
+    storage::{Heading, Packed},
 };
 
 use super::{CaptionRef, ContentRef, DocumentRef, SectionRef};
@@ -30,7 +30,7 @@ pub struct TocEntryRef<'doc> {
 #[derive(Clone, Copy, Debug)]
 enum Entry<'doc> {
     Stored(&'doc TocEntry<'doc>),
-    Section(&'doc crate::compact::SectionRow<'doc>, &'doc Packed<'doc>),
+    Section(&'doc crate::storage::SectionRow<'doc>, &'doc Packed<'doc>),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -387,7 +387,7 @@ impl<'doc> TocEntryRef<'doc> {
             Entry::Section(row, store) => row.plain_title.map_or_else(
                 || row.record.title.content(),
                 |span| {
-                    Some(ContentRef::short(crate::compact::Tokens::plain(
+                    Some(ContentRef::short(crate::storage::Tokens::plain(
                         store, span,
                     )))
                 },

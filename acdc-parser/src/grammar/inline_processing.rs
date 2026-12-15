@@ -412,7 +412,7 @@ fn parse_processed_inlines<'a>(
 pub(super) fn line_tokens(
     state: &ParserState<'_>,
     text: &str,
-) -> Option<Vec<crate::compact::Token>> {
+) -> Option<Vec<crate::storage::Token>> {
     if plain_text(text) {
         return Some(Vec::new());
     }
@@ -455,7 +455,7 @@ pub(super) fn short_inlines<'a>(
     state: &ParserState<'a>,
     metadata: &BlockParsingMetadata<'_>,
     text: &'a str,
-) -> Option<Vec<crate::compact::Token>> {
+) -> Option<Vec<crate::storage::Token>> {
     if plain_text(text) {
         return Some(Vec::new());
     }

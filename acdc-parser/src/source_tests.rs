@@ -230,7 +230,6 @@ fn source_driver_preserves_selected_include_origins_and_nested_base_directory() 
         "= Entry\n\ninclude::parts/outer.adoc[tag=selected,indent=0,leveloffset=+1]\n\nAfter.";
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let prepared = Options::builder()
-            .with_compact_document(false)
             .with_compatibility_mode(mode)
             .with_safe_mode(SafeMode::Safe)
             .with_include_loader(IncludeLoader::System)
@@ -259,7 +258,10 @@ fn source_driver_preserves_selected_include_origins_and_nested_base_directory() 
             crate::timing::ProcessorTimer::default(),
         )?;
         assert_eq!(actual.preprocessed_source(), expected.preprocessed_source());
-        assert_eq!(actual.document_storage(), expected.document_storage());
+        assert_eq!(
+            actual.document_storage(),
+            &crate::Document::from(expected.document())
+        );
         assert_eq!(actual.warnings(), expected.warnings());
         assert!(
             actual.warnings().iter().any(|warning| matches!(
@@ -299,10 +301,7 @@ fn nested_list_id_keeps_its_authored_position_in_a_compound_body() -> TestResult
 }
 
 pub(crate) fn assert_equivalent(input: &str, mode: CompatibilityMode) -> TestResult {
-    let options = Options::builder()
-        .with_compact_document(false)
-        .with_compatibility_mode(mode)
-        .build()?;
+    let options = Options::builder().with_compatibility_mode(mode).build()?;
     for input in [
         input.to_owned(),
         format!("ifdef::source-driver-disabled[]\nremoved\nendif::[]\n{input}"),
@@ -323,7 +322,7 @@ pub(crate) fn assert_equivalent(input: &str, mode: CompatibilityMode) -> TestRes
             warnings,
             crate::timing::ProcessorTimer::default(),
         )?;
-        let actual = crate::parse_ordered_source(
+        let mut actual = crate::parse_ordered_source(
             &input,
             prepared,
             None,
@@ -336,12 +335,17 @@ pub(crate) fn assert_equivalent(input: &str, mode: CompatibilityMode) -> TestRes
             expected.preprocessed_source(),
             "{mode:?}"
         );
+        // The ordered driver returns the editable tree. Compare both after
+        // finalization, including fields omitted from serialized documents.
+        actual.finish_edits();
+        let ordered = crate::Document::from(actual.document());
+        let ordinary = crate::Document::from(expected.document());
         assert!(
-            actual.document_storage() == expected.document_storage(),
+            ordered == ordinary,
             "{mode:?}: {}",
             difference(
-                &serde_json::to_value(actual.document_storage())?,
-                &serde_json::to_value(expected.document_storage())?,
+                &serde_json::to_value(&ordered)?,
+                &serde_json::to_value(&ordinary)?,
                 "document"
             )
             .unwrap_or_else(|| "unserialized document state differs".into())

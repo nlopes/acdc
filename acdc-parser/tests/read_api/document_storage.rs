@@ -7,6 +7,8 @@ use acdc_parser::{
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
+// Compare direct parsing with an empty registry, which keeps the document
+// editable until the session ends and exercises a separate construction path.
 fn compare(before: DocumentRef<'_>, after: DocumentRef<'_>) -> TestResult {
     assert_eq!(serde_json::to_vec(&before)?, serde_json::to_vec(&after)?);
     for kind in [
@@ -102,11 +104,11 @@ fn compare(before: DocumentRef<'_>, after: DocumentRef<'_>) -> TestResult {
 }
 
 #[test]
-fn compact_preserves_the_public_tree() -> TestResult {
+fn preserves_the_public_tree() -> TestResult {
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder()
             .with_compatibility_mode(mode)
-            .with_compact_document(false)
+            .with_extension_registry(Registry::default())
             .build()?;
         for source in [
             "",
@@ -139,10 +141,6 @@ fn compact_preserves_the_public_tree() -> TestResult {
             "Text.\n\nifdef::missing[]\nRemoved.\nendif::[]\n\nAfter *remapping*.\n",
         ] {
             let original = parse(source, &options)?;
-            let packed = parse(source, &options)?.into_compact().into_compact();
-            assert_eq!(original.warnings(), packed.warnings());
-            assert_eq!(original.preprocessed_source(), packed.preprocessed_source());
-            compare(original.document(), packed.document())?;
             let direct = parse(
                 source,
                 &Options::builder().with_compatibility_mode(mode).build()?,
@@ -156,7 +154,7 @@ fn compact_preserves_the_public_tree() -> TestResult {
 }
 
 #[test]
-fn compact_preserves_character_columns_and_plain_line_boundaries() -> TestResult {
+fn preserves_character_columns_and_plain_line_boundaries() -> TestResult {
     // Split a multibyte character across a 256-byte checkpoint. Exercise
     // both short and long lines, including a non-ASCII final character.
     let mut source = format!("{}🌍 *café* {}終\n\n", "a".repeat(255), "β".repeat(300));
@@ -168,19 +166,17 @@ fn compact_preserves_character_columns_and_plain_line_boundaries() -> TestResult
         let native = parse(&source, &options)?;
         let regular = options
             .into_builder()
-            .with_compact_document(false)
+            .with_extension_registry(Registry::default())
             .build()?;
         let original = parse(&source, &regular)?;
         assert_eq!(original.warnings(), native.warnings());
         compare(original.document(), native.document())?;
-        let packed = parse(&source, &regular)?.into_compact();
-        compare(original.document(), packed.document())?;
     }
     Ok(())
 }
 
 #[test]
-fn compact_preserves_included_source_positions() -> TestResult {
+fn preserves_included_source_positions() -> TestResult {
     let dir = tempfile::tempdir()?;
     let main = dir.path().join("main.adoc");
     std::fs::write(
@@ -189,18 +185,19 @@ fn compact_preserves_included_source_positions() -> TestResult {
     )?;
     std::fs::write(dir.path().join("part.adoc"), "Café *after*.\n")?;
     let options = Options::builder()
-        .with_compact_document(false)
+        .with_extension_registry(Registry::default())
         .with_safe_mode(SafeMode::Unsafe)
         .build()?;
     let regular = parse_file(&main, &options)?;
-    let compact = parse_file(&main, &options)?.into_compact();
-    compare(regular.document(), compact.document())?;
     let direct = parse_file(
         &main,
-        &options.into_builder().with_compact_document(true).build()?,
+        &options
+            .into_builder()
+            .with_extension_registry(None)
+            .build()?,
     )?;
     compare(regular.document(), direct.document())?;
-    let last = compact
+    let last = direct
         .document()
         .blocks()
         .last()
@@ -217,7 +214,7 @@ fn compact_preserves_included_source_positions() -> TestResult {
 }
 
 #[test]
-fn compact_reads_are_shareable() -> TestResult {
+fn reads_are_shareable() -> TestResult {
     fn read(result: &ParseResult) -> Result<(), &'static str> {
         let mut blocks = result.document().blocks();
         let BlockKind::Section(section) = blocks.next().ok_or("missing node")?.kind() else {
@@ -275,43 +272,34 @@ fn compact_reads_are_shareable() -> TestResult {
         ));
         Ok(())
     }
-    let parsed = parse("== Section\n\n*first* (C)\n", &Options::default())?.into_compact();
-    let direct = parse(
-        "== Section\n\n*first* (C)\n",
-        &Options::builder().with_compact_document(true).build()?,
-    )?;
-    for parsed in [parsed, direct] {
-        std::thread::scope(|scope| {
-            let worker = scope.spawn(|| read(&parsed));
-            assert_eq!(read(&parsed), Ok(()));
-            assert_eq!(worker.join().ok(), Some(Ok(())));
-        });
-    }
+    let parsed = parse("== Section\n\n*first* (C)\n", &Options::default())?;
+    std::thread::scope(|scope| {
+        let worker = scope.spawn(|| read(&parsed));
+        assert_eq!(read(&parsed), Ok(()));
+        assert_eq!(worker.join().ok(), Some(Ok(())));
+    });
     Ok(())
 }
 
 #[cfg(feature = "asg")]
 #[test]
-fn compact_exports_both_profiles() -> TestResult {
+fn exports_both_profiles() -> TestResult {
     use acdc_parser::asg::{self, Profile};
 
     let source = "== Section\n\nA *bold* word.\n\nAnother paragraph.\n\n. First\n. *Second*\n\n* More\n* Items\n";
-    let editable = Options::builder().with_compact_document(false).build()?;
+    let editable = Options::builder()
+        .with_extension_registry(Registry::default())
+        .build()?;
     let regular = parse(source, &editable)?;
-    let compact = parse(source, &editable)?.into_compact();
-    let direct = parse(
-        source,
-        &Options::builder().with_compact_document(true).build()?,
-    )?;
+    let direct = parse(source, &Options::default())?;
     for profile in [Profile::Upstream, Profile::Acdc] {
         let export =
             |parsed: &ParseResult| asg::export_document_with_profile(parsed.document(), profile);
-        assert_eq!(export(&regular)?, export(&compact)?);
         assert_eq!(export(&regular)?, export(&direct)?);
         for (a, b) in regular
             .document()
             .content_occurrences()
-            .zip(compact.document().content_occurrences())
+            .zip(direct.document().content_occurrences())
         {
             assert_eq!(
                 asg::export_inlines_with_profile(a.content(), profile)?,
@@ -324,15 +312,15 @@ fn compact_exports_both_profiles() -> TestResult {
 
 #[cfg(feature = "asg")]
 #[test]
-fn compact_cells_preserve_asg_blocks() -> TestResult {
+fn cells_preserve_asg_blocks() -> TestResult {
     use acdc_parser::asg::{self, Profile};
 
     let source = "[cols=\"1,1\"]\n|===\n|_one_ |*two*\n|é |three\n|===\n\n[cols=\"1,1,1\"]\n|===\n|plain |*bold* l|*literal*\n|two *words* |x _y_ |a *b* c\n|é |x\\|y a|Nested\n|===\n";
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
-        let export = |compact| -> Result<_, Box<dyn std::error::Error>> {
+        let export = |registry: Option<Registry>| -> Result<_, Box<dyn std::error::Error>> {
             let options = Options::builder()
                 .with_compatibility_mode(mode)
-                .with_compact_document(compact)
+                .with_extension_registry(registry)
                 .build()?;
             let parsed = parse(source, &options)?;
             Ok(asg::export_document_with_profile(
@@ -340,26 +328,24 @@ fn compact_cells_preserve_asg_blocks() -> TestResult {
                 Profile::Acdc,
             )?)
         };
-        assert_eq!(export(false)?, export(true)?);
+        assert_eq!(export(None)?, export(Some(Registry::default()))?);
     }
     Ok(())
 }
 
 #[test]
-fn compact_preserves_interleaved_blocks_and_diagnostics() -> TestResult {
+fn preserves_interleaved_blocks_and_diagnostics() -> TestResult {
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder()
             .with_compatibility_mode(mode)
-            .with_compact_document(false)
+            .with_extension_registry(Registry::default())
             .with_unknown_block_macro_warnings(true)
             .build()?;
         let direct = options
             .clone()
             .into_builder()
-            .with_compact_document(true)
+            .with_extension_registry(None)
             .build()?;
-        assert!(!options.compact_document());
-        assert!(direct.compact_document());
         for source in [
             "Preamble.\n\n=== Deep\n\nSimple *text*.\n\n==== Child\n\nLater.\n",
             "// before\n\n= Title\n\nabc\n\ncustom::thing[]\n\nxyz\n\n== Section\n\ncustom::next[]",
@@ -382,16 +368,16 @@ fn compact_preserves_interleaved_blocks_and_diagnostics() -> TestResult {
 }
 
 #[test]
-fn compact_short_runs_keep_positions_and_double_ended_reads() -> TestResult {
+fn short_runs_keep_positions_and_double_ended_reads() -> TestResult {
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder()
             .with_compatibility_mode(mode)
-            .with_compact_document(false)
+            .with_extension_registry(Registry::default())
             .build()?;
         let direct = options
             .clone()
             .into_builder()
-            .with_compact_document(true)
+            .with_extension_registry(None)
             .build()?;
         for source in [
             "a\n\nbcd\n\nxx\n\n\nmore\n\n=== Child\n\ny\n\nzz\n\n== Next\n\nend".to_owned(),
@@ -424,7 +410,7 @@ fn compact_short_runs_keep_positions_and_double_ended_reads() -> TestResult {
                     };
                     assert_eq!(
                         l.ok_or("original")?.location(),
-                        r.ok_or("compact")?.location()
+                        r.ok_or("direct")?.location()
                     );
                 }
                 assert!(right.next().is_none());
@@ -436,7 +422,7 @@ fn compact_short_runs_keep_positions_and_double_ended_reads() -> TestResult {
 }
 
 #[test]
-fn compact_after_extension_session() -> TestResult {
+fn after_extension_session() -> TestResult {
     let mut registry = Registry::builder();
     registry.register(BlockStyle::raw(
         "replace",
@@ -444,40 +430,33 @@ fn compact_after_extension_session() -> TestResult {
         |_: RawBlockInput<'_>| Ok(Some(BlockBuilder::paragraph("Replaced."))),
     ))?;
     let normal = Options::builder()
-        .with_compact_document(false)
         .with_extension_registry(registry.build())
-        .build()?;
-    let direct = normal
-        .clone()
-        .into_builder()
-        .with_compact_document(true)
         .build()?;
     let source = "First\n\n[replace]\n----\nbody\n----\n\nLast *one*\n";
     let regular = parse(source, &normal)?;
-    let compact = parse(source, &direct)?;
-    let session = direct
+    let session = normal
         .extension_registry()
         .ok_or("missing registry")?
-        .start_session(source, &direct)?;
-    compare(regular.document(), session.finish()?.document())?;
-    compare(regular.document(), compact.document())?;
-    assert_eq!(regular.warnings(), compact.warnings());
-    assert!(serde_json::to_string(&compact.document())?.contains("Replaced."));
+        .start_session(source, &normal)?;
+    let finished = session.finish()?;
+    compare(regular.document(), finished.document())?;
+    assert_eq!(regular.warnings(), finished.warnings());
+    assert!(serde_json::to_string(&finished.document())?.contains("Replaced."));
     Ok(())
 }
 
 #[test]
-fn compact_respects_nesting_limits() -> TestResult {
+fn respects_nesting_limits() -> TestResult {
     for limit in 1..=3 {
         let options = Options::builder()
-            .with_compact_document(false)
+            .with_extension_registry(Registry::default())
             .with_max_inline_depth(limit)
             .with_max_block_depth(limit)
             .build()?;
         let direct = options
             .clone()
             .into_builder()
-            .with_compact_document(true)
+            .with_extension_registry(None)
             .build()?;
         for source in [
             "Text *bold* and _italic_",
@@ -500,21 +479,18 @@ fn compact_respects_nesting_limits() -> TestResult {
 }
 
 #[test]
-fn compact_is_native_for_all_document_inputs() -> TestResult {
+fn strings_and_readers_agree_with_finished_sessions() -> TestResult {
     use acdc_parser::parse_from_reader;
     let native = Options::default();
-    assert!(native.compact_document());
-    assert!(Options::builder().build()?.compact_document());
     let editable = native
         .clone()
         .into_builder()
-        .with_compact_document(false)
+        .with_extension_registry(Registry::default())
         .build()?;
-    assert!(!editable.compact_document());
     let text = "= Book\n:sectnums:\n\nSee <<a>> and <<missing>> in *bold*.\n\n[#a]\n== *One*\n\nBefore footnote:[A *note*.] after <<a>>.\n\nA [[id]] target and <<id>>.\n";
     let regular = parse(text, &editable)?;
     let from_string = parse(text, &native)?;
-    let from_reader = parse_from_reader(text.as_bytes(), &native)?.into_compact();
+    let from_reader = parse_from_reader(text.as_bytes(), &native)?;
     for doc in [&from_string, &from_reader] {
         assert_eq!(doc.warnings(), regular.warnings());
         compare(regular.document(), doc.document())?;
@@ -523,7 +499,7 @@ fn compact_is_native_for_all_document_inputs() -> TestResult {
 }
 
 #[test]
-fn compact_across_nested_and_indented_sources() -> TestResult {
+fn across_nested_and_indented_sources() -> TestResult {
     let dir = tempfile::tempdir()?;
     let root = dir.path().join("main.adoc");
     std::fs::write(&root, "= Doc\n\nOne\n\ninclude::a.adoc[]\n\nLast *one*\n")?;
@@ -545,7 +521,7 @@ fn compact_across_nested_and_indented_sources() -> TestResult {
             &root,
             &options
                 .into_builder()
-                .with_compact_document(false)
+                .with_extension_registry(Registry::default())
                 .build()?,
         )?;
         compare(regular.document(), native.document())?;
@@ -555,14 +531,16 @@ fn compact_across_nested_and_indented_sources() -> TestResult {
 }
 
 #[test]
-fn compact_inline_windows_agree_in_both_directions() -> TestResult {
+fn inline_windows_agree_in_both_directions() -> TestResult {
     for source in [
         "Some *short* and _simple_ text.",
         "A *longer than sixteen* span and <<label>> with **nested _style_**.",
         "A *bold* word with #色# and *café*.",
     ] {
-        for compact in [true, false] {
-            let options = Options::builder().with_compact_document(compact).build()?;
+        for registry in [None, Some(Registry::default())] {
+            let options = Options::builder()
+                .with_extension_registry(registry)
+                .build()?;
             let parsed = parse(source, &options)?;
             let BlockKind::Paragraph(p) =
                 parsed.document().blocks().next().ok_or("paragraph")?.kind()

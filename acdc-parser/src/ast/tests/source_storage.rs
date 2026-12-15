@@ -1,4 +1,4 @@
-use crate::{Block, Listing, Options, Paragraph, ParseResult, parse};
+use crate::{Block, Listing, Options, Paragraph, ParseResult, editable::parse};
 use std::error::Error;
 type TestResult = Result<(), Box<dyn Error>>;
 

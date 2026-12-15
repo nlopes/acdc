@@ -286,7 +286,7 @@ pub(super) fn parse_table_block_impl<'input>(
     params: &TableParseParams<'_>,
     state: &mut ParserState<'input>,
     block_metadata: &BlockParsingMetadata<'input>,
-    direct: Option<&crate::compact::Direct<'input>>,
+    direct: Option<&crate::storage::Direct<'input>>,
 ) -> Result<Block<'input>, Error> {
     parse_table_with_cells(params, state, block_metadata, &mut NativeCells(direct))
 }
@@ -314,7 +314,7 @@ struct RowDestination {
     row: usize,
 }
 
-struct NativeCells<'b, 'a>(Option<&'b crate::compact::Direct<'a>>);
+struct NativeCells<'b, 'a>(Option<&'b crate::storage::Direct<'a>>);
 
 impl<'a> CellParser<'a> for NativeCells<'_, 'a> {
     fn store_direct(&self, rows: &mut Vec<TableRow<'a>>, columns: &[TableCell<'a>]) -> bool {
@@ -749,7 +749,7 @@ fn parse_normal_cell<'a>(
     reuse: bool,
     prepared: &mut Option<Vec<PreparedTableCellParagraph<'a>>>,
 ) -> Result<CellContent<'a>, Error> {
-    let compact = state.options.compact_document() && state.options.extensions.is_none();
+    let allow_single = state.options.extensions.is_none();
     if let Some(paragraphs) = prepared {
         // Run every paragraph action before collecting errors, as the grammar does.
         return paragraphs
@@ -758,7 +758,7 @@ fn parse_normal_cell<'a>(
             .collect::<Vec<_>>()
             .into_iter()
             .collect::<Result<Vec<_>, _>>()
-            .map(|blocks| normal_cell_content(blocks, compact));
+            .map(|blocks| normal_cell_content(blocks, allow_single));
     }
     // A single, untransformed line has identical block and text spans.
     // Repeated cells, escaped separators and nested inputs need the source map.
@@ -775,7 +775,7 @@ fn parse_normal_cell<'a>(
             escaped: false,
             location,
         });
-        return Ok(CellContent::single(text, compact));
+        return Ok(CellContent::single(text, allow_single));
     }
     let mut capture = reuse.then(Vec::new);
     let result = document_parser::blocks_for_table_cell(content, state, offset, &mut capture);
@@ -792,13 +792,13 @@ fn parse_normal_cell<'a>(
             );
             Ok(Vec::new())
         })
-        .map(|blocks| normal_cell_content(blocks, compact))
+        .map(|blocks| normal_cell_content(blocks, allow_single))
 }
 
 // A plain or simply formatted cell has no anchors, references, footnotes
 // or other context that needs a block during document finalization.
-fn normal_cell_content(mut blocks: Vec<Block<'_>>, compact: bool) -> CellContent<'_> {
-    if compact
+fn normal_cell_content(mut blocks: Vec<Block<'_>>, allow_single: bool) -> CellContent<'_> {
+    if allow_single
         && let [Block::Paragraph(p)] = blocks.as_mut_slice()
         && p.metadata.is_default()
         && !p.title.is_present()
@@ -873,10 +873,7 @@ fn parse_table_cell_with_parser<'a>(
             content: content.into(),
             location,
         });
-        let blocks = CellContent::single(
-            text,
-            state.options.compact_document() && state.options.extensions.is_none(),
-        );
+        let blocks = CellContent::single(text, state.options.extensions.is_none());
         return Ok(make_cell(blocks));
     }
 

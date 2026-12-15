@@ -147,7 +147,7 @@ fn typed_heading_ids_keep_constructed_fallbacks_and_heading_precedence(
 
 #[test]
 fn native_paragraphs_keep_only_unresolved_inline_nodes_in_the_model() -> Result<(), Error> {
-    use crate::compact::{BlockRow, InlineRow};
+    use crate::storage::{BlockRow, InlineRow};
 
     let source = "First.\n\nText *before* <<heading>> and footnote:[Note] after.\n\n[#heading]\n== Heading\n\nLast.";
     let result = crate::parse(source, &Options::default())?;
@@ -236,7 +236,7 @@ fn authored_reference_labels_keep_their_own_catalog() -> Result<(), Error> {
 fn native_rows_retain_attached_blocks_and_share_defining_notes() -> Result<(), Error> {
     use crate::{
         ast::{BlockKind, InlineKind},
-        compact::{BlockRow, InlineRow},
+        storage::{BlockRow, InlineRow},
     };
     let source = "A footnote:key[Shared *note*.] and footnote:key[].\n\n|===\n|A |B\n|C |*D*\n|===\n\n[source,rust]\n----\nfn main() {}\n----\n\n* First\n+\nA continuation.\n\n* Second\n";
     let result = crate::parse(source, &Options::default())?;
@@ -249,7 +249,7 @@ fn native_rows_retain_attached_blocks_and_share_defining_notes() -> Result<(), E
         BlockRow::List { items, .. },
     ] = store.blocks(store.root)
     else {
-        return Err("missing compact table, listing or list".into());
+        return Err("missing table, listing or list".into());
     };
     assert_eq!(grid.cells.range().len(), 4);
     assert!(grid.single);
@@ -303,8 +303,8 @@ fn native_rows_retain_attached_blocks_and_share_defining_notes() -> Result<(), E
 }
 
 #[test]
-fn compact_list_prefix_survives_a_late_continuation() -> Result<(), Error> {
-    use crate::compact::BlockRow;
+fn list_prefix_survives_a_late_continuation() -> Result<(), Error> {
+    use crate::storage::BlockRow;
 
     let source =
         "* one *bold*\n* two\n* last\n+\ncontinuation\n\nAnother paragraph.\n\n. first\n. second\n";
@@ -317,7 +317,7 @@ fn compact_list_prefix_survives_a_late_continuation() -> Result<(), Error> {
         BlockRow::List { items: other, .. },
     ] = store.blocks(store.root)
     else {
-        return Err("missing compact lists".into());
+        return Err("missing lists".into());
     };
     let [first, second, last] = store.items(*items) else {
         return Err("missing list items".into());
@@ -365,10 +365,10 @@ fn direct_inlines_match_the_full_grammar(
 }
 
 #[test]
-fn compact_autolinks_preserve_the_authored_target_and_file_name() -> Result<(), Error> {
+fn autolinks_preserve_the_authored_target_and_file_name() -> Result<(), Error> {
     use crate::{
         ast::{BlockKind, InlineKind, SourceKind},
-        compact::{BlockRow, InlineRow},
+        storage::{BlockRow, InlineRow},
     };
     let text = ":hide-uri-scheme:\n\nSee https://example.org/docs/start and https://example.org/path/ and https://example.org/doc?q=1 or https://EXAMPLE.org/Case.";
     let result = crate::parse(text, &Options::default())?;
@@ -423,7 +423,7 @@ fn shared_heading_index_checks_ids_and_preserves_catalog_order() -> Result<(), E
     let parsed = crate::parse(source, &Options::default())?;
     let doc = parsed.document();
     let ids = ["_zebra", "_child", "_apple", "_zebra_2"];
-    assert!(doc.store().ok_or("compact tree")?.indexed_headings());
+    assert!(doc.store().ok_or("document store")?.indexed_headings());
     assert!(doc.toc_entries().map(crate::ast::TocEntryRef::id).eq(ids));
     let references = doc.references();
     let expanded = crate::Document::from(doc);
@@ -447,5 +447,26 @@ fn shared_heading_index_checks_ids_and_preserves_catalog_order() -> Result<(), E
         );
     }
     assert!(iter.next().is_none());
+    Ok(())
+}
+
+#[test]
+fn short_documents_use_rows_with_or_without_extensions() -> Result<(), Error> {
+    for source in ["short", "----\ncode\n----\n"] {
+        let options = Options::default();
+        let direct = crate::parse(source, &options)?;
+        let session = crate::extensions::Registry::default().start_session(source, &options)?;
+        let finished = session.finish()?;
+        for parsed in [&direct, &finished] {
+            let doc = parsed.document();
+            assert!(doc.store().is_some(), "{source}");
+            assert_eq!(doc.node.blocks, []);
+            assert_eq!(doc.blocks().count(), 1);
+        }
+        assert_eq!(
+            serde_json::to_value(direct.document())?,
+            serde_json::to_value(finished.document())?
+        );
+    }
     Ok(())
 }

@@ -1,4 +1,4 @@
-use crate::{Block, Content, Options, TitleSlot, parse};
+use crate::{Block, Content, Options, TitleSlot, editable::parse};
 use serde_json::{Value, json};
 
 type TestError = Box<dyn std::error::Error>;

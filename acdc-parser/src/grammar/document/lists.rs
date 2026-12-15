@@ -99,7 +99,7 @@ pub(super) struct ListItems<'a> {
 impl<'a> ListItems<'a> {
     pub(super) fn first(
         first: Result<(ListItem<'a>, usize), Error>,
-        direct: Option<&crate::compact::Direct<'a>>,
+        direct: Option<&crate::storage::Direct<'a>>,
     ) -> RefCell<Self> {
         let mut batch = Self::default();
         batch.push(first, direct);
@@ -109,7 +109,7 @@ impl<'a> ListItems<'a> {
     pub(super) fn push(
         &mut self,
         result: Result<(ListItem<'a>, usize), Error>,
-        direct: Option<&crate::compact::Direct<'a>>,
+        direct: Option<&crate::storage::Direct<'a>>,
     ) {
         if self.error.is_some() {
             return;

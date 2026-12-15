@@ -233,6 +233,8 @@ impl PartialEq for BlockMetadata<'_> {
 }
 
 impl<'a> BlockMetadata<'a> {
+    pub(crate) const EMPTY: &'static BlockMetadata<'static> = &BlockMetadata(None);
+
     pub(crate) fn is_default(&self) -> bool {
         self.0.is_none()
     }

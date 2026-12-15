@@ -579,7 +579,7 @@ pub(crate) fn document<'a>(
 pub(crate) fn document_with_storage<'a>(
     input: &'a str,
     state: &mut ParserState<'a>,
-    direct: Option<&crate::compact::Direct<'a>>,
+    direct: Option<&crate::storage::Direct<'a>>,
 ) -> Result<Result<Document<'a>, Error>, RecognitionError> {
     // Ordinary parsing retains the recursive construction fast path.
     let prefix = match document_parser::document_prefix(input, state)? {
@@ -589,7 +589,7 @@ pub(crate) fn document_with_storage<'a>(
     let mut blocks = prefix.comments;
     let body = if let Some(builder) = direct {
         builder.prefix(std::mem::take(&mut blocks));
-        document_parser::compact_body(input, state, prefix.body_offset, builder)
+        document_parser::document_body(input, state, prefix.body_offset, builder)
     } else {
         document_parser::remaining_blocks(input, state, prefix.body_offset)
     };

@@ -1,6 +1,6 @@
 use crate::{
     Block, Caption, CharacterReference, CharacterReferenceKind, CompatibilityMode, Content,
-    Document, InlineNode, Location, Options, Paragraph, asg, ast::ContentRef, parse,
+    Document, InlineNode, Location, Options, Paragraph, asg, ast::ContentRef, editable::parse,
 };
 use serde_json::{Value, json};
 

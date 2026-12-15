@@ -1,4 +1,4 @@
-use crate::{InlineNode, Options, parse};
+use crate::{InlineNode, Options, editable::parse};
 
 type Error = Box<dyn std::error::Error>;
 

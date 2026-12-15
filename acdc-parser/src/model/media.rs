@@ -83,7 +83,7 @@ impl<'a> SourceUrl<'a> {
         })
     }
 
-    // A compact autolink borrows the exact canonical spelling and keeps
+    // An autolink row borrows the exact canonical spelling and keeps
     // the length of the last path segment. A query, fragment, or different
     // normalized spelling requires the full URL.
     pub(crate) fn file_suffix_len(&self) -> Option<u16> {

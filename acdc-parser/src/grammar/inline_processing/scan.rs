@@ -4,13 +4,13 @@
 
 use crate::{
     FormatKind, FormattingForm, InlineNode, Plain,
-    compact::Token,
     grammar::{
         ParserState,
         helpers::BlockParsingMetadata,
         state::{InlineRules, ParserScope},
     },
     model::substitution::SubstitutionPlan,
+    storage::Token,
 };
 
 /// A plain fragment or a single pair with a plain body.

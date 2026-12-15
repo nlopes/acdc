@@ -440,8 +440,8 @@ impl<'a> CellContent<'a> {
         self.blocks_mut().map_or(&mut [], Vec::as_mut_slice)
     }
 
-    pub(crate) fn single(node: InlineNode<'a>, compact: bool) -> Self {
-        if compact {
+    pub(crate) fn single(node: InlineNode<'a>, allow_single: bool) -> Self {
+        if allow_single {
             Self::Inline(node)
         } else {
             let location = node.location().clone();

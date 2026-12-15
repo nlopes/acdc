@@ -8,7 +8,7 @@ fn test_line_map_single_line() {
     let input = "Hello, World!";
     let line_map = LineMap::new(input);
 
-    assert_eq!(line_map.compact_starts().as_ref(), &[0]);
+    assert_eq!(line_map.shared_starts().as_ref(), &[0]);
 
     // Start of input
     let pos = line_map.offset_to_position(0, input);
@@ -31,7 +31,7 @@ fn test_line_map_multiple_lines() {
     let input = "Line 1\nLine 2\nLine 3";
     let line_map = LineMap::new(input);
 
-    assert_eq!(line_map.compact_starts().as_ref(), &[0, 7, 14]);
+    assert_eq!(line_map.shared_starts().as_ref(), &[0, 7, 14]);
 
     // Start of first line
     let pos = line_map.offset_to_position(0, input);
@@ -64,7 +64,7 @@ fn test_line_map_empty_lines() {
     let input = "Line 1\n\nLine 3";
     let line_map = LineMap::new(input);
 
-    assert_eq!(line_map.compact_starts().as_ref(), &[0, 7, 8]);
+    assert_eq!(line_map.shared_starts().as_ref(), &[0, 7, 8]);
 
     // Start of empty line
     let pos = line_map.offset_to_position(7, input);
@@ -114,7 +114,7 @@ fn test_line_map_empty_input() {
     let input = "";
     let line_map = LineMap::new(input);
 
-    assert_eq!(line_map.compact_starts().as_ref(), &[0]);
+    assert_eq!(line_map.shared_starts().as_ref(), &[0]);
 
     let pos = line_map.offset_to_position(0, input);
     assert_eq!(pos.line, 1);
@@ -175,7 +175,7 @@ proptest! {
 }
 
 #[test]
-fn compact_newline_index_matches_every_offset() {
+fn dense_newline_index_matches_every_offset() {
     for size in [255, 256, 257, 1024, 1025] {
         let input: String = (0..size)
             .map(|i| {
@@ -187,14 +187,14 @@ fn compact_newline_index_matches_every_offset() {
             })
             .collect();
         let normal = LineMap::new(&input);
-        let compact = LineMap::for_compact(&input);
-        assert_eq!(compact.dense.is_some(), size >= 256);
+        let shared = LineMap::for_document(&input);
+        assert_eq!(shared.dense.is_some(), size >= 256);
         for i in (0..=size + 2).rev() {
             assert_eq!(
-                compact.offset_to_position(i, &input),
+                shared.offset_to_position(i, &input),
                 normal.offset_to_position(i, &input)
             );
-            assert_eq!(compact.offset_to_line(i), normal.offset_to_line(i));
+            assert_eq!(shared.offset_to_line(i), normal.offset_to_line(i));
         }
     }
 }
@@ -202,11 +202,11 @@ fn compact_newline_index_matches_every_offset() {
 #[test]
 fn sparse_unicode_document_reuses_the_index_for_nonsequential_reads() {
     let source = "alpha β🙂 long text\nsecond line with spaces\n日本語\n".repeat(12);
-    let compact = LineMap::for_compact(&source);
+    let shared = LineMap::for_document(&source);
     let wide = LineMap::new(&source);
     assert!(std::sync::Arc::ptr_eq(
-        &compact.compact_starts(),
-        &compact.compact_starts()
+        &shared.shared_starts(),
+        &shared.shared_starts()
     ));
     for offset in (0..=source.len())
         .rev()
@@ -214,7 +214,7 @@ fn sparse_unicode_document_reuses_the_index_for_nonsequential_reads() {
         .chain((0..=source.len()).step_by(7))
     {
         assert_eq!(
-            compact.offset_to_position(offset, &source),
+            shared.offset_to_position(offset, &source),
             wide.offset_to_position(offset, &source)
         );
     }

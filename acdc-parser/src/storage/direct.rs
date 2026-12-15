@@ -149,7 +149,7 @@ impl<'a> Direct<'a> {
         false
     }
 
-    // Keep a compact prefix even if a later item needs semantic work.
+    // Keep a resolved prefix even if a later item needs semantic work.
     pub(crate) fn list_item(&self, item: &crate::ListItem<'a>) -> bool {
         let builder = &mut *self.0.borrow_mut();
         builder.prepare_spans();
@@ -268,7 +268,9 @@ impl<'a> Direct<'a> {
         packed.lengths.shrink_to_fit();
         packed.tokens.shrink_to_fit();
         packed.sections.shrink_to_fit();
-        packed.inlines.shrink_to_fit();
+        if packed.inlines.capacity() > 4 {
+            packed.inlines.shrink_to_fit();
+        }
         packed.nested.shrink_to_fit();
         packed.other_blocks.shrink_to_fit();
         packed.other_inlines.shrink_to_fit();
@@ -285,7 +287,7 @@ impl<'a> Builder<'a> {
     fn prepare_spans(&mut self) {
         let lines = &mut self.packed.lines;
         if lines.starts.is_empty() && lines.dense.is_none() {
-            lines.starts = self.map.compact_starts();
+            lines.starts = self.map.shared_starts();
             lines.columns = super::Columns::new(self.packed.source);
         }
     }
@@ -425,15 +427,13 @@ impl<'a> Builder<'a> {
                 block,
                 Block::DelimitedTable(_) | Block::UnorderedList(_) | Block::OrderedList(_)
             ) || matches!(block, crate::model::compound_block!(_))
-                || (self.others > 1 && matches!(block, crate::model::inline_body_block!(_)))
+                || matches!(block, crate::model::inline_body_block!(_))
             {
                 self.prepare_spans();
                 self.has_candidates = true;
             }
             // Verbatim text has no labels or links for the final passes to resolve.
-            // A lone listing does not pay for a separate line index.
-            if self.has_candidates
-                && let crate::model::inline_body_block!(node) = &mut block
+            if let crate::model::inline_body_block!(node) = &mut block
                 && let Some(body) = self.packed.take_verbatim(&mut node.body)
             {
                 self.current
@@ -565,7 +565,10 @@ impl<'a> Packed<'a> {
             };
             false
         });
-        nodes.shrink_to_fit();
+        // The remaining nodes are temporary. Only trim large buffers.
+        if nodes.capacity() > 4 {
+            nodes.shrink_to_fit();
+        }
         body
     }
 
