@@ -1,4 +1,7 @@
-use std::collections::{BTreeSet, HashMap};
+use std::{
+    collections::{BTreeSet, HashMap},
+    sync::{Mutex, PoisonError},
+};
 
 use acdc_pdf_images::ImageMap;
 use typst::{
@@ -32,7 +35,7 @@ pub(crate) fn render(
     cache_age: usize,
 ) -> Result<(Vec<u8>, Vec<String>), Error> {
     let engine = TypstEngine::builder()
-        .comemo_evict_max_age(Some(cache_age))
+        .comemo_evict_max_age(None)
         .main_file(source)
         .fonts(fonts)
         .with_static_file_resolver([(
@@ -46,6 +49,7 @@ pub(crate) fn render(
     // Export only needs the finished pages. For a one-off render this also
     // releases the source and syntax tree before allocating the PDF buffers.
     drop(engine);
+    evict(cache_age);
     let mut warnings = collect_warnings(&result.warnings);
     let document = result.output?;
     warnings.extend(missing_glyph_warnings(&document));
@@ -84,6 +88,15 @@ pub(crate) fn render(
     }
     .map_err(|diagnostics| Error::Pdf(format_diagnostics(&diagnostics)))?;
     Ok((pdf, warnings))
+}
+
+/// Typst shares one cache across all documents. Concurrent evictions walk
+/// the same entries and compete for each write lock in turn. Serialize just
+/// that walk, leaving compilation and PDF export parallel.
+pub(crate) fn evict(max_age: usize) {
+    static EVICTION: Mutex<()> = Mutex::new(());
+    let _guard = EVICTION.lock().unwrap_or_else(PoisonError::into_inner);
+    typst::comemo::evict(max_age);
 }
 
 fn missing_glyph_warnings(document: &PagedDocument) -> Vec<String> {

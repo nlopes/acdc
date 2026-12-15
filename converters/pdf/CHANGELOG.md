@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Batches of similar-sized PDFs finish faster on machines with many cores.
+
 - Lists, links, cross-references and tables take less time and memory to
   render. The source saved by `--emit-typst` omits unused styling rules and
   uses direct links for ordinary cross-references.
