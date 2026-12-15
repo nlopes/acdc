@@ -2,8 +2,8 @@
 //! validated snapshots on disk, keyed by a stable, content-hashed virtual path
 //! (identical bytes share one path).
 //!
-//! The resolved bytes are **not** retained: every source is spooled to the
-//! caller-owned directory after validation. The renderer reads each snapshot on
+//! Each distinct image is validated and spooled once per resolution to the
+//! caller-owned directory. The renderer reads each snapshot on
 //! demand. Sequential resolution holds one image at a time. Parallel remote
 //! fetching holds one capped encoded response per worker in the batch;
 //! validation and snapshot writing remain sequential.
@@ -19,7 +19,12 @@ mod map;
 mod path;
 mod spool;
 
-use std::{collections::HashSet, path::PathBuf, time::Duration};
+use std::{
+    collections::{HashMap, HashSet, hash_map::Entry},
+    path::PathBuf,
+    sync::Arc,
+    time::Duration,
+};
 
 use sha2::{Digest, Sha256};
 
@@ -174,6 +179,8 @@ pub struct ImageResolutionReport {
     pub failures: Vec<ResolveFailure>,
 }
 
+type Snapshots = HashMap<[u8; 32], Arc<map::Snapshot>>;
+
 /// Resolve every image reference, embedding what it can and recording per-URL
 /// failures so a single broken image never aborts the document.
 ///
@@ -197,6 +204,7 @@ pub fn resolve(urls: &[&str], config: &ResolveConfig) -> ImageResolutionReport {
         failures: Vec::new(),
     };
     let mut seen: HashSet<&str> = HashSet::new();
+    let mut snapshots = Snapshots::new();
     let mut accepted_bytes = 0;
     let mut bytes_exhausted = false;
     let mut urls = urls.iter().copied().peekable();
@@ -237,8 +245,12 @@ pub fn resolve(urls: &[&str], config: &ResolveConfig) -> ImageResolutionReport {
                     }
                     let responses = fetcher.fetch_parallel(&batch, config.max_bytes);
                     for (url, raw) in batch.into_iter().zip(responses) {
-                        let result =
-                            finish_image(raw, config, config.max_total_bytes - accepted_bytes);
+                        let result = finish_image(
+                            raw,
+                            config,
+                            config.max_total_bytes - accepted_bytes,
+                            &mut snapshots,
+                        );
                         record_image(
                             url,
                             result,
@@ -250,12 +262,9 @@ pub fn resolve(urls: &[&str], config: &ResolveConfig) -> ImageResolutionReport {
                     continue;
                 }
             }
-            resolve_one(
-                &fetcher,
-                url,
-                config,
-                config.max_total_bytes - accepted_bytes,
-            )
+            let remaining = config.max_total_bytes - accepted_bytes;
+            let raw = fetcher.fetch(url, config.max_bytes.min(remaining));
+            finish_image(raw, config, remaining, &mut snapshots)
         };
         record_image(
             url,
@@ -293,7 +302,7 @@ fn remote_batch_limit(config: &ResolveConfig, remaining_bytes: u64, seen: usize)
 
 fn record_image(
     url: &str,
-    result: Result<(map::Snapshot, u64), Error>,
+    result: Result<(Arc<map::Snapshot>, u64), Error>,
     resolved: &mut ImageResolutionReport,
     accepted_bytes: &mut u64,
     bytes_exhausted: &mut bool,
@@ -313,24 +322,12 @@ fn record_image(
     }
 }
 
-fn resolve_one(
-    fetcher: &fetch::Fetcher,
-    url: &str,
-    config: &ResolveConfig,
-    remaining_bytes: u64,
-) -> Result<(map::Snapshot, u64), Error> {
-    finish_image(
-        fetcher.fetch(url, config.max_bytes.min(remaining_bytes)),
-        config,
-        remaining_bytes,
-    )
-}
-
 fn finish_image(
     raw: Result<Vec<u8>, Error>,
     config: &ResolveConfig,
     remaining_bytes: u64,
-) -> Result<(map::Snapshot, u64), Error> {
+    snapshots: &mut Snapshots,
+) -> Result<(Arc<map::Snapshot>, u64), Error> {
     let raw = raw.map_err(|error| {
         if remaining_bytes < config.max_bytes && matches!(error, Error::TooLarge { .. }) {
             Error::TotalBytesLimit {
@@ -341,6 +338,13 @@ fn finish_image(
         }
     })?;
     let digest = Sha256::digest(&raw).into();
+    // Every distinct source is fetched under the active policy and charged
+    // to the byte quota. Only successful snapshots from this call can be
+    // reused without writing a fresh file in the caller's spool directory.
+    let entry = match snapshots.entry(digest) {
+        Entry::Occupied(entry) => return Ok((Arc::clone(entry.get()), raw.len() as u64)),
+        Entry::Vacant(entry) => entry,
+    };
     let extension = match config.validated.extension(&digest) {
         Some(extension) => extension,
         None => detect::detect(&raw)?.extension,
@@ -348,16 +352,13 @@ fn finish_image(
     let name = path::content_name(&digest, extension);
     let virtual_path = path::virtual_path(&name);
     let path = spool::write(&config.spool_dir, &name, &raw)?;
-    // Charge every accepted source, including content that already has a snapshot.
     let image = ResolvedImage { virtual_path, path };
-    Ok((
-        map::Snapshot {
-            image,
-            digest,
-            extension,
-        },
-        raw.len() as u64,
-    ))
+    let snapshot = entry.insert(Arc::new(map::Snapshot {
+        image,
+        digest,
+        extension,
+    }));
+    Ok((Arc::clone(snapshot), raw.len() as u64))
 }
 
 #[cfg(test)]
@@ -554,6 +555,35 @@ mod tests {
         let resolved = resolve(&["does-not-exist.png"], &spooled_config(&spool));
         assert_eq!(resolved.failures.len(), 1);
         assert!(assets_are_empty(&resolved.assets));
+        Ok(())
+    }
+
+    #[test]
+    fn image_aliases_share_a_snapshot_only_within_the_current_resolution()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let project = tempfile::tempdir()?;
+        let path = project.path().join("logo.png");
+        let data = format!("data:image/png;base64,{PNG_1X1_B64}");
+        std::fs::write(&path, png_bytes()?)?;
+        let first = spool()?;
+        let inputs = ["logo.png", data.as_str()];
+        let report = resolve(&inputs, &ResolveConfig::new(project.path(), first.path()));
+        assert!(report.failures.is_empty());
+        let file = report.assets.get("logo.png").ok_or("missing logo")?;
+        let inline = report.assets.get(&data).ok_or("missing inline image")?;
+        assert!(std::ptr::eq(file, inline));
+        assert_eq!(report.assets.images().count(), 2);
+
+        let next = spool()?;
+        std::fs::write(&path, b"broken")?;
+        let config = ResolveConfig::new(project.path(), next.path())
+            .with_validated_images(&report.assets.validated_images());
+        let changed = resolve(&inputs, &config);
+        assert_eq!(changed.failures.len(), 1);
+        assert!(changed.assets.get("logo.png").is_none());
+        let remaining = changed.assets.get(&data).ok_or("missing inline image")?;
+        assert!(remaining.path.starts_with(next.path()));
+        assert_eq!(std::fs::read(&remaining.path)?, png_bytes()?);
         Ok(())
     }
 

@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Documents that include copies of the same image under different paths
+  render faster. Each path still counts toward the image limits.
+
 - Themes that start Arabic page numbers on a specific body page take
   less time to render. PDF readers still show Roman page labels before
   that page.

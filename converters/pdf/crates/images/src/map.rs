@@ -1,4 +1,4 @@
-use std::{collections::HashMap, path::PathBuf};
+use std::{collections::HashMap, path::PathBuf, sync::Arc};
 
 /// A resolved image, ready to embed: the on-disk file its bytes live in plus the
 /// stable virtual path both the emitter (which references it) and the renderer
@@ -53,7 +53,7 @@ impl ValidatedImages {
 /// drift apart.
 #[derive(Debug, Default)]
 pub struct ImageMap {
-    by_url: HashMap<String, Snapshot>,
+    by_url: HashMap<String, Arc<Snapshot>>,
 }
 
 impl ImageMap {
@@ -94,7 +94,7 @@ impl ImageMap {
     }
 
     /// Insert a resolved image under its source URL. Used by [`crate::resolve`].
-    pub(super) fn insert(&mut self, url: String, snapshot: Snapshot) {
+    pub(super) fn insert(&mut self, url: String, snapshot: Arc<Snapshot>) {
         self.by_url.insert(url, snapshot);
     }
 }
