@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Starting a conversion without extensions allocates less memory.
+
 - Syntax error messages give the position once. Extension errors put the position
   before the processor's message.
 
