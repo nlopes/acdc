@@ -2098,6 +2098,44 @@ mod tests {
     }
 
     #[test]
+    fn book_chapters_keep_explicit_breaks_and_footnotes_in_page_flow()
+    -> Result<(), Box<dyn StdError>> {
+        let converter = Converter::new(
+            Options::builder()
+                .doctype(acdc_converters_core::Doctype::Book)
+                .build(),
+            ParserOptions::builder(),
+        )?;
+        let source = WarningSource::new("pdf");
+        for (text, wrapped) in [
+            ("Text.", true),
+            ("First.\n\n<<<\n\nSecond.", false),
+            ("See footnote:[A note.]", false),
+        ] {
+            let input = format!("= Guide\n\n== First\n\n{text}\n\n== Second\n\nLast.\n");
+            let parsed = parse(&input, converter.parser_options())?;
+            let typst = converter.convert_to_typst_source(
+                parsed.document(),
+                &mut Diagnostics::new(&source, &mut Vec::new()),
+            )?;
+            assert_eq!(
+                typst
+                    .matches("#pagebreak(weak: true)\n\n#block(width: 100%)[\n")
+                    .count(),
+                if wrapped { 2 } else { 0 },
+                "{typst}"
+            );
+            let rendered = render_pdf(&typst, &ImageMap::new(), &RenderConfig::default())?;
+            let pdf = PdfDocument::load_mem(&rendered.pdf)?;
+            assert_eq!(
+                pdf.get_pages().len(),
+                if text.contains("<<<") { 4 } else { 3 }
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
     fn page_breaks_and_footnotes_stay_in_the_page_flow() -> Result<(), Box<dyn StdError>> {
         for input in [
             "First.\n\n<<<\n\nSecond.",

@@ -241,8 +241,17 @@ impl<'a> PdfVisitor<'a, '_, '_> {
             return Ok(());
         }
         let in_asciidoc_table_cell = self.in_asciidoc_table_cell();
-        if !in_asciidoc_table_cell && self.section_break_before(section) {
+        let break_before = !in_asciidoc_table_cell && self.section_break_before(section);
+        if break_before {
             self.writer.write_raw_markup("#pagebreak(weak: true)\n\n");
+        }
+        // A chapter that already starts on a fresh page can be laid out
+        // separately on subsequent passes. Keep part headings and chapters
+        // without a break in the surrounding page flow.
+        let wrap_chapter =
+            break_before && section.level() == 1 && self.body_flow == BodyFlow::Chapters;
+        if wrap_chapter {
+            self.writer.write_raw_markup("#block(width: 100%)[\n");
         }
 
         let level = effective_section_level(section.level(), section.kind());
@@ -316,10 +325,13 @@ impl<'a> PdfVisitor<'a, '_, '_> {
         self.writer.write_raw_markup("\n");
         if is_index_section {
             self.write_index_catalog(traversal);
-            Ok(())
         } else {
-            self.write_blocks(traversal, section.blocks())
+            self.write_blocks(traversal, section.blocks())?;
         }
+        if wrap_chapter {
+            self.writer.write_raw_markup("\n]\n\n");
+        }
+        Ok(())
     }
 
     fn visit_paragraph(

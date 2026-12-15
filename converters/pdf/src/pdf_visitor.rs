@@ -274,7 +274,7 @@ pub(crate) struct PdfVisitor<'a, 'd, 'm> {
     text_boundaries: TextBoundaries,
     document: DocumentRef<'a>,
     toc_written: bool,
-    body_flow: BodyFlow,
+    pub(crate) body_flow: BodyFlow,
     pub(crate) page_numbering: PageNumberingState,
     populated_index_sections: HashSet<SectionKey<'a>>,
     index_ids: OnceCell<IndexIds>,
@@ -322,6 +322,7 @@ impl FallbackCaptions {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum BodyFlow {
     Page,
+    Chapters,
     WithTitle,
     AfterFrontMatter,
 }
@@ -602,11 +603,14 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
             .clone_from(&preparation.populated_index_sections);
         // Page commands and footnotes need the outer page flow. In particular,
         // putting a footnote in a nested flow can change where a page breaks.
-        if self.doctype == Doctype::Book
-            || preparation.has_page_breaks
+        if preparation.has_page_breaks
             || !self.populated_index_sections.is_empty()
             || self.document.footnotes().next().is_some()
         {
+            return self;
+        }
+        if self.doctype == Doctype::Book {
+            self.body_flow = BodyFlow::Chapters;
             return self;
         }
         // Use the effective attributes here. The document can enable a TOC
