@@ -1,7 +1,7 @@
 #set document(
   title: "Numbered figure captions",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Numbered figure captions]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Numbered figure captions]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,37 +75,37 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Numbered figure captions")]
+#text(size: 22pt, weight: "bold")[#"Numbered figure captions"]
 ]
 #v(1em)
 
 #block(width: 100%, breakable: false)[
 #docimage("/images/de454d7e4e1cfda7.svg", alt: "First image", width: 60pt)
-#imagecaption[#text("Figure 1. ")#text("First figure")]
+#imagecaption[#"Figure 1. "#"First figure"]
 ]
 
 #docimage("/images/de454d7e4e1cfda7.svg", alt: "Untitled image", width: 60pt)
 
 #block(width: 100%, breakable: false)[
 #block(width: 100%, radius: 4pt, clip: true)[#align(center)[#image("/images/de454d7e4e1cfda7.svg", alt: "Second image", width: 90pt)]]
-#imagecaption[#text("Figure 2. ")#text("Second ")#strong[#text("formatted")]#text(" figure")]
+#imagecaption[#"Figure 2. "#"Second "#strong[#"formatted"]#" figure"]
 ]
 
 #block(width: 100%, breakable: false)[
 #docimage("/images/de454d7e4e1cfda7.svg", alt: "Linked image", width: 60pt, destination: "https://example.com/figure")
-#imagecaption[#text("Figure 3. ")#text("Linked figure")]
+#imagecaption[#"Figure 3. "#"Linked figure"]
 ]
 
-  - #block(width: 100%)[#text("List item")
+  - #block(width: 100%)[#"List item"
 
 #block(width: 100%, breakable: false)[
 #docimage("/images/de454d7e4e1cfda7.svg", alt: "Nested image", width: 60pt)
-#imagecaption[#text("Figure 4. ")#text("Nested figure")]
+#imagecaption[#"Figure 4. "#"Nested figure"]
 ]
 
   ]
 
 #block(width: 100%, breakable: false)[
-#text("[")#text("Missing image")#text("]")#text(" | missing.svg")
-#imagecaption[#text("Figure 5. ")#text("Missing figure")]
+#"["#"Missing image"#"]"#" | missing.svg"
+#imagecaption[#"Figure 5. "#"Missing figure"]
 ]

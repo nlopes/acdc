@@ -1,7 +1,7 @@
 #set document(
   title: "Unindented cross-type list nesting",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Unindented cross-type list nesting]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Unindented cross-type list nesting]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,74 +75,74 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Unindented cross-type list nesting")]
+#text(size: 22pt, weight: "bold")[#"Unindented cross-type list nesting"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Ordered parent")] <id-5f6f7264657265645f706172656e74>
+#heading(level: 1)[#"Ordered parent"] <id-5f6f7264657265645f706172656e74>
 
 #[
 #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("1.", ..numbers.pos())))
-  + #block(width: 100%)[#text("Ordered parent")
+  + #block(width: 100%)[#"Ordered parent"
 
-      - #text("Unordered child one")
-      - #text("Unordered child two")
+      - #"Unordered child one"
+      - #"Unordered child two"
 
   ]
-  + #text("Ordered parent two")
+  + #"Ordered parent two"
 ]
 
-#heading(level: 1)[#text("Unordered parent with immediate child metadata")] <id-5f756e6f7264657265645f706172656e745f776974685f696d6d6564696174655f6368696c645f6d65746164617461>
+#heading(level: 1)[#"Unordered parent with immediate child metadata"] <id-5f756e6f7264657265645f706172656e745f776974685f696d6d6564696174655f6368696c645f6d65746164617461>
 
-  - #block(width: 100%)[#text("Unordered parent")
+  - #block(width: 100%)[#"Unordered parent"
 
     #[
     #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("a.", ..numbers.pos())))
-      + #text("Ordered child one")
-      + #text("Ordered child two")
+      + #"Ordered child one"
+      + #"Ordered child two"
     ]
 
   ]
-  - #text("Unordered parent two")
+  - #"Unordered parent two"
 
-#heading(level: 1)[#text("Metadata after a blank line")] <id-5f6d657461646174615f61667465725f615f626c616e6b5f6c696e65>
+#heading(level: 1)[#"Metadata after a blank line"] <id-5f6d657461646174615f61667465725f615f626c616e6b5f6c696e65>
 
-  - #text("Unordered list")
+  - #"Unordered list"
 
 #[
 #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("a.", ..numbers.pos())))
-  + #text("Ordered list")
+  + #"Ordered list"
 ]
 
-#heading(level: 1)[#text("Alternating levels")] <id-5f616c7465726e6174696e675f6c6576656c73>
+#heading(level: 1)[#"Alternating levels"] <id-5f616c7465726e6174696e675f6c6576656c73>
 
 #[
 #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("1.", ..numbers.pos())))
-  + #block(width: 100%)[#text("Level one")
+  + #block(width: 100%)[#"Level one"
 
-      - #block(width: 100%)[#text("Level two")
+      - #block(width: 100%)[#"Level two"
 
         #[
         #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("a.", ..numbers.pos())))
-          + #text("Level three")
+          + #"Level three"
         ]
 
       ]
-      - #text("Level two sibling")
+      - #"Level two sibling"
 
   ]
-  + #text("Level one sibling")
+  + #"Level one sibling"
 ]
 
-#heading(level: 1)[#text("Checklist children")] <id-5f636865636b6c6973745f6368696c6472656e>
+#heading(level: 1)[#"Checklist children"] <id-5f636865636b6c6973745f6368696c6472656e>
 
 #[
 #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("1.", ..numbers.pos())))
-  + #block(width: 100%)[#text("Ordered parent")
+  + #block(width: 100%)[#"Ordered parent"
 
-      - #checkbox(true) #text("Checked child")
-      - #checkbox(false) #text("Unchecked child")
+      - #checkbox(true) #"Checked child"
+      - #checkbox(false) #"Unchecked child"
 
   ]
-  + #text("Ordered parent two")
+  + #"Ordered parent two"
 ]

@@ -1,7 +1,7 @@
 #set document(
   title: "Styled image macro contexts",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Styled image macro contexts]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Styled image macro contexts]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,45 +75,45 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Styled image macro contexts")]
+#text(size: 22pt, weight: "bold")[#"Styled image macro contexts"]
 ]
 #v(1em)
 
-#blocktitle[#text("Listing 1. ")#text("Listing style")]
+#blocktitle[#"Listing 1. "#"Listing style"]
 #raw(block: true, "image::listing.png[Listing alt]")
 
-#blocktitle[#text("Listing 2. ")#text("Source style")]
+#blocktitle[#"Listing 2. "#"Source style"]
 #raw(block: true, "image::source.png[Source alt]")
 
-#blocktitle[#text("Literal style")]
+#blocktitle[#"Literal style"]
 #raw(block: true, "image::literal.png[Literal alt]")
 
-#blocktitle[#text("Verse style")]
-#verse[#text("image::verse.png[Verse alt]")]
+#blocktitle[#"Verse style"]
+#verse[#"image::verse.png[Verse alt]"]
 
 #block(width: 100%, breakable: false)[
-#text("[")#text("Explicit alt")#text("]")#text(" | example.png")
-#imagecaption[#text("Figure 1. ")#text("Example positional value")]
+#"["#"Explicit alt"#"]"#" | example.png"
+#imagecaption[#"Figure 1. "#"Example positional value"]
 ]
 
 #block(width: 100%, breakable: false)[
-#text("[")#text("Explicit alt")#text("]")#text(" | quote.png")
-#imagecaption[#text("Figure 2. ")#text("Quote positional value")]
+#"["#"Explicit alt"#"]"#" | quote.png"
+#imagecaption[#"Figure 2. "#"Quote positional value"]
 ]
 
 #block(width: 100%, breakable: false)[
-#text("[")#text("custom")#text("]")#text(" | custom.png")
-#imagecaption[#text("Figure 3. ")#text("Custom positional fallback")]
+#"["#"custom"#"]"#" | custom.png"
+#imagecaption[#"Figure 3. "#"Custom positional fallback"]
 ]
 
-#text("[")#text("role")#text("]")#text(" | role.png")
+#"["#"role"#"]"#" | role.png"
 
 #raw(block: true, "image::untitled-listing.png[Untitled listing alt]")
 
-#blocktitle[#text("Listing 3. ")#text("Listing after styled macros")]
+#blocktitle[#"Listing 3. "#"Listing after styled macros"]
 #raw(block: true, "plain listing text")
 
 #block(width: 100%, breakable: false)[
-#text("[")#text("Final alt")#text("]")#text(" | final.png")
-#imagecaption[#text("Figure 4. ")#text("Figure after styled macros")]
+#"["#"Final alt"#"]"#" | final.png"
+#imagecaption[#"Figure 4. "#"Figure after styled macros"]
 ]

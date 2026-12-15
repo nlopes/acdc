@@ -1,7 +1,7 @@
 #set document(
   title: "Link roles and browser attributes",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Link roles and browser attributes]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Link roles and browser attributes]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,36 +75,36 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Link roles and browser attributes")]
+#text(size: 22pt, weight: "bold")[#"Link roles and browser attributes"]
 ]
 #v(1em)
 
-#text("Underline URL: ")#underline[#link("https://example.com/underline")[#text("Underlined")]]
+#"Underline URL: "#underline[#link("https://example.com/underline")[#"Underlined"]]
 
-#text("Struck link: ")#strike[#link("https://example.com/struck")[#text("Struck")]]
+#"Struck link: "#strike[#link("https://example.com/struck")[#"Struck"]]
 
-#text("Large link: ")#text(size: 1.2em)[#link("https://example.com/large")[#text("Large")]]
+#"Large link: "#text(size: 1.2em)[#link("https://example.com/large")[#"Large"]]
 
-#text("Small mailto: ")#text(size: 0.8em)[#link("mailto:person@example.com")[#text("Small")]]
+#"Small mailto: "#text(size: 0.8em)[#link("mailto:person@example.com")[#"Small"]]
 
-#text("Combined roles: ")#text(size: 1.2em)[#underline[#link("https://example.com/combined")[#text("Combined")]]]
+#"Combined roles: "#text(size: 1.2em)[#underline[#link("https://example.com/combined")[#"Combined"]]]
 
-#text("Unknown role: ")#link("https://example.com/custom")[#text("Custom")]
+#"Unknown role: "#link("https://example.com/custom")[#"Custom"]
 
-#text("Button role: ")#link("https://example.com/button")[#text("Button")]
+#"Button role: "#link("https://example.com/button")[#"Button"]
 
-#text("Plain control: ")#link("https://example.com/plain")[#text("Same")]
+#"Plain control: "#link("https://example.com/plain")[#"Same"]
 
-#text("Window: ")#link("https://example.com/window")[#text("Same")]
+#"Window: "#link("https://example.com/window")[#"Same"]
 
-#text("Target: ")#link("https://example.com/target")[#text("Same")]
+#"Target: "#link("https://example.com/target")[#"Same"]
 
-#text("Title: ")#link("https://example.com/title")[#text("Same")]
+#"Title: "#link("https://example.com/title")[#"Same"]
 
-#text("Nofollow: ")#link("https://example.com/nofollow")[#text("Same")]
+#"Nofollow: "#link("https://example.com/nofollow")[#"Same"]
 
-#text("Noopener: ")#link("https://example.com/noopener")[#text("Same")]
+#"Noopener: "#link("https://example.com/noopener")[#"Same"]
 
-#text("Relation: ")#link("https://example.com/relation")[#text("Same")]
+#"Relation: "#link("https://example.com/relation")[#"Same"]
 
-#text("Window shorthand: ")#link("https://example.com/shorthand")[#text("Same")]
+#"Window shorthand: "#link("https://example.com/shorthand")[#"Same"]

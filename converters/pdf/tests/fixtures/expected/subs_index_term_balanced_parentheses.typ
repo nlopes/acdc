@@ -1,7 +1,7 @@
 #set document(
   title: "index-parentheses(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[index-parentheses(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[index-parentheses(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,25 +75,25 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("index-parentheses(1)")]
+#text(size: 22pt, weight: "bold")[#"index-parentheses(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("index-parentheses - complete index labels")
+#"index-parentheses - complete index labels"
 
-#heading(level: 1)[#text("Synopsis")] <id-5f73796e6f70736973>
+#heading(level: 1)[#"Synopsis"] <id-5f73796e6f70736973>
 
-#strong[#text("index-parentheses")]
+#strong[#"index-parentheses"]
 
-#heading(level: 1)[#text("Description")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
-#text("S01 ")#metadata(none)<__indexterm-1>#text("Term (R)")#text(" after.")
+#"S01 "#metadata(none)<__indexterm-1>#"Term (R)"#" after."
 
-#text("S02 ")#metadata(none)<__indexterm-2>#text("Term ")#text("®")#text(" after.")
+#"S02 "#metadata(none)<__indexterm-2>#"Term "#"®"#" after."
 
-#text("S03 ")#metadata(none)<__indexterm-3>#text("Term ")#text("®")#text(" after.")
+#"S03 "#metadata(none)<__indexterm-3>#"Term "#"®"#" after."
 
 #{
   let index-anchors = (
@@ -314,9 +314,9 @@
 }
 #raw(block: true, "S15 ((Disabled macro ®)) after.")
 
-#text("S16 ")#counter(footnote).update(0)#footnote[#text("A ")#metadata(none)<__indexterm-15>#text("Footnote ")#text("®")#text(" term.")]#text(" after.")
+#"S16 "#counter(footnote).update(0)#footnote[#"A "#metadata(none)<__indexterm-15>#"Footnote "#"®"#" term."]#" after."
 
-#heading(level: 1)[#text("Index")] <id-5f696e646578>
+#heading(level: 1)[#"Index"] <id-5f696e646578>
 
 #let _acdc_index_pages(targets, sequence) = context {
   let occurrences = targets
@@ -355,33 +355,33 @@
   }
 }
 #columns(2, gutter: 12pt)[
-#text(weight: "bold")[#text("@")]
+#text(weight: "bold")[#"@"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("(R)")#text(" Escaped")#_acdc_index_pages((<__indexterm-9>,), "term")]
 #par(hanging-indent: 1em)[#text("(R)")#text(" Literal")#_acdc_index_pages((<__indexterm-10>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("A")]
+#text(weight: "bold")[#"A"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Attribute (R)")#_acdc_index_pages((<__indexterm-11>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("C")]
+#text(weight: "bold")[#"C"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Code (R)")#_acdc_index_pages((<__indexterm-4>,), "term")]
 #par(hanging-indent: 1em)[#text("Code ")#text("®")#_acdc_index_pages((<__indexterm-5>,<__indexterm-7>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("F")]
+#text(weight: "bold")[#"F"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("fn((x)) tail")#_acdc_index_pages((<__indexterm-6>,), "term")]
 #par(hanging-indent: 1em)[#text("Footnote ")#text("®")#_acdc_index_pages((<__indexterm-15>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("L")]
+#text(weight: "bold")[#"L"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Late (R)")#_acdc_index_pages((<__indexterm-8>,), "term")]
 #par(hanging-indent: 1em)[#text("Late attribute {symbol}")#_acdc_index_pages((<__indexterm-12>,), "term")]
 #par(hanging-indent: 1em)[#text("Late close {close}")#_acdc_index_pages((<__indexterm-13>,), "term")]
 #par(hanging-indent: 1em)[#text("Late open {open}literal")#_acdc_index_pages((<__indexterm-14>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("T")]
+#text(weight: "bold")[#"T"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Term (R)")#_acdc_index_pages((<__indexterm-1>,<__indexterm-2>,), "term")]
 #par(hanging-indent: 1em)[#text("Term ")#text("®")#_acdc_index_pages((<__indexterm-3>,), "term")]

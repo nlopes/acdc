@@ -12,6 +12,8 @@ pub(crate) struct IndexCatalog {
     next_anchor: usize,
     next_catalog: usize,
     suspended: bool,
+    /// Captured markup also determines the sort order and definition label.
+    pub(super) capturing_term: bool,
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -114,11 +116,11 @@ impl IndexCatalog {
     }
 
     pub(crate) const fn is_suspended(&self) -> bool {
-        self.suspended
+        self.suspended || self.capturing_term
     }
 
     pub(crate) fn add(&mut self, entry: CatalogEntry) -> Option<usize> {
-        if self.suspended {
+        if self.is_suspended() {
             return None;
         }
         self.next_anchor += 1;
@@ -181,9 +183,9 @@ impl IndexCatalog {
             if category_index > 0 {
                 writer.write_raw_markup("#v(0.75em)\n");
             }
-            writer.write_raw_markup("#text(weight: \"bold\")[#text(");
+            writer.write_raw_markup("#text(weight: \"bold\")[#");
             writer.write_string_literal(category);
-            writer.write_raw_markup(")]\n#v(0.25em)\n");
+            writer.write_raw_markup("]\n#v(0.25em)\n");
             for (term, entry) in terms {
                 write_entry(
                     writer,

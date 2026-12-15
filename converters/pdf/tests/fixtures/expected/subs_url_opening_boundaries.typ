@@ -1,7 +1,7 @@
 #set document(
   title: "url-opening-boundaries(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[url-opening-boundaries(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[url-opening-boundaries(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,89 +75,89 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("url-opening-boundaries(1)")]
+#text(size: 22pt, weight: "bold")[#"url-opening-boundaries(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("url-opening-boundaries - inspect automatic URL boundaries")
+#"url-opening-boundaries - inspect automatic URL boundaries"
 
-#heading(level: 1)[#text("Cases")] <id-5f6361736573>
+#heading(level: 1)[#"Cases"] <id-5f6361736573>
 
-#text("U01 Link:https://example.org/u01")
+#"U01 Link:https://example.org/u01"
 
-#text("U02 prefixhttps://example.org/u02")
+#"U02 prefixhttps://example.org/u02"
 
-#text("U03 label:https://example.org/u03[Site]")
+#"U03 label:https://example.org/u03[Site]"
 
-#text("U04 (")#link("https://example.org/u04")[#text("https://example.org/u04")]#text(")")
+#"U04 ("#link("https://example.org/u04")[#"https://example.org/u04"]#")"
 
-#text("U05 \"https://example.org/u05\"")
+#"U05 \"https://example.org/u05\""
 
-#text("U06 ")#link("https://example.org/u06")[#text("Site")]
+#"U06 "#link("https://example.org/u06")[#"Site"]
 
-#text("U07 ")#strong[#link("https://example.org/u07")[#text("https://example.org/u07")]]
+#"U07 "#strong[#link("https://example.org/u07")[#"https://example.org/u07"]]
 
-#text("U08 ")#link("https://example.org/u08")[#text("https://example.org/u08")]
+#"U08 "#link("https://example.org/u08")[#"https://example.org/u08"]
 
-#text("U09 'https://example.org/u09'")
+#"U09 'https://example.org/u09'"
 
-#text("U10 \"")#link("https://example.org/u10")[#text("Site")]#text("\"")
+#"U10 \""#link("https://example.org/u10")[#"Site"]#"\""
 
-#text("U11 '")#link("https://example.org/u11")[#text("Site")]#text("'")
+#"U11 '"#link("https://example.org/u11")[#"Site"]#"'"
 
-#text("U12 ,https://example.org/u12")
+#"U12 ,https://example.org/u12"
 
-#text("U13 ;")#link("https://example.org/u13")[#text("https://example.org/u13")]
+#"U13 ;"#link("https://example.org/u13")[#"https://example.org/u13"]
 
-#text("U14 =https://example.org/u14")
+#"U14 =https://example.org/u14"
 
-#text("U15 _prefixhttps://example.org/u15")
+#"U15 _prefixhttps://example.org/u15"
 
-#text("U16 caféhttps://example.org/u16")
+#"U16 caféhttps://example.org/u16"
 
-#text("U17 éhttps://example.org/u17")
+#"U17 éhttps://example.org/u17"
 
-#text("U18  ")#link("https://example.org/u18")[#text("https://example.org/u18")]
+#"U18  "#link("https://example.org/u18")[#"https://example.org/u18"]
 
-#text("U19 [")#link("https://example.org/u19")[#text("https://example.org/u19")]#text("]")
+#"U19 ["#link("https://example.org/u19")[#"https://example.org/u19"]#"]"
 
-#text("U20 ")#link("https://example.org/u20")[#text("https://example.org/u20")]
+#"U20 "#link("https://example.org/u20")[#"https://example.org/u20"]
 
-#text("U21 *Prefix*https://example.org/u21")
+#"U21 *Prefix*https://example.org/u21"
 
-#text("U22 ")#strong[#text("Link:https://example.org/u22")]
+#"U22 "#strong[#"Link:https://example.org/u22"]
 
-#text("U23 ")#emph[#link("https://example.org/u23")[#text("https://example.org/u23")]]
+#"U23 "#emph[#link("https://example.org/u23")[#"https://example.org/u23"]]
 
-#text("U24 ")#text("Link:https://example.org/u24")
+#"U24 "#"Link:https://example.org/u24"
 
-#text("U25 ")#text("https://example.org/u25")
+#"U25 "#"https://example.org/u25"
 
-#text("U26 prefix\\https://example.org/u26")
+#"U26 prefix\\https://example.org/u26"
 
-#text("U27 \"")#text("https://example.org/u27[Site]")#text("\"")
+#"U27 \""#"https://example.org/u27[Site]"#"\""
 
-#text("U28 \"")#text("https://example.org/u28")#text("\"")
+#"U28 \""#"https://example.org/u28"#"\""
 
-#text("U29 ")#text("\\\\https://example.org/u29")
+#"U29 "#"\\\\https://example.org/u29"
 
-#text("U30 prefix\\https://example.org/u30[Site]")
+#"U30 prefix\\https://example.org/u30[Site]"
 
-#text("U31 Label:https://example.org/u31")
+#"U31 Label:https://example.org/u31"
 
-#text("U32 prefix ")#link("https://example.org/u32")[#text("https://example.org/u32")]
+#"U32 prefix "#link("https://example.org/u32")[#"https://example.org/u32"]
 
-#text("U33 \"https://example.org/u34\"")
+#"U33 \"https://example.org/u34\""
 
-#text("U34 ")#link("https://example.org/u34")[#text("Site")]
+#"U34 "#link("https://example.org/u34")[#"Site"]
 
-#text("U35 https://example.org/u35[Site]")
+#"U35 https://example.org/u35[Site]"
 
-#text("U36 ")#link("https://example.org/u36")[#text("Site")]
+#"U36 "#link("https://example.org/u36")[#"Site"]
 
-#text("U37 https://example.org/u37 and https://example.org/u37-label[Site]")
+#"U37 https://example.org/u37 and https://example.org/u37-label[Site]"
 
 #{
   // Slice highlighted text without discarding its syntax styles.
@@ -200,10 +200,10 @@
   show raw.line: line => code-links(line)
   raw(block: true, "U38 Link:https://example.org/u38\nU39 Site\nU40 \"https://example.org/u40\"\nU41 \"Site\"")
 }
-#text("U42 (")#link("ftp://example.org/u42")[#text("ftp://example.org/u42")]#text(")")
+#"U42 ("#link("ftp://example.org/u42")[#"ftp://example.org/u42"]#")"
 
-#text("U43 Link:irc://example.org/u43[channel]")
+#"U43 Link:irc://example.org/u43[channel]"
 
-#text("U44 Label:")#link("https://example.org/u44")[#text("Site")]
+#"U44 Label:"#link("https://example.org/u44")[#"Site"]
 
-#heading(level: 1)[#text("End")] <id-5f656e64>
+#heading(level: 1)[#"End"] <id-5f656e64>

@@ -1,7 +1,7 @@
 #set document(
   title: "Source code whitespace",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Source code whitespace]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Source code whitespace]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,23 +75,23 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Source code whitespace")]
+#text(size: 22pt, weight: "bold")[#"Source code whitespace"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Listing whitespace")] <id-5f6c697374696e675f77686974657370616365>
+#heading(level: 1)[#"Listing whitespace"] <id-5f6c697374696e675f77686974657370616365>
 
 #raw(block: true, "  leading spaces\nrepeated    spaces\na  value\n\nafter blank\n")
 
-#heading(level: 1)[#text("Literal whitespace")] <id-5f6c69746572616c5f77686974657370616365>
+#heading(level: 1)[#"Literal whitespace"] <id-5f6c69746572616c5f77686974657370616365>
 
 #raw(block: true, "  leading literal\nliteral    spaces\n\nafter literal blank\n")
 
-#heading(level: 1)[#text("Source whitespace and block tab size")] <id-5f736f757263655f776869746573706163655f616e645f626c6f636b5f7461625f73697a65>
+#heading(level: 1)[#"Source whitespace and block tab size"] <id-5f736f757263655f776869746573706163655f616e645f626c6f636b5f7461625f73697a65>
 
 #raw(block: true, lang: "rust", "  let value    = 5;\na     value\n\nprintln!(\"after blank\");\n")
 
-#heading(level: 1)[#text("Styled paragraphs")] <id-5f7374796c65645f70617261677261706873>
+#heading(level: 1)[#"Styled paragraphs"] <id-5f7374796c65645f70617261677261706873>
 
 #raw(block: true, lang: "rust", "  source indentation    stays")
 
@@ -99,7 +99,7 @@
 
 #raw(block: true, "  literal indentation    stays")
 
-#heading(level: 1)[#text("Long lines")] <id-5f6c6f6e675f6c696e6573>
+#heading(level: 1)[#"Long lines"] <id-5f6c6f6e675f6c696e6573>
 
 #raw(block: true, "space-separated content that is deliberately long enough to cross the usable \nwidth of an A4 page and confirm that the PDF wraps at spaces without clipping any \nwords from the source line\nunbroken_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJK\nLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcde\nfghijklmnopqrstuvwxyz0123456789")
 

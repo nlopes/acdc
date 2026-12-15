@@ -1,7 +1,7 @@
 #set document(
   title: "Code cross-reference footnotes",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Code cross-reference footnotes]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Code cross-reference footnotes]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,11 +75,11 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Code cross-reference footnotes")]
+#text(size: 22pt, weight: "bold")[#"Code cross-reference footnotes"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Target")] <id-746172676574>
+#heading(level: 1)[#"Target"] <id-746172676574>
 
 #{
   // Slice highlighted text without discarding its syntax styles.
@@ -104,9 +104,9 @@
     }
   }
   let links = (
-    ((0, 7, body => context link(query(<id-746172676574>).first().location(), body)), (7, 10, body => [#counter(footnote).update(0)#footnote[#text("Code note.")]<id-666f6f746e6f74653a636f6465>]), (10, 16, body => context link(query(<id-746172676574>).first().location(), body)), ),
+    ((0, 7, body => context link(query(<id-746172676574>).first().location(), body)), (7, 10, body => [#counter(footnote).update(0)#footnote[#"Code note."]<id-666f6f746e6f74653a636f6465>]), (10, 16, body => context link(query(<id-746172676574>).first().location(), body)), ),
     ((0, 7, body => context link(query(<id-746172676574>).first().location(), body)), (7, 10, body => [#footnote(<id-666f6f746e6f74653a636f6465>)]), (10, 16, body => context link(query(<id-746172676574>).first().location(), body)), ),
-    ((0, 3, body => [#counter(footnote).update(1)#footnote[#text("Note-only label.")]]), ),
+    ((0, 3, body => [#counter(footnote).update(1)#footnote[#"Note-only label."]]), ),
   )
   let code-links(line) = {
     let start = 0
@@ -144,7 +144,7 @@
     }
   }
   let links = (
-    ((0, 7, body => context link(query(<id-746172676574>).first().location(), body)), (7, 10, body => [#counter(footnote).update(2)#footnote[#text("Numbered note.")]]), (10, 16, body => context link(query(<id-746172676574>).first().location(), body)), ),
+    ((0, 7, body => context link(query(<id-746172676574>).first().location(), body)), (7, 10, body => [#counter(footnote).update(2)#footnote[#"Numbered note."]]), (10, 16, body => context link(query(<id-746172676574>).first().location(), body)), ),
   )
   let code-links(line) = {
     let start = 0
@@ -197,7 +197,7 @@
     }
   }
   let links = (
-    ((0, 7, body => context link(query(<id-746172676574>).first().location(), body)), (7, 10, body => [#counter(footnote).update(3)#footnote[#text("Literal block note.")]]), (10, 16, body => context link(query(<id-746172676574>).first().location(), body)), ),
+    ((0, 7, body => context link(query(<id-746172676574>).first().location(), body)), (7, 10, body => [#counter(footnote).update(3)#footnote[#"Literal block note."]]), (10, 16, body => context link(query(<id-746172676574>).first().location(), body)), ),
   )
   let code-links(line) = {
     let start = 0
@@ -235,7 +235,7 @@
     }
   }
   let links = (
-    ((0, 7, body => context link(query(<id-746172676574>).first().location(), body)), (7, 10, body => [#counter(footnote).update(4)#footnote[#text("{name} *literal* (C).")]]), (10, 16, body => context link(query(<id-746172676574>).first().location(), body)), ),
+    ((0, 7, body => context link(query(<id-746172676574>).first().location(), body)), (7, 10, body => [#counter(footnote).update(4)#footnote[#"{name} *literal* (C)."]]), (10, 16, body => context link(query(<id-746172676574>).first().location(), body)), ),
   )
   let code-links(line) = {
     let start = 0
@@ -273,7 +273,7 @@
     }
   }
   let links = (
-    ((0, 7, body => context link(query(<id-746172676574>).first().location(), body)), (7, 10, body => [#counter(footnote).update(5)#footnote[#text("Éva ")#strong[#text("bold")]#text(" ")#text("©")#text(".")]]), (10, 16, body => context link(query(<id-746172676574>).first().location(), body)), ),
+    ((0, 7, body => context link(query(<id-746172676574>).first().location(), body)), (7, 10, body => [#counter(footnote).update(5)#footnote[#"Éva "#strong[#"bold"]#" "#"©"#"."]]), (10, 16, body => context link(query(<id-746172676574>).first().location(), body)), ),
   )
   let code-links(line) = {
     let start = 0

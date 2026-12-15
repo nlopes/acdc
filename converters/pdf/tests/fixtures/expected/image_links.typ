@@ -1,7 +1,7 @@
 #set document(
   title: "Image links",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Image links]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Image links]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,13 +75,13 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Image links")]
+#text(size: 22pt, weight: "bold")[#"Image links"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Link target")] <id-6c6f63616c2d746172676574>
+#heading(level: 1)[#"Link target"] <id-6c6f63616c2d746172676574>
 
-#heading(level: 2)[#text("Block images")] <id-5f626c6f636b5f696d61676573>
+#heading(level: 2)[#"Block images"] <id-5f626c6f636b5f696d61676573>
 
 #docimage("/images/de454d7e4e1cfda7.svg", alt: "External link", destination: "https://example.com/image?one=1&two=2")
 
@@ -117,41 +117,41 @@
 
 #block(width: 100%, breakable: false)[
 #docimage("/images/de454d7e4e1cfda7.svg", alt: "Captioned link", destination: "https://example.com/captioned")
-#imagecaption[#text("Figure 1. ")#text("Caption outside link")]
+#imagecaption[#"Figure 1. "#"Caption outside link"]
 ]
 
-#link("https://example.com/missing")[#text("[")#text("Missing linked image")#text("]")]#text(" | missing.svg")
+#link("https://example.com/missing")[#"["#"Missing linked image"#"]"]#" | missing.svg"
 
-#heading(level: 2)[#text("Inline images")] <id-5f696e6c696e655f696d61676573>
+#heading(level: 2)[#"Inline images"] <id-5f696e6c696e655f696d61676573>
 
-#text("External: ")#box(link("https://example.com/inline?one=1&two=2")[#image("/images/de454d7e4e1cfda7.svg", alt: "External link")])
+#"External: "#box(link("https://example.com/inline?one=1&two=2")[#image("/images/de454d7e4e1cfda7.svg", alt: "External link")])
 
-#text("Email: ")#box(link("mailto:docs@example.com")[#image("/images/de454d7e4e1cfda7.svg", alt: "Email link")])
+#"Email: "#box(link("mailto:docs@example.com")[#image("/images/de454d7e4e1cfda7.svg", alt: "Email link")])
 
-#text("Document fragment: ")#box(link("#local-target")[#image("/images/de454d7e4e1cfda7.svg", alt: "Document fragment")])
+#"Document fragment: "#box(link("#local-target")[#image("/images/de454d7e4e1cfda7.svg", alt: "Document fragment")])
 
-#text("Plain target: ")#box(link("local-target")[#image("/images/de454d7e4e1cfda7.svg", alt: "Plain target")])
+#"Plain target: "#box(link("local-target")[#image("/images/de454d7e4e1cfda7.svg", alt: "Plain target")])
 
-#text("Empty link: ")#box(image("/images/de454d7e4e1cfda7.svg", alt: "Empty inline link"))
+#"Empty link: "#box(image("/images/de454d7e4e1cfda7.svg", alt: "Empty inline link"))
 
-#text("Repeated link: ")#box(link("https://example.com/last")[#image("/images/de454d7e4e1cfda7.svg", alt: "Repeated inline link")])
+#"Repeated link: "#box(link("https://example.com/last")[#image("/images/de454d7e4e1cfda7.svg", alt: "Repeated inline link")])
 
-#text("Substituted link: ")#box(link("https://example.com/from-attribute")[#image("/images/de454d7e4e1cfda7.svg", alt: "Substituted inline link")])
+#"Substituted link: "#box(link("https://example.com/from-attribute")[#image("/images/de454d7e4e1cfda7.svg", alt: "Substituted inline link")])
 
-#text("Positional value: ")#box(image("/images/de454d7e4e1cfda7.svg", alt: "Positional inline link", width: 75pt))
+#"Positional value: "#box(image("/images/de454d7e4e1cfda7.svg", alt: "Positional inline link", width: 75pt))
 
-#text("Browser controls: ")#box(link("https://example.com/inline-controls")[#image("/images/de454d7e4e1cfda7.svg", alt: "Browser controls")])
+#"Browser controls: "#box(link("https://example.com/inline-controls")[#image("/images/de454d7e4e1cfda7.svg", alt: "Browser controls")])
 
-#text("Outer link: ")#link("https://example.com/outer")[#box(image("/images/de454d7e4e1cfda7.svg", alt: "Outer inline link"))]
+#"Outer link: "#link("https://example.com/outer")[#box(image("/images/de454d7e4e1cfda7.svg", alt: "Outer inline link"))]
 
-#text("Inner link precedence: ")#box(link("https://example.com/inner")[#image("/images/de454d7e4e1cfda7.svg", alt: "Inner inline link")])
+#"Inner link precedence: "#box(link("https://example.com/inner")[#image("/images/de454d7e4e1cfda7.svg", alt: "Inner inline link")])
 
-#text("Named none: ")#box(link("none")[#image("/images/de454d7e4e1cfda7.svg", alt: "Named none")])
+#"Named none: "#box(link("none")[#image("/images/de454d7e4e1cfda7.svg", alt: "Named none")])
 
-#text("Malformed link: ")#box(link("not a valid uri")[#image("/images/de454d7e4e1cfda7.svg", alt: "Malformed link")])
+#"Malformed link: "#box(link("not a valid uri")[#image("/images/de454d7e4e1cfda7.svg", alt: "Malformed link")])
 
-#text("Sized link: ")#box(link("https://example.com/sized")[#image("/images/de454d7e4e1cfda7.svg", alt: "Sized link", width: 75pt)])
+#"Sized link: "#box(link("https://example.com/sized")[#image("/images/de454d7e4e1cfda7.svg", alt: "Sized link", width: 75pt)])
 
-#text("Scaled link: ")#box(link("https://example.com/scaled")[#context layout(size => { let body = scale(x: 50%, y: 50%, reflow: true, image("/images/de454d7e4e1cfda7.svg", alt: "Scaled link")); let body-width = measure(body).width; if body-width > size.width { let factor = size.width / body-width * 100%; scale(x: factor, y: factor, reflow: true, body) } else { body } })])
+#"Scaled link: "#box(link("https://example.com/scaled")[#context layout(size => { let body = scale(x: 50%, y: 50%, reflow: true, image("/images/de454d7e4e1cfda7.svg", alt: "Scaled link")); let body-width = measure(body).width; if body-width > size.width { let factor = size.width / body-width * 100%; scale(x: factor, y: factor, reflow: true, body) } else { body } })])
 
-#link("https://example.com/missing-inline")[#text("Missing linked inline image")]
+#link("https://example.com/missing-inline")[#"Missing linked inline image"]

@@ -1,7 +1,7 @@
 #set document(
   title: "index-escapes(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[index-escapes(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[index-escapes(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,55 +75,55 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("index-escapes(1)")]
+#text(size: 22pt, weight: "bold")[#"index-escapes(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("index-escapes - escaped brackets")
+#"index-escapes - escaped brackets"
 
-#heading(level: 1)[#text("Synopsis")] <id-5f73796e6f70736973>
+#heading(level: 1)[#"Synopsis"] <id-5f73796e6f70736973>
 
-#text("Index terms.")
+#"Index terms."
 
-#heading(level: 1)[#text("Description")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
-#metadata(none)<__indexterm-1>#text("Standalone ")#text("\\]")#text(" term")
+#metadata(none)<__indexterm-1>#"Standalone "#"\\]"#" term"
 
-#metadata(none)<__indexterm-2>#text("Repeated ")#text("\\\\]")#text(" term")
+#metadata(none)<__indexterm-2>#"Repeated "#"\\\\]"#" term"
 
-#metadata(none)<__indexterm-3>#text("Opening ")#text("\\[")#text(" term")
+#metadata(none)<__indexterm-3>#"Opening "#"\\["#" term"
 
 #metadata(none)<__indexterm-4>
 
-#metadata(none)<__indexterm-5>#text("Named ")#text("]")#text(" visible")
+#metadata(none)<__indexterm-5>#"Named "#"]"#" visible"
 
 #metadata(none)<__indexterm-6>
 
-#link("https://example.org")[#metadata(none)<__indexterm-7>#text("Linked ")#text("]")#text(" term")]
+#link("https://example.org")[#metadata(none)<__indexterm-7>#"Linked "#"]"#" term"]
 
-#text(fill: rgb("#006000"))[#link("https://example.org")[#metadata(none)<__indexterm-8>#text("Quoted ")#text("]")#text(" term")]]
+#text(fill: rgb("#006000"))[#link("https://example.org")[#metadata(none)<__indexterm-8>#"Quoted "#"]"#" term"]]
 
-#metadata(none)<__indexterm-9>#text("Plain ] control")
+#metadata(none)<__indexterm-9>#"Plain ] control"
 
-#metadata(none)<__indexterm-10>#text("Named repeated ")#text("\\]")#text(" visible")
+#metadata(none)<__indexterm-10>#"Named repeated "#"\\]"#" visible"
 
-#metadata(none)<__indexterm-11>#text("Named opening ")#text("\\[")#text(" visible")
+#metadata(none)<__indexterm-11>#"Named opening "#"\\["#" visible"
 
-#link("https://example.org")[#metadata(none)<__indexterm-12>#text("Nested named ")#text("]")#text(" visible")]
+#link("https://example.org")[#metadata(none)<__indexterm-12>#"Nested named "#"]"#" visible"]
 
 #metadata(none)<__indexterm-13>
 
-#metadata(none)<__indexterm-14>#text("Alias ")#text("\\]")#text(" label")
+#metadata(none)<__indexterm-14>#"Alias "#"\\]"#" label"
 
 #metadata(none)<__indexterm-15>
 
-#link("https://example.org")[#metadata(none)<__indexterm-16>#text("Nested opening ")#text("\\[")#text(" visible")]
+#link("https://example.org")[#metadata(none)<__indexterm-16>#"Nested opening "#"\\["#" visible"]
 
-#metadata(none)<__indexterm-17>#text("Escaped ")#text("[[id]]")#text(" anchor")
+#metadata(none)<__indexterm-17>#"Escaped "#"[[id]]"#" anchor"
 
-#heading(level: 1)[#text("Index")] <id-5f696e646578>
+#heading(level: 1)[#"Index"] <id-5f696e646578>
 
 #let _acdc_index_pages(targets, sequence) = context {
   let occurrences = targets
@@ -162,24 +162,24 @@
   }
 }
 #columns(2, gutter: 12pt)[
-#text(weight: "bold")[#text("A")]
+#text(weight: "bold")[#"A"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Alias ")#text("\\]")#text(" label") (see #text("Target ")#text("\\]")#text(" label"))]
 #v(0.75em)
-#text(weight: "bold")[#text("E")]
+#text(weight: "bold")[#"E"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Escaped \\[[id]] anchor")#_acdc_index_pages((<__indexterm-17>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("H")]
+#text(weight: "bold")[#"H"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Hidden ")#text("\\]")#text(" primary")]
 #pad(left: 1 * 1.25em)[#par(hanging-indent: 1em)[#text("Hidden ")#text("\\]")#text(" secondary")#_acdc_index_pages((<__indexterm-4>,), "term")]]
 #v(0.75em)
-#text(weight: "bold")[#text("L")]
+#text(weight: "bold")[#"L"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Linked ")#text("\\]")#text(" term")#_acdc_index_pages((<__indexterm-7>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("N")]
+#text(weight: "bold")[#"N"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Named ")#text("]")#text(" hidden")#_acdc_index_pages((<__indexterm-6>,), "term")]
 #par(hanging-indent: 1em)[#text("Named ")#text("]")#text(" visible")#_acdc_index_pages((<__indexterm-5>,), "term")]
@@ -189,26 +189,26 @@
 #par(hanging-indent: 1em)[#text("Nested named ")#text("\\]")#text(" visible")#_acdc_index_pages((<__indexterm-12>,), "term")]
 #par(hanging-indent: 1em)[#text("Nested opening ")#text("\\[")#text(" visible")#_acdc_index_pages((<__indexterm-16>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("O")]
+#text(weight: "bold")[#"O"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Opening ")#text("\\[")#text(" term")#_acdc_index_pages((<__indexterm-3>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("P")]
+#text(weight: "bold")[#"P"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Plain ] control")#_acdc_index_pages((<__indexterm-9>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("Q")]
+#text(weight: "bold")[#"Q"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Quoted ")#text("\\]")#text(" term")#_acdc_index_pages((<__indexterm-8>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("R")]
+#text(weight: "bold")[#"R"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Repeated ")#text("\\\\]")#text(" term")#_acdc_index_pages((<__indexterm-2>,), "term")]
 #par(hanging-indent: 1em)[#text("Root ")#text("\\]")#text(" label")]
 #pad(left: 1 * 1.25em)[#par(hanging-indent: 1em)[#text("Branch ")#text("\\[")#text(" label")]]
 #pad(left: 2 * 1.25em)[#par(hanging-indent: 1em)[#text("Leaf ")#text("\\\\]")#text(" label")#_acdc_index_pages((<__indexterm-13>,), "term")]]
 #v(0.75em)
-#text(weight: "bold")[#text("S")]
+#text(weight: "bold")[#"S"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Standalone ")#text("\\]")#text(" term")#_acdc_index_pages((<__indexterm-1>,), "term")]
 ]

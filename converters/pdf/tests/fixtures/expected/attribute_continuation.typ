@@ -1,7 +1,7 @@
 #set document(
   title: "attribute-values(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[attribute-values(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[attribute-values(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,38 +75,38 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("attribute-values(1)")]
+#text(size: 22pt, weight: "bold")[#"attribute-values(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("attribute-values - literal backslashes and continuations")
+#"attribute-values - literal backslashes and continuations"
 
-#heading(level: 1)[#text("Synopsis")] <id-5f73796e6f70736973>
+#heading(level: 1)[#"Synopsis"] <id-5f73796e6f70736973>
 
-#strong[#text("attribute-values")]
+#strong[#"attribute-values"]
 
-#heading(level: 1)[#text("Description")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
-#text("A01 Single [\\].")
+#"A01 Single [\\]."
 
-#text("A02 Spaces [\\] and tab [\\].")
+#"A02 Spaces [\\] and tab [\\]."
 
-#text("A03 Path [C:\\tmp\\] and repeated [\\\\].")
+#"A03 Path [C:\\tmp\\] and repeated [\\\\]."
 
-#text("A04 Soft [Alpha Beta].")
+#"A04 Soft [Alpha Beta]."
 
-#text("A05 Hard [Alpha")#linebreak()#text(" Beta].")
+#"A05 Hard [Alpha"#linebreak()#" Beta]."
 
-#text("A06 Empty [] and ordinary control.")
+#"A06 Empty [] and ordinary control."
 
-#text("A07 This paragraph must remain outside the declaration.")
+#"A07 This paragraph must remain outside the declaration."
 
-#text("A08 Body value [\\].")
+#"A08 Body value [\\]."
 
-#text("A09 Body continuation [body continuation].")
+#"A09 Body continuation [body continuation]."
 
-#text("A10 After unset [{body}].")
+#"A10 After unset [{body}]."
 
-#text("A11 Colon-prefixed continuation [First :literal: Still value text].")
+#"A11 Colon-prefixed continuation [First :literal: Still value text]."

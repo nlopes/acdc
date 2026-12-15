@@ -1,7 +1,7 @@
 #set document(
   title: "verbatim-nested(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[verbatim-nested(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[verbatim-nested(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,17 +75,17 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("verbatim-nested(1)")]
+#text(size: 22pt, weight: "bold")[#"verbatim-nested(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("verbatim-nested - nested formatting in code")
+#"verbatim-nested - nested formatting in code"
 
-#heading(level: 1)[#text("Description")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
-#text("See ")#context link(query(<id-666f726d6174746564>).first().location())[#text("Formatted")]#text(", ")#context link(query(<id-656d707479>).first().location())[#text("Empty")]#text(", and ")#context link(query(<id-6c617374>).first().location())[#text("Last")]#text(".")
+#"See "#context link(query(<id-666f726d6174746564>).first().location())[#"Formatted"]#", "#context link(query(<id-656d707479>).first().location())[#"Empty"]#", and "#context link(query(<id-6c617374>).first().location())[#"Last"]#"."
 
 #pagebreak(weak: true)
 
@@ -122,7 +122,7 @@
     }
   }
   let links = (
-    ((4, 9, body => [#metadata(none)<id-666f726d6174746564>] + [#strong[#body]]), (9, 15, body => [#strong[#emph[#body]]]), (15, 16, body => [#strong[#body]]), (16, 23, body => [#strong[#link("https://example.org", body)]]), (23, 27, body => [#strong[#emph[#link("https://example.org", body)]]]), (27, 28, body => [#strong[#body]]), (28, 31, body => [#strong[#[#counter(footnote).update(0)#footnote[#text("Code note.")]<id-666f6f746e6f74653a6e>]]]), (31, 44, body => [#strong[#body]]), ),
+    ((4, 9, body => [#metadata(none)<id-666f726d6174746564>] + [#strong[#body]]), (9, 15, body => [#strong[#emph[#body]]]), (15, 16, body => [#strong[#body]]), (16, 23, body => [#strong[#link("https://example.org", body)]]), (23, 27, body => [#strong[#emph[#link("https://example.org", body)]]]), (27, 28, body => [#strong[#body]]), (28, 31, body => [#strong[#[#counter(footnote).update(0)#footnote[#"Code note."]<id-666f6f746e6f74653a6e>]]]), (31, 44, body => [#strong[#body]]), ),
     ((4, 9, body => [#strong[#link("https://example.org/outer", body)]]), (9, 10, body => link("https://example.org/outer", body)), (10, 14, body => [#emph[#link("https://example.org/outer", body)]]), (15, 18, body => [#footnote(<id-666f6f746e6f74653a6e>)]), ),
     ((4, 19, body => [#strong[#body]]), ),
     ((0, 8, body => [#strong[#body]]), ),
@@ -145,10 +145,10 @@
   raw(block: true, "C01 Bold Italic Nested link ￼ Visible  end.\nC02 Outer tail ￼\nC03 Multiline first\n  second after.\nC04 A long bold span that crosses the normal code wrap boundary and contains \nnested emphasis before it ends with a final marker. (1)\nC05 Before  after.\n￼")
 }
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Attached callout.")],
+[#"(1)"], [#"Attached callout."],
 )
 
-#heading(level: 1)[#text("Index")] <id-5f696e646578>
+#heading(level: 1)[#"Index"] <id-5f696e646578>
 
 #let _acdc_index_pages(targets, sequence) = context {
   let occurrences = targets
@@ -187,11 +187,11 @@
   }
 }
 #columns(2, gutter: 12pt)[
-#text(weight: "bold")[#text("H")]
+#text(weight: "bold")[#"H"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Hidden")#_acdc_index_pages((<__indexterm-2>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("V")]
+#text(weight: "bold")[#"V"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Visible")#_acdc_index_pages((<__indexterm-1>,), "term")]
 ]

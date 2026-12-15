@@ -1,7 +1,7 @@
 #set document(
   title: "Attribute first code(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Attribute first code(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Attribute first code(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,90 +75,90 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Attribute first code(1)")]
+#text(size: 22pt, weight: "bold")[#"Attribute first code(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("attribute-first-code - code formatting after attribute expansion")
+#"attribute-first-code - code formatting after attribute expansion"
 
-#heading(level: 1)[#text("Description")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
-#text("C01 ``.")
+#"C01 ``."
 
-#text("C02 `code `.")
+#"C02 `code `."
 
-#text("C03 ` code`.")
+#"C03 ` code`."
 
-#text("C04 `code `.")
+#"C04 `code `."
 
-#text("C05 ` code`.")
+#"C05 ` code`."
 
-#text("C06 ")#raw("code `; tail")#text(".")
+#"C06 "#raw("code `; tail")#"."
 
-#text("C07 ")#raw("")#text(" ")#raw("code ")#text(" ")#raw(" code")#text(".")
+#"C07 "#raw("")#" "#raw("code ")#" "#raw(" code")#"."
 
-#text("C08 ")#raw("``")#text(".")
+#"C08 "#raw("``")#"."
 
-#text("C09 ")#raw("code ")#text(".")
+#"C09 "#raw("code ")#"."
 
 #raw(block: true, "C10 ``.")
 
 #raw(block: true, "C11 `code `.")
 
-#text("C12 ")#raw("café")#strong[#text("End")]#text(".")
+#"C12 "#raw("café")#strong[#"End"]#"."
 
-#text("C13 ")#strong[#text("``")]#text(".")
+#"C13 "#strong[#"``"]#"."
 
-#text("C14 ")#strong[#raw("café")]#raw("")#text(".")
+#"C14 "#strong[#raw("café")]#raw("")#"."
 
-#text("C15 ")#raw("value")#text(".")
+#"C15 "#raw("value")#"."
 
-#text("C16 ")#raw("café `; café")#strong[#text("End")]#text(".")
+#"C16 "#raw("café `; café")#strong[#"End"]#"."
 
-#text("C17 ")#metadata(none)<id-6b657074>#raw("café")#text(".")
+#"C17 "#metadata(none)<id-6b657074>#raw("café")#"."
 
-#text("C18 [.token#literal]``.")
+#"C18 [.token#literal]``."
 
-#text("C19 ")#raw("{word}")#text(" and ")#raw("{word}")#text(".")
+#"C19 "#raw("{word}")#" and "#raw("{word}")#"."
 
-#text("C20 ")#raw("{word}")#text(".")
+#"C20 "#raw("{word}")#"."
 
-#text("C21 ")#raw("{word}")#text(".")
+#"C21 "#raw("{word}")#"."
 
-#text("C22 ")#raw("{word}")#text(".")
+#"C22 "#raw("{word}")#"."
 
-#text("C23 ")#link("https://example.org")[#raw("café")]#raw("")#text(".")
+#"C23 "#link("https://example.org")[#raw("café")]#raw("")#"."
 
-#text("C24 ")#link("https://example.org")[#text("``")]#text(".")
+#"C24 "#link("https://example.org")[#"``"]#"."
 
-#text("C25 ")#metadata(none)<id-746172676574>#counter(footnote).update(0)#footnote[#text("Only once.")]#raw("Term")#text(".")
+#"C25 "#metadata(none)<id-746172676574>#counter(footnote).update(0)#footnote[#"Only once."]#raw("Term")#"."
 
-#text("C26 `café`.")
+#"C26 `café`."
 
-#text("C27 ")#raw("{word}")#text(".")
+#"C27 "#raw("{word}")#"."
 
-#text("C28 ")#raw("")#text(" ")#raw("code ")#text(" ")#raw(" code")#text(".")
+#"C28 "#raw("")#" "#raw("code ")#" "#raw(" code")#"."
 
 #raw(block: true, "C29 ``.")
 
-#text("C30 ")#raw(" ")#text(".")
+#"C30 "#raw(" ")#"."
 
-#text("C31 ``.")
+#"C31 ``."
 
-#text("C32 ")#raw("first `; tail")#text(".")
+#"C32 "#raw("first `; tail")#"."
 
 #raw(block: true, "C33 ` code`.")
 
 #raw(block: true, "C34 café.")
 
-#text("C35 `code `.")
+#"C35 `code `."
 
-#text("C36 `café`.")
+#"C36 `café`."
 
-#text("C37 ")#raw("café ")#text(".")
+#"C37 "#raw("café ")#"."
 
-#text("C38 `")#text("{word}")#text(" `.")
+#"C38 `"#"{word}"#" `."
 
-#text("C39 ` ")#strong[#text("bold")]#text("`.")
+#"C39 ` "#strong[#"bold"]#"`."

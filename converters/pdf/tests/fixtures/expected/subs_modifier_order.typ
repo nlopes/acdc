@@ -1,7 +1,7 @@
 #set document(
   title: "Modifier order(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Modifier order(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Modifier order(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,37 +75,37 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Modifier order(1)")]
+#text(size: 22pt, weight: "bold")[#"Modifier order(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("modifier-order - incremental substitution order")
+#"modifier-order - incremental substitution order"
 
-#heading(level: 1)[#text("Description")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
-#text("S01 ")#strong[#text("bold")]#text(".")
+#"S01 "#strong[#"bold"]#"."
 
-#text("S02 *bold*.")
+#"S02 *bold*."
 
-#text("S03 *bold*.")
+#"S03 *bold*."
 
-#text("S04 ``.")
+#"S04 ``."
 
-#text("S05 *bold *.")
+#"S05 *bold *."
 
-#text("S06 ")#raw("")#text(".")
+#"S06 "#raw("")#"."
 
-#text("S07 ")#strong[#text("bold")]#text(".")
+#"S07 "#strong[#"bold"]#"."
 
-#text("S08 ")#strong[#text("bold")]#text(".")
+#"S08 "#strong[#"bold"]#"."
 
-#text("S09 ")#strong[#text("source")]#text(" *bold*.")
+#"S09 "#strong[#"source"]#" *bold*."
 
-#text("S10 ")#strong[#text("source")]#text(" ")#strong[#text("bold")]#text(".")
+#"S10 "#strong[#"source"]#" "#strong[#"bold"]#"."
 
-#text("S11 ")#strong[#text("bold")]#text(".")
+#"S11 "#strong[#"bold"]#"."
 
 #raw(block: true, "S12 *bold*.")
 
@@ -149,14 +149,14 @@
 }
 #raw(block: true, "S14 *bold*.")
 
-#text("S15 ")#link("https://example.org")[#text("Link")]#text(".")
+#"S15 "#link("https://example.org")[#"Link"]#"."
 
-#text("S16 ")#link("https://example.org")[#text("Link")]#text(".")
+#"S16 "#link("https://example.org")[#"Link"]#"."
 
-#text("S17 link:https://example.org[Link].")
+#"S17 link:https://example.org[Link]."
 
 #raw(block: true, "S18 `` *café *.")
 
-#text("S19 {value}.")
+#"S19 {value}."
 
-#text("S20 *bold*.")
+#"S20 *bold*."

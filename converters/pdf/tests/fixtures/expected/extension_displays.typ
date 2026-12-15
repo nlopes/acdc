@@ -1,7 +1,7 @@
 #set document(
   title: "extension-displays(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[extension-displays(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[extension-displays(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,52 +75,52 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("extension-displays(1)")]
+#text(size: 22pt, weight: "bold")[#"extension-displays(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("NAME")] <id-5f6e616d65>
+#heading(level: 1)[#"NAME"] <id-5f6e616d65>
 
-#text("extension-displays - captured titles and deferred captions")
+#"extension-displays - captured titles and deferred captions"
 
-#heading(level: 1)[#text("DESCRIPTION")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"DESCRIPTION"] <id-5f6465736372697074696f6e>
 
 #metadata(none) <id-72656e616d6564>
-#blocktitle[#strong[#text("Updated")]#text(" <&> ")#text("Changed ")#strong[#text("later")]]
+#blocktitle[#strong[#"Updated"]#" <&> "#"Changed "#strong[#"later"]]
 #raw(block: true, "changed")
 
 #metadata(none) <id-617474726962757465>
-#blocktitle[#text("Code 2. ")#text("Attribute ")#emph[#text("Early")]#text(" <&>")]
+#blocktitle[#"Code 2. "#"Attribute "#emph[#"Early"]#" <&>"]
 #raw(block: true, "attribute")
 
 #metadata(none) <id-6c69746572616c>
-#blocktitle[#text("*Literal* <&> ")#text("Literal caption")]
+#blocktitle[#"*Literal* <&> "#"Literal caption"]
 #raw(block: true, "literal")
 
 #metadata(none) <id-656d707479>
-#blocktitle[#text("Empty caption")]
+#blocktitle[#"Empty caption"]
 #raw(block: true, "empty")
 
 #metadata(none) <id-64697361626c6564>
-#blocktitle[#text("Disabled ")#strong[#text("caption")]]
+#blocktitle[#"Disabled "#strong[#"caption"]]
 #raw(block: true, "disabled")
 
-  - #context link(query(<id-72656e616d6564>).first().location())[#strong[#text("Updated")]#text(" <&>")]
-  - #context link(query(<id-72656e616d6564>).first().location())[#text("Dot ")#strong[#text("Early")]#text(" <&>")]
-  - #context link(query(<id-72656e616d6564>).first().location())[#strong[#text("Updated")]#text(" <&>")]#text(" ")#text("Dot ")#strong[#text("Early")]#text(" <&>")
+  - #context link(query(<id-72656e616d6564>).first().location())[#strong[#"Updated"]#" <&>"]
+  - #context link(query(<id-72656e616d6564>).first().location())[#"Dot "#strong[#"Early"]#" <&>"]
+  - #context link(query(<id-72656e616d6564>).first().location())[#strong[#"Updated"]#" <&>"]#" "#"Dot "#strong[#"Early"]#" <&>"
 
-  - #context link(query(<id-617474726962757465>).first().location())[#text("Code 2.")]
-  - #context link(query(<id-617474726962757465>).first().location())[#text("Attribute ")#emph[#text("Early")]#text(" <&>")]
-  - #context link(query(<id-617474726962757465>).first().location())[#text("Code 2.")]#text(" ")#text("Attribute ")#emph[#text("Early")]#text(" <&>")
+  - #context link(query(<id-617474726962757465>).first().location())[#"Code 2."]
+  - #context link(query(<id-617474726962757465>).first().location())[#"Attribute "#emph[#"Early"]#" <&>"]
+  - #context link(query(<id-617474726962757465>).first().location())[#"Code 2."]#" "#"Attribute "#emph[#"Early"]#" <&>"
 
-  - #context link(query(<id-6c69746572616c>).first().location())[#text("*Literal* <&>")]
-  - #context link(query(<id-6c69746572616c>).first().location())[#text("Literal caption")]
-  - #context link(query(<id-6c69746572616c>).first().location())[#text("*Literal* <&>")]#text(" ")#text("Literal caption")
+  - #context link(query(<id-6c69746572616c>).first().location())[#"*Literal* <&>"]
+  - #context link(query(<id-6c69746572616c>).first().location())[#"Literal caption"]
+  - #context link(query(<id-6c69746572616c>).first().location())[#"*Literal* <&>"]#" "#"Literal caption"
 
-  - #context link(query(<id-656d707479>).first().location())[#text("")]
-  - #context link(query(<id-656d707479>).first().location())[#text("Empty caption")]
-  - #context link(query(<id-656d707479>).first().location())[#text("")]#text(" ")#text("Empty caption")
+  - #context link(query(<id-656d707479>).first().location())[#""]
+  - #context link(query(<id-656d707479>).first().location())[#"Empty caption"]
+  - #context link(query(<id-656d707479>).first().location())[#""]#" "#"Empty caption"
 
-  - #context link(query(<id-64697361626c6564>).first().location())[#text("[disabled]")]
-  - #context link(query(<id-64697361626c6564>).first().location())[#text("Disabled ")#strong[#text("caption")]]
-  - #context link(query(<id-64697361626c6564>).first().location())[#text("[disabled]")]#text(" ")#text("Disabled ")#strong[#text("caption")]
+  - #context link(query(<id-64697361626c6564>).first().location())[#"[disabled]"]
+  - #context link(query(<id-64697361626c6564>).first().location())[#"Disabled "#strong[#"caption"]]
+  - #context link(query(<id-64697361626c6564>).first().location())[#"[disabled]"]#" "#"Disabled "#strong[#"caption"]

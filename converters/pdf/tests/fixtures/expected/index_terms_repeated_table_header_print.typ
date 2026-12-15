@@ -1,7 +1,7 @@
 #set document(
   title: "Index Terms in Repeated Table Headers for Print",
 )
-#set page(paper: "a5", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Index Terms in Repeated Table Headers for Print]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a5", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Index Terms in Repeated Table Headers for Print]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -70,113 +70,118 @@
   text(weight: 700, body)
 }
 
+#let _acdc_table_color = rgb("#dddddd")
+#let _acdc_border = 0.5pt + _acdc_table_color
+#let _acdc_divider = 1.25pt + _acdc_table_color
+#let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
+#let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Index Terms in Repeated Table Headers for Print")]
+#text(size: 22pt, weight: "bold")[#"Index Terms in Repeated Table Headers for Print"]
 ]
 #v(1em)
 
-#text(size: 1.25em)[#text("A control term before the table ")#metadata(none)<__indexterm-1>#text(".")]
+#text(size: 1.25em)[#"A control term before the table "#metadata(none)<__indexterm-1>#"."]
 
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 1. ")#metadata(none)<__indexterm-2>#text("Cataloged table")]
+#blocktitle[#"Table 1. "#metadata(none)<__indexterm-2>#"Cataloged table"]
 ]
-#table(columns: (1fr, 3fr), align: (left + top, left + top), stroke: none, table.header(repeat: true, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 1.25pt + rgb("#dddddd"), ))[#tableheader[#text("Key ")#metadata(none)<__indexterm-3>#text(" ")#metadata(none)<__indexterm-4>
+#table(columns: (1fr, 3fr), align: (left + top, left + top), stroke: none, table.header(repeat: true, table.cell(x: 0, y: 0, stroke: _acdc_header_border)[#tableheader[#"Key "#metadata(none)<__indexterm-3>#" "#metadata(none)<__indexterm-4>
 
-]], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 1.25pt + rgb("#dddddd"), ))[#tableheader[#metadata(none)<__indexterm-5>#text("Description with ")#metadata(none)<__indexterm-6>#text("visible ")#strong[#text("header")]#text(", ")#metadata(none)<__indexterm-7>#text("shared term")#text(", and related material")
+]], table.cell(x: 1, y: 0, stroke: _acdc_header_border)[#tableheader[#metadata(none)<__indexterm-5>#"Description with "#metadata(none)<__indexterm-6>#"visible "#strong[#"header"]#", "#metadata(none)<__indexterm-7>#"shared term"#", and related material"
 
-]]), table.cell(x: 0, y: 1, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 1.25pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("1")
+]]), table.cell(x: 0, y: 1, stroke: _acdc_after_header)[#"1"
 
-], table.cell(x: 1, y: 1, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 1.25pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("The first body row contains ")#metadata(none)<__indexterm-8>#text(" and enough text to exercise normal table-cell wrapping.")
+], table.cell(x: 1, y: 1, stroke: _acdc_after_header)[#"The first body row contains "#metadata(none)<__indexterm-8>#" and enough text to exercise normal table-cell wrapping."
 
-], table.cell(x: 0, y: 2, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("2")
+], table.cell(x: 0, y: 2, stroke: _acdc_border)[#"2"
 
-], table.cell(x: 1, y: 2, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic.")
+], table.cell(x: 1, y: 2, stroke: _acdc_border)[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
 
-], table.cell(x: 0, y: 3, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("3")
+], table.cell(x: 0, y: 3, stroke: _acdc_border)[#"3"
 
-], table.cell(x: 1, y: 3, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic.")
+], table.cell(x: 1, y: 3, stroke: _acdc_border)[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
 
-], table.cell(x: 0, y: 4, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("4")
+], table.cell(x: 0, y: 4, stroke: _acdc_border)[#"4"
 
-], table.cell(x: 1, y: 4, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic.")
+], table.cell(x: 1, y: 4, stroke: _acdc_border)[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
 
-], table.cell(x: 0, y: 5, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("5")
+], table.cell(x: 0, y: 5, stroke: _acdc_border)[#"5"
 
-], table.cell(x: 1, y: 5, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic.")
+], table.cell(x: 1, y: 5, stroke: _acdc_border)[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
 
-], table.cell(x: 0, y: 6, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("6")
+], table.cell(x: 0, y: 6, stroke: _acdc_border)[#"6"
 
-], table.cell(x: 1, y: 6, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic.")
+], table.cell(x: 1, y: 6, stroke: _acdc_border)[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
 
-], table.cell(x: 0, y: 7, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("7")
+], table.cell(x: 0, y: 7, stroke: _acdc_border)[#"7"
 
-], table.cell(x: 1, y: 7, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic.")
+], table.cell(x: 1, y: 7, stroke: _acdc_border)[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
 
-], table.cell(x: 0, y: 8, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("8")
+], table.cell(x: 0, y: 8, stroke: _acdc_border)[#"8"
 
-], table.cell(x: 1, y: 8, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic.")
+], table.cell(x: 1, y: 8, stroke: _acdc_border)[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
 
-], table.cell(x: 0, y: 9, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("9")
+], table.cell(x: 0, y: 9, stroke: _acdc_border)[#"9"
 
-], table.cell(x: 1, y: 9, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic.")
+], table.cell(x: 1, y: 9, stroke: _acdc_border)[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
 
-], table.cell(x: 0, y: 10, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("10")
+], table.cell(x: 0, y: 10, stroke: _acdc_border)[#"10"
 
-], table.cell(x: 1, y: 10, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic.")
+], table.cell(x: 1, y: 10, stroke: _acdc_border)[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
 
-], table.cell(x: 0, y: 11, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("11")
+], table.cell(x: 0, y: 11, stroke: _acdc_border)[#"11"
 
-], table.cell(x: 1, y: 11, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic.")
+], table.cell(x: 1, y: 11, stroke: _acdc_border)[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
 
-], table.cell(x: 0, y: 12, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("12")
+], table.cell(x: 0, y: 12, stroke: _acdc_border)[#"12"
 
-], table.cell(x: 1, y: 12, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic.")
+], table.cell(x: 1, y: 12, stroke: _acdc_border)[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
 
-], table.cell(x: 0, y: 13, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("13")
+], table.cell(x: 0, y: 13, stroke: _acdc_border)[#"13"
 
-], table.cell(x: 1, y: 13, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic.")
+], table.cell(x: 1, y: 13, stroke: _acdc_border)[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
 
-], table.cell(x: 0, y: 14, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("14")
+], table.cell(x: 0, y: 14, stroke: _acdc_border)[#"14"
 
-], table.cell(x: 1, y: 14, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic.")
+], table.cell(x: 1, y: 14, stroke: _acdc_border)[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
 
-], table.cell(x: 0, y: 15, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("15")
+], table.cell(x: 0, y: 15, stroke: _acdc_border)[#"15"
 
-], table.cell(x: 1, y: 15, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic.")
+], table.cell(x: 1, y: 15, stroke: _acdc_border)[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
 
-], table.cell(x: 0, y: 16, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("16")
+], table.cell(x: 0, y: 16, stroke: _acdc_border)[#"16"
 
-], table.cell(x: 1, y: 16, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic.")
+], table.cell(x: 1, y: 16, stroke: _acdc_border)[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
 
-], table.cell(x: 0, y: 17, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("17")
+], table.cell(x: 0, y: 17, stroke: _acdc_border)[#"17"
 
-], table.cell(x: 1, y: 17, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic.")
+], table.cell(x: 1, y: 17, stroke: _acdc_border)[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
 
-], table.cell(x: 0, y: 18, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("18")
+], table.cell(x: 0, y: 18, stroke: _acdc_border)[#"18"
 
-], table.cell(x: 1, y: 18, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic.")
+], table.cell(x: 1, y: 18, stroke: _acdc_border)[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
 
-], table.cell(x: 0, y: 19, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("19")
+], table.cell(x: 0, y: 19, stroke: _acdc_border)[#"19"
 
-], table.cell(x: 1, y: 19, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic.")
+], table.cell(x: 1, y: 19, stroke: _acdc_border)[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
 
-], table.cell(x: 0, y: 20, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("20")
+], table.cell(x: 0, y: 20, stroke: _acdc_border)[#"20"
 
-], table.cell(x: 1, y: 20, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic.")
+], table.cell(x: 1, y: 20, stroke: _acdc_border)[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
 
-], table.footer(repeat: false, table.cell(x: 0, y: 21, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ), fill: rgb("#f0f0f0"))[#text("Footer ")#metadata(none)<__indexterm-9>
+], table.footer(repeat: false, table.cell(x: 0, y: 21, stroke: _acdc_border, fill: rgb("#f0f0f0"))[#"Footer "#metadata(none)<__indexterm-9>
 
-], table.cell(x: 1, y: 21, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ), fill: rgb("#f0f0f0"))[#text("The non-repeating footer contains a concealed term.")
+], table.cell(x: 1, y: 21, stroke: _acdc_border, fill: rgb("#f0f0f0"))[#"The non-repeating footer contains a concealed term."
 
 ]))
 
-#text("An occurrence after the table ")#metadata(none)<__indexterm-10>#text(".")
+#"An occurrence after the table "#metadata(none)<__indexterm-10>#"."
 
-#heading(level: 1)[#text("Index")] <id-5f696e646578>
+#heading(level: 1)[#"Index"] <id-5f696e646578>
 
 #let _acdc_index_pages(targets, sequence) = context {
   let occurrences = targets
@@ -214,29 +219,29 @@
   }
 }
 #columns(2, gutter: 12pt)[
-#text(weight: "bold")[#text("A")]
+#text(weight: "bold")[#"A"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("after table")#_acdc_index_pages((<__indexterm-10>,), "print")]
 #v(0.75em)
-#text(weight: "bold")[#text("B")]
+#text(weight: "bold")[#"B"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("before table")#_acdc_index_pages((<__indexterm-1>,), "print")]
 #par(hanging-indent: 1em)[#text("body term")#_acdc_index_pages((<__indexterm-8>,), "print")]
 #v(0.75em)
-#text(weight: "bold")[#text("F")]
+#text(weight: "bold")[#"F"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("footer term")#_acdc_index_pages((<__indexterm-9>,), "print")]
 #v(0.75em)
-#text(weight: "bold")[#text("R")]
+#text(weight: "bold")[#"R"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Related header")#_acdc_index_pages((<__indexterm-5>,), "print")]
 #pad(left: 1 * 1.25em)[#par(hanging-indent: 1em)[(see also #text("Tables"))]]
 #v(0.75em)
-#text(weight: "bold")[#text("S")]
+#text(weight: "bold")[#"S"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("shared term")#_acdc_index_pages((<__indexterm-4>,<__indexterm-7>,), "print")]
 #v(0.75em)
-#text(weight: "bold")[#text("T")]
+#text(weight: "bold")[#"T"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("table title")#_acdc_index_pages((<__indexterm-2>,), "print")]
 #metadata(none) <__indextermdef-5461626c657300237465787428225461626c65732229>
@@ -244,7 +249,7 @@
 #pad(left: 1 * 1.25em)[#par(hanging-indent: 1em)[#text("Headers")]]
 #pad(left: 2 * 1.25em)[#par(hanging-indent: 1em)[#text("concealed")#_acdc_index_pages((<__indexterm-3>,), "print")]]
 #v(0.75em)
-#text(weight: "bold")[#text("V")]
+#text(weight: "bold")[#"V"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("visible ")#strong[#text("header")]#_acdc_index_pages((<__indexterm-6>,), "print")]
 ]

@@ -1,7 +1,7 @@
 #set document(
   title: "macro-escapes(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[macro-escapes(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[macro-escapes(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,77 +75,77 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("macro-escapes(1)")]
+#text(size: 22pt, weight: "bold")[#"macro-escapes(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("macro-escapes - outer macro escapes")
+#"macro-escapes - outer macro escapes"
 
-#heading(level: 1)[#text("Synopsis")] <id-5f73796e6f70736973>
+#heading(level: 1)[#"Synopsis"] <id-5f73796e6f70736973>
 
-#strong[#text("macro-escapes")]
+#strong[#"macro-escapes"]
 
-#heading(level: 1)[#text("Description")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
-#text("E01 ")#text("indexterm2:[One]")#text(" and \\")#text("indexterm2:[Two]")#text(" and \\\\")#text("indexterm2:[Three]")#text(".")
+#"E01 "#"indexterm2:[One]"#" and \\"#"indexterm2:[Two]"#" and \\\\"#"indexterm2:[Three]"#"."
 
-#text("E02 ")#text("xref:target[One]")#text(" and \\")#text("xref:target[Two]")#text(" and \\\\")#text("xref:target[Three]")#text(".")
+#"E02 "#"xref:target[One]"#" and \\"#"xref:target[Two]"#" and \\\\"#"xref:target[Three]"#"."
 
-#text("E03 ")#text("footnote:[One]")#text(" and \\")#text("footnote:[Two]")#text(" and \\\\")#text("footnote:[Three]")#text(".")
+#"E03 "#"footnote:[One]"#" and \\"#"footnote:[Two]"#" and \\\\"#"footnote:[Three]"#"."
 
-#text("E04 ")#text("anchor:unused[One]")#text(" and \\")#text("anchor:unused[Two]")#text(" and \\\\")#text("anchor:unused[Three]")#text(".")
+#"E04 "#"anchor:unused[One]"#" and \\"#"anchor:unused[Two]"#" and \\\\"#"anchor:unused[Three]"#"."
 
-#text("E05 \\indexterm2:[Incomplete")
+#"E05 \\indexterm2:[Incomplete"
 
-#text("E06 \\xref:target[Incomplete")
+#"E06 \\xref:target[Incomplete"
 
-#text("E07 \\footnote:[Incomplete")
+#"E07 \\footnote:[Incomplete"
 
-#text("E08 \\anchor:unused[Incomplete")
+#"E08 \\anchor:unused[Incomplete"
 
-#text("E09 \\")#link("https://example.org")[#text("One")]#text(" and \\\\")#link("https://example.org")[#text("Two")]#text(" and \\\\\\")#link("https://example.org")[#text("Three")]#text(".")
+#"E09 \\"#link("https://example.org")[#"One"]#" and \\\\"#link("https://example.org")[#"Two"]#" and \\\\\\"#link("https://example.org")[#"Three"]#"."
 
-#text("E10 ")#text("https://example.org[One]")#text(" and ")#text("\\\\https://example.org[Two]")#text(" and ")#text("\\\\\\https://example.org[Three]")#text(".")
+#"E10 "#"https://example.org[One]"#" and "#"\\\\https://example.org[Two]"#" and "#"\\\\\\https://example.org[Three]"#"."
 
-#text("E11 ")#link("https://example.org")[#text("Label")]#text(" and ")#text("link:manual.html[File]")#text(" and ")#text("link:mailto:user@example.org[Mail]")#text(".")
+#"E11 "#link("https://example.org")[#"Label"]#" and "#"link:manual.html[File]"#" and "#"link:mailto:user@example.org[Mail]"#"."
 
-#text("E12 ")#text("mailto:user@example.org[One]")#text(" and \\")#text("mailto:user@example.org[Two]")#text(".")
+#"E12 "#"mailto:user@example.org[One]"#" and \\"#"mailto:user@example.org[Two]"#"."
 
-#text("E13 ")#text("<<target>>")#text(" and \\")#text("<<target>>")#text(" and ")#text("((Visible))")#text(" and \\")#text("((Visible))")#text(".")
+#"E13 "#"<<target>>"#" and \\"#"<<target>>"#" and "#"((Visible))"#" and \\"#"((Visible))"#"."
 
-#text("E14 ")#text("image:missing.png[Alt]")#text(" and \\")#text("image:missing.png[Alt]")#text(" and \\image:missing.png[Incomplete")
+#"E14 "#"image:missing.png[Alt]"#" and \\"#"image:missing.png[Alt]"#" and \\image:missing.png[Incomplete"
 
-#text("E15 Ordinary \\\\ and \\[brackets\\] and ")#text("*")#text("literal*.")
+#"E15 Ordinary \\\\ and \\[brackets\\] and "#"*"#"literal*."
 
-#text("E16 \\indexterm2:[Incomplete \\] label")
+#"E16 \\indexterm2:[Incomplete \\] label"
 
-#text("E17 \\xref:target[Incomplete \\] label")
+#"E17 \\xref:target[Incomplete \\] label"
 
-#text("E18 \\footnote:[Incomplete \\] label")
+#"E18 \\footnote:[Incomplete \\] label"
 
-#text("E19 \\unknown:[Text] and \\word[Text] and \\((Incomplete.")
+#"E19 \\unknown:[Text] and \\word[Text] and \\((Incomplete."
 
-#text("E20 ")#text("indexterm2:[")#strong[#text("Bold")]#text("]")#text(" and \\")#text("indexterm2:[")#strong[#text("Bold")]#text("]")#text(".")
+#"E20 "#"indexterm2:["#strong[#"Bold"]#"]"#" and \\"#"indexterm2:["#strong[#"Bold"]#"]"#"."
 
-#text("E21 ")#metadata(none)<__indexterm-1>#text("Active")#text(" and ")#context link(query(<id-746172676574>).first().location())[#text("Active")]#text(" and ")#counter(footnote).update(0)#footnote[#text("Active note.")]#text(".")
+#"E21 "#metadata(none)<__indexterm-1>#"Active"#" and "#context link(query(<id-746172676574>).first().location())[#"Active"]#" and "#counter(footnote).update(0)#footnote[#"Active note."]#"."
 
-#text("E22 ")#text("footnote:[]")#text(".")
+#"E22 "#"footnote:[]"#"."
 
-#text("E23 ")#text("link:[]")#text(".")
+#"E23 "#"link:[]"#"."
 
-#text("E24 ")#text("link:[Label]")#text(".")
+#"E24 "#"link:[Label]"#"."
 
-#text("E25 \\indexterm2:[].")
+#"E25 \\indexterm2:[]."
 
-#text("E26 \\xref:[].")
+#"E26 \\xref:[]."
 
-#text("E27 \\anchor:[].")
+#"E27 \\anchor:[]."
 
-#text("E28 \\image:[].")
+#"E28 \\image:[]."
 
-#text("E29 \\kbd:[Ctrl+C] and \\btn:[Save] and \\menu:File[Open] and \\[[ ]] and \\[[]].")
+#"E29 \\kbd:[Ctrl+C] and \\btn:[Save] and \\menu:File[Open] and \\[[ ]] and \\[[]]."
 
 #metadata(none) <id-746172676574>
-#text("Target paragraph.")
+#"Target paragraph."

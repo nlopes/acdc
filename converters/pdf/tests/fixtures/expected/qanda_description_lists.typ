@@ -1,7 +1,7 @@
 #set document(
   title: "Q&A description lists",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Q&A description lists]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Q&A description lists]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,74 +75,74 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Q&A description lists")]
+#text(size: 22pt, weight: "bold")[#"Q&A description lists"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Basic questions")] <id-5f62617369635f7175657374696f6e73>
+#heading(level: 1)[#"Basic questions"] <id-5f62617369635f7175657374696f6e73>
 
 #metadata(none) <id-636f6d6d6f6e2d7175657374696f6e73>
-#blocktitle[#text("Common questions")]
+#blocktitle[#"Common questions"]
 #[
 #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("1.", ..numbers.pos())), spacing: 1em)
-  + #block(width: 100%)[#block(width: 100%, breakable: false)[#emph[#text("What is AsciiDoc?")]#linebreak()
-#text("A lightweight markup language.")]]
-  + #block(width: 100%)[#block(width: 100%, breakable: false)[#emph[#text("Why use it?")]#linebreak()
-#text("It produces structured documents from plain text.")]]
+  + #block(width: 100%)[#block(width: 100%, breakable: false)[#emph[#"What is AsciiDoc?"]#linebreak()
+#"A lightweight markup language."]]
+  + #block(width: 100%)[#block(width: 100%, breakable: false)[#emph[#"Why use it?"]#linebreak()
+#"It produces structured documents from plain text."]]
 ]
 
-#heading(level: 1)[#text("Formatted and shared questions")] <id-5f666f726d61747465645f616e645f7368617265645f7175657374696f6e73>
+#heading(level: 1)[#"Formatted and shared questions"] <id-5f666f726d61747465645f616e645f7368617265645f7175657374696f6e73>
 
 #[
 #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("1.", ..numbers.pos())), spacing: 1em)
-  + #block(width: 100%)[#block(width: 100%, breakable: false)[#emph[#strong[#text("Which question is important?")]]#linebreak()
-#text("The answer includes ")#strong[#text("strong")]#text(", ")#emph[#text("emphasized")]#text(", and ")#raw("code")#text(" text.")]]
+  + #block(width: 100%)[#block(width: 100%, breakable: false)[#emph[#strong[#"Which question is important?"]]#linebreak()
+#"The answer includes "#strong[#"strong"]#", "#emph[#"emphasized"]#", and "#raw("code")#" text."]]
   + #block(width: 100%)[#block(width: 100%, breakable: false)[#emph[#raw("Where is config.toml?")]#linebreak()
-#text("In the project directory.")]]
-  + #block(width: 100%)[#block(width: 100%, breakable: false)[#emph[#text("What is the short name?")]#linebreak()#emph[#text("What is the long name?")]#linebreak()
-#text("Both questions share this answer.")]]
+#"In the project directory."]]
+  + #block(width: 100%)[#block(width: 100%, breakable: false)[#emph[#"What is the short name?"]#linebreak()#emph[#"What is the long name?"]#linebreak()
+#"Both questions share this answer."]]
 ]
 
-#heading(level: 1)[#text("Attached content")] <id-5f61747461636865645f636f6e74656e74>
+#heading(level: 1)[#"Attached content"] <id-5f61747461636865645f636f6e74656e74>
 
 #[
 #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("1.", ..numbers.pos())), spacing: 1em)
-  + #block(width: 100%)[#block(width: 100%, breakable: false)[#emph[#text("Which steps should I follow?")]#linebreak()
-#text("Start here.")]
+  + #block(width: 100%)[#block(width: 100%, breakable: false)[#emph[#"Which steps should I follow?"]#linebreak()
+#"Start here."]
 
-  - #text("First supporting point")
-  - #text("Second supporting point")
+  - #"First supporting point"
+  - #"Second supporting point"
 
 ]
-  + #block(width: 100%)[#block(width: 100%, breakable: false)[#emph[#text("How does nested content work?")]]
+  + #block(width: 100%)[#block(width: 100%, breakable: false)[#emph[#"How does nested content work?"]]
 
-#text("An attached paragraph.")
+#"An attached paragraph."
 
 #[
 #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("1.", ..numbers.pos())), spacing: 1em)
-  + #block(width: 100%)[#block(width: 100%, breakable: false)[#emph[#text("What restarts inside the answer?")]#linebreak()
-#text("The nested Q&A numbering.")]]
+  + #block(width: 100%)[#block(width: 100%, breakable: false)[#emph[#"What restarts inside the answer?"]#linebreak()
+#"The nested Q&A numbering."]]
 ]
 
 ]
 ]
 
-#heading(level: 1)[#text("Alignment")] <id-5f616c69676e6d656e74>
+#heading(level: 1)[#"Alignment"] <id-5f616c69676e6d656e74>
 
 #[
 #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("1.", ..numbers.pos())), spacing: 1em)
   + #block(width: 100%)[#block(width: 100%, breakable: false)[#align(center)[
-#emph[#text("What is centered?")]#linebreak()
-#text("The question and principal answer.")
+#emph[#"What is centered?"]#linebreak()
+#"The question and principal answer."
 ]]]
 ]
 
-#heading(level: 1)[#text("Ignored numbering controls")] <id-5f69676e6f7265645f6e756d626572696e675f636f6e74726f6c73>
+#heading(level: 1)[#"Ignored numbering controls"] <id-5f69676e6f7265645f6e756d626572696e675f636f6e74726f6c73>
 
 #[
 #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("1.", ..numbers.pos())), spacing: 1em)
-  + #block(width: 100%)[#block(width: 100%, breakable: false)[#emph[#text("Where does numbering start?")]#linebreak()
-#text("At one.")]]
-  + #block(width: 100%)[#block(width: 100%, breakable: false)[#emph[#text("What comes next?")]#linebreak()
-#text("Two.")]]
+  + #block(width: 100%)[#block(width: 100%, breakable: false)[#emph[#"Where does numbering start?"]#linebreak()
+#"At one."]]
+  + #block(width: 100%)[#block(width: 100%, breakable: false)[#emph[#"What comes next?"]#linebreak()
+#"Two."]]
 ]

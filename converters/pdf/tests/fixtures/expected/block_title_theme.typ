@@ -1,7 +1,7 @@
 #set document(
   title: "Block title theme",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Block title theme]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Block title theme]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,67 +75,67 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Block title theme")]
+#text(size: 22pt, weight: "bold")[#"Block title theme"]
 ]
 #v(1em)
 
-#blocktitle[#text("Paragraph ")#strong[#text("title")]]
-#text("Paragraph body.")
+#blocktitle[#"Paragraph "#strong[#"title"]]
+#"Paragraph body."
 
-#blocktitle[#text("List title")]
-  - #text("Item")
+#blocktitle[#"List title"]
+  - #"Item"
 
-#blocktitle[#text("Description title")]
+#blocktitle[#"Description title"]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Description.")]
+#text(weight: "bold")[#"Term"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Description."]
 ]
 
 #callout("note")[
-#admonitiontitle[#text("Admonition title")]
-#text("Admonition body.")
+#admonitiontitle[#"Admonition title"]
+#"Admonition body."
 
 ]
 
-#blocktitle[#text("Listing 1. ")#text("Listing title")]
+#blocktitle[#"Listing 1. "#"Listing title"]
 #raw(block: true, "listing")
 
-#blocktitle[#text("Literal title")]
+#blocktitle[#"Literal title"]
 #raw(block: true, "literal")
 
-#blocktitle[#text("Example 1. ")#text("Example title")]
+#blocktitle[#"Example 1. "#"Example title"]
 #examplebox[
-#text("Example body.")
+#"Example body."
 
 ]
 
-#blocktitle[#text("Open title")]
-#text("Open body.")
+#blocktitle[#"Open title"]
+#"Open body."
 
-#blocktitle[#text("Quote title")]
+#blocktitle[#"Quote title"]
 #blockquote[
-#text("Quote body.")
+#"Quote body."
 
 ]
 
-#blocktitle[#text("Verse title")]
-#verse[#text("Verse body.")]
+#blocktitle[#"Verse title"]
+#verse[#"Verse body."]
 
 #sidebarbox[
-#sidebartitle[#text("Sidebar title")]
-#text("Sidebar body.")
+#sidebartitle[#"Sidebar title"]
+#"Sidebar body."
 
 ]
 
-#abstracttitle[#text("Abstract title")]
+#abstracttitle[#"Abstract title"]
 #abstract[
-#text("Abstract body.")
+#"Abstract body."
 ]
 
 #block(width: 100%, below: 0.8em)[
-#grid(columns: (0.8em, 1fr), column-gutter: 0.2em, align: top, [#box(width: 0.8em, height: 0.8em, baseline: 0.1em, align(center + horizon, rotate(90deg, origin: center, text(weight: "bold", size: 0.8em, ">"))))], [#captiontext[#text("Details")]])
+#grid(columns: (0.8em, 1fr), column-gutter: 0.2em, align: top, [#box(width: 0.8em, height: 0.8em, baseline: 0.1em, align(center + horizon, rotate(90deg, origin: center, text(weight: "bold", size: 0.8em, ">"))))], [#captiontext[#"Details"]])
 #block(inset: (left: 1em), above: 0.3em)[
-#text("Collapsible body.")
+#"Collapsible body."
 
 
 ]

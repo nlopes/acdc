@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- PDF conversion uses less CPU and memory on documents with many table
+  cells. The source saved by `--emit-typst` is smaller.
+
 - Repeated PDF previews of the same document can reuse unchanged content.
   Edits to included files and images still appear in the next preview.
 

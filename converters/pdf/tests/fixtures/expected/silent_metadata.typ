@@ -1,7 +1,7 @@
 #set document(
   title: "Silent Metadata",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Silent Metadata]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Silent Metadata]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -70,18 +70,23 @@
   text(weight: 700, body)
 }
 
+#let _acdc_table_color = rgb("#dddddd")
+#let _acdc_border = 0.5pt + _acdc_table_color
+#let _acdc_divider = 1.25pt + _acdc_table_color
+#let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
+#let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
 #let _acdc_image_callout(label, body) = pad(left: 0pt, block(width: 100%, inset: (x: 12pt, y: 4pt), grid(columns: (auto, 1fr), column-gutter: 12pt, align: (x, _) => if x == 0 { center + horizon } else { left + top }, label, grid.cell(stroke: (left: 0.75pt + rgb("#e5e7eb")), inset: (left: 12pt), body))))
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Silent Metadata")]
+#text(size: 22pt, weight: "bold")[#"Silent Metadata"]
 ]
 #v(1em)
 
 #page(header: none, footer: none)[
-#heading(outlined: false, bookmarked: false)[#text("Table of Contents")]
+#heading(outlined: false, bookmarked: false)[#"Table of Contents"]
 #let _acdc_toc_entry(target, depth, body) = context {
   link(
     target,
@@ -97,40 +102,40 @@
     ),
   )
 }
-#_acdc_toc_entry(<id-5f6275696c745f696e5f7061726167726170685f726f6c6573>, 0, [#text("Built-in paragraph roles")])
-#_acdc_toc_entry(<id-5f6c6973745f6d61726b65725f7374796c6573>, 0, [#text("List marker styles")])
-#_acdc_toc_entry(<id-5f61646d6f6e6974696f6e5f69636f6e5f6f76657272696465>, 0, [#text("Admonition icon override")])
-#_acdc_toc_entry(<id-5f696d6167655f73697a696e675f616e645f66697474696e67>, 0, [#text("Image sizing and fitting")])
-#_acdc_toc_entry(<id-5f736f757263655f686967686c69676874696e675f66616c6c6261636b>, 0, [#text("Source highlighting fallback")])
-#_acdc_toc_entry(<id-5f627265616b61626c655f7461626c65>, 0, [#text("Breakable table")])
-#_acdc_toc_entry(<id-5f706167655f6c61796f75745f6368616e676573>, 0, [#text("Page layout changes")])
+#_acdc_toc_entry(<id-5f6275696c745f696e5f7061726167726170685f726f6c6573>, 0, [#"Built-in paragraph roles"])
+#_acdc_toc_entry(<id-5f6c6973745f6d61726b65725f7374796c6573>, 0, [#"List marker styles"])
+#_acdc_toc_entry(<id-5f61646d6f6e6974696f6e5f69636f6e5f6f76657272696465>, 0, [#"Admonition icon override"])
+#_acdc_toc_entry(<id-5f696d6167655f73697a696e675f616e645f66697474696e67>, 0, [#"Image sizing and fitting"])
+#_acdc_toc_entry(<id-5f736f757263655f686967686c69676874696e675f66616c6c6261636b>, 0, [#"Source highlighting fallback"])
+#_acdc_toc_entry(<id-5f627265616b61626c655f7461626c65>, 0, [#"Breakable table"])
+#_acdc_toc_entry(<id-5f706167655f6c61796f75745f6368616e676573>, 0, [#"Page layout changes"])
 #pagebreak()
 
 ]
 
-#heading(level: 1)[#text("Built-in paragraph roles")] <id-5f6275696c745f696e5f7061726167726170685f726f6c6573>
+#heading(level: 1)[#"Built-in paragraph roles"] <id-5f6275696c745f696e5f7061726167726170685f726f6c6573>
 
-#text(size: 1.2em)[#text("Big paragraph role.")]
+#text(size: 1.2em)[#"Big paragraph role."]
 
-#text(size: 0.8em)[#text("Small paragraph role.")]
+#text(size: 0.8em)[#"Small paragraph role."]
 
-#text(size: 0.8em, style: "italic", fill: rgb("#999999"))[#text("Subtitle paragraph role.")]
+#text(size: 0.8em, style: "italic", fill: rgb("#999999"))[#"Subtitle paragraph role."]
 
-#underline[#text("Underlined paragraph role.")]
+#underline[#"Underlined paragraph role."]
 
-#strike[#text("Struck paragraph role.")]
+#strike[#"Struck paragraph role."]
 
-#text("Inline pre-wrap keeps ")#text("two ​ spaces ​ together")#text(" and ")#raw("two ​ monospace ​ spaces")#text(".")
+#"Inline pre-wrap keeps "#"two ​ spaces ​ together"#" and "#raw("two ​ monospace ​ spaces")#"."
 
-#heading(level: 1)[#text("List marker styles")] <id-5f6c6973745f6d61726b65725f7374796c6573>
+#heading(level: 1)[#"List marker styles"] <id-5f6c6973745f6d61726b65725f7374796c6573>
 
 #[
 #set list(marker: depth => if depth == 0 { box(baseline: -0.2em, circle(radius: 0.14em, fill: rgb("#6b7280"))) } else { let markers = (box(baseline: -0.2em, circle(radius: 0.14em, fill: rgb("#6b7280"))), box(baseline: -0.2em, circle(radius: 0.13em, stroke: 0.6pt + rgb("#6b7280"))), box(baseline: -0.2em, rect(width: 0.24em, height: 0.24em, fill: rgb("#6b7280")))); markers.at(calc.rem(depth, markers.len())) })
-  - #block(width: 100%)[#text("Disc marker")
+  - #block(width: 100%)[#"Disc marker"
 
     #[
     #set list(marker: (box(baseline: -0.2em, circle(radius: 0.14em, fill: rgb("#6b7280"))), box(baseline: -0.2em, circle(radius: 0.13em, stroke: 0.6pt + rgb("#6b7280"))), box(baseline: -0.2em, rect(width: 0.24em, height: 0.24em, fill: rgb("#6b7280")))), body-indent: 0.5em)
-      - #text("Nested default circle marker")
+      - #"Nested default circle marker"
     ]
 
   ]
@@ -138,11 +143,11 @@
 
 #[
 #set list(marker: depth => if depth == 0 { box(baseline: -0.2em, circle(radius: 0.13em, stroke: 0.6pt + rgb("#6b7280"))) } else { let markers = (box(baseline: -0.2em, circle(radius: 0.14em, fill: rgb("#6b7280"))), box(baseline: -0.2em, circle(radius: 0.13em, stroke: 0.6pt + rgb("#6b7280"))), box(baseline: -0.2em, rect(width: 0.24em, height: 0.24em, fill: rgb("#6b7280")))); markers.at(calc.rem(depth, markers.len())) })
-  - #block(width: 100%)[#text("Circle marker")
+  - #block(width: 100%)[#"Circle marker"
 
     #[
     #set list(marker: (box(baseline: -0.2em, circle(radius: 0.14em, fill: rgb("#6b7280"))), box(baseline: -0.2em, circle(radius: 0.13em, stroke: 0.6pt + rgb("#6b7280"))), box(baseline: -0.2em, rect(width: 0.24em, height: 0.24em, fill: rgb("#6b7280")))), body-indent: 0.5em)
-      - #text("Nested default circle marker")
+      - #"Nested default circle marker"
     ]
 
   ]
@@ -150,11 +155,11 @@
 
 #[
 #set list(marker: depth => if depth == 0 { box(baseline: -0.2em, rect(width: 0.24em, height: 0.24em, fill: rgb("#6b7280"))) } else { let markers = (box(baseline: -0.2em, circle(radius: 0.14em, fill: rgb("#6b7280"))), box(baseline: -0.2em, circle(radius: 0.13em, stroke: 0.6pt + rgb("#6b7280"))), box(baseline: -0.2em, rect(width: 0.24em, height: 0.24em, fill: rgb("#6b7280")))); markers.at(calc.rem(depth, markers.len())) })
-  - #block(width: 100%)[#text("Square marker")
+  - #block(width: 100%)[#"Square marker"
 
     #[
     #set list(marker: (box(baseline: -0.2em, circle(radius: 0.14em, fill: rgb("#6b7280"))), box(baseline: -0.2em, circle(radius: 0.13em, stroke: 0.6pt + rgb("#6b7280"))), box(baseline: -0.2em, rect(width: 0.24em, height: 0.24em, fill: rgb("#6b7280")))), body-indent: 0.5em)
-      - #text("Nested default circle marker")
+      - #"Nested default circle marker"
     ]
 
   ]
@@ -162,11 +167,11 @@
 
 #[
 #set list(marker: depth => if depth == 0 { box(width: 0.28em)[] } else { let markers = (box(baseline: -0.2em, circle(radius: 0.14em, fill: rgb("#6b7280"))), box(baseline: -0.2em, circle(radius: 0.13em, stroke: 0.6pt + rgb("#6b7280"))), box(baseline: -0.2em, rect(width: 0.24em, height: 0.24em, fill: rgb("#6b7280")))); markers.at(calc.rem(depth, markers.len())) })
-  - #block(width: 100%)[#text("Unordered item without a marker")
+  - #block(width: 100%)[#"Unordered item without a marker"
 
     #[
     #set list(marker: (box(baseline: -0.2em, circle(radius: 0.14em, fill: rgb("#6b7280"))), box(baseline: -0.2em, circle(radius: 0.13em, stroke: 0.6pt + rgb("#6b7280"))), box(baseline: -0.2em, rect(width: 0.24em, height: 0.24em, fill: rgb("#6b7280")))), body-indent: 0.5em)
-      - #text("Nested item with the default circle marker")
+      - #"Nested item with the default circle marker"
     ]
 
   ]
@@ -174,11 +179,11 @@
 
 #[
 #set list(marker: depth => if depth == 0 { none } else { let markers = (box(baseline: -0.2em, circle(radius: 0.14em, fill: rgb("#6b7280"))), box(baseline: -0.2em, circle(radius: 0.13em, stroke: 0.6pt + rgb("#6b7280"))), box(baseline: -0.2em, rect(width: 0.24em, height: 0.24em, fill: rgb("#6b7280")))); markers.at(calc.rem(depth, markers.len())) })
-  - #block(width: 100%)[#text("Unordered item without a marker")
+  - #block(width: 100%)[#"Unordered item without a marker"
 
     #[
     #set list(marker: (box(baseline: -0.2em, circle(radius: 0.14em, fill: rgb("#6b7280"))), box(baseline: -0.2em, circle(radius: 0.13em, stroke: 0.6pt + rgb("#6b7280"))), box(baseline: -0.2em, rect(width: 0.24em, height: 0.24em, fill: rgb("#6b7280")))), body-indent: 0.5em)
-      - #text("Nested item with the default circle marker")
+      - #"Nested item with the default circle marker"
     ]
 
   ]
@@ -186,11 +191,11 @@
 
 #[
 #set list(marker: depth => if depth == 0 { none } else { let markers = (box(baseline: -0.2em, circle(radius: 0.14em, fill: rgb("#6b7280"))), box(baseline: -0.2em, circle(radius: 0.13em, stroke: 0.6pt + rgb("#6b7280"))), box(baseline: -0.2em, rect(width: 0.24em, height: 0.24em, fill: rgb("#6b7280")))); markers.at(calc.rem(depth, markers.len())) }, body-indent: 0pt)
-  - #block(width: 100%)[#text("Unordered item without a marker or marker indentation")
+  - #block(width: 100%)[#"Unordered item without a marker or marker indentation"
 
     #[
     #set list(marker: (box(baseline: -0.2em, circle(radius: 0.14em, fill: rgb("#6b7280"))), box(baseline: -0.2em, circle(radius: 0.13em, stroke: 0.6pt + rgb("#6b7280"))), box(baseline: -0.2em, rect(width: 0.24em, height: 0.24em, fill: rgb("#6b7280")))), body-indent: 0.5em)
-      - #text("Nested item with the default circle marker")
+      - #"Nested item with the default circle marker"
     ]
 
   ]
@@ -198,11 +203,11 @@
 
 #[
 #set enum(numbering: (..numbers) => none)
-  + #block(width: 100%)[#text("Ordered item without a marker")
+  + #block(width: 100%)[#"Ordered item without a marker"
 
     #[
     #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("a.", ..numbers.pos())))
-      + #text("Nested item with default lower-alpha numbering")
+      + #"Nested item with default lower-alpha numbering"
     ]
 
   ]
@@ -210,11 +215,11 @@
 
 #[
 #set enum(numbering: (..numbers) => none)
-  + #block(width: 100%)[#text("Ordered item without a marker or marker indentation")
+  + #block(width: 100%)[#"Ordered item without a marker or marker indentation"
 
     #[
     #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("a.", ..numbers.pos())))
-      + #text("Nested item with default lower-alpha numbering")
+      + #"Nested item with default lower-alpha numbering"
     ]
 
   ]
@@ -222,11 +227,11 @@
 
 #[
 #set enum(numbering: (..numbers) => none, body-indent: 0pt)
-  + #block(width: 100%)[#text("Ordered item without a marker or marker indentation")
+  + #block(width: 100%)[#"Ordered item without a marker or marker indentation"
 
     #[
     #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("a.", ..numbers.pos())), body-indent: 0.5em)
-      + #text("Nested item with default lower-alpha numbering")
+      + #"Nested item with default lower-alpha numbering"
     ]
 
   ]
@@ -234,24 +239,24 @@
 
 #[
 #set enum(numbering: (..numbers) => box(width: 0.5em)[])
-  + #block(width: 100%)[#text("Ordered item with empty marker spacing")
+  + #block(width: 100%)[#"Ordered item with empty marker spacing"
 
     #[
     #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("a.", ..numbers.pos())))
-      + #text("Nested item with default lower-alpha numbering")
+      + #"Nested item with default lower-alpha numbering"
     ]
 
   ]
 ]
 
-#heading(level: 1)[#text("Admonition icon override")] <id-5f61646d6f6e6974696f6e5f69636f6e5f6f76657272696465>
+#heading(level: 1)[#"Admonition icon override"] <id-5f61646d6f6e6974696f6e5f69636f6e5f6f76657272696465>
 
 #_acdc_image_callout(image("/images/de454d7e4e1cfda7.svg", width: 36pt, alt: "note"))[
-#text("This admonition uses a block-specific image icon.")
+#"This admonition uses a block-specific image icon."
 
 ]
 
-#heading(level: 1)[#text("Image sizing and fitting")] <id-5f696d6167655f73697a696e675f616e645f66697474696e67>
+#heading(level: 1)[#"Image sizing and fitting"] <id-5f696d6167655f73697a696e675f616e645f66697474696e67>
 
 #block(width: 100%, radius: 4pt, clip: false)[#context layout(size => { let body = scale(x: 50%, y: 50%, reflow: true, image("/images/de454d7e4e1cfda7.svg", alt: "Intrinsic scale")); let body-width = measure(body).width; if body-width > size.width { let factor = size.width / body-width * 100%; scale(x: factor, y: factor, reflow: true, body) } else { body } })]
 
@@ -270,38 +275,38 @@
 
 ]
 
-#text("Inline intrinsic scale ")#box(context layout(size => { let body = scale(x: 25%, y: 25%, reflow: true, image("/images/de454d7e4e1cfda7.svg", alt: "Inline scale")); let body-width = measure(body).width; if body-width > size.width { let factor = size.width / body-width * 100%; scale(x: factor, y: factor, reflow: true, body) } else { body } }))#text(" and inline content width ")#box(image("/images/de454d7e4e1cfda7.svg", alt: "Inline content width", width: 20%))#text(".")
+#"Inline intrinsic scale "#box(context layout(size => { let body = scale(x: 25%, y: 25%, reflow: true, image("/images/de454d7e4e1cfda7.svg", alt: "Inline scale")); let body-width = measure(body).width; if body-width > size.width { let factor = size.width / body-width * 100%; scale(x: factor, y: factor, reflow: true, body) } else { body } }))#" and inline content width "#box(image("/images/de454d7e4e1cfda7.svg", alt: "Inline content width", width: 20%))#"."
 
-#text("Inline line fit ")#box(context layout(size => { let body = image("/images/de454d7e4e1cfda7.svg", alt: "Line fit"); let body-height = measure(body).height; let line-height = measure(box(height: 1em)).height; let target-height = calc.min(size.height, line-height); if body-height > target-height { let factor = target-height / body-height * 100%; scale(x: factor, y: factor, reflow: true, body) } else { body } }))#text(" and inline unrestricted fit ")#box(image("/images/de454d7e4e1cfda7.svg", alt: "No fit"))#text(".")
+#"Inline line fit "#box(context layout(size => { let body = image("/images/de454d7e4e1cfda7.svg", alt: "Line fit"); let body-height = measure(body).height; let line-height = measure(box(height: 1em)).height; let target-height = calc.min(size.height, line-height); if body-height > target-height { let factor = target-height / body-height * 100%; scale(x: factor, y: factor, reflow: true, body) } else { body } }))#" and inline unrestricted fit "#box(image("/images/de454d7e4e1cfda7.svg", alt: "No fit"))#"."
 
-#heading(level: 1)[#text("Source highlighting fallback")] <id-5f736f757263655f686967686c69676874696e675f66616c6c6261636b>
+#heading(level: 1)[#"Source highlighting fallback"] <id-5f736f757263655f686967686c69676874696e675f66616c6c6261636b>
 
 #raw(block: true, lang: "php", "<p><?php echo \"mixed mode\"; ?></p>")
 
-#heading(level: 1)[#text("Breakable table")] <id-5f627265616b61626c655f7461626c65>
+#heading(level: 1)[#"Breakable table"] <id-5f627265616b61626c655f7461626c65>
 
 #block(sticky: true, above: 0pt, below: 0pt)[
 #metadata(none) <id-627265616b61626c652d7461626c65>
 ]
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 1. ")#text("Caption kept with the first row")]
+#blocktitle[#"Table 1. "#"Caption kept with the first row"]
 ]
-#table(columns: (1fr), align: (left + top), stroke: none, table.header(repeat: true, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 1.25pt + rgb("#dddddd"), ))[#tableheader[#text("First row")
+#table(columns: (1fr), align: (left + top), stroke: none, table.header(repeat: true, table.cell(x: 0, y: 0, stroke: _acdc_header_border)[#tableheader[#"First row"
 
-]]), table.cell(x: 0, y: 1, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 1.25pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Second row")
+]]), table.cell(x: 0, y: 1, stroke: _acdc_after_header)[#"Second row"
 
 ])
 
-#heading(level: 1)[#text("Page layout changes")] <id-5f706167655f6c61796f75745f6368616e676573>
+#heading(level: 1)[#"Page layout changes"] <id-5f706167655f6c61796f75745f6368616e676573>
 
 #pagebreak(weak: true)
 
 #set page(flipped: true)
 
-#text("The landscape request changes the following pages to landscape.")
+#"The landscape request changes the following pages to landscape."
 
 #pagebreak(weak: true)
 
 #set page(flipped: false)
 
-#text("The portrait request restores portrait for the following pages.")
+#"The portrait request restores portrait for the following pages."

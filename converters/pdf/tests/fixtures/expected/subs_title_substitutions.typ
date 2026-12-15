@@ -1,7 +1,7 @@
 #set document(
   title: "title-subs(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[title-subs(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[title-subs(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -70,109 +70,114 @@
   text(weight: 700, body)
 }
 
+#let _acdc_table_color = rgb("#dddddd")
+#let _acdc_border = 0.5pt + _acdc_table_color
+#let _acdc_divider = 1.25pt + _acdc_table_color
+#let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
+#let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("title-subs(1)")]
+#text(size: 22pt, weight: "bold")[#"title-subs(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("title-subs - independent title substitutions")
+#"title-subs - independent title substitutions"
 
-#heading(level: 1)[#text("Synopsis")] <id-5f73796e6f70736973>
+#heading(level: 1)[#"Synopsis"] <id-5f73796e6f70736973>
 
-#blocktitle[#text("S01 Quote ")#strong[#text("title")]#text(" expanded ")#text("©")]
+#blocktitle[#"S01 Quote "#strong[#"title"]#" expanded "#"©"]
 #blockquote[
-#text("S01 body *bold* {value} (C).")
+#"S01 body *bold* {value} (C)."
 #text(style: "normal")[
-#attribution[#text("Writer")#text(", ")#text("Work")]
+#attribution[#"Writer"#", "#"Work"]
 
 ]
 ]
 
-#blocktitle[#text("S02 Verse ")#emph[#text("title")]#text(" expanded ")#text("®")]
-#verse[#text("S02 first _italic_ {value} (R).\nS02 second.")]
+#blocktitle[#"S02 Verse "#emph[#"title"]#" expanded "#"®"]
+#verse[#"S02 first _italic_ {value} (R).\nS02 second."]
 
-#attribution[#text("Poet")#text(", ")#text("Work")]
+#attribution[#"Poet"#", "#"Work"]
 
-#blocktitle[#text("S03 Ordinary title ")#text("™")]
-#text("S03 body (TM).")
+#blocktitle[#"S03 Ordinary title "#"™"]
+#"S03 body (TM)."
 
-#blocktitle[#text("S04 Listing title ")#text("©")#text(" <tag> & text")]
+#blocktitle[#"S04 Listing title "#"©"#" <tag> & text"]
 #raw(block: true, "S04 body (C).")
 
-#blocktitle[#text("S05 Literal title ")#text("®")]
+#blocktitle[#"S05 Literal title "#"®"]
 #raw(block: true, "S05 body (R).")
 
-#blocktitle[#text("S06 Source title ")#text("™")]
+#blocktitle[#"S06 Source title "#"™"]
 #raw(block: true, "S06 body (TM).")
 
-#blocktitle[#text("S07 Title ")#text("©")#text(" with literal ")#text("(R)")#text(" and ")#text("(TM)")]
-#text("S07 body expanded (C) *bold*.")
+#blocktitle[#"S07 Title "#"©"#" with literal "#"(R)"#" and "#"(TM)"]
+#"S07 body expanded (C) *bold*."
 
-#blocktitle[#text("S08 Title ")#text("®")]
-#text("S08 body ")#text("©")#text(" *bold*.")
+#blocktitle[#"S08 Title "#"®"]
+#"S08 body "#"©"#" *bold*."
 
-#abstracttitle[#text("S09 Abstract title ")#text("©")]
+#abstracttitle[#"S09 Abstract title "#"©"]
 #abstract[
-#text("S09 body (C).")
+#"S09 body (C)."
 ]
 
 #block(width: 100%, below: 0.8em)[
-#grid(columns: (0.8em, 1fr), column-gutter: 0.2em, align: top, [#box(width: 0.8em, height: 0.8em, baseline: 0.1em, align(center + horizon, rotate(90deg, origin: center, text(weight: "bold", size: 0.8em, ">"))))], [#captiontext[#text("S10 Disclosure title ")#text("®")]])
+#grid(columns: (0.8em, 1fr), column-gutter: 0.2em, align: top, [#box(width: 0.8em, height: 0.8em, baseline: 0.1em, align(center + horizon, rotate(90deg, origin: center, text(weight: "bold", size: 0.8em, ">"))))], [#captiontext[#"S10 Disclosure title "#"®"]])
 #block(inset: (left: 1em), above: 0.3em)[
-#text("S10 body (R).")
+#"S10 body (R)."
 ]
 ]
 
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#blocktitle[#text("S11 Cell title ")#text("©")]
+#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#blocktitle[#"S11 Cell title "#"©"]
 #blockquote[
-#text("S11 body (C).")]
+#"S11 body (C)."]
 
-], table.cell(x: 0, y: 1, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#blocktitle[#text("S12 Cell title ")#text("®")]
-#verse[#text("S12 first (R).\nS12 second.")]
+], table.cell(x: 0, y: 1, stroke: _acdc_border)[#blocktitle[#"S12 Cell title "#"®"]
+#verse[#"S12 first (R).\nS12 second."]
 
 ])
 
-  - #block(width: 100%)[#text("List item.")
+  - #block(width: 100%)[#"List item."
 
-#blocktitle[#text("S13 Attached title ")#text("©")]
-#text("S13 body (C).")
+#blocktitle[#"S13 Attached title "#"©"]
+#"S13 body (C)."
 
   ]
 
-#blocktitle[#text("S14 Outer title ")#text("©")]
-#blocktitle[#text("S15 Inner title ")#text("®")]
-#text("S15 body (R).")
+#blocktitle[#"S14 Outer title "#"©"]
+#blocktitle[#"S15 Inner title "#"®"]
+#"S15 body (R)."
 
-#text("S14 following normal ")#text("©")#text(".")
+#"S14 following normal "#"©"#"."
 
-#blocktitle[#text("S16 Title ")#link("https://example.org/title")[#text("Link ")#text("©")]#text(" ")#counter(footnote).update(0)#footnote[#text("Title note ")#text("®")#text(".")]<id-666f6f746e6f74653a736861726564>]
-#text("S16 literal footnote:[Inactive note.] and (C).")
+#blocktitle[#"S16 Title "#link("https://example.org/title")[#"Link "#"©"]#" "#counter(footnote).update(0)#footnote[#"Title note "#"®"#"."]<id-666f6f746e6f74653a736861726564>]
+#"S16 literal footnote:[Inactive note.] and (C)."
 
-#text("S17 Reused ")#footnote(<id-666f6f746e6f74653a736861726564>)#text(" and following normal ")#text("©")#text(".")
+#"S17 Reused "#footnote(<id-666f6f746e6f74653a736861726564>)#" and following normal "#"©"#"."
 
-#blocktitle[#text("S18 Compound title ")#text("©")]
+#blocktitle[#"S18 Compound title "#"©"]
 #callout("note")[
-#admonitiontitle[#text("S19 Note title ")#text("®")]
-#text("S19 note body ")#text("©")#text(".")
+#admonitiontitle[#"S19 Note title "#"®"]
+#"S19 note body "#"©"#"."
 
 ]
 
-#text("► ")#link("sample.ogg")[#text("sample.ogg")]#text(" ")#emph[#text("(audio)")]
-#imagecaption[#text("S20 Audio title ")#text("™")]
+#"► "#link("sample.ogg")[#"sample.ogg"]#" "#emph[#"(audio)"]
+#imagecaption[#"S20 Audio title "#"™"]
 
 
-#text("► ")#link("sample.mp4")[#text("sample.mp4")]#text(" ")#emph[#text("(video)")]
-#imagecaption[#text("S21 Video title ")#text("©")]
+#"► "#link("sample.mp4")[#"sample.mp4"]#" "#emph[#"(video)"]
+#imagecaption[#"S21 Video title "#"©"]
 
 
-#heading(level: 2, outlined: false)[#text("S22 Discrete title ")#text("®")]
+#heading(level: 2, outlined: false)[#"S22 Discrete title "#"®"]
 
-#text("S22 normal body ")#text("©")#text(".")
+#"S22 normal body "#"©"#"."
 
-#text("S23 Final normal prose ")#text("©")#text(".")
+#"S23 Final normal prose "#"©"#"."

@@ -1,7 +1,7 @@
 #set document(
   title: "bare-markers(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[bare-markers(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[bare-markers(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -70,51 +70,56 @@
   text(weight: 700, body)
 }
 
+#let _acdc_table_color = rgb("#dddddd")
+#let _acdc_border = 0.5pt + _acdc_table_color
+#let _acdc_divider = 1.25pt + _acdc_table_color
+#let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
+#let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("bare-markers(1)")]
+#text(size: 22pt, weight: "bold")[#"bare-markers(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("bare-markers - bare heading marker boundaries")
+#"bare-markers - bare heading marker boundaries"
 
-#heading(level: 1)[#text("Description")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
-#text("B01 ")#highlight[#text("Highlighted across ")]#text(" the next line.")
+#"B01 "#highlight[#"Highlighted across "]#" the next line."
 
-#text("B02 Before. # After.")
+#"B02 Before. # After."
 
-#text("B03 Before. ## After.")
+#"B03 Before. ## After."
 
-#text("B04 Before. ")#highlight[#text("#")]#text(" After.")
+#"B04 Before. "#highlight[#"#"]#" After."
 
-#text("B05 Before. ")#highlight[#highlight[#text("##")]]#text(" After.")
+#"B05 Before. "#highlight[#highlight[#"##"]]#" After."
 
-#text("B06 Before. = After.")
+#"B06 Before. = After."
 
-#text("B07 Before. == After.")
+#"B07 Before. == After."
 
-#text("B08 Before. === After.")
+#"B08 Before. === After."
 
-#text("B09 Before. ==No separator After.")
+#"B09 Before. ==No separator After."
 
 #metadata(none) <id-626172652d746172676574>
-#text("B10 Before. ## After.")
+#"B10 Before. ## After."
 
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("B11 ")#highlight[#text("Highlighted across ")]#text(" the next line.")
+#text(weight: "bold")[#"Term"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"B11 "#highlight[#"Highlighted across "]#" the next line."
 
-    - #block(width: 100%)[#text("B12 Before. ## After.")
+    - #block(width: 100%)[#"B12 Before. ## After."
 
       #[
       #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("1.", ..numbers.pos())))
-        + #text("B13 Before. ## After.")
+        + #"B13 Before. ## After."
       ]
 
     ]
@@ -122,40 +127,40 @@
 ]
 ]
 
-#text("B14 ")#highlight[#text("Highlighted across ")]#text(" the next line.")
+#"B14 "#highlight[#"Highlighted across "]#" the next line."
 
 #blockquote[
-#text("B15 ")#highlight[#text("Highlighted across ")]#text(" the next line.")
+#"B15 "#highlight[#"Highlighted across "]#" the next line."
 
 ]
 
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("B16 ")#highlight[#text("Highlighted across ")]#text(" the next line.")
+#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"B16 "#highlight[#"Highlighted across "]#" the next line."
 
 ])
 
 #metadata(none) <id-626172652d6d65746164617461>
-#blocktitle[#text("B17 Title ")#counter(footnote).update(0)#footnote[#text("One note.")]]
-#text("## After the title.")
+#blocktitle[#"B17 Title "#counter(footnote).update(0)#footnote[#"One note."]]
+#"## After the title."
 
-#text("## B18 Bare discrete marker.")
+#"## B18 Bare discrete marker."
 
-#heading(level: 2, outlined: false)[#text("Real discrete heading")]
+#heading(level: 2, outlined: false)[#"Real discrete heading"]
 
-#text("B19 Body after the discrete heading.")
+#"B19 Body after the discrete heading."
 
 #raw(block: true, "B20 ##Literal code\n##\non the next line.")
 
-#heading(level: 2)[#text("Real section")] <id-5f7265616c5f73656374696f6e>
+#heading(level: 2)[#"Real section"] <id-5f7265616c5f73656374696f6e>
 
-#text("B21 Real section body.")
+#"B21 Real section body."
 
 #examplebox[
-#text("B22 Example block body.")
+#"B22 Example block body."
 
 ]
 
 #heading(level: 2)[]
 
-#text("B23 Section whose title expands to empty.")
+#"B23 Section whose title expands to empty."
 
-#text("B24 Final bare marker: ##")
+#"B24 Final bare marker: ##"

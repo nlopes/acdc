@@ -1,7 +1,7 @@
 #set document(
   title: "Caption separators",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Caption separators]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Caption separators]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -70,106 +70,111 @@
   text(weight: 700, body)
 }
 
+#let _acdc_table_color = rgb("#dddddd")
+#let _acdc_border = 0.5pt + _acdc_table_color
+#let _acdc_divider = 1.25pt + _acdc_table_color
+#let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
+#let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Caption separators")]
+#text(size: 22pt, weight: "bold")[#"Caption separators"]
 ]
 #v(1em)
 
-#text("Full: ")#context link(query(<id-666967757265>).first().location())[#text("Figure 9")#text(", “")#text("Figure ")#emph[#text("title")]#text("”")]#text("; ")#context link(query(<id-7461626c65>).first().location())[#text("Exhibit 7")#text(", “")#text("Table ")#strong[#text("title")]#text("”")]#text("; ")#context link(query(<id-6578616d706c65>).first().location())[#text("Résumé 2")#text(", “")#text("Example title")#text("”")]#text("; ")#context link(query(<id-6c697374696e67>).first().location())[#text("Code A")#text(", “")#text("Listing title")#text("”")]#text(".")
+#"Full: "#context link(query(<id-666967757265>).first().location())[#"Figure 9"#", “"#"Figure "#emph[#"title"]#"”"]#"; "#context link(query(<id-7461626c65>).first().location())[#"Exhibit 7"#", “"#"Table "#strong[#"title"]#"”"]#"; "#context link(query(<id-6578616d706c65>).first().location())[#"Résumé 2"#", “"#"Example title"#"”"]#"; "#context link(query(<id-6c697374696e67>).first().location())[#"Code A"#", “"#"Listing title"#"”"]#"."
 
-#text("Short: ")#context link(query(<id-666967757265>).first().location())[#text("Figure 9")]#text("; ")#context link(query(<id-7461626c65>).first().location())[#text("Exhibit 7")]#text("; ")#context link(query(<id-6578616d706c65>).first().location())[#text("Résumé 2")]#text("; ")#context link(query(<id-6c697374696e67>).first().location())[#text("Code A")]#text(".")
+#"Short: "#context link(query(<id-666967757265>).first().location())[#"Figure 9"]#"; "#context link(query(<id-7461626c65>).first().location())[#"Exhibit 7"]#"; "#context link(query(<id-6578616d706c65>).first().location())[#"Résumé 2"]#"; "#context link(query(<id-6c697374696e67>).first().location())[#"Code A"]#"."
 
-#text("Basic: ")#context link(query(<id-7461626c65>).first().location())[#text("Table ")#strong[#text("title")]]#text(".")
+#"Basic: "#context link(query(<id-7461626c65>).first().location())[#"Table "#strong[#"title"]]#"."
 
-#text("Overrides: ")#context link(query(<id-7461626c65>).first().location())[#text("Written label.")]#text("; ")#context link(query(<id-6c6162656c6c6564>).first().location())[#text("Chosen. ")]#text("; ")#context link(query(<id-6c6162656c6c6564>).first().location())[#text("Chosen. ")]#text(".")
+#"Overrides: "#context link(query(<id-7461626c65>).first().location())[#"Written label."]#"; "#context link(query(<id-6c6162656c6c6564>).first().location())[#"Chosen. "]#"; "#context link(query(<id-6c6162656c6c6564>).first().location())[#"Chosen. "]#"."
 
-#text("Exact suffix: ")#context link(query(<id-7265706561746564>).first().location())[#text("Exhibit. ")]#text("; ")#context link(query(<id-7265706561746564>).first().location())[#text("Exhibit. ")#text(", “")#text("Repeated suffix")#text("”")]#text("; ")#context link(query(<id-736570617261746f72>).first().location())[#text("")]#text("; ")#context link(query(<id-736570617261746f72>).first().location())[#text("")#text(", “")#text("Separator only")#text("”")]#text(".")
+#"Exact suffix: "#context link(query(<id-7265706561746564>).first().location())[#"Exhibit. "]#"; "#context link(query(<id-7265706561746564>).first().location())[#"Exhibit. "#", “"#"Repeated suffix"#"”"]#"; "#context link(query(<id-736570617261746f72>).first().location())[#""]#"; "#context link(query(<id-736570617261746f72>).first().location())[#""#", “"#"Separator only"#"”"]#"."
 
-#text("Other endings: ")#context link(query(<id-706572696f64>).first().location())[#text("Exhibit.")]#text("; ")#context link(query(<id-706572696f64>).first().location())[#text("Exhibit.")#text(", “")#text("Period only")#text("”")]#text("; ")#context link(query(<id-737061636573>).first().location())[#text("Exhibit.  ")]#text("; ")#context link(query(<id-737061636573>).first().location())[#text("Exhibit.  ")#text(", “")#text("Two spaces")#text("”")]#text("; ")#context link(query(<id-636f6c6f6e>).first().location())[#text("Exhibit: ")]#text("; ")#context link(query(<id-636f6c6f6e>).first().location())[#text("Exhibit: ")#text(", “")#text("Colon suffix")#text("”")]#text(".")
+#"Other endings: "#context link(query(<id-706572696f64>).first().location())[#"Exhibit."]#"; "#context link(query(<id-706572696f64>).first().location())[#"Exhibit."#", “"#"Period only"#"”"]#"; "#context link(query(<id-737061636573>).first().location())[#"Exhibit.  "]#"; "#context link(query(<id-737061636573>).first().location())[#"Exhibit.  "#", “"#"Two spaces"#"”"]#"; "#context link(query(<id-636f6c6f6e>).first().location())[#"Exhibit: "]#"; "#context link(query(<id-636f6c6f6e>).first().location())[#"Exhibit: "#", “"#"Colon suffix"#"”"]#"."
 
-#text("Empty caption: ")#context link(query(<id-656d707479>).first().location())[#text("Empty caption")]#text("; ")#context link(query(<id-656d707479>).first().location())[#text("Empty caption")]#text(".")
+#"Empty caption: "#context link(query(<id-656d707479>).first().location())[#"Empty caption"]#"; "#context link(query(<id-656d707479>).first().location())[#"Empty caption"]#"."
 
 #metadata(none) <id-666967757265>
 #block(width: 100%, breakable: false)[
 #docimage("/images/de454d7e4e1cfda7.svg", alt: "Figure", width: 30pt)
-#imagecaption[#text("Figure 9. ")#text("Figure ")#emph[#text("title")]]
+#imagecaption[#"Figure 9. "#"Figure "#emph[#"title"]]
 ]
 
 #block(sticky: true, above: 0pt, below: 0pt)[
 #metadata(none) <id-7461626c65>
 ]
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Exhibit 7. ")#text("Table ")#strong[#text("title")]]
+#blocktitle[#"Exhibit 7. "#"Table "#strong[#"title"]]
 ]
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Cell")
+#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Cell"
 
 ])
 
 #metadata(none) <id-6578616d706c65>
-#blocktitle[#text("Résumé 2. ")#text("Example title")]
+#blocktitle[#"Résumé 2. "#"Example title"]
 #examplebox[
-#text("Body.")
+#"Body."
 
 ]
 
 #metadata(none) <id-6c697374696e67>
-#blocktitle[#text("Code A. ")#text("Listing title")]
+#blocktitle[#"Code A. "#"Listing title"]
 #raw(block: true, "Code.")
 
 #metadata(none) <id-6c6162656c6c6564>
-#blocktitle[#text("Exhibit 8. ")#text("Labelled title")]
+#blocktitle[#"Exhibit 8. "#"Labelled title"]
 #examplebox[
-#text("Body.")
+#"Body."
 ]
 
 #metadata(none) <id-7265706561746564>
-#blocktitle[#text("Exhibit. . ")#text("Repeated suffix")]
+#blocktitle[#"Exhibit. . "#"Repeated suffix"]
 #examplebox[
-#text("Body.")
+#"Body."
 ]
 
 #metadata(none) <id-736570617261746f72>
-#blocktitle[#text(". ")#text("Separator only")]
+#blocktitle[#". "#"Separator only"]
 #examplebox[
-#text("Body.")
+#"Body."
 ]
 
 #metadata(none) <id-706572696f64>
-#blocktitle[#text("Exhibit.")#text("Period only")]
+#blocktitle[#"Exhibit."#"Period only"]
 #examplebox[
-#text("Body.")
+#"Body."
 ]
 
 #metadata(none) <id-737061636573>
-#blocktitle[#text("Exhibit. ")#text("Two spaces")]
+#blocktitle[#"Exhibit. "#"Two spaces"]
 #examplebox[
-#text("Body.")
+#"Body."
 ]
 
 #metadata(none) <id-636f6c6f6e>
-#blocktitle[#text("Exhibit: ")#text("Colon suffix")]
+#blocktitle[#"Exhibit: "#"Colon suffix"]
 #examplebox[
-#text("Body.")
+#"Body."
 ]
 
 #metadata(none) <id-656d707479>
-#blocktitle[#text("Empty caption")]
+#blocktitle[#"Empty caption"]
 #examplebox[
-#text("Body.")
+#"Body."
 ]
 
 #metadata(none) <id-67656e65726963>
-#blocktitle[#text("Document 3. ")#text("Document caption")]
+#blocktitle[#"Document 3. "#"Document caption"]
 #examplebox[
-#text("Body.")
+#"Body."
 ]
 
-#text("Document full: ")#context link(query(<id-67656e65726963>).first().location())[#text("Document 3")#text(", “")#text("Document caption")#text("”")]#text(".")
+#"Document full: "#context link(query(<id-67656e65726963>).first().location())[#"Document 3"#", “"#"Document caption"#"”"]#"."
 
-#text("Document short: ")#context link(query(<id-67656e65726963>).first().location())[#text("Document 3")]#text("; ")#context link(query(<id-7461626c65>).first().location())[#text("Exhibit 7")]#text(".")
+#"Document short: "#context link(query(<id-67656e65726963>).first().location())[#"Document 3"]#"; "#context link(query(<id-7461626c65>).first().location())[#"Exhibit 7"]#"."
 
-#text("Default: ")#context link(query(<id-7461626c65>).first().location())[#text("Table ")#strong[#text("title")]]#text(".")
+#"Default: "#context link(query(<id-7461626c65>).first().location())[#"Table "#strong[#"title"]]#"."

@@ -1,7 +1,7 @@
 #set document(
   title: "Verbatim footnotes",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Verbatim footnotes]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Verbatim footnotes]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,11 +75,11 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Verbatim footnotes")]
+#text(size: 22pt, weight: "bold")[#"Verbatim footnotes"]
 ]
 #v(1em)
 
-#text(size: 1.25em)[#text("Before ")#counter(footnote).update(0)#footnote[#text("Shared note.")]<id-666f6f746e6f74653a736861726564>]
+#text(size: 1.25em)[#"Before "#counter(footnote).update(0)#footnote[#"Shared note."]<id-666f6f746e6f74653a736861726564>]
 
 #{
   let index-anchors = (
@@ -112,10 +112,10 @@
     }
   }
   let links = (
-    ((11, 14, body => [#counter(footnote).update(1)#footnote[#text("Code note with *bold* and ")#metadata(none)<__indexterm-1>#text("InsideNote")#text(".")]<id-666f6f746e6f74653a636f6465>]), ),
+    ((11, 14, body => [#counter(footnote).update(1)#footnote[#"Code note with *bold* and "#metadata(none)<__indexterm-1>#"InsideNote"#"."]<id-666f6f746e6f74653a636f6465>]), ),
     ((6, 9, body => [#footnote(<id-666f6f746e6f74653a636f6465>)]), (14, 17, body => [#footnote(<id-666f6f746e6f74653a736861726564>)]), ),
     ((9, 12, body => [#footnote(<id-666f6f746e6f74653a636f6465>)]), ),
-    ((9, 12, body => [#counter(footnote).update(2)#footnote[#text("Adjacent one.")]]), (12, 15, body => [#counter(footnote).update(3)#footnote[#text("Adjacent two.")]]), ),
+    ((9, 12, body => [#counter(footnote).update(2)#footnote[#"Adjacent one."]]), (12, 15, body => [#counter(footnote).update(3)#footnote[#"Adjacent two."]]), ),
     (),
     (),
   )
@@ -155,7 +155,7 @@
     }
   }
   let links = (
-    ((10, 13, body => [#counter(footnote).update(4)#footnote[#text("Literal block note.")]]), ),
+    ((10, 13, body => [#counter(footnote).update(4)#footnote[#"Literal block note."]]), ),
   )
   let code-links(line) = {
     let start = 0
@@ -193,7 +193,7 @@
     }
   }
   let links = (
-    ((7, 10, body => [#counter(footnote).update(5)#footnote[#text("Styled source note.")]]), ),
+    ((7, 10, body => [#counter(footnote).update(5)#footnote[#"Styled source note."]]), ),
   )
   let code-links(line) = {
     let start = 0
@@ -231,7 +231,7 @@
     }
   }
   let links = (
-    ((15, 18, body => [#counter(footnote).update(6)#footnote[#text("Styled literal note.")]]), ),
+    ((15, 18, body => [#counter(footnote).update(6)#footnote[#"Styled literal note."]]), ),
   )
   let code-links(line) = {
     let start = 0
@@ -269,7 +269,7 @@
     }
   }
   let links = (
-    ((9, 12, body => [#counter(footnote).update(7)#footnote[#text("Indented note.")]]), ),
+    ((9, 12, body => [#counter(footnote).update(7)#footnote[#"Indented note."]]), ),
   )
   let code-links(line) = {
     let start = 0
@@ -307,7 +307,7 @@
     }
   }
   let links = (
-    ((0, 3, body => [#counter(footnote).update(8)#footnote[#text("Only note.")]<id-666f6f746e6f74653a6f6e6c79>]), ),
+    ((0, 3, body => [#counter(footnote).update(8)#footnote[#"Only note."]<id-666f6f746e6f74653a6f6e6c79>]), ),
   )
   let code-links(line) = {
     let start = 0
@@ -346,7 +346,7 @@
   }
   let links = (
     ((0, 3, body => [#footnote(<id-666f6f746e6f74653a6f6e6c79>)]), ),
-    ((0, 3, body => [#counter(footnote).update(9)#footnote[#text("Last line note.")]]), ),
+    ((0, 3, body => [#counter(footnote).update(9)#footnote[#"Last line note."]]), ),
   )
   let code-links(line) = {
     let start = 0
@@ -389,9 +389,9 @@
     }
   }
   let links = (
-    ((0, 5, body => [#strong[#body]]), (5, 8, body => [#strong[#[#counter(footnote).update(10)#footnote[#text("Bold note.")]]]]), ),
-    ((0, 6, body => link("https://example.org", body)), (6, 9, body => [#counter(footnote).update(11)#footnote[#text("Link label note.")]]), (9, 13, body => link("https://example.org", body)), ),
-    ((8, 11, body => [#counter(footnote).update(12)#footnote[#text("Index label note.")]]), ),
+    ((0, 5, body => [#strong[#body]]), (5, 8, body => [#strong[#[#counter(footnote).update(10)#footnote[#"Bold note."]]]]), ),
+    ((0, 6, body => link("https://example.org", body)), (6, 9, body => [#counter(footnote).update(11)#footnote[#"Link label note."]]), (9, 13, body => link("https://example.org", body)), ),
+    ((8, 11, body => [#counter(footnote).update(12)#footnote[#"Index label note."]]), ),
   )
   let code-links(line) = {
     let start = 0
@@ -410,9 +410,9 @@
 
 #raw(block: true, "footnote:[Explicitly disabled note.]")
 
-#text("After ")#footnote(<id-666f6f746e6f74653a636f6465>)#text(" and ")#counter(footnote).update(13)#footnote[#text("Final note.")]
+#"After "#footnote(<id-666f6f746e6f74653a636f6465>)#" and "#counter(footnote).update(13)#footnote[#"Final note."]
 
-#heading(level: 1)[#text("Index")] <id-5f696e646578>
+#heading(level: 1)[#"Index"] <id-5f696e646578>
 
 #let _acdc_index_pages(targets, sequence) = context {
   let occurrences = targets
@@ -451,11 +451,11 @@
   }
 }
 #columns(2, gutter: 12pt)[
-#text(weight: "bold")[#text("E")]
+#text(weight: "bold")[#"E"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("EscapedBodyTerm")#_acdc_index_pages((<__indexterm-2>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("I")]
+#text(weight: "bold")[#"I"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Indexed footnote:[Index label note.]")#_acdc_index_pages((<__indexterm-3>,), "term")]
 #par(hanging-indent: 1em)[#text("InsideNote")#_acdc_index_pages((<__indexterm-1>,), "term")]

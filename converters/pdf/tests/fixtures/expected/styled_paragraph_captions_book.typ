@@ -1,7 +1,7 @@
 #set document(
   title: "Book styled paragraph captions",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Book styled paragraph captions]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Book styled paragraph captions]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,7 +75,7 @@
 #page(header: none, footer: none)[
 #v(30%)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Book styled paragraph captions")]
+#text(size: 22pt, weight: "bold")[#"Book styled paragraph captions"]
 ]
 ]
 
@@ -83,25 +83,25 @@
 #counter(page).update(1)
 #pagebreak(weak: true)
 
-#heading(level: 1)[#text("First Chapter")] <id-5f66697273745f63686170746572>
+#heading(level: 1)[#"First Chapter"] <id-5f66697273745f63686170746572>
 
-#blocktitle[#text("Example 1. ")#text("First example")]
+#blocktitle[#"Example 1. "#"First example"]
 #examplebox[
-#text("First example content.")
+#"First example content."
 ]
 
-#blocktitle[#text("Listing 1. ")#text("First listing")]
+#blocktitle[#"Listing 1. "#"First listing"]
 #raw(block: true, "first listing")
 
 #pagebreak(weak: true)
 
-#heading(level: 1)[#text("Second Chapter")] <id-5f7365636f6e645f63686170746572>
+#heading(level: 1)[#"Second Chapter"] <id-5f7365636f6e645f63686170746572>
 
-#blocktitle[#text("Example 2. ")#text("Second example")]
+#blocktitle[#"Example 2. "#"Second example"]
 #examplebox[
-#text("Second example content.")
+#"Second example content."
 
 ]
 
-#blocktitle[#text("Listing 2. ")#text("Second source")]
+#blocktitle[#"Listing 2. "#"Second source"]
 #raw(block: true, "let second = 2;")

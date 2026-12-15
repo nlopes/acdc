@@ -1,7 +1,7 @@
 #set document(
   title: "url-semantic-boundaries(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[url-semantic-boundaries(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[url-semantic-boundaries(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,48 +75,48 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("url-semantic-boundaries(1)")]
+#text(size: 22pt, weight: "bold")[#"url-semantic-boundaries(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("url-semantic-boundaries - inspect URLs following inline content")
+#"url-semantic-boundaries - inspect URLs following inline content"
 
-#heading(level: 1)[#text("Cases")] <id-5f6361736573>
+#heading(level: 1)[#"Cases"] <id-5f6361736573>
 
-#text("E01 ")#strong[#text("Prefix")]#link("https://example.org/e01")[#text("https://example.org/e01")]
+#"E01 "#strong[#"Prefix"]#link("https://example.org/e01")[#"https://example.org/e01"]
 
-#text("E02 ")#text("X")#text("https://example.org/e02")
+#"E02 "#"X"#"https://example.org/e02"
 
-#text("E03 ")#text("“")#link("https://example.org/e03")[#text("https://example.org/e03")]#text("”")
+#"E03 "#"“"#link("https://example.org/e03")[#"https://example.org/e03"]#"”"
 
-#text("E04 ")#text("‘")#link("https://example.org/e04")[#text("https://example.org/e04")]#text("’")
+#"E04 "#"‘"#link("https://example.org/e04")[#"https://example.org/e04"]#"’"
 
-#text("E05 ")#link("https://example.org/e05-one")[#text("One")]#link("https://example.org/e05-two")[#text("Two")]
+#"E05 "#link("https://example.org/e05-one")[#"One"]#link("https://example.org/e05-two")[#"Two"]
 
-#text("E06 ")#strong[#text("Prefix")]#link("https://example.org/e06")[#text("Site")]
+#"E06 "#strong[#"Prefix"]#link("https://example.org/e06")[#"Site"]
 
-#text("E07 ")#text(" ")#text("https://example.org/e07")
+#"E07 "#" "#"https://example.org/e07"
 
-#text("E08 ")#text("*")#text("https://example.org/e08")
+#"E08 "#"*"#"https://example.org/e08"
 
-#text("E09 ")#strong[#text("Bold")]#link("https://example.org/e09")[#text("https://example.org/e09")]
+#"E09 "#strong[#"Bold"]#link("https://example.org/e09")[#"https://example.org/e09"]
 
-#text("E10 ")#strong[#text("Bold")]#link("https://example.org/e10")[#text("Site")]
+#"E10 "#strong[#"Bold"]#link("https://example.org/e10")[#"Site"]
 
-#text("E11 Xhttps://example.org/e11")
+#"E11 Xhttps://example.org/e11"
 
-#text("E12 ")#strong[#text("Bold")]#link("https://example.org/e12")[#text("https://example.org/e12")]
+#"E12 "#strong[#"Bold"]#link("https://example.org/e12")[#"https://example.org/e12"]
 
-#text("E13 ")#strong[#text("Bold")]#link("https://example.org/e13")[#text("https://example.org/e13")]
+#"E13 "#strong[#"Bold"]#link("https://example.org/e13")[#"https://example.org/e13"]
 
-#text("E14 ")#strong[#text("Bold")]#text(" ")#link("https://example.org/e14")[#text("https://example.org/e14")]
+#"E14 "#strong[#"Bold"]#" "#link("https://example.org/e14")[#"https://example.org/e14"]
 
-#text("E15 ")#strong[#text("Bold")]#text(";")#link("https://example.org/e15")[#text("https://example.org/e15")]
+#"E15 "#strong[#"Bold"]#";"#link("https://example.org/e15")[#"https://example.org/e15"]
 
-#text("E16 ")#link("https://example.org/e16")[#text("https://example.org/e16")]
+#"E16 "#link("https://example.org/e16")[#"https://example.org/e16"]
 
-#text("E17 ")#text("*Bold*tail")#text("https://example.org/e17")
+#"E17 "#"*Bold*tail"#"https://example.org/e17"
 
-#heading(level: 1)[#text("End")] <id-5f656e64>
+#heading(level: 1)[#"End"] <id-5f656e64>

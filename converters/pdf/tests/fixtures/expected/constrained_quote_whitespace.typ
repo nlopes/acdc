@@ -1,7 +1,7 @@
 #set document(
   title: "Quote whitespace(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Quote whitespace(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Quote whitespace(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,88 +75,88 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Quote whitespace(1)")]
+#text(size: 22pt, weight: "bold")[#"Quote whitespace(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("quote-whitespace - constrained formatting boundaries")
+#"quote-whitespace - constrained formatting boundaries"
 
-#heading(level: 1)[#text("Description")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
-#text("Q01 *bold *.")
+#"Q01 *bold *."
 
-#text("Q02 _italic _.")
+#"Q02 _italic _."
 
-#text("Q03 #mark #.")
+#"Q03 #mark #."
 
-#text("Q04 `code `.")
+#"Q04 `code `."
 
-#text("Q05 *bold *.")
+#"Q05 *bold *."
 
-#text("Q06 *first *.")
+#"Q06 *first *."
 
-#text("Q07 ")#strong[#text("bold *; tail")]#text(".")
+#"Q07 "#strong[#"bold *; tail"]#"."
 
-#text("Q08 ")#emph[#text("italic _; tail")]#text(".")
+#"Q08 "#emph[#"italic _; tail"]#"."
 
-#text("Q09 ")#highlight[#text("mark #; tail")]#text(".")
+#"Q09 "#highlight[#"mark #; tail"]#"."
 
-#text("Q10 ")#raw("code `; tail")#text(".")
+#"Q10 "#raw("code `; tail")#"."
 
-#text("Q11 ")#strong[#text("first *; tail")]#text(".")
+#"Q11 "#strong[#"first *; tail"]#"."
 
-#text("Q12 ")#strong[#text("bold ")]#text(".")
+#"Q12 "#strong[#"bold "]#"."
 
-#text("Q13 ")#emph[#text("italic ")]#text(".")
+#"Q13 "#emph[#"italic "]#"."
 
-#text("Q14 ")#highlight[#text("mark ")]#text(".")
+#"Q14 "#highlight[#"mark "]#"."
 
-#text("Q15 ")#raw("code ")#text(".")
+#"Q15 "#raw("code ")#"."
 
-#text("Q16 ")#strong[#text("nonbreaking ")]#text(".")
+#"Q16 "#strong[#"nonbreaking "]#"."
 
-#text("Q17 ")#strong[#text("wide ")]#text(".")
+#"Q17 "#strong[#"wide "]#"."
 
-#text("Q18 ")#strong[#text(" leading")]#text(".")
+#"Q18 "#strong[#" leading"]#"."
 
-#text("Q19 ")#strong[#text(" leading")]#text(".")
+#"Q19 "#strong[#" leading"]#"."
 
-#text("Q20 [.red]*bold *.")
+#"Q20 [.red]*bold *."
 
-#text("Q21 ")#text(fill: rgb("#bf0000"))[#strong[#text("bold *; tail")]]#text(".")
+#"Q21 "#text(fill: rgb("#bf0000"))[#strong[#"bold *; tail"]]#"."
 
-#text("Q22 ")#strong[#text("outer ")#emph[#text("inner _; tail")]]#text(".")
+#"Q22 "#strong[#"outer "#emph[#"inner _; tail"]]#"."
 
-#text("Q23 ")#link("https://example.org")[#text("*label *")]#text(".")
+#"Q23 "#link("https://example.org")[#"*label *"]#"."
 
-#text("Q24 ")#link("https://example.org")[#strong[#text("label *; tail")]]#text(".")
+#"Q24 "#link("https://example.org")[#strong[#"label *; tail"]]#"."
 
-#text("Q25 ")#counter(footnote).update(0)#footnote[#text("*note *")]#text(".")
+#"Q25 "#counter(footnote).update(0)#footnote[#"*note *"]#"."
 
-#text("Q26 ")#counter(footnote).update(1)#footnote[#strong[#text("note *; tail")]]#text(".")
+#"Q26 "#counter(footnote).update(1)#footnote[#strong[#"note *; tail"]]#"."
 
-#text("Q27 ")#text("*passed *")#text(".")
+#"Q27 "#"*passed *"#"."
 
-#text("Q28 ")#strong[#text("passed *; tail")]#text(".")
+#"Q28 "#strong[#"passed *; tail"]#"."
 
-#text("Q29 * leading*.")
+#"Q29 * leading*."
 
-#text("Q30 * leading*.")
+#"Q30 * leading*."
 
-#text("Q31 * leading*.")
+#"Q31 * leading*."
 
-#text("Q32 ")#strong[#text("first ")]#text(".")
+#"Q32 "#strong[#"first "]#"."
 
-#text("Q33 ")#emph[#text("first ")]#text(".")
+#"Q33 "#emph[#"first "]#"."
 
-#text("Q34 ")#highlight[#text("first ")]#text(".")
+#"Q34 "#highlight[#"first "]#"."
 
-#text("Q35 ")#raw("first ")#text(".")
+#"Q35 "#raw("first ")#"."
 
-#text("Q36 ")#strong[#text("One sentence. ")]#text(" Another sentence.")
+#"Q36 "#strong[#"One sentence. "]#" Another sentence."
 
-#text("Q37 ")#emph[#text("One sentence. ")]#text(" Another sentence.")
+#"Q37 "#emph[#"One sentence. "]#" Another sentence."
 
-#text("Q38 ")#raw("One sentence. ")#text(" Another sentence.")
+#"Q38 "#raw("One sentence. ")#" Another sentence."

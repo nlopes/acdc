@@ -1,7 +1,7 @@
 #set document(
   title: "Callout list children",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Callout list children]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Callout list children]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,186 +75,186 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Callout list children")]
+#text(size: 22pt, weight: "bold")[#"Callout list children"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Bullet children")] <id-5f62756c6c65745f6368696c6472656e>
+#heading(level: 1)[#"Bullet children"] <id-5f62756c6c65745f6368696c6472656e>
 
 #raw(block: true, "code (1) (2)")
 
 #metadata(none) <id-62756c6c65742d63616c6c6f757473>
-#blocktitle[#text("Annotations")]
+#blocktitle[#"Annotations"]
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("First bullet parent.")
+[#"(1)"], [#"First bullet parent."
 
 #metadata(none) <id-62756c6c65742d6368696c64>
-  - #block(width: 100%)[#text("Nested bullet.")
+  - #block(width: 100%)[#"Nested bullet."
 
-      - #text("Deep bullet.")
+      - #"Deep bullet."
 
   ]
 
 ],
-[#text("(2)")], [#text("Second bullet parent.")],
+[#"(2)"], [#"Second bullet parent."],
 )
 
-#text("See ")#context link(query(<id-62756c6c65742d6368696c64>).first().location())[#text("Child list")]#text(" and ")#context link(query(<id-62756c6c65742d63616c6c6f757473>).first().location())[#text("Annotations")]#text(".")
+#"See "#context link(query(<id-62756c6c65742d6368696c64>).first().location())[#"Child list"]#" and "#context link(query(<id-62756c6c65742d63616c6c6f757473>).first().location())[#"Annotations"]#"."
 
-#heading(level: 1)[#text("Ordered children after a blank line")] <id-5f6f7264657265645f6368696c6472656e5f61667465725f615f626c616e6b5f6c696e65>
+#heading(level: 1)[#"Ordered children after a blank line"] <id-5f6f7264657265645f6368696c6472656e5f61667465725f615f626c616e6b5f6c696e65>
 
 #raw(block: true, "code (1) (2)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("First ordered parent.")
+[#"(1)"], [#"First ordered parent."
 
 #[
 #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("1.", ..numbers.pos())))
-  + #block(width: 100%)[#text("Nested ordered.")
+  + #block(width: 100%)[#"Nested ordered."
 
     #[
     #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("a.", ..numbers.pos())))
-      + #text("Deep ordered.")
+      + #"Deep ordered."
     ]
 
   ]
 ]
 
 ],
-[#text("(2)")], [#text("Second ordered parent.")],
+[#"(2)"], [#"Second ordered parent."],
 )
 
-#heading(level: 1)[#text("Description children")] <id-5f6465736372697074696f6e5f6368696c6472656e>
+#heading(level: 1)[#"Description children"] <id-5f6465736372697074696f6e5f6368696c6472656e>
 
 #raw(block: true, "code (1) (2)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("First description parent.")
+[#"(1)"], [#"First description parent."
 
 #metadata(none) <id-6465736372697074696f6e2d6368696c64>
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Nested description.")]
+#text(weight: "bold")[#"Term"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Nested description."]
 ]
 
 ],
-[#text("(2)")], [#text("Second description parent.")],
+[#"(2)"], [#"Second description parent."],
 )
 
-#text("See ")#context link(query(<id-6465736372697074696f6e2d6368696c64>).first().location())[#text("Description list")]#text(".")
+#"See "#context link(query(<id-6465736372697074696f6e2d6368696c64>).first().location())[#"Description list"]#"."
 
-#heading(level: 1)[#text("Explicit children")] <id-5f6578706c696369745f6368696c6472656e>
+#heading(level: 1)[#"Explicit children"] <id-5f6578706c696369745f6368696c6472656e>
 
 #raw(block: true, "code (1) (2)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("First explicit parent.")
+[#"(1)"], [#"First explicit parent."
 
 #metadata(none) <id-6578706c696369742d6368696c64>
-  - #text("Explicit bullet.")
+  - #"Explicit bullet."
 
 ],
-[#text("(2)")], [#text("Second explicit parent.")
+[#"(2)"], [#"Second explicit parent."
 
-#text("Attached paragraph.")
+#"Attached paragraph."
 
 ],
 )
 
-#text("See ")#context link(query(<id-6578706c696369742d6368696c64>).first().location())[#text("Explicit list")]#text(".")
+#"See "#context link(query(<id-6578706c696369742d6368696c64>).first().location())[#"Explicit list"]#"."
 
-#heading(level: 1)[#text("Explicit paragraph returns to parent")] <id-5f6578706c696369745f7061726167726170685f72657475726e735f746f5f706172656e74>
+#heading(level: 1)[#"Explicit paragraph returns to parent"] <id-5f6578706c696369745f7061726167726170685f72657475726e735f746f5f706172656e74>
 
 #raw(block: true, "code (1) (2)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("First paragraph parent.")
+[#"(1)"], [#"First paragraph parent."
 
-#text("Paragraph attached to first.")
+#"Paragraph attached to first."
 
 ],
-[#text("(2)")], [#text("Second paragraph parent.")],
+[#"(2)"], [#"Second paragraph parent."],
 )
 
-#heading(level: 1)[#text("Inline registration order")] <id-5f696e6c696e655f726567697374726174696f6e5f6f72646572>
+#heading(level: 1)[#"Inline registration order"] <id-5f696e6c696e655f726567697374726174696f6e5f6f72646572>
 
 #raw(block: true, "code (1) (2)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Parent ")#counter(footnote).update(0)#footnote[#text("Parent note.")]#text(" and ")#metadata(none)<__indexterm-1>#text("Parent term")#text(".")
+[#"(1)"], [#"Parent "#counter(footnote).update(0)#footnote[#"Parent note."]#" and "#metadata(none)<__indexterm-1>#"Parent term"#"."
 
-  - #text("Child ")#counter(footnote).update(1)#footnote[#text("Child note.")]#text(" and ")#metadata(none)<__indexterm-2>#text("Child term")#text(".")
+  - #"Child "#counter(footnote).update(1)#footnote[#"Child note."]#" and "#metadata(none)<__indexterm-2>#"Child term"#"."
 
 ],
-[#text("(2)")], [#text("Last ")#counter(footnote).update(2)#footnote[#text("Last note.")]#text(".")],
+[#"(2)"], [#"Last "#counter(footnote).update(2)#footnote[#"Last note."]#"."],
 )
 
-#heading(level: 1)[#text("Callout markers before description delimiters")] <id-5f63616c6c6f75745f6d61726b6572735f6265666f72655f6465736372697074696f6e5f64656c696d6974657273>
+#heading(level: 1)[#"Callout markers before description delimiters"] <id-5f63616c6c6f75745f6d61726b6572735f6265666f72655f6465736372697074696f6e5f64656c696d6974657273>
 
 #raw(block: true, "code (1) (2)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("First marker parent.")],
-[#text("(2)")], [#text("Name:: value remains callout text.")],
+[#"(1)"], [#"First marker parent."],
+[#"(2)"], [#"Name:: value remains callout text."],
 )
 
-#heading(level: 1)[#text("Separate lists")] <id-5f73657061726174655f6c69737473>
+#heading(level: 1)[#"Separate lists"] <id-5f73657061726174655f6c69737473>
 
 #raw(block: true, "code (1) (2)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("First separated parent.")],
-[#text("(2)")], [#text("Second separated parent.")],
+[#"(1)"], [#"First separated parent."],
+[#"(2)"], [#"Second separated parent."],
 )
 
 #metadata(none) <id-73657061726174652d6368696c64>
-  - #text("Separate list.")
+  - #"Separate list."
 
-#text("See ")#context link(query(<id-73657061726174652d6368696c64>).first().location())[#text("Separate list")]#text(".")
+#"See "#context link(query(<id-73657061726174652d6368696c64>).first().location())[#"Separate list"]#"."
 
-#heading(level: 1)[#text("Blank metadata separates the child")] <id-5f626c616e6b5f6d657461646174615f7365706172617465735f7468655f6368696c64>
+#heading(level: 1)[#"Blank metadata separates the child"] <id-5f626c616e6b5f6d657461646174615f7365706172617465735f7468655f6368696c64>
 
 #raw(block: true, "code (1)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Before separate child.")],
+[#"(1)"], [#"Before separate child."],
 )
 
 #metadata(none) <id-626c616e6b2d6368696c64>
-  - #text("Separate child after blank metadata.")
+  - #"Separate child after blank metadata."
 
-#text("See ")#context link(query(<id-626c616e6b2d6368696c64>).first().location())[#text("Separate child")]#text(".")
+#"See "#context link(query(<id-626c616e6b2d6368696c64>).first().location())[#"Separate child"]#"."
 
-#heading(level: 1)[#text("Literal controls")] <id-5f6c69746572616c5f636f6e74726f6c73>
+#heading(level: 1)[#"Literal controls"] <id-5f6c69746572616c5f636f6e74726f6c73>
 
-  - #block(width: 100%)[#text("Ordinary bullet.")
+  - #block(width: 100%)[#"Ordinary bullet."
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Literal continuation outside a callout.")],
+[#"(1)"], [#"Literal continuation outside a callout."],
 )
 
   ]
 
 #[
 #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("1.", ..numbers.pos())))
-  + #block(width: 100%)[#text("Ordinary ordered item.")
+  + #block(width: 100%)[#"Ordinary ordered item."
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Literal ordered continuation.")],
+[#"(1)"], [#"Literal ordered continuation."],
 )
 
   ]
 ]
 
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Ordinary description.")
+#text(weight: "bold")[#"Term"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Ordinary description."
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Literal description continuation.")],
+[#"(1)"], [#"Literal description continuation."],
 )
 
 ]
 ]
 
-#text("Escaped \\<2> marker.")
+#"Escaped \\<2> marker."

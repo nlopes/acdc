@@ -1,7 +1,7 @@
 #set document(
   title: "reference-labels(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[reference-labels(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[reference-labels(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -70,16 +70,21 @@
   text(weight: 700, body)
 }
 
+#let _acdc_table_color = rgb("#dddddd")
+#let _acdc_border = 0.5pt + _acdc_table_color
+#let _acdc_divider = 1.25pt + _acdc_table_color
+#let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
+#let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("reference-labels(1)")]
+#text(size: 22pt, weight: "bold")[#"reference-labels(1)"]
 ]
 #v(1em)
 
-#heading(outlined: false, bookmarked: false)[#text("Table of Contents")]
+#heading(outlined: false, bookmarked: false)[#"Table of Contents"]
 #let _acdc_toc_entry(target, depth, body) = context {
   link(
     target,
@@ -95,50 +100,50 @@
     ),
   )
 }
-#_acdc_toc_entry(<id-5f6e616d65>, 0, [#text("Name")])
-#_acdc_toc_entry(<id-5f6465736372697074696f6e>, 0, [#text("Description")])
-#_acdc_toc_entry(<id-5f68656164696e67>, 0, [#text("Heading ")#text("©")])
-#_acdc_toc_entry(<id-5f696e646578>, 0, [#text("Index")])
+#_acdc_toc_entry(<id-5f6e616d65>, 0, [#"Name"])
+#_acdc_toc_entry(<id-5f6465736372697074696f6e>, 0, [#"Description"])
+#_acdc_toc_entry(<id-5f68656164696e67>, 0, [#"Heading "#"©"])
+#_acdc_toc_entry(<id-5f696e646578>, 0, [#"Index"])
 #pagebreak()
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("reference-labels - resolved references in display text")
+#"reference-labels - resolved references in display text"
 
-#heading(level: 1)[#text("Description")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
-#heading(level: 1)[#text("Heading ")#text("©")] <id-5f68656164696e67>
+#heading(level: 1)[#"Heading "#"©"] <id-5f68656164696e67>
 
-#text("P01 Code ")#raw("&")#text(" and ")#raw("©")#text(" and ")#raw("&amp;")#text(".")
+#"P01 Code "#raw("&")#" and "#raw("©")#" and "#raw("&amp;")#"."
 
-#text("P02 Buffered ")#super[#link("other.pdf")[#text("Label")#text("©")]]#text(" and ")#sub[#link("other.pdf")[#text("Low")#text("©")]]#text(".")
+#"P02 Buffered "#super[#link("other.pdf")[#"Label"#"©"]]#" and "#sub[#link("other.pdf")[#"Low"#"©"]]#"."
 
-#text("► ")#link("sample.ogg")[#text("sample.ogg")]#text(" ")#emph[#text("(audio)")]
-#imagecaption[#text("Audio ")#text("©")#text(" and ")#text("&#169;")]
+#"► "#link("sample.ogg")[#"sample.ogg"]#" "#emph[#"(audio)"]
+#imagecaption[#"Audio "#"©"#" and "#"&#169;"]
 
 
-#text("► ")#link("sample.mp4")[#text("sample.mp4")]#text(" ")#emph[#text("(video)")]
-#imagecaption[#text("Video ")#text("©")#text(" and ")#text("&#169;")]
+#"► "#link("sample.mp4")[#"sample.mp4"]#" "#emph[#"(video)"]
+#imagecaption[#"Video "#"©"#" and "#"&#169;"]
 
 
 #block(width: 100%, breakable: false)[
-#text("[")#text("Alt ")#text("©")#text(" and ")#text("&#169;")#text("]")#text(" | missing-reference-image.png")
-#imagecaption[#text("Prefix &#169; ")#text("Image caption")]
+#"["#"Alt "#"©"#" and "#"&#169;"#"]"#" | missing-reference-image.png"
+#imagecaption[#"Prefix &#169; "#"Image caption"]
 ]
 
-#text("P03 Inline image: ")#text("Alt ")#text("©")#text(" and ")#text("&#169;")#text(".")
+#"P03 Inline image: "#"Alt "#"©"#" and "#"&#169;"#"."
 
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Interpreted ")#text("©")
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Interpreted "#"©"
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#raw(block: false, "Literal &#169;.")])
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#raw(block: false, "Literal &#169;.")])
 
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term ")#text("©")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Description.")]
+#text(weight: "bold")[#"Term "#"©"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Description."]
 ]
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term ")#text(".")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Description with a full stop.")]
+#text(weight: "bold")[#"Term "#"."]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Description with a full stop."]
 ]
 
 #block(width: 100%)[#raw(block: false, "P04 Passthrough © and &#169;.")]
@@ -181,11 +186,11 @@
   show raw.line: line => code-links(line)
   raw(block: true, "P05 Nested © and &#169;.")
 }
-#text("P06 ")#metadata(none)<__indexterm-1>#text("Zebra")#text(" and ")#metadata(none)<__indexterm-2>#text("A")#text("lpha")#text(" and ")#metadata(none)<__indexterm-3>#text("©")#text(" and ")#metadata(none)<__indexterm-4>#text("&copy;")#text(".")
+#"P06 "#metadata(none)<__indexterm-1>#"Zebra"#" and "#metadata(none)<__indexterm-2>#"A"#"lpha"#" and "#metadata(none)<__indexterm-3>#"©"#" and "#metadata(none)<__indexterm-4>#"&copy;"#"."
 
-#text("P07 ")#text("Alt")#text(" and ")#link("https://example.org")[#text("Label")]#text(".")
+#"P07 "#"Alt"#" and "#link("https://example.org")[#"Label"]#"."
 
-#heading(level: 1)[#text("Index")] <id-5f696e646578>
+#heading(level: 1)[#"Index"] <id-5f696e646578>
 
 #let _acdc_index_pages(targets, sequence) = context {
   let occurrences = targets
@@ -224,16 +229,16 @@
   }
 }
 #columns(2, gutter: 12pt)[
-#text(weight: "bold")[#text("@")]
+#text(weight: "bold")[#"@"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("&copy;")#_acdc_index_pages((<__indexterm-4>,), "term")]
 #par(hanging-indent: 1em)[#text("©")#_acdc_index_pages((<__indexterm-3>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("A")]
+#text(weight: "bold")[#"A"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("A")#text("lpha")#_acdc_index_pages((<__indexterm-2>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("Z")]
+#text(weight: "bold")[#"Z"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Zebra")#_acdc_index_pages((<__indexterm-1>,), "term")]
 ]

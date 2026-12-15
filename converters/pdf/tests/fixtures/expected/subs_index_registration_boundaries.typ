@@ -1,7 +1,7 @@
 #set document(
   title: "Index boundaries at registration",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Index boundaries at registration]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Index boundaries at registration]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,17 +75,17 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Index boundaries at registration")]
+#text(size: 22pt, weight: "bold")[#"Index boundaries at registration"]
 ]
 #v(1em)
 
-#text(size: 1.25em)[#text("Before ")#metadata(none)<__indexterm-1>#text("Start )) End")#text(" and ")#metadata(none)<__indexterm-2>#text("Named ] End")#text(" after.")]
+#text(size: 1.25em)[#"Before "#metadata(none)<__indexterm-1>#"Start )) End"#" and "#metadata(none)<__indexterm-2>#"Named ] End"#" after."]
 
-#text("Before ((Joined)) and ")#metadata(none)<__indexterm-3>#text(" and ")#metadata(none)<__indexterm-4>#text(" after.")
+#"Before ((Joined)) and "#metadata(none)<__indexterm-3>#" and "#metadata(none)<__indexterm-4>#" after."
 
-#text("Before ")#metadata(none)<__indexterm-5>#text("Start ")#text(">")#text(">")#text(" Target End")#text(" and ")#metadata(none)<__indexterm-6>#text(" after.")
+#"Before "#metadata(none)<__indexterm-5>#"Start "#">"#">"#" Target End"#" and "#metadata(none)<__indexterm-6>#" after."
 
-#text("Before ")#metadata(none)<__indexterm-7>#text("Outer ((Inner))")#text(" and ")#metadata(none)<__indexterm-8>#text("function(x)")#text(" and ")#metadata(none)<__indexterm-9>#text("Term")#text(") after.")
+#"Before "#metadata(none)<__indexterm-7>#"Outer ((Inner))"#" and "#metadata(none)<__indexterm-8>#"function(x)"#" and "#metadata(none)<__indexterm-9>#"Term"#") after."
 
 #{
   let index-anchors = (
@@ -97,7 +97,7 @@
   show raw.line: line => index-anchors.at(line.number - 1, default: []) + line
   raw(block: true, "Start )) End and Named ] End\n((Joined))  \nStart >> Target End \nOuter ((Inner)) function(x) Term)")
 }
-#heading(level: 1)[#text("Index")] <id-5f696e646578>
+#heading(level: 1)[#"Index"] <id-5f696e646578>
 
 #let _acdc_index_pages(targets, sequence) = context {
   let occurrences = targets
@@ -136,30 +136,30 @@
   }
 }
 #columns(2, gutter: 12pt)[
-#text(weight: "bold")[#text("@")]
+#text(weight: "bold")[#"@"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("{empty}")#_acdc_index_pages((<__indexterm-3>,<__indexterm-4>,<__indexterm-12>,<__indexterm-13>,), "term")]
 #par(hanging-indent: 1em)[#text("{pair}")]
 #pad(left: 1 * 1.25em)[#par(hanging-indent: 1em)[#text("Child")#_acdc_index_pages((<__indexterm-6>,<__indexterm-15>,), "term")]]
 #v(0.75em)
-#text(weight: "bold")[#text("F")]
+#text(weight: "bold")[#"F"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("function(x)")#_acdc_index_pages((<__indexterm-8>,<__indexterm-17>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("N")]
+#text(weight: "bold")[#"N"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Named {bracket} End")#_acdc_index_pages((<__indexterm-2>,<__indexterm-11>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("O")]
+#text(weight: "bold")[#"O"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Outer ((Inner))")#_acdc_index_pages((<__indexterm-7>,<__indexterm-16>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("S")]
+#text(weight: "bold")[#"S"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Start {close} End")#_acdc_index_pages((<__indexterm-1>,<__indexterm-10>,), "term")]
 #par(hanging-indent: 1em)[#text("Start {relationship} End")#_acdc_index_pages((<__indexterm-5>,<__indexterm-14>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("T")]
+#text(weight: "bold")[#"T"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Term")#_acdc_index_pages((<__indexterm-9>,<__indexterm-18>,), "term")]
 ]

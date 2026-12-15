@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Pages with just a centered page number in the footer take less work to
+  lay out. Watermarks, timestamps and other page number positions keep
+  their existing layout.
+
 ## [0.2.0] - 2026-11-28
 
 ### Fixed

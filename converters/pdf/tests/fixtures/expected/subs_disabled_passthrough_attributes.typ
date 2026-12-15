@@ -1,7 +1,7 @@
 #set document(
   title: "passthrough-attributes(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[passthrough-attributes(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[passthrough-attributes(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -70,79 +70,84 @@
   text(weight: 700, body)
 }
 
+#let _acdc_table_color = rgb("#dddddd")
+#let _acdc_border = 0.5pt + _acdc_table_color
+#let _acdc_divider = 1.25pt + _acdc_table_color
+#let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
+#let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("passthrough-attributes(1)")]
+#text(size: 22pt, weight: "bold")[#"passthrough-attributes(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("passthrough-attributes - apply enabled attributes to literal macro syntax")
+#"passthrough-attributes - apply enabled attributes to literal macro syntax"
 
-#heading(level: 1)[#text("Description")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
-#text("D01 +café+ | ++café++ | +++café+++ | pass:[café] | pass:a[café].")
+#"D01 +café+ | ++café++ | +++café+++ | pass:[café] | pass:a[café]."
 
-#text("D02 ")#raw("+café+")#text(" | ")#raw("pass:[café]")#text(" | ")#raw("++café++")#text(".")
+#"D02 "#raw("+café+")#" | "#raw("pass:[café]")#" | "#raw("++café++")#"."
 
-#text("D03 +café+ | ++café++ | +++café+++ | pass:[café] | pass:q[*Bold*].")
+#"D03 +café+ | ++café++ | +++café+++ | pass:[café] | pass:q[*Bold*]."
 
-#text("D04 ")#raw("+café+")#text(" | ")#raw("pass:[café]")#text(" | ")#raw("++café++")#text(".")
+#"D04 "#raw("+café+")#" | "#raw("pass:[café]")#" | "#raw("++café++")#"."
 
-#text("D05 +{word}+ | pass:[{word}] | pass:a[{word}] | pass:normal[{word}].")
+#"D05 +{word}+ | pass:[{word}] | pass:a[{word}] | pass:normal[{word}]."
 
-#text("D06 +{word}+ | pass:[{word}] | pass:a[{word}] | pass:normal[{word}].")
+#"D06 +{word}+ | pass:[{word}] | pass:a[{word}] | pass:normal[{word}]."
 
-#text("D07 ")#text("{word}")#text(" | ")#text("{word}")#text(" | ")#text("{word}")#text(" | ")#text("{word}")#text(" | ")#text("café")#text(".")
+#"D07 "#"{word}"#" | "#"{word}"#" | "#"{word}"#" | "#"{word}"#" | "#"café"#"."
 
-#text("D08 ")#raw("{word}")#text(" | ")#raw("{word}")#text(" | ")#raw("{word}")#text(".")
+#"D08 "#raw("{word}")#" | "#raw("{word}")#" | "#raw("{word}")#"."
 
-#text("D09 \\+café+ | \\++café++ | \\+++café+++ | \\pass:[café].")
+#"D09 \\+café+ | \\++café++ | \\+++café+++ | \\pass:[café]."
 
-#text("D10 ++ | ++++ | pass:[] | + +.")
+#"D10 ++ | ++++ | pass:[] | + +."
 
-#text("D11 +")#text("{word}")#text("+ | pass:[")#text("{word}")#text("] | +")#text("{word}")#text("+ | pass:[")#text("{word}")#text("].")
+#"D11 +"#"{word}"#"+ | pass:["#"{word}"#"] | +"#"{word}"#"+ | pass:["#"{word}"#"]."
 
-#text("D12 +{unknown}+ | pass:[{unknown}] | pass:a[{unknown}].")
+#"D12 +{unknown}+ | pass:[{unknown}] | pass:a[{unknown}]."
 
 #raw(block: true, "D13 +café+ | ++café++ | +++café+++ | pass:[café].")
 
 #raw(block: true, "D14 +café+ | pass:[café].")
 
-#text("D15 pass:[] | pass:a[] | pass:normal[] | pass:unknown[café].")
+#"D15 pass:[] | pass:a[] | pass:normal[] | pass:unknown[café]."
 
-#text("D16 pass:[one [nested café]] | pass:[café | +café.")
+#"D16 pass:[one [nested café]] | pass:[café | +café."
 
-#text("D17 +")#strong[#text("Bold")]#text("+ | pass:[")#strong[#text("Bold")]#text("].")
+#"D17 +"#strong[#"Bold"]#"+ | pass:["#strong[#"Bold"]#"]."
 
-#text("D18 +*Bold*+ | pass:[*Bold*].")
+#"D18 +*Bold*+ | pass:[*Bold*]."
 
-#text("D19 +")#text("<")#text("café")#text(">")#text("+ | pass:[")#text("&")#text("café] | ++")#text("*")#text("café++.")
+#"D19 +"#"<"#"café"#">"#"+ | pass:["#"&"#"café] | ++"#"*"#"café++."
 
-#text("D20 ++{word}+ ")#text("©")#text("+ | pass:[+{word}+ ")#text("©")#text("].")
+#"D20 ++{word}+ "#"©"#"+ | pass:[+{word}+ "#"©"#"]."
 
-#text("D21 +anchor:target[]footnote:[Note.]indexterm2:[Term]+ | pass:[anchor:target[]footnote:[Note.]indexterm2:[Term]].")
+#"D21 +anchor:target[]footnote:[Note.]indexterm2:[Term]+ | pass:[anchor:target[]footnote:[Note.]indexterm2:[Term]]."
 
-#text("D22 ")#text("{word}")#text(" | ")#text("{word}")#text(" | ")#text("café")#text(".")
+#"D22 "#"{word}"#" | "#"{word}"#" | "#"café"#"."
 
-#text("D23 ")#text("{word}")#text(" | ")#text("{word}")#text(" | ")#text("café")#text(".")
+#"D23 "#"{word}"#" | "#"{word}"#" | "#"café"#"."
 
-#text("D24 +")#strong[#text("café")]#text("+ | pass:[")#emph[#text("café")]#text("].")
+#"D24 +"#strong[#"café"]#"+ | pass:["#emph[#"café"]#"]."
 
-#text("D25 +https://example.org[café]+ | pass:[https://example.org[café]].")
+#"D25 +https://example.org[café]+ | pass:[https://example.org[café]]."
 
-#text("D26 +café+")#strong[#text("End")]#text(" | pass:")#strong[#text("End")]#text(".")
+#"D26 +café+"#strong[#"End"]#" | pass:"#strong[#"End"]#"."
 
-#text("D27 ++café café++ | pass:[café café].")
+#"D27 ++café café++ | pass:[café café]."
 
-#text("D28 +late+ | pass:[late].")
+#"D28 +late+ | pass:[late]."
 
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("D29 +late+ and pass:[late].")
+#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"D29 +late+ and pass:[late]."
 
 ])
 
-#text("D30 +late+ | pass:[late].")
+#"D30 +late+ | pass:[late]."

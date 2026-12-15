@@ -1,7 +1,7 @@
 #set document(
   title: "Escaped index terms",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Escaped index terms]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Escaped index terms]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,13 +75,13 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Escaped index terms")]
+#text(size: 22pt, weight: "bold")[#"Escaped index terms"]
 ]
 #v(1em)
 
-#text(size: 1.25em)[#text("Escaped concealed: ")#text("(")#metadata(none)<__indexterm-1>#text("Hidden")#text("). Escaped visible: ")#text("((Visible))")#text(". Ordinary concealed: ")#metadata(none)<__indexterm-2>#text(". Ordinary visible: ")#metadata(none)<__indexterm-3>#text("OrdinaryVisible")#text(". Two backslashes: \\")#text("(")#metadata(none)<__indexterm-4>#text("DoubleEscape")#text("). Four open parentheses: ")#text("(")#metadata(none)<__indexterm-5>#text("(Nested)")#text(").")]
+#text(size: 1.25em)[#"Escaped concealed: "#"("#metadata(none)<__indexterm-1>#"Hidden"#"). Escaped visible: "#"((Visible))"#". Ordinary concealed: "#metadata(none)<__indexterm-2>#". Ordinary visible: "#metadata(none)<__indexterm-3>#"OrdinaryVisible"#". Two backslashes: \\"#"("#metadata(none)<__indexterm-4>#"DoubleEscape"#"). Four open parentheses: "#"("#metadata(none)<__indexterm-5>#"(Nested)"#")."]
 
-#heading(level: 1)[#text("Index")] <id-5f696e646578>
+#heading(level: 1)[#"Index"] <id-5f696e646578>
 
 #let _acdc_index_pages(targets, sequence) = context {
   let occurrences = targets
@@ -120,19 +120,19 @@
   }
 }
 #columns(2, gutter: 12pt)[
-#text(weight: "bold")[#text("@")]
+#text(weight: "bold")[#"@"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("(Nested)")#_acdc_index_pages((<__indexterm-5>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("D")]
+#text(weight: "bold")[#"D"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("DoubleEscape")#_acdc_index_pages((<__indexterm-4>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("H")]
+#text(weight: "bold")[#"H"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Hidden")#_acdc_index_pages((<__indexterm-1>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("O")]
+#text(weight: "bold")[#"O"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("OrdinaryHidden")#_acdc_index_pages((<__indexterm-2>,), "term")]
 #par(hanging-indent: 1em)[#text("OrdinaryVisible")#_acdc_index_pages((<__indexterm-3>,), "term")]

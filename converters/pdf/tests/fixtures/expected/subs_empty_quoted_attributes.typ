@@ -1,7 +1,7 @@
 #set document(
   title: "empty-quote-subs(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[empty-quote-subs(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[empty-quote-subs(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,32 +75,32 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("empty-quote-subs(1)")]
+#text(size: 22pt, weight: "bold")[#"empty-quote-subs(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("NAME")] <id-5f6e616d65>
+#heading(level: 1)[#"NAME"] <id-5f6e616d65>
 
-#text("empty-quote-subs - quote and attribute substitution order")
+#"empty-quote-subs - quote and attribute substitution order"
 
-#heading(level: 1)[#text("DESCRIPTION")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"DESCRIPTION"] <id-5f6465736372697074696f6e>
 
-#text("S01 Before ")#strong[]#text(" and ")#strong[]#text(" after.")
+#"S01 Before "#strong[]#" and "#strong[]#" after."
 
-#text("S02 Before ")#strong[#text(" and ")]#text("** after.")
+#"S02 Before "#strong[#" and "]#"** after."
 
-#text("S03 Before ")#strong[#text("{blank}")]#text(" after.")
+#"S03 Before "#strong[#"{blank}"]#" after."
 
-#text("S04 Before ** after.")
+#"S04 Before ** after."
 
-#text("S05 Before ")#strong[#emph[]]#text(" and ")#strong[]#text(" after.")
+#"S05 Before "#strong[#emph[]]#" and "#strong[]#" after."
 
-#text("S06 Before ")#strong[#text("introduced")]#text(" after.")
+#"S06 Before "#strong[#"introduced"]#" after."
 
-#text("S07 Before *introduced* after.")
+#"S07 Before *introduced* after."
 
 #raw(block: true, "S08 Before  and  after.")
 
 #raw(block: true, "S09 Before ** and __ after.")
 
-#text("S10 Before ")#text("“")#text("”")#text(" and ")#text("‘")#text("’")#text(" after.")
+#"S10 Before "#"“"#"”"#" and "#"‘"#"’"#" after."

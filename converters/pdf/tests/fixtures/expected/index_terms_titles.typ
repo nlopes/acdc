@@ -1,7 +1,7 @@
 #set document(
   title: "Index terms in titles and references",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Index terms in titles and references]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Index terms in titles and references]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,11 +75,11 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Index terms in titles and references")]
+#text(size: 22pt, weight: "bold")[#"Index terms in titles and references"]
 ]
 #v(1em)
 
-#heading(outlined: false, bookmarked: false)[#text("Table of Contents")]
+#heading(outlined: false, bookmarked: false)[#"Table of Contents"]
 #let _acdc_toc_entry(target, depth, body) = context {
   link(
     target,
@@ -95,17 +95,17 @@
     ),
   )
 }
-#_acdc_toc_entry(<id-736f75726365>, 0, [#text("Source ")#text("Source term")])
-#_acdc_toc_entry(<id-5f696e6465785f696e6465785f7469746c655f7465726d>, 0, [#text("Index ")#text("Index title term")])
+#_acdc_toc_entry(<id-736f75726365>, 0, [#"Source "#"Source term"])
+#_acdc_toc_entry(<id-5f696e6465785f696e6465785f7469746c655f7465726d>, 0, [#"Index "#"Index title term"])
 #pagebreak()
 
-#heading(level: 1)[#text("Source ")#metadata(none)<__indexterm-1>#text("Source term")] <id-736f75726365>
+#heading(level: 1)[#"Source "#metadata(none)<__indexterm-1>#"Source term"] <id-736f75726365>
 
-#text("An automatic reference does not add an occurrence: ")#context link(query(<id-736f75726365>).first().location())[#text("Source ")#text("Source term")]#text(".")
+#"An automatic reference does not add an occurrence: "#context link(query(<id-736f75726365>).first().location())[#"Source "#"Source term"]#"."
 
-#text("An explicit reference does: ")#context link(query(<id-736f75726365>).first().location())[#text("Explicit ")#metadata(none)<__indexterm-2>#text("Explicit term")]#text(".")
+#"An explicit reference does: "#context link(query(<id-736f75726365>).first().location())[#"Explicit "#metadata(none)<__indexterm-2>#"Explicit term"]#"."
 
-#heading(level: 1)[#text("Index ")#metadata(none)<__indexterm-3>#text("Index title term")] <id-5f696e6465785f696e6465785f7469746c655f7465726d>
+#heading(level: 1)[#"Index "#metadata(none)<__indexterm-3>#"Index title term"] <id-5f696e6465785f696e6465785f7469746c655f7465726d>
 
 #let _acdc_index_pages(targets, sequence) = context {
   let occurrences = targets
@@ -144,15 +144,15 @@
   }
 }
 #columns(2, gutter: 12pt)[
-#text(weight: "bold")[#text("E")]
+#text(weight: "bold")[#"E"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Explicit term")#_acdc_index_pages((<__indexterm-2>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("I")]
+#text(weight: "bold")[#"I"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Index title term")#_acdc_index_pages((<__indexterm-3>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("S")]
+#text(weight: "bold")[#"S"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Source term")#_acdc_index_pages((<__indexterm-1>,), "term")]
 ]

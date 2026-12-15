@@ -1,7 +1,7 @@
 #set document(
   title: "Link fallback text",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Link fallback text]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Link fallback text]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,67 +75,67 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Link fallback text")]
+#text(size: 22pt, weight: "bold")[#"Link fallback text"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("URL and link macros")] <id-5f75726c5f616e645f6c696e6b5f6d6163726f73>
+#heading(level: 1)[#"URL and link macros"] <id-5f75726c5f616e645f6c696e6b5f6d6163726f73>
 
-#text("Bare URL: ")#link("https://bare.example/path")[#text("https://bare.example/path")]
+#"Bare URL: "#link("https://bare.example/path")[#"https://bare.example/path"]
 
-#text("URL macro: ")#link("https://url.example/path")[#text("https://url.example/path")]
+#"URL macro: "#link("https://url.example/path")[#"https://url.example/path"]
 
-#text("Link macro: ")#link("https://link.example/path")[#text("https://link.example/path")]
+#"Link macro: "#link("https://link.example/path")[#"https://link.example/path"]
 
-#text("Link macro with mailto target: ")#link("mailto:linked@example.com")[#text("mailto:linked@example.com")]
+#"Link macro with mailto target: "#link("mailto:linked@example.com")[#"mailto:linked@example.com"]
 
-#text("Custom URL text: ")#link("https://custom.example/path")[#text("Custom URL")]
+#"Custom URL text: "#link("https://custom.example/path")[#"Custom URL"]
 
-#text("Custom link text: ")#link("https://custom.example/path")[#text("Custom link")]
+#"Custom link text: "#link("https://custom.example/path")[#"Custom link"]
 
-#heading(level: 1)[#text("Email links")] <id-5f656d61696c5f6c696e6b73>
+#heading(level: 1)[#"Email links"] <id-5f656d61696c5f6c696e6b73>
 
-#text("Bare email: ")#link("mailto:bare@example.com")[#text("bare@example.com")]
+#"Bare email: "#link("mailto:bare@example.com")[#"bare@example.com"]
 
-#text("Mailto macro: ")#link("mailto:macro@example.com")[#text("macro@example.com")]
+#"Mailto macro: "#link("mailto:macro@example.com")[#"macro@example.com"]
 
-#text("Custom mailto text: ")#link("mailto:custom@example.com")[#text("Custom email")]
+#"Custom mailto text: "#link("mailto:custom@example.com")[#"Custom email"]
 
-#heading(level: 1)[#text("Bracketed autolinks")] <id-5f627261636b657465645f6175746f6c696e6b73>
+#heading(level: 1)[#"Bracketed autolinks"] <id-5f627261636b657465645f6175746f6c696e6b73>
 
-#text("Bracketed URL: ")#link("https://bracketed.example/path")[#text("https://bracketed.example/path")]
+#"Bracketed URL: "#link("https://bracketed.example/path")[#"https://bracketed.example/path"]
 
-#text("Bracketed email: ")#text("<")#link("mailto:bracketed@example.com")[#text("bracketed@example.com")]#text(">")
+#"Bracketed email: "#"<"#link("mailto:bracketed@example.com")[#"bracketed@example.com"]#">"
 
-#heading(level: 1)[#text("Cross-references")] <id-5f63726f73735f7265666572656e636573>
+#heading(level: 1)[#"Cross-references"] <id-5f63726f73735f7265666572656e636573>
 
-#text("Forward section reference: ")#context link(query(<id-73656374696f6e2d746172676574>).first().location())[#text("Section title")]
+#"Forward section reference: "#context link(query(<id-73656374696f6e2d746172676574>).first().location())[#"Section title"]
 
-#text("Forward macro reference: ")#context link(query(<id-73656374696f6e2d746172676574>).first().location())[#text("Section title")]
+#"Forward macro reference: "#context link(query(<id-73656374696f6e2d746172676574>).first().location())[#"Section title"]
 
-#text("Explicit reference text: ")#context link(query(<id-73656374696f6e2d746172676574>).first().location())[#text("Custom section")]
+#"Explicit reference text: "#context link(query(<id-73656374696f6e2d746172676574>).first().location())[#"Custom section"]
 
-#text("Label reference: ")#context link(query(<id-6c6162656c2d746172676574>).first().location())[#text("Reference label")]
+#"Label reference: "#context link(query(<id-6c6162656c2d746172676574>).first().location())[#"Reference label"]
 
-#text("Untitled target reference: ")#context link(query(<id-756e7469746c65642d746172676574>).first().location())[#text("[untitled-target]")]
+#"Untitled target reference: "#context link(query(<id-756e7469746c65642d746172676574>).first().location())[#"[untitled-target]"]
 
-#text("Unresolved reference: ")#text("[missing-target]")
+#"Unresolved reference: "#"[missing-target]"
 
-#text("External document: ")#link("other.pdf")[#text("other.pdf")]
+#"External document: "#link("other.pdf")[#"other.pdf"]
 
-#text("External document fragment: ")#link("other.pdf#part")[#text("other.pdf")]
+#"External document fragment: "#link("other.pdf#part")[#"other.pdf"]
 
-#text("External document with custom text: ")#link("other.pdf#part")[#text("Other part")]
+#"External document with custom text: "#link("other.pdf#part")[#"Other part"]
 
 #metadata(none) <id-6c6162656c2d746172676574>
-#text("Label target.")
+#"Label target."
 
 #metadata(none) <id-756e7469746c65642d746172676574>
 #examplebox[
-#text("Untitled target.")
+#"Untitled target."
 
 ]
 
-#heading(level: 1)[#text("Section title")] <id-73656374696f6e2d746172676574>
+#heading(level: 1)[#"Section title"] <id-73656374696f6e2d746172676574>
 
-#text("Target content.")
+#"Target content."

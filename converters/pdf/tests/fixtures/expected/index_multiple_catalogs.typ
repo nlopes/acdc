@@ -1,7 +1,7 @@
 #set document(
   title: "Multiple index catalogs",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Multiple index catalogs]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Multiple index catalogs]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,15 +75,15 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Multiple index catalogs")]
+#text(size: 22pt, weight: "bold")[#"Multiple index catalogs"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Before")] <id-5f6265666f7265>
+#heading(level: 1)[#"Before"] <id-5f6265666f7265>
 
-#metadata(none)<__indexterm-1>#text("Cat")#text(". ")#metadata(none)<__indexterm-2>#text(" ")#metadata(none)<__indexterm-3>
+#metadata(none)<__indexterm-1>#"Cat"#". "#metadata(none)<__indexterm-2>#" "#metadata(none)<__indexterm-3>
 
-#heading(level: 1)[#text("First Index")] <id-5f66697273745f696e646578>
+#heading(level: 1)[#"First Index"] <id-5f66697273745f696e646578>
 
 #let _acdc_index_pages(targets, sequence) = context {
   let occurrences = targets
@@ -122,25 +122,25 @@
   }
 }
 #columns(2, gutter: 12pt)[
-#text(weight: "bold")[#text("A")]
+#text(weight: "bold")[#"A"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Animal")#_acdc_index_pages((<__indexterm-3>,), "term")]
 #pad(left: 1 * 1.25em)[#par(hanging-indent: 1em)[(see also #link(<__indextermdef-43617400237465787428224361742229>)[#text("Cat")])]]
 #v(0.75em)
-#text(weight: "bold")[#text("C")]
+#text(weight: "bold")[#"C"]
 #v(0.25em)
 #metadata(none) <__indextermdef-43617400237465787428224361742229>
 #par(hanging-indent: 1em)[#text("Cat")#_acdc_index_pages((<__indexterm-1>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("F")]
+#text(weight: "bold")[#"F"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Feline") (see #link(<__indextermdef-43617400237465787428224361742229>)[#text("Cat")])]
 ]
-#heading(level: 1)[#text("Between")] <id-5f6265747765656e>
+#heading(level: 1)[#"Between"] <id-5f6265747765656e>
 
-#metadata(none)<__indexterm-4>#text("Dog")#text(". ")#metadata(none)<__indexterm-5>
+#metadata(none)<__indexterm-4>#"Dog"#". "#metadata(none)<__indexterm-5>
 
-#heading(level: 1)[#text("Second Index")] <id-5f7365636f6e645f696e646578>
+#heading(level: 1)[#"Second Index"] <id-5f7365636f6e645f696e646578>
 
 #let _acdc_index_pages(targets, sequence) = context {
   let occurrences = targets
@@ -179,23 +179,23 @@
   }
 }
 #columns(2, gutter: 12pt)[
-#text(weight: "bold")[#text("A")]
+#text(weight: "bold")[#"A"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Animal")#_acdc_index_pages((<__indexterm-3>,), "term")]
 #pad(left: 1 * 1.25em)[#par(hanging-indent: 1em)[(see also #link(<__indextermdef-2-43617400237465787428224361742229>)[#text("Cat")])]]
 #v(0.75em)
-#text(weight: "bold")[#text("C")]
+#text(weight: "bold")[#"C"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Canine") (see #link(<__indextermdef-2-446f670023746578742822446f672229>)[#text("Dog")])]
 #metadata(none) <__indextermdef-2-43617400237465787428224361742229>
 #par(hanging-indent: 1em)[#text("Cat")#_acdc_index_pages((<__indexterm-1>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("D")]
+#text(weight: "bold")[#"D"]
 #v(0.25em)
 #metadata(none) <__indextermdef-2-446f670023746578742822446f672229>
 #par(hanging-indent: 1em)[#text("Dog")#_acdc_index_pages((<__indexterm-4>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("F")]
+#text(weight: "bold")[#"F"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Feline") (see #link(<__indextermdef-2-43617400237465787428224361742229>)[#text("Cat")])]
 ]

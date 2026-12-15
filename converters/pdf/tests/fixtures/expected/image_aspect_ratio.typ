@@ -1,7 +1,7 @@
 #set document(
   title: "Image aspect ratios",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Image aspect ratios]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Image aspect ratios]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,56 +75,56 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Image aspect ratios")]
+#text(size: 22pt, weight: "bold")[#"Image aspect ratios"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Block SVG")] <id-5f626c6f636b5f737667>
+#heading(level: 1)[#"Block SVG"] <id-5f626c6f636b5f737667>
 
-#text("Generic width only:")
+#"Generic width only:"
 
 #docimage("/images/de454d7e4e1cfda7.svg", alt: "SVG width", width: 90pt)
 
-#text("Generic width and ignored height:")
+#"Generic width and ignored height:"
 
 #docimage("/images/de454d7e4e1cfda7.svg", alt: "SVG width and height", width: 90pt)
 
-#text("Ignored height only:")
+#"Ignored height only:"
 
 #docimage("/images/de454d7e4e1cfda7.svg", alt: "SVG height")
 
-#text("PDF width only:")
+#"PDF width only:"
 
 #block(width: 100%, radius: 4pt, clip: false)[#image("/images/de454d7e4e1cfda7.svg", alt: "SVG PDF width", width: 90pt)]
 
-#heading(level: 1)[#text("Block raster")] <id-5f626c6f636b5f726173746572>
+#heading(level: 1)[#"Block raster"] <id-5f626c6f636b5f726173746572>
 
-#text("Generic width only:")
+#"Generic width only:"
 
 #docimage("/images/fe563ee2ab8c4caa.jpg", alt: "Raster width", width: 90pt)
 
-#text("Generic width and ignored height:")
+#"Generic width and ignored height:"
 
 #docimage("/images/fe563ee2ab8c4caa.jpg", alt: "Raster width and height", width: 90pt)
 
-#text("PDF width only:")
+#"PDF width only:"
 
 #block(width: 100%, radius: 4pt, clip: false)[#image("/images/fe563ee2ab8c4caa.jpg", alt: "Raster PDF width", width: 90pt)]
 
-#heading(level: 1)[#text("Inline SVG")] <id-5f696e6c696e655f737667>
+#heading(level: 1)[#"Inline SVG"] <id-5f696e6c696e655f737667>
 
-#text("Width only: before ")#box(image("/images/de454d7e4e1cfda7.svg", alt: "SVG width", width: 90pt))#text(" after.")
+#"Width only: before "#box(image("/images/de454d7e4e1cfda7.svg", alt: "SVG width", width: 90pt))#" after."
 
-#text("Width and ignored height: before ")#box(image("/images/de454d7e4e1cfda7.svg", alt: "SVG width and height", width: 90pt))#text(" after.")
+#"Width and ignored height: before "#box(image("/images/de454d7e4e1cfda7.svg", alt: "SVG width and height", width: 90pt))#" after."
 
-#text("Ignored height only: before ")#box(image("/images/de454d7e4e1cfda7.svg", alt: "SVG height"))#text(" after.")
+#"Ignored height only: before "#box(image("/images/de454d7e4e1cfda7.svg", alt: "SVG height"))#" after."
 
-#text("PDF width only: before ")#box(image("/images/de454d7e4e1cfda7.svg", alt: "SVG PDF width", width: 90pt))#text(" after.")
+#"PDF width only: before "#box(image("/images/de454d7e4e1cfda7.svg", alt: "SVG PDF width", width: 90pt))#" after."
 
-#heading(level: 1)[#text("Inline raster")] <id-5f696e6c696e655f726173746572>
+#heading(level: 1)[#"Inline raster"] <id-5f696e6c696e655f726173746572>
 
-#text("Width only: before ")#box(image("/images/fe563ee2ab8c4caa.jpg", alt: "Raster width", width: 90pt))#text(" after.")
+#"Width only: before "#box(image("/images/fe563ee2ab8c4caa.jpg", alt: "Raster width", width: 90pt))#" after."
 
-#text("Width and ignored height: before ")#box(image("/images/fe563ee2ab8c4caa.jpg", alt: "Raster width and height", width: 90pt))#text(" after.")
+#"Width and ignored height: before "#box(image("/images/fe563ee2ab8c4caa.jpg", alt: "Raster width and height", width: 90pt))#" after."
 
-#text("PDF width only: before ")#box(image("/images/fe563ee2ab8c4caa.jpg", alt: "Raster PDF width", width: 90pt))#text(" after.")
+#"PDF width only: before "#box(image("/images/fe563ee2ab8c4caa.jpg", alt: "Raster PDF width", width: 90pt))#" after."

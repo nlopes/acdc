@@ -1,7 +1,7 @@
 #set document(
   title: "indented-callouts(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[indented-callouts(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[indented-callouts(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,21 +75,21 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("indented-callouts(1)")]
+#text(size: 22pt, weight: "bold")[#"indented-callouts(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("indented-callouts - recognize callouts in literal paragraphs")
+#"indented-callouts - recognize callouts in literal paragraphs"
 
-#heading(level: 1)[#text("Synopsis")] <id-5f73796e6f70736973>
+#heading(level: 1)[#"Synopsis"] <id-5f73796e6f70736973>
 
 #raw(block: true, "I01 café (1)\nI02 xml (2)\nI03 repeated (1)(1)\nI04 escaped <3>\nI05 interior <4> suffix\nI06 escaped XML <!--5-->")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Ordinary and repeated markers.")],
-[#text("(2)")], [#text("XML marker.")],
+[#"(1)"], [#"Ordinary and repeated markers."],
+[#"(2)"], [#"XML marker."],
 )
 
 #raw(block: true, "I07 escaped only <1>\nI08 escaped XML only <!--2-->")
@@ -97,29 +97,29 @@
 #raw(block: true, "I09 automatic (1)\nI10 escaped <.>\nI11 automatic XML (2)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("First automatic marker.")],
-[#text("(2)")], [#text("Second automatic marker.")],
+[#"(1)"], [#"First automatic marker."],
+[#"(2)"], [#"Second automatic marker."],
 )
 
 #raw(block: true, "I12 custom (1)\nI13 XML stays <!--2-->")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Custom prefix.")],
+[#"(1)"], [#"Custom prefix."],
 )
 
 #raw(block: true, " I14 indented (1)\nI15 unindented (2)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Mixed indentation retains the first space.")],
-[#text("(2)")], [#text("Unindented continuation.")],
+[#"(1)"], [#"Mixed indentation retains the first space."],
+[#"(2)"], [#"Unindented continuation."],
 )
 
-  - #block(width: 100%)[#text("Parent.")
+  - #block(width: 100%)[#"Parent."
 
 #raw(block: true, "I16 attached (1)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Attached literal marker.")],
+[#"(1)"], [#"Attached literal marker."],
 )
 
   ]
@@ -127,5 +127,5 @@
 #raw(block: true, " I17 explicit style (1)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Explicit style retains its indentation.")],
+[#"(1)"], [#"Explicit style retains its indentation."],
 )

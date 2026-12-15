@@ -1,7 +1,7 @@
 #set document(
   title: "Source callout guards",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Source callout guards]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Source callout guards]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,35 +75,35 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Source callout guards")]
+#text(size: 22pt, weight: "bold")[#"Source callout guards"]
 ]
 #v(1em)
 
-#blocktitle[#text("Default guards are language-independent")]
+#blocktitle[#"Default guards are language-independent"]
 #raw(block: true, lang: "rust", "rust(); (1)\npython = 1 (2)\nSELECT 1; (3)\n(def x 1) (4)\n<tag/> (5)\nsingle ; (6)\nmultiple(); (7) (8)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Slash guard")],
-[#text("(2)")], [#text("Hash guard")],
-[#text("(3)")], [#text("Dash guard")],
-[#text("(4)")], [#text("Double-semicolon guard")],
-[#text("(5)")], [#text("XML guard")],
-[#text("(6)")], [#text("Single semicolon remains")],
-[#text("(7)")], [#text("First marker on one line")],
-[#text("(8)")], [#text("Second marker on one line")],
+[#"(1)"], [#"Slash guard"],
+[#"(2)"], [#"Hash guard"],
+[#"(3)"], [#"Dash guard"],
+[#"(4)"], [#"Double-semicolon guard"],
+[#"(5)"], [#"XML guard"],
+[#"(6)"], [#"Single semicolon remains"],
+[#"(7)"], [#"First marker on one line"],
+[#"(8)"], [#"Second marker on one line"],
 )
 
-#blocktitle[#text("Custom prefix replaces the default guards")]
+#blocktitle[#"Custom prefix replaces the default guards"]
 #raw(block: true, lang: "rust", "custom(); (1)\nordinary(); // (2)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Custom prefix is removed")],
-[#text("(2)")], [#text("Standard guard remains")],
+[#"(1)"], [#"Custom prefix is removed"],
+[#"(2)"], [#"Standard guard remains"],
 )
 
-#blocktitle[#text("Escaped markers")]
+#blocktitle[#"Escaped markers"]
 #raw(block: true, lang: "rust", "literal // <1>\nliteral <!--2-->\nreal (1)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Real callout")],
+[#"(1)"], [#"Real callout"],
 )

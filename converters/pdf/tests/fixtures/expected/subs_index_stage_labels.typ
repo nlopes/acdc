@@ -1,7 +1,7 @@
 #set document(
   title: "Index label substitution stages",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Index label substitution stages]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Index label substitution stages]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,13 +75,13 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Index label substitution stages")]
+#text(size: 22pt, weight: "bold")[#"Index label substitution stages"]
 ]
 #v(1em)
 
-#text(size: 1.25em)[#text("Late ")#metadata(none)<__indexterm-1>#text("Copyright ")#text("©")#text(" A")#text(" — ")#text("B ")#text("…")#text(".")]
+#text(size: 1.25em)[#"Late "#metadata(none)<__indexterm-1>#"Copyright "#"©"#" A"#" — "#"B "#"…"#"."]
 
-#text("Early ")#metadata(none)<__indexterm-2>#text("Copyright ")#text("©")#text(" A")#text(" — ")#text("B ")#text("…")#text(".")
+#"Early "#metadata(none)<__indexterm-2>#"Copyright "#"©"#" A"#" — "#"B "#"…"#"."
 
 #{
   let index-anchors = (
@@ -90,27 +90,27 @@
   show raw.line: line => index-anchors.at(line.number - 1, default: []) + line
   raw(block: true, "Code Copyright © A — B ….")
 }
-#text("Escaped ")#metadata(none)<__indexterm-4>#text("*")#text("Literal*")#text(" and ")#metadata(none)<__indexterm-5>#text("Start ")#text("{name}")#text(" ")#strong[#text("bold")]#text(".")
+#"Escaped "#metadata(none)<__indexterm-4>#"*"#"Literal*"#" and "#metadata(none)<__indexterm-5>#"Start "#"{name}"#" "#strong[#"bold"]#"."
 
-#text("Literal ")#text("((Start Expanded ")#strong[#text("bold")]#text("))")#text(" and ")#text("indexterm2:[Named ")#strong[#text("bold")]#text("]")#text(".")
+#"Literal "#"((Start Expanded "#strong[#"bold"]#"))"#" and "#"indexterm2:[Named "#strong[#"bold"]#"]"#"."
 
-#text("Early literal ")#text("((Start Expanded ")#strong[#text("bold")]#text("))")#text(".")
+#"Early literal "#"((Start Expanded "#strong[#"bold"]#"))"#"."
 
-#text("Link ")#metadata(none)<__indexterm-6>#text("Link ")#link("https://example.org")[#text("Caption")]#text(" and ")#metadata(none)<__indexterm-7>#text("Cross ")#context link(query(<id-746172676574>).first().location())[#text("Target")]#text(".")
+#"Link "#metadata(none)<__indexterm-6>#"Link "#link("https://example.org")[#"Caption"]#" and "#metadata(none)<__indexterm-7>#"Cross "#context link(query(<id-746172676574>).first().location())[#"Target"]#"."
 
-#text("Nested ")#metadata(none)<__indexterm-8>#text("Note ")#counter(footnote).update(0)#footnote[#text("One")]#text(" after ")#counter(footnote).update(1)#footnote[#text("Two")]#text(".")
+#"Nested "#metadata(none)<__indexterm-8>#"Note "#counter(footnote).update(0)#footnote[#"One"]#" after "#counter(footnote).update(1)#footnote[#"Two"]#"."
 
-#text("Body ")#counter(footnote).update(2)#footnote[#metadata(none)<__indexterm-9>#text("Note {name}")#text(" and *literal* (C)")]#text(".")
+#"Body "#counter(footnote).update(2)#footnote[#metadata(none)<__indexterm-9>#"Note {name}"#" and *literal* (C)"]#"."
 
-#text("Protected ")#metadata(none)<__indexterm-10>#text("Start ")#text("Expanded")#text(" ")#strong[#text("bold")]#text(".")
+#"Protected "#metadata(none)<__indexterm-10>#"Start "#"Expanded"#" "#strong[#"bold"]#"."
 
-#text("Early body ")#counter(footnote).update(3)#footnote[#strong[#text("bold")]#text(" ")#metadata(none)<__indexterm-11>#text("Early {name}")]#text(".")
+#"Early body "#counter(footnote).update(3)#footnote[#strong[#"bold"]#" "#metadata(none)<__indexterm-11>#"Early {name}"]#"."
 
-#heading(level: 1)[#text("Target")] <id-746172676574>
+#heading(level: 1)[#"Target"] <id-746172676574>
 
-#text("Normal ")#metadata(none)<__indexterm-12>#text("Ordinary ")#strong[#text("bold")]#text(" term")#text(" and ")#metadata(none)<__indexterm-13>#text("Normal ")#link("https://example.org")[#text("Caption")]#text(".")
+#"Normal "#metadata(none)<__indexterm-12>#"Ordinary "#strong[#"bold"]#" term"#" and "#metadata(none)<__indexterm-13>#"Normal "#link("https://example.org")[#"Caption"]#"."
 
-#heading(level: 1)[#text("Index")] <id-5f696e646578>
+#heading(level: 1)[#"Index"] <id-5f696e646578>
 
 #let _acdc_index_pages(targets, sequence) = context {
   let occurrences = targets
@@ -149,35 +149,35 @@
   }
 }
 #columns(2, gutter: 12pt)[
-#text(weight: "bold")[#text("@")]
+#text(weight: "bold")[#"@"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("\\*Literal*")#_acdc_index_pages((<__indexterm-4>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("C")]
+#text(weight: "bold")[#"C"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Copyright (C) A -- B ...")#_acdc_index_pages((<__indexterm-1>,<__indexterm-3>,), "term")]
 #par(hanging-indent: 1em)[#text("Copyright ")#text("©")#text(" A")#text(" — ")#text("B ")#text("…")#_acdc_index_pages((<__indexterm-2>,), "term")]
 #par(hanging-indent: 1em)[#text("Cross xref:target[Target]")#_acdc_index_pages((<__indexterm-7>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("E")]
+#text(weight: "bold")[#"E"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Early {name}")#_acdc_index_pages((<__indexterm-11>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("L")]
+#text(weight: "bold")[#"L"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Link https://example.org[Caption]")#_acdc_index_pages((<__indexterm-6>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("N")]
+#text(weight: "bold")[#"N"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Normal https://example.org[Caption]")#_acdc_index_pages((<__indexterm-13>,), "term")]
 #par(hanging-indent: 1em)[#text("Note footnote:[One]")#_acdc_index_pages((<__indexterm-8>,), "term")]
 #par(hanging-indent: 1em)[#text("Note {name}")#_acdc_index_pages((<__indexterm-9>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("O")]
+#text(weight: "bold")[#"O"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Ordinary ")#strong[#text("bold")]#text(" term")#_acdc_index_pages((<__indexterm-12>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("S")]
+#text(weight: "bold")[#"S"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Start \\{name} *bold*")#_acdc_index_pages((<__indexterm-5>,), "term")]
 #par(hanging-indent: 1em)[#text("Start ")#text("Expanded")#text(" *bold*")#_acdc_index_pages((<__indexterm-10>,), "term")]

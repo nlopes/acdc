@@ -1,7 +1,7 @@
 #set document(
   title: "Paragraph Hard Breaks",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Paragraph Hard Breaks]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Paragraph Hard Breaks]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,91 +75,91 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Paragraph Hard Breaks")]
+#text(size: 22pt, weight: "bold")[#"Paragraph Hard Breaks"]
 ]
 #v(1em)
 
-#blocktitle[#text("Header document attribute")]
-#text("Header first")#linebreak()#text("Header second")
+#blocktitle[#"Header document attribute"]
+#"Header first"#linebreak()#"Header second"
 
-#blocktitle[#text("Default paragraph")]
-#text("Default first Default second")
+#blocktitle[#"Default paragraph"]
+#"Default first Default second"
 
-#blocktitle[#text("Repeated normal spaces")]
-#text("Repeated normal spaces")
+#blocktitle[#"Repeated normal spaces"]
+#"Repeated normal spaces"
 
-#blocktitle[#text("Shorthand option")]
-#text("Shorthand first")#linebreak()#text("Shorthand second")
+#blocktitle[#"Shorthand option"]
+#"Shorthand first"#linebreak()#"Shorthand second"
 
-#blocktitle[#text("Named options")]
-#text("Options first")#linebreak()#text("Options second")
+#blocktitle[#"Named options"]
+#"Options first"#linebreak()#"Options second"
 
-#blocktitle[#text("Named opts")]
-#text("Opts first")#linebreak()#text("Opts second")
+#blocktitle[#"Named opts"]
+#"Opts first"#linebreak()#"Opts second"
 
-#blocktitle[#text("Explicit break")]
-#text("Explicit first")#linebreak()#text("Explicit second")
+#blocktitle[#"Explicit break"]
+#"Explicit first"#linebreak()#"Explicit second"
 
-#blocktitle[#text("Formatted content")]
-#text("Formatted ")#strong[#text("bold first")#linebreak()#text("bold second")]#text(" and ")#emph[#text("italic first")#linebreak()#text("italic second")]#text(".")
+#blocktitle[#"Formatted content"]
+#"Formatted "#strong[#"bold first"#linebreak()#"bold second"]#" and "#emph[#"italic first"#linebreak()#"italic second"]#"."
 
-#blocktitle[#text("Role does not enable hard breaks")]
-#text("Role first Role second")
+#blocktitle[#"Role does not enable hard breaks"]
+#"Role first Role second"
 
-#blocktitle[#text("Style does not enable hard breaks")]
-#text("Style first Style second")
+#blocktitle[#"Style does not enable hard breaks"]
+#"Style first Style second"
 
-#blocktitle[#text("Empty middle line")]
-#text("Middle first")#linebreak()#linebreak()#text("Middle third")
+#blocktitle[#"Empty middle line"]
+#"Middle first"#linebreak()#linebreak()#"Middle third"
 
-#blocktitle[#text("Leading empty line")]
-#linebreak()#text("Leading second")
+#blocktitle[#"Leading empty line"]
+#linebreak()#"Leading second"
 
-#blocktitle[#text("Repeated empty lines")]
-#linebreak()#text("Repeated second")#linebreak()#linebreak()#text("Repeated fourth")
+#blocktitle[#"Repeated empty lines"]
+#linebreak()#"Repeated second"#linebreak()#linebreak()#"Repeated fourth"
 
-#blocktitle[#text("Literal paragraph")]
+#blocktitle[#"Literal paragraph"]
 #raw(block: true, "Literal   paragraph first\nLiteral paragraph second")
 
-#blocktitle[#text("Literal block")]
+#blocktitle[#"Literal block"]
 #raw(block: true, "Literal   block first\nLiteral block second")
 
-#blocktitle[#text("Listing paragraph")]
+#blocktitle[#"Listing paragraph"]
 #raw(block: true, "Listing   paragraph first\nListing paragraph second")
 
-#blocktitle[#text("Listing block")]
+#blocktitle[#"Listing block"]
 #raw(block: true, "Listing   block first\nListing block second")
 
-#blocktitle[#text("Source paragraph")]
+#blocktitle[#"Source paragraph"]
 #raw(block: true, "puts \"source   paragraph first\"\nputs \"source paragraph second\"")
 
-#blocktitle[#text("Source block")]
+#blocktitle[#"Source block"]
 #raw(block: true, "puts \"source   block first\"\nputs \"source block second\"")
 
-#blocktitle[#text("Verse paragraph")]
-#verse[#text("Verse   paragraph first\nVerse paragraph second")]
+#blocktitle[#"Verse paragraph"]
+#verse[#"Verse   paragraph first\nVerse paragraph second"]
 
-#blocktitle[#text("Verse block")]
-#verse[#text("Verse   block first\nVerse block second")]
+#blocktitle[#"Verse block"]
+#verse[#"Verse   block first\nVerse block second"]
 
-#blocktitle[#text("Canonical document attribute")]
-#text("Canonical first")#linebreak()#text("Canonical second")
+#blocktitle[#"Canonical document attribute"]
+#"Canonical first"#linebreak()#"Canonical second"
 
 #blockquote[
-#text("Nested first")#linebreak()#text("Nested second")
+#"Nested first"#linebreak()#"Nested second"
 
 ]
 
-  - #text("List first")#linebreak()#text("List second")
+  - #"List first"#linebreak()#"List second"
 
-#blocktitle[#text("Canonical attribute unset")]
-#text("Canonical unset first Canonical unset second")
+#blocktitle[#"Canonical attribute unset"]
+#"Canonical unset first Canonical unset second"
 
-#blocktitle[#text("Alias with a value")]
-#text("Alias value first")#linebreak()#text("Alias value second")
+#blocktitle[#"Alias with a value"]
+#"Alias value first"#linebreak()#"Alias value second"
 
-#blocktitle[#text("Compound option does not propagate")]
+#blocktitle[#"Compound option does not propagate"]
 #blockquote[
-#text("Compound first Compound second")
+#"Compound first Compound second"
 
 ]

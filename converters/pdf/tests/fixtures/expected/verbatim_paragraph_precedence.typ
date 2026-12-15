@@ -1,7 +1,7 @@
 #set document(
   title: "paragraph-precedence(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[paragraph-precedence(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[paragraph-precedence(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,94 +75,94 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("paragraph-precedence(1)")]
+#text(size: 22pt, weight: "bold")[#"paragraph-precedence(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("paragraph-precedence - retain explicit verbatim paragraphs")
+#"paragraph-precedence - retain explicit verbatim paragraphs"
 
-#heading(level: 1)[#text("Synopsis")] <id-5f73796e6f70736973>
+#heading(level: 1)[#"Synopsis"] <id-5f73796e6f70736973>
 
 #raw(block: true, "P01 code (1)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Source marker.")],
+[#"(1)"], [#"Source marker."],
 )
 
 #raw(block: true, "P02 code:: (1)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Listing marker.")],
+[#"(1)"], [#"Listing marker."],
 )
 
 #raw(block: true, "P03 code::: (1)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Literal marker.")],
+[#"(1)"], [#"Literal marker."],
 )
 
 #raw(block: true, "P04 first line (1)\nP05 continuation (2)\nP06 following line (3)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("First line.")],
-[#text("(2)")], [#text("Continuation.")],
-[#text("(3)")], [#text("Following line.")],
+[#"(1)"], [#"First line."],
+[#"(2)"], [#"Continuation."],
+[#"(3)"], [#"Following line."],
 )
 
 #raw(block: true, "* P07 bullet (1)\n. P08 ordered (2)\nP09 term:::: (3)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Bullet stays code.")],
-[#text("(2)")], [#text("Number stays code.")],
-[#text("(3)")], [#text("Term stays code.")],
+[#"(1)"], [#"Bullet stays code."],
+[#"(2)"], [#"Number stays code."],
+[#"(3)"], [#"Term stays code."],
 )
 
 #raw(block: true, "NOTE: P10 admonition (1)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Admonition stays code.")],
+[#"(1)"], [#"Admonition stays code."],
 )
 
 #raw(block: true, "P11 before (1)\n* P12 bullet (2)\nP13 after (3)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Before list-looking text.")],
-[#text("(2)")], [#text("Bullet within source paragraph.")],
-[#text("(3)")], [#text("After list-looking text.")],
+[#"(1)"], [#"Before list-looking text."],
+[#"(2)"], [#"Bullet within source paragraph."],
+[#"(3)"], [#"After list-looking text."],
 )
 
-  - #block(width: 100%)[#text("Parent.")
+  - #block(width: 100%)[#"Parent."
 
 #raw(block: true, "P14 attached (1)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Attached source paragraph.")],
+[#"(1)"], [#"Attached source paragraph."],
 )
 
   ]
 
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("P15 ordinary")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Still a description list.")]
+#text(weight: "bold")[#"P15 ordinary"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Still a description list."]
 ]
 
 #raw(block: true, "P16 opening (1)\n----\n[[apparent-id]]\n[.apparent-role]\n== Apparent heading\nimage::missing.png[]\n----\n// Apparent comment\nP17 closing (2)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Paragraph content starts before the apparent delimiters.")],
-[#text("(2)")], [#text("Content stays together until the blank line.")],
+[#"(1)"], [#"Paragraph content starts before the apparent delimiters."],
+[#"(2)"], [#"Content stays together until the blank line."],
 )
 
 #block(width: 100%, above: 0pt, below: 0.5em)[
-#text(weight: "bold")[#text("Term")]
-#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#text("Parent description.")
+#text(weight: "bold")[#"Term"]
+#block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Parent description."
 
 #raw(block: true, "P18 attached to description (1)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Description-list continuation.")],
+[#"(1)"], [#"Description-list continuation."],
 )
 
 ]
@@ -171,10 +171,10 @@
 #raw(block: true, "P19 real delimited source (1)\n\nP20 real delimited source after blank (2)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Opening delimiter still selects a block.")],
-[#text("(2)")], [#text("A delimited block keeps its blank lines.")],
+[#"(1)"], [#"Opening delimiter still selects a block."],
+[#"(2)"], [#"A delimited block keeps its blank lines."],
 )
 
-#verse[#text("  P21 verse:: ")#strong[#text("Bold")]#text("\n  * P22 line, not a list.\n  NOTE: P23 ordinary verse text.")]
+#verse[#"  P21 verse:: "#strong[#"Bold"]#"\n  * P22 line, not a list.\n  NOTE: P23 ordinary verse text."]
 
-#text("After the verse.")
+#"After the verse."

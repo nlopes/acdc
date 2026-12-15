@@ -1,7 +1,7 @@
 #set document(
   title: "Built-in glyph icon mode",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Built-in glyph icon mode]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Built-in glyph icon mode]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,30 +75,30 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Built-in glyph icon mode")]
+#text(size: 22pt, weight: "bold")[#"Built-in glyph icon mode"]
 ]
 #v(1em)
 
-#text("Supported glyphs: ")#text("♥")#text(" ")#text("←")#text(".")
+#"Supported glyphs: "#"♥"#" "#"←"#"."
 
-#text("Default size: ")#text("♥")#text(".")
+#"Default size: "#"♥"#"."
 
-#text("One times: ")#text("♥")#text(".")
+#"One times: "#"♥"#"."
 
-#text("Two times: ")#text(size: 2em)[#text("♥")]#text(".")
+#"Two times: "#text(size: 2em)[#"♥"]#"."
 
-#text("Three times: ")#text(size: 3em)[#text("♥")]#text(".")
+#"Three times: "#text(size: 3em)[#"♥"]#"."
 
-#text("Four times: ")#text(size: 4em)[#text("♥")]#text(".")
+#"Four times: "#text(size: 4em)[#"♥"]#"."
 
-#text("Five times: ")#text(size: 5em)[#text("♥")]#text(".")
+#"Five times: "#text(size: 5em)[#"♥"]#"."
 
-#text("Large: ")#text(size: 1.333em)[#text("♥")]#text(".")
+#"Large: "#text(size: 1.333em)[#"♥"]#"."
 
-#text("Fixed width: A")#box(width: 1em)[#align(center)[#text("←")]]#text("B.")
+#"Fixed width: A"#box(width: 1em)[#align(center)[#"←"]]#"B."
 
-#text("Named size: ")#text(size: 3em)[#text("♥")]#text(".")
+#"Named size: "#text(size: 3em)[#"♥"]#"."
 
-#text("Title is HTML-only: ")#text("♥")#text(".")
+#"Title is HTML-only: "#"♥"#"."
 
-#text("Unsupported glyph: ")#text("[")#text("Missing")#text("]")#text(".")
+#"Unsupported glyph: "#"["#"Missing"#"]"#"."

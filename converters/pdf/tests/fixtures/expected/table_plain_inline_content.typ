@@ -1,7 +1,7 @@
 #set document(
   title: "table-plain-inline-content(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[table-plain-inline-content(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[table-plain-inline-content(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -70,46 +70,51 @@
   text(weight: 700, body)
 }
 
+#let _acdc_table_color = rgb("#dddddd")
+#let _acdc_border = 0.5pt + _acdc_table_color
+#let _acdc_divider = 1.25pt + _acdc_table_color
+#let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
+#let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("table-plain-inline-content(1)")]
+#text(size: 22pt, weight: "bold")[#"table-plain-inline-content(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("table-plain-inline-content - keep inline content and cell boundaries")
+#"table-plain-inline-content - keep inline content and cell boundaries"
 
-#heading(level: 1)[#text("Synopsis")] <id-5f73796e6f70736973>
+#heading(level: 1)[#"Synopsis"] <id-5f73796e6f70736973>
 
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("I01 Hello World: ")#strong[#text("bold")]#text(", ")#emph[#text("italic")]#text(", ")#raw("code")#text(". //// I01 ")#link("https://example.org/table")[#text("Visit")]#text(". ////")
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"I01 Hello World: "#strong[#"bold"]#", "#emph[#"italic"]#", "#raw("code")#". //// I01 "#link("https://example.org/table")[#"Visit"]#". ////"
 
-#text("I01 Second paragraph with ")#counter(footnote).update(0)#footnote[#text("Plain cell note.")]#text(".")
+#"I01 Second paragraph with "#counter(footnote).update(0)#footnote[#"Plain cell note."]#"."
 
-], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A02 Before.")
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"A02 Before."
 
-#text("A02 Second paragraph.")
+#"A02 Second paragraph."
 
-], table.cell(x: 0, y: 1, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("[role=example] I03 Visible metadata-looking text. :value: cell I03 value=outer.")
+], table.cell(x: 0, y: 1, stroke: _acdc_border)[#"[role=example] I03 Visible metadata-looking text. :value: cell I03 value=outer."
 
-], table.cell(x: 1, y: 1, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A04 Paragraph with ")#link("https://example.org/nested")[#text("Nested")]#text(".")
+], table.cell(x: 1, y: 1, stroke: _acdc_border)[#"A04 Paragraph with "#link("https://example.org/nested")[#"Nested"]#"."
 
-#text("A04 Second paragraph.")
+#"A04 Second paragraph."
 
-], table.cell(x: 0, y: 2, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("I05 Before. ")#metadata(none)<id-706c61696e2d63656c6c2d746172676574>#text(" I05 Target and ")#metadata(none)<__indexterm-1>#text("Plain cell term")#text(".")
+], table.cell(x: 0, y: 2, stroke: _acdc_border)[#"I05 Before. "#metadata(none)<id-706c61696e2d63656c6c2d746172676574>#" I05 Target and "#metadata(none)<__indexterm-1>#"Plain cell term"#"."
 
-#text("I05 After.")
+#"I05 After."
 
-], table.cell(x: 1, y: 2, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("A06 Before.")
+], table.cell(x: 1, y: 2, stroke: _acdc_border)[#"A06 Before."
 
-  - #text("A06 List item.")
-  - #text("A06 Other item.")
+  - #"A06 List item."
+  - #"A06 Other item."
 
-#text("A06 After.")
+#"A06 After."
 
 ])
 
-#text("I07 Outside value=outer; ")#context link(query(<id-706c61696e2d63656c6c2d746172676574>).first().location())[#text("Target")]#text(".")
+#"I07 Outside value=outer; "#context link(query(<id-706c61696e2d63656c6c2d746172676574>).first().location())[#"Target"]#"."

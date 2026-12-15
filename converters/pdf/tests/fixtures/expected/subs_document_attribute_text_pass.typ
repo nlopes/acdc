@@ -1,7 +1,7 @@
 #set document(
   title: "attribute-text-pass(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[attribute-text-pass(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[attribute-text-pass(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,59 +75,59 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("attribute-text-pass(1)")]
+#text(size: 22pt, weight: "bold")[#"attribute-text-pass(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("attribute-text-pass - text-only attribute substitutions")
+#"attribute-text-pass - text-only attribute substitutions"
 
-#heading(level: 1)[#text("Description")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
-#text("P01 Early *Bold*")
+#"P01 Early *Bold*"
 
-#text("P02 ")#text("<")#text("x")#text(">")#text(" ")#text("&")#text(" {name} *Bold*")
+#"P02 "#"<"#"x"#">"#" "#"&"#" {name} *Bold*"
 
-#text("P03 ")#text("<")#text("raw")#text(">")#text(" ")#text("&")
+#"P03 "#"<"#"raw"#">"#" "#"&"
 
-#text("P04 ")#text("<raw>")#text(" ")#text("&")
+#"P04 "#"<raw>"#" "#"&"
 
-#text("P05 Early ")#text("<")#text("x")#text(">")#text(" ")#text("&")
+#"P05 Early "#"<"#"x"#">"#" "#"&"
 
-#text("P06 {name} ")#text("&")
+#"P06 {name} "#"&"
 
-#text("P07 {name} {name} {name} \\{name}")
+#"P07 {name} {name} {name} \\{name}"
 
-#text("P08 pass:[Early]")
+#"P08 pass:[Early]"
 
-#text("P09 Before after.")
+#"P09 Before after."
 
-#text("P10 Before {not-set} after.")
+#"P10 Before {not-set} after."
 
-#text("P11 Early a\\]b")
+#"P11 Early a\\]b"
 
-#text("P12 prefix ")#text("<")#text("x")#text(">")#text(" ")#text("&")#text(" {name} *Bold* / Early *Bold*")
+#"P12 prefix "#"<"#"x"#">"#" "#"&"#" {name} *Bold* / Early *Bold*"
 
-#text("P13 ")#text("<")#text("ordinary")#text(">")#text(" ")#text("&")
+#"P13 "#"<"#"ordinary"#">"#" "#"&"
 
-#text("P14 ")#text("<")#text("ordinary")#text(">")#text(" ")#text("&")
+#"P14 "#"<"#"ordinary"#">"#" "#"&"
 
-#text("P15 ")#text("<")#text("ordinary")#text(">")#text(" ")#text("&")
+#"P15 "#"<"#"ordinary"#">"#" "#"&"
 
-#text("P16 ")#text("<raw>")#text(" ")#text("&")
+#"P16 "#"<raw>"#" "#"&"
 
-#text("P17 ")#text("<")#text("x")#text(">")#text(" ")#text("&")#text(" {name} | ")#text("<")#text("x")#text(">")#text(" ")#text("&")#text(" {name}")
+#"P17 "#"<"#"x"#">"#" "#"&"#" {name} | "#"<"#"x"#">"#" "#"&"#" {name}"
 
-#text("P18 ")#text("©")#text(" ")#text("&")
+#"P18 "#"©"#" "#"&"
 
-#text("P19 café ")#text("<")#text("α")#text(">")#text(" ")#text("&")
+#"P19 café "#"<"#"α"#">"#" "#"&"
 
-#text("P20 ")#text("<>")#text("&")
+#"P20 "#"<>"#"&"
 
-#text("P21 ")#text("<")#text("&")#text(">")
+#"P21 "#"<"#"&"#">"
 
-#text("P22 pass:c[Early]")
+#"P22 pass:c[Early]"
 
 #raw(block: true, "C01 Early *Bold*\nC02 <x> & {name} *Bold*\nC03 <raw> &\nC05 Early <x> &\nC07 {name} {name} {name} \\{name}\nC08 pass:[Early]\nC09 Before  after.\nC10 Before {not-set} after.\nC11 Early a\\]b\nC12 prefix <x> & {name} *Bold* / Early *Bold*\nC13 <ordinary> &\nC14 <ordinary> &\nC15 <ordinary> &\nC17 <x> & {name} | <x> & {name}\nC18 &#169; &amp;\nC19 café <α> &\nC22 pass:c[Early]")
 
@@ -143,8 +143,8 @@
 
 #raw(block: true, "D01 {a} | {c}")
 
-#text("I01 ")#text("&#169;")
+#"I01 "#"&#169;"
 
-#text("I02 ")#text("©")
+#"I02 "#"©"
 
-#text("I03 ")#text("&#169;")
+#"I03 "#"&#169;"

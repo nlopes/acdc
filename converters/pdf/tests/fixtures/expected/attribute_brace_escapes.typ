@@ -1,7 +1,7 @@
 #set document(
   title: "brace-escapes(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[brace-escapes(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[brace-escapes(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,56 +75,56 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("brace-escapes(1)")]
+#text(size: 22pt, weight: "bold")[#"brace-escapes(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("NAME")] <id-5f6e616d65>
+#heading(level: 1)[#"NAME"] <id-5f6e616d65>
 
-#text("brace-escapes - preserve escaped attribute references")
+#"brace-escapes - preserve escaped attribute references"
 
-#heading(level: 1)[#text("DESCRIPTION")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"DESCRIPTION"] <id-5f6465736372697074696f6e>
 
-#text("E01 ")#text("{value}")#text(" / ")#text("{value}")#text(" / ")#text("{value}")#text(" / Expanded.")
+#"E01 "#"{value}"#" / "#"{value}"#" / "#"{value}"#" / Expanded."
 
-#text("E02 ")#text("{missing}")#text(" / ")#text("{missing}")#text(" / ")#text("{missing}")#text(".")
+#"E02 "#"{missing}"#" / "#"{missing}"#" / "#"{missing}"#"."
 
-#text("E03 ")#text("{empty}")#text(" / ")#text("{empty}")#text(" / ")#text("{empty}")#text(" / .")
+#"E03 "#"{empty}"#" / "#"{empty}"#" / "#"{empty}"#" / ."
 
-#text("E04 ")#text("{markup}")#text(" / ")#text("{markup}")#text(" / ")#text("{markup}")#text(".")
+#"E04 "#"{markup}"#" / "#"{markup}"#" / "#"{markup}"#"."
 
-#text("E05 α ")#text("{value}")#text(" β ")#text("{value}")#text(" γ.")
+#"E05 α "#"{value}"#" β "#"{value}"#" γ."
 
-#text("E06 ")#text("{value}")#text("{value}")#text("Expanded / x")#text("{value}")#text("y.")
+#"E06 "#"{value}"#"{value}"#"Expanded / x"#"{value}"#"y."
 
-#text("E07 \\")#text("{value}")#text(" / \\")#text("{value}")#text(" / \\\\")#text("{value}")#text(".")
+#"E07 \\"#"{value}"#" / \\"#"{value}"#" / \\\\"#"{value}"#"."
 
-#text("E08 {value\\\\} / \\{value\\\\} / {value\\\\\\}.")
+#"E08 {value\\\\} / \\{value\\\\} / {value\\\\\\}."
 
-#text("E09 \\{bad name} / {bad name\\} / \\{bad name\\}.")
+#"E09 \\{bad name} / {bad name\\} / \\{bad name\\}."
 
-#text("E10 \\{} / {\\} / {unfinished\\.")
+#"E10 \\{} / {\\} / {unfinished\\."
 
-#text("E11 ")#strong[#text("{value}")#text(" and ")#text("{value}")#text(" and ")#text("{value}")]#text(".")
+#"E11 "#strong[#"{value}"#" and "#"{value}"#" and "#"{value}"]#"."
 
-#text("E12 ")#raw("{value}")#text(" / ")#raw("{value}")#text(" / ")#raw("{value}")#text(".")
+#"E12 "#raw("{value}")#" / "#raw("{value}")#" / "#raw("{value}")#"."
 
-#text("E13 ")#link("https://example.org")[#text("{value}")#text(" / ")#text("{value}")#text(" / ")#text("{value}")]#text(".")
+#"E13 "#link("https://example.org")[#"{value}"#" / "#"{value}"#" / "#"{value}"]#"."
 
-#text("E14 ")#counter(footnote).update(0)#footnote[#text("{value}")#text(" / ")#text("{value}")#text(" / ")#text("{value}")]<id-666f6f746e6f74653a6e>#text(".")
+#"E14 "#counter(footnote).update(0)#footnote[#"{value}"#" / "#"{value}"#" / "#"{value}"]<id-666f6f746e6f74653a6e>#"."
 
-#text("E15 ")#metadata(none)<__indexterm-1>#text("{value}")#text(" / ")#metadata(none)<__indexterm-2>#text("{value}")#text(" / ")#metadata(none)<__indexterm-3>#text("{value}")#text(".")
+#"E15 "#metadata(none)<__indexterm-1>#"{value}"#" / "#metadata(none)<__indexterm-2>#"{value}"#" / "#metadata(none)<__indexterm-3>#"{value}"#"."
 
-#text("E16 ")#text("\\{value}")#text(" / ")#text("{value\\}")#text(" / ")#text("\\{value\\}")#text(".")
+#"E16 "#"\\{value}"#" / "#"{value\\}"#" / "#"\\{value\\}"#"."
 
-#text("E17 ")#text("\\{value} / {value\\} / \\{value\\}")#text(".")
+#"E17 "#"\\{value} / {value\\} / \\{value\\}"#"."
 
-#text("E18 ")#text("{value}")#text(" / ")#text("{value}")#text(" / ")#text("{value}")#text(" / ")#text("Expanded")#text(".")
+#"E18 "#"{value}"#" / "#"{value}"#" / "#"{value}"#" / "#"Expanded"#"."
 
-#text("E19 ")#text("\\{value} / {value\\} / \\{value\\} / {value}")#text(".")
+#"E19 "#"\\{value} / {value\\} / \\{value\\} / {value}"#"."
 
-#text("E21 ")#text("\\{bad name} / {bad name\\} / \\{bad name\\} / \\{}")#text(".")
+#"E21 "#"\\{bad name} / {bad name\\} / \\{bad name\\} / \\{}"#"."
 
-#text("E22 ")#text("{_value_}")#text(" / ")#text("{_value_}")#text(" / ")#text("{_value_}")#text(".")
+#"E22 "#"{_value_}"#" / "#"{_value_}"#" / "#"{_value_}"#"."
 
-#text("E20 ")#text("{value}")#text(" / ")#text("{value}")#text(" / Later.")
+#"E20 "#"{value}"#" / "#"{value}"#" / Later."

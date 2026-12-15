@@ -1,7 +1,7 @@
 #set document(
   title: "empty-quotes(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[empty-quotes(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[empty-quotes(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,68 +75,68 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("empty-quotes(1)")]
+#text(size: 22pt, weight: "bold")[#"empty-quotes(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("NAME")] <id-5f6e616d65>
+#heading(level: 1)[#"NAME"] <id-5f6e616d65>
 
-#text("empty-quotes - formatting around empty attribute references")
+#"empty-quotes - formatting around empty attribute references"
 
-#heading(level: 1)[#text("DESCRIPTION")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"DESCRIPTION"] <id-5f6465736372697074696f6e>
 
-#text("Q01 Before ")#strong[]#text(" after.")
+#"Q01 Before "#strong[]#" after."
 
-#text("Q02 Before ")#emph[]#text(" after.")
+#"Q02 Before "#emph[]#" after."
 
-#text("Q03 Before ")#raw("")#text(" after.")
+#"Q03 Before "#raw("")#" after."
 
-#text("Q04 Before ")#highlight[]#text(" after.")
+#"Q04 Before "#highlight[]#" after."
 
-#text("Q05 Before ")#super[]#text(" after.")
+#"Q05 Before "#super[]#" after."
 
-#text("Q06 Before ")#sub[]#text(" after.")
+#"Q06 Before "#sub[]#" after."
 
-#text("Q07 Before ")#strong[]#text(" after.")
+#"Q07 Before "#strong[]#" after."
 
-#text("Q08 Before ")#emph[]#text(" after.")
+#"Q08 Before "#emph[]#" after."
 
-#text("Q09 Before ")#raw("")#text(" after.")
+#"Q09 Before "#raw("")#" after."
 
-#text("Q10 Before ")#highlight[]#text(" after.")
+#"Q10 Before "#highlight[]#" after."
 
-#text("Q11 Before ")#strong[#emph[]]#text(" after.")
+#"Q11 Before "#strong[#emph[]]#" after."
 
-#text("Q12 Before ")#emph[#text("**")]#text(" after.")
+#"Q12 Before "#emph[#"**"]#" after."
 
-#text("Q13 Before ")#strong[]#text(" after.")
+#"Q13 Before "#strong[]#" after."
 
-#text("Q14 Before ")#metadata(none)<id-656d7074792d6964>#strong[]#text(" after.")
+#"Q14 Before "#metadata(none)<id-656d7074792d6964>#strong[]#" after."
 
-#text("Q15 Before ")#text("“")#text("”")#text(" and ")#text("‘")#text("’")#text(" after.")
+#"Q15 Before "#"“"#"”"#" and "#"‘"#"’"#" after."
 
-#text("Q16 Before ")#strong[]#text(" and ")#emph[]#text(" after.")
+#"Q16 Before "#strong[]#" and "#emph[]#" after."
 
-#text("Q17 Before ")#strong[#text("text")]#text(" and ")#strong[#text("text")]#text(" after.")
+#"Q17 Before "#strong[#"text"]#" and "#strong[#"text"]#" after."
 
-#text("Q18 Before **, __, ##, ^^ and ~~ after.")
+#"Q18 Before **, __, ##, ^^ and ~~ after."
 
-#text("Q19 Before ")#text("*")#text("* and ")#strong[#text("{missing}")]#text(" after.")
+#"Q19 Before "#"*"#"* and "#strong[#"{missing}"]#" after."
 
-#text("Q20 Before *introduced* after.")
+#"Q20 Before *introduced* after."
 
-#text("Q21 Before ")#link("https://example.com")[#strong[]]#text(" after.")
+#"Q21 Before "#link("https://example.com")[#strong[]]#" after."
 
-#text("Q22 Before x")#strong[]#text("y and x**y after.")
+#"Q22 Before x"#strong[]#"y and x**y after."
 
-#text("Q23 Before é** and **é after.")
+#"Q23 Before é** and **é after."
 
-#text("Q24 Before ")#strong[#emph[]]#text(" after.")
+#"Q24 Before "#strong[#emph[]]#" after."
 
-#text("Q25 Before ")#strong[]#text(" and ")#strong[#text("text")]#text(" after.")
+#"Q25 Before "#strong[]#" and "#strong[#"text"]#" after."
 
-#text("Q26 Before ")#strong[#text("**")]#text(" after.")
+#"Q26 Before "#strong[#"**"]#" after."
 
-#text("Q27 See ")#context link(query(<id-656d7074792d6964>).first().location())[#text("Empty target")]#text(".")
+#"Q27 See "#context link(query(<id-656d7074792d6964>).first().location())[#"Empty target"]#"."
 
-#text("Q28 Before ")#super[#strong[]]#text(" and ")#sub[#emph[]]#text(" after.")
+#"Q28 Before "#super[#strong[]]#" and "#sub[#emph[]]#" after."

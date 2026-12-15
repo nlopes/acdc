@@ -1,7 +1,7 @@
 #set document(
   title: "Nested table-cell index",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Nested table-cell index]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Nested table-cell index]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -70,20 +70,25 @@
   text(weight: 700, body)
 }
 
+#let _acdc_table_color = rgb("#dddddd")
+#let _acdc_border = 0.5pt + _acdc_table_color
+#let _acdc_divider = 1.25pt + _acdc_table_color
+#let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
+#let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Nested table-cell index")]
+#text(size: 22pt, weight: "bold")[#"Nested table-cell index"]
 ]
 #v(1em)
 
-#text(size: 1.25em)[#text("Before ")#metadata(none)<__indexterm-1>#text("OuterTerm")#text(".")]
+#text(size: 1.25em)[#"Before "#metadata(none)<__indexterm-1>#"OuterTerm"#"."]
 
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Cell ")#metadata(none)<__indexterm-2>#text("CellTerm")#text(".")
+#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Cell "#metadata(none)<__indexterm-2>#"CellTerm"#"."
 
-#heading(level: 1, outlined: false, bookmarked: false)[#text("Cell Index")] <id-5f63656c6c5f696e646578>
+#heading(level: 1, outlined: false, bookmarked: false)[#"Cell Index"] <id-5f63656c6c5f696e646578>
 
 #let _acdc_index_pages(targets, sequence) = context {
   let occurrences = targets
@@ -122,16 +127,16 @@
   }
 }
 #columns(2, gutter: 12pt)[
-#text(weight: "bold")[#text("C")]
+#text(weight: "bold")[#"C"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("CellTerm")#_acdc_index_pages((<__indexterm-2>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("O")]
+#text(weight: "bold")[#"O"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("OuterTerm")#_acdc_index_pages((<__indexterm-1>,), "term")]
 ]
 ])
 
-#heading(level: 1)[#text("After")] <id-5f6166746572>
+#heading(level: 1)[#"After"] <id-5f6166746572>
 
-#text("After ")#metadata(none)<__indexterm-3>#text("AfterTerm")#text(".")
+#"After "#metadata(none)<__indexterm-3>#"AfterTerm"#"."

@@ -1,7 +1,7 @@
 #set document(
   title: "named-index-subs(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[named-index-subs(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[named-index-subs(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,15 +75,15 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("named-index-subs(1)")]
+#text(size: 22pt, weight: "bold")[#"named-index-subs(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("named-index-subs - keep index delimiters with enabled substitutions")
+#"named-index-subs - keep index delimiters with enabled substitutions"
 
-#heading(level: 1)[#text("Synopsis")] <id-5f73796e6f70736973>
+#heading(level: 1)[#"Synopsis"] <id-5f73796e6f70736973>
 
 #{
   let index-anchors = (
@@ -114,7 +114,7 @@
   }
   let links = (
     ((11, 15, body => link("https://example.org/code", body)), ),
-    ((11, 14, body => [#counter(footnote).update(0)#footnote[#text("Code note.")]<id-666f6f746e6f74653a636f6465>]), ),
+    ((11, 14, body => [#counter(footnote).update(0)#footnote[#"Code note."]<id-666f6f746e6f74653a636f6465>]), ),
     (),
   )
   let code-links(line) = {
@@ -173,21 +173,21 @@
 }
 #raw(block: true, "S05 indexterm2:[Before https://example.org/disabled[Literal] after] end.")
 
-#text("S06 indexterm2:[Before https://example.org/none[Literal] after] end.")
+#"S06 indexterm2:[Before https://example.org/none[Literal] after] end."
 
-#text("S07 ")#metadata(none)<__indexterm-5>#text("Before ")#link("https://example.org/reordered")[#strong[#text("Bold")]]#text(" after")#text(" end.")
+#"S07 "#metadata(none)<__indexterm-5>#"Before "#link("https://example.org/reordered")[#strong[#"Bold"]]#" after"#" end."
 
-#text("S08 ")#metadata(none)<__indexterm-6>#text("Before ")#link("https://example.org/attribute")[#text("Expanded")]#text(" after")#text(" end.")
+#"S08 "#metadata(none)<__indexterm-6>#"Before "#link("https://example.org/attribute")[#"Expanded"]#" after"#" end."
 
-#text("S09 ")#metadata(none)<__indexterm-7>#text("Before https://example.org/attribute[Expanded] after")#text(" end.")
+#"S09 "#metadata(none)<__indexterm-7>#"Before https://example.org/attribute[Expanded] after"#" end."
 
-#text("S10 ")#metadata(none)<__indexterm-8>#text("Before ")#link("https://example.org/pass")[#text("Link")]#text(" after")#text(" end.")
+#"S10 "#metadata(none)<__indexterm-8>#"Before "#link("https://example.org/pass")[#"Link"]#" after"#" end."
 
-#text("S11 ")#metadata(none)<__indexterm-9>#text("Before ")#strong[#text("Protected")]#text(" after")#text(" end.")
+#"S11 "#metadata(none)<__indexterm-9>#"Before "#strong[#"Protected"]#" after"#" end."
 
-#text("After ")#footnote(<id-666f6f746e6f74653a636f6465>)#text(".")
+#"After "#footnote(<id-666f6f746e6f74653a636f6465>)#"."
 
-#heading(level: 1)[#text("Index")] <id-5f696e646578>
+#heading(level: 1)[#"Index"] <id-5f696e646578>
 
 #let _acdc_index_pages(targets, sequence) = context {
   let occurrences = targets
@@ -226,7 +226,7 @@
   }
 }
 #columns(2, gutter: 12pt)[
-#text(weight: "bold")[#text("B")]
+#text(weight: "bold")[#"B"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Before footnote:code[Code note.] after")#_acdc_index_pages((<__indexterm-2>,), "term")]
 #par(hanging-indent: 1em)[#text("Before https://example.org/attribute[Expanded] after")#_acdc_index_pages((<__indexterm-6>,), "term")]
@@ -237,7 +237,7 @@
 #par(hanging-indent: 1em)[#text("Before ")#strong[#text("Protected")]#text(" after")#_acdc_index_pages((<__indexterm-9>,), "term")]
 #par(hanging-indent: 1em)[#text("Before {label} after")#_acdc_index_pages((<__indexterm-7>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("C")]
+#text(weight: "bold")[#"C"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Code")]
 #pad(left: 1 * 1.25em)[#par(hanging-indent: 1em)[#text("link:https://example.org/hidden[Hidden, label]")]]

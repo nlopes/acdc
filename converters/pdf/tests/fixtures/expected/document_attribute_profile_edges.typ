@@ -1,7 +1,7 @@
 #set document(
   title: "profile-edges(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[profile-edges(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[profile-edges(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,20 +75,20 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("profile-edges(1)")]
+#text(size: 22pt, weight: "bold")[#"profile-edges(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("NAME")] <id-5f6e616d65>
+#heading(level: 1)[#"NAME"] <id-5f6e616d65>
 
-#text("profile-edges - retained attribute profile edge cases")
+#"profile-edges - retained attribute profile edge cases"
 
-#heading(level: 1)[#text("DESCRIPTION")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"DESCRIPTION"] <id-5f6465736372697074696f6e>
 
-#text("before prefix ")#strong[#text("Éva")]#text(" / ")#emph[#text("Italic")]#text(" suffix after")#text(" / ")#text("*Literal*")#text(" / ")#strong[#text("Éva")]#text(" / ")#text("https://example.org[Protected] before ")#strong[#text("Éva")]#text(" / ")#emph[#text("Italic")]#text(" after")#text(" / {bold} / ")#text("https://example.org[Literal]")#text(" / ")#strong[#text("Éva")]#text(" / ")#text("https://example.org[Literal]")#text(" / ")#strong[#text("Éva")]#text(".")
+#"before prefix "#strong[#"Éva"]#" / "#emph[#"Italic"]#" suffix after"#" / "#"*Literal*"#" / "#strong[#"Éva"]#" / "#"https://example.org[Protected] before "#strong[#"Éva"]#" / "#emph[#"Italic"]#" after"#" / {bold} / "#"https://example.org[Literal]"#" / "#strong[#"Éva"]#" / "#"https://example.org[Literal]"#" / "#strong[#"Éva"]#"."
 
-#text(" / ")#strong[#text("{missing}")]#text(" / ")#strong[#text("{name}")]#text(" / ")#strong[#text("Early")]#text(".")
+#" / "#strong[#"{missing}"]#" / "#strong[#"{name}"]#" / "#strong[#"Early"]#"."
 
-#link("https://example.org")[#text("Site")]#text(" / ")#counter(footnote).update(0)#footnote[#text("Anonymous note.")]#text(" / ")#counter(footnote).update(1)#footnote[#text("Anonymous note.")]#text(" / ")#counter(footnote).update(2)#footnote[#text("Named note.")]<id-666f6f746e6f74653a6e>#text(" / ")#footnote(<id-666f6f746e6f74653a6e>)#text(" / ")#footnote(<id-666f6f746e6f74653a6e>)#text(".")
+#link("https://example.org")[#"Site"]#" / "#counter(footnote).update(0)#footnote[#"Anonymous note."]#" / "#counter(footnote).update(1)#footnote[#"Anonymous note."]#" / "#counter(footnote).update(2)#footnote[#"Named note."]<id-666f6f746e6f74653a6e>#" / "#footnote(<id-666f6f746e6f74653a6e>)#" / "#footnote(<id-666f6f746e6f74653a6e>)#"."
 
-#text("pass:q,c[*Escaped*]")#text(" / ")#text("pass:a,c[{bold}]")#text(" / ")#text("pass:typo[*Unknown*]")#text(".")
+#"pass:q,c[*Escaped*]"#" / "#"pass:a,c[{bold}]"#" / "#"pass:typo[*Unknown*]"#"."

@@ -1,7 +1,7 @@
 #set document(
   title: "xml-callouts(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[xml-callouts(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[xml-callouts(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,94 +75,94 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("xml-callouts(1)")]
+#text(size: 22pt, weight: "bold")[#"xml-callouts(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("xml-callouts - XML callouts and custom prefixes")
+#"xml-callouts - XML callouts and custom prefixes"
 
-#heading(level: 1)[#text("Synopsis")] <id-5f73796e6f70736973>
+#heading(level: 1)[#"Synopsis"] <id-5f73796e6f70736973>
 
 #raw(block: true, "X01 <tag/> (1)\nX02 <tag/> <!--2-->")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Default XML marker.")],
+[#"(1)"], [#"Default XML marker."],
 )
 
 #raw(block: true, "X03 <tag/> <!--1-->\nX04 <tag/> \\<!--2-->\nX05 <tag/> <!--.--> (1)(2)\nX06 <tag/> <.> <!--.-->\nX07 <tag/> (3)\nX08 <tag/> <!--.--><.> (4)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("First ordinary marker.")],
-[#text("(2)")], [#text("Adjacent ordinary marker.")],
-[#text("(3)")], [#text("XML markers do not consume numbers.")],
-[#text("(4)")], [#text("Escaped ordinary markers do not consume numbers.")],
+[#"(1)"], [#"First ordinary marker."],
+[#"(2)"], [#"Adjacent ordinary marker."],
+[#"(3)"], [#"XML markers do not consume numbers."],
+[#"(4)"], [#"Escaped ordinary markers do not consume numbers."],
 )
 
 #raw(block: true, "X09 <tag/> <!--1-->\nX10 <tag/> (1)\nX11 <tag/> \\<!--2-->")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Custom prefix.")],
+[#"(1)"], [#"Custom prefix."],
 )
 
 #raw(block: true, "X12 <tag/> <!--1-->\nX13 <tag/> (1)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Quoted empty prefix.")],
+[#"(1)"], [#"Quoted empty prefix."],
 )
 
 #raw(block: true, "X14 café <!--1-->\nX15 café (1)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Unicode custom prefix.")],
+[#"(1)"], [#"Unicode custom prefix."],
 )
 
 #raw(block: true, "X16 literal <!--1-->\nX17 literal (1)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Delimited literal.")],
+[#"(1)"], [#"Delimited literal."],
 )
 
 #raw(block: true, "X18 literal paragraph <!--1-->\nX19 literal paragraph \\<!--2-->\nX20 literal paragraph (1)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Literal paragraph.")],
+[#"(1)"], [#"Literal paragraph."],
 )
 
 #raw(block: true, "X21 source paragraph <!--1-->\nX22 source paragraph (1)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Source paragraph.")],
+[#"(1)"], [#"Source paragraph."],
 )
 
 #raw(block: true, "X23 fenced <!--1-->\nX24 fenced (1)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Fenced source block.")],
+[#"(1)"], [#"Fenced source block."],
 )
 
 #raw(block: true, "X25 restored (1)(2)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Block settings do not leak.")],
-[#text("(2)")], [#text("Adjacent XML marker.")],
+[#"(1)"], [#"Block settings do not leak."],
+[#"(2)"], [#"Adjacent XML marker."],
 )
 
 #raw(block: true, "X26 document attribute (1)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("A document attribute does not change block marker recognition.")],
+[#"(1)"], [#"A document attribute does not change block marker recognition."],
 )
 
 #raw(block: true, "X27 positional attribute (1)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("A positional word does not set a named prefix.")],
+[#"(1)"], [#"A positional word does not set a named prefix."],
 )
 
 #raw(block: true, "X28 no icons <!--1-->\nX29 no icons (1)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Recognition is independent of icons.")],
+[#"(1)"], [#"Recognition is independent of icons."],
 )

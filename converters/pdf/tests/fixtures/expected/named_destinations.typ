@@ -1,7 +1,7 @@
 #set document(
   title: "named-targets(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[named-targets(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[named-targets(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -70,17 +70,22 @@
   text(weight: 700, body)
 }
 
+#let _acdc_table_color = rgb("#dddddd")
+#let _acdc_border = 0.5pt + _acdc_table_color
+#let _acdc_divider = 1.25pt + _acdc_table_color
+#let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
+#let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #metadata(none) <id-646f63756d656e742d746f70>
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("named-targets(1)")]
+#text(size: 22pt, weight: "bold")[#"named-targets(1)"]
 ]
 #v(1em)
 
-#heading(outlined: false, bookmarked: false)[#text("Table of Contents")]
+#heading(outlined: false, bookmarked: false)[#"Table of Contents"]
 #let _acdc_toc_entry(target, depth, body) = context {
   link(
     target,
@@ -96,59 +101,59 @@
     ),
   )
 }
-#_acdc_toc_entry(<id-5f6e616d65>, 0, [#text("Name")])
-#_acdc_toc_entry(<id-63686170746572>, 0, [#text("Description")])
-#_acdc_toc_entry(<id-5f6269626c696f677261706879>, 0, [#text("Bibliography")])
+#_acdc_toc_entry(<id-5f6e616d65>, 0, [#"Name"])
+#_acdc_toc_entry(<id-63686170746572>, 0, [#"Description"])
+#_acdc_toc_entry(<id-5f6269626c696f677261706879>, 0, [#"Bibliography"])
 #pagebreak()
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("named-targets - public PDF destinations")
+#"named-targets - public PDF destinations"
 
-#heading(level: 1)[#text("Description")] <id-63686170746572>
+#heading(level: 1)[#"Description"] <id-63686170746572>
 
-#text("P01 ")#metadata(none)<id-696e6c696e65>#text("Text and ")#metadata(none)<id-73686f727468616e64>#text("short text.")
+#"P01 "#metadata(none)<id-696e6c696e65>#"Text and "#metadata(none)<id-73686f727468616e64>#"short text."
 
-#text("P02 ")#metadata(none)<id-626f6c64>#strong[#text("Bold")]#text(", ")#metadata(none)<id-6974616c6963>#emph[#text("Italic")]#text(", ")#metadata(none)<id-6d6f6e6f>#raw("Mono")#text(", ")#metadata(none)<id-6d61726b>#text("Mark")#text(", ")#metadata(none)<id-737562>#sub[#text("Sub")]#text(", ")#metadata(none)<id-7375706572>#super[#text("Sup")]#text(", ")#metadata(none)<id-646f75626c65>#text("“")#text("Double")#text("”")#text(", and ")#metadata(none)<id-73696e676c65>#text("‘")#text("Single")#text("’")#text(".")
+#"P02 "#metadata(none)<id-626f6c64>#strong[#"Bold"]#", "#metadata(none)<id-6974616c6963>#emph[#"Italic"]#", "#metadata(none)<id-6d6f6e6f>#raw("Mono")#", "#metadata(none)<id-6d61726b>#"Mark"#", "#metadata(none)<id-737562>#sub[#"Sub"]#", "#metadata(none)<id-7375706572>#super[#"Sup"]#", "#metadata(none)<id-646f75626c65>#"“"#"Double"#"”"#", and "#metadata(none)<id-73696e676c65>#"‘"#"Single"#"’"#"."
 
-#text("P03 ")#metadata(none)<id-656d707479>#strong[]#text(" Empty and ")#raw("x")#metadata(none)<id-636f6465>#raw("y")#text(".")
+#"P03 "#metadata(none)<id-656d707479>#strong[]#" Empty and "#raw("x")#metadata(none)<id-636f6465>#raw("y")#"."
 
-#text("P04 ")#metadata(none)<id-636166c3a9>#text("Accent and ")#metadata(none)<id-746f706963f09f9a80>#text("Rocket.")
+#"P04 "#metadata(none)<id-636166c3a9>#"Accent and "#metadata(none)<id-746f706963f09f9a80>#"Rocket."
 
-#text("P05 ")#metadata(none)<id-613a62>#text("Colon and ")#metadata(none)<id-69642d3633363836313730373436353732>#text("Encoded-name collision.")
+#"P05 "#metadata(none)<id-613a62>#"Colon and "#metadata(none)<id-69642d3633363836313730373436353732>#"Encoded-name collision."
 
-#text("P06 ")#metadata(none)<id-75726c2d6964>#link("https://example.org")[#text("URL")]#text(", ")#metadata(none)<id-6c696e6b2d6964>#link("https://example.org")[#text("Link")]#text(", and ")#metadata(none)<id-6d61696c2d6964>#link("mailto:person@example.org")[#text("Mail")]#text(".")
+#"P06 "#metadata(none)<id-75726c2d6964>#link("https://example.org")[#"URL"]#", "#metadata(none)<id-6c696e6b2d6964>#link("https://example.org")[#"Link"]#", and "#metadata(none)<id-6d61696c2d6964>#link("mailto:person@example.org")[#"Mail"]#"."
 
 #metadata(none) <id-706172616772617068>
-#text("P07 Paragraph target.")
+#"P07 Paragraph target."
 
 #metadata(none) <id-6c697374696e67>
 #raw(block: true, "P08 Listing target.")
 
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("P09 ")#metadata(none)<id-63656c6c>#text("Cell target.")
+#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"P09 "#metadata(none)<id-63656c6c>#"Cell target."
 
 ])
 
-  - #text("P10 ")#metadata(none)<id-6974656d>#text("List target.")
+  - #"P10 "#metadata(none)<id-6974656d>#"List target."
 
-#text("P11 ")#metadata(none)<id-6475706c6963617465>#text("First duplicate.")
+#"P11 "#metadata(none)<id-6475706c6963617465>#"First duplicate."
 
-#text("P12 ")#text("anchor:escaped[]")#text("Literal and ")#text("anchor:raw[")#text("] raw text.")
+#"P12 "#"anchor:escaped[]"#"Literal and "#"anchor:raw["#"] raw text."
 
 #metadata(none) <id-6469736372657465>
-#heading(level: 2, outlined: false)[#text("Discrete heading")]
+#heading(level: 2, outlined: false)[#"Discrete heading"]
 
-#text("P13 Discrete body.")
+#"P13 Discrete body."
 
-#heading(level: 1)[#text("Bibliography")] <id-5f6269626c696f677261706879>
+#heading(level: 1)[#"Bibliography"] <id-5f6269626c696f677261706879>
 
 #[
 #set list(marker: box(baseline: -0.2em, rect(width: 0.24em, height: 0.24em, fill: rgb("#6b7280"))))
-  - #block(width: 100%)[#metadata(none)<id-626f6f6b>#text("[book]")#text(" P14 Book target.")]
+  - #block(width: 100%)[#metadata(none)<id-626f6f6b>#"[book]"#" P14 Book target."]
 ]
 
 #pagebreak(weak: true)
 
-#text("P15 ")#text("Second duplicate.")
+#"P15 "#"Second duplicate."
 
-#text("See ")#context link(query(<id-646f63756d656e742d746f70>).first().location())[#text("Document")]#text(", ")#context link(query(<id-63686170746572>).first().location())[#text("Chapter")]#text(", ")#context link(query(<id-696e6c696e65>).first().location())[#text("Inline")]#text(", ")#context link(query(<id-636166c3a9>).first().location())[#text("Accent")]#text(", ")#context link(query(<id-746f706963f09f9a80>).first().location())[#text("Rocket")]#text(", ")#context link(query(<id-69642d3633363836313730373436353732>).first().location())[#text("Collision")]#text(", ")#context link(query(<id-626f6f6b>).first().location())[#text("Book")]#text(", and ")#context link(query(<id-6475706c6963617465>).first().location())[#text("First")]#text(".")
+#"See "#context link(query(<id-646f63756d656e742d746f70>).first().location())[#"Document"]#", "#context link(query(<id-63686170746572>).first().location())[#"Chapter"]#", "#context link(query(<id-696e6c696e65>).first().location())[#"Inline"]#", "#context link(query(<id-636166c3a9>).first().location())[#"Accent"]#", "#context link(query(<id-746f706963f09f9a80>).first().location())[#"Rocket"]#", "#context link(query(<id-69642d3633363836313730373436353732>).first().location())[#"Collision"]#", "#context link(query(<id-626f6f6b>).first().location())[#"Book"]#", and "#context link(query(<id-6475706c6963617465>).first().location())[#"First"]#"."

@@ -1,7 +1,7 @@
 #set document(
   title: "paragraph-subs(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[paragraph-subs(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[paragraph-subs(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,15 +75,15 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("paragraph-subs(1)")]
+#text(size: 22pt, weight: "bold")[#"paragraph-subs(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("paragraph-subs - preserve substitutions in styled paragraphs")
+#"paragraph-subs - preserve substitutions in styled paragraphs"
 
-#heading(level: 1)[#text("Synopsis")] <id-5f73796e6f70736973>
+#heading(level: 1)[#"Synopsis"] <id-5f73796e6f70736973>
 
 #{
   // Slice highlighted text without discarding its syntax styles.
@@ -125,8 +125,8 @@
   raw(block: true, "S01 code;; bold expanded link (1)\nS02 next:: italic (2)")
 }
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Enabled substitutions in the source paragraph.")],
-[#text("(2)")], [#text("Formatted continuation.")],
+[#"(1)"], [#"Enabled substitutions in the source paragraph."],
+[#"(2)"], [#"Formatted continuation."],
 )
 
 #raw(block: true, "S03 literal;; <1>\nS04 literal:: \\<2>")
@@ -136,7 +136,7 @@
 #raw(block: true, "S06 inactive:: footnote:unused[No note.] indexterm2:[No entry] (1)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Default substitutions do not register these macros.")],
+[#"(1)"], [#"Default substitutions do not register these macros."],
 )
 
 #{
@@ -162,7 +162,7 @@
     }
   }
   let links = (
-    ((13, 16, body => [#counter(footnote).update(0)#footnote[#text("One note.")]<id-666f6f746e6f74653a75736564>]), ),
+    ((13, 16, body => [#counter(footnote).update(0)#footnote[#"One note."]<id-666f6f746e6f74653a75736564>]), ),
   )
   let code-links(line) = {
     let start = 0
@@ -178,9 +178,9 @@
   raw(block: true, "S07 active:: ￼ (1)")
 }
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("The note is registered exactly once.")],
+[#"(1)"], [#"The note is registered exactly once."],
 )
 
-#verse[#text("S08 verse;; {value} *literal*")]
+#verse[#"S08 verse;; {value} *literal*"]
 
-#text("Reuse ")#footnote(<id-666f6f746e6f74653a75736564>)#text(".")
+#"Reuse "#footnote(<id-666f6f746e6f74653a75736564>)#"."

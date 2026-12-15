@@ -1,7 +1,7 @@
 #set document(
   title: "Index children",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Index children]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Index children]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,15 +75,15 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Index children")]
+#text(size: 22pt, weight: "bold")[#"Index children"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Body")] <id-5f626f6479>
+#heading(level: 1)[#"Body"] <id-5f626f6479>
 
-#metadata(none)<__indexterm-1>#text("Alpha")#text(".")
+#metadata(none)<__indexterm-1>#"Alpha"#"."
 
-#heading(level: 1)[#text("Index")] <id-5f696e646578>
+#heading(level: 1)[#"Index"] <id-5f696e646578>
 
 #let _acdc_index_pages(targets, sequence) = context {
   let occurrences = targets
@@ -122,12 +122,12 @@
   }
 }
 #columns(2, gutter: 12pt)[
-#text(weight: "bold")[#text("A")]
+#text(weight: "bold")[#"A"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Alpha")#_acdc_index_pages((<__indexterm-1>,), "term")]
 ]
-#heading(level: 1)[#text("Following")] <id-5f666f6c6c6f77696e67>
+#heading(level: 1)[#"Following"] <id-5f666f6c6c6f77696e67>
 
-#heading(level: 2)[#text("Allowed child")] <id-5f616c6c6f7765645f6368696c64>
+#heading(level: 2)[#"Allowed child"] <id-5f616c6c6f7765645f6368696c64>
 
-#text("Ordinary content.")
+#"Ordinary content."

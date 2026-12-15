@@ -1,7 +1,7 @@
 #set document(
   title: "escaped-macros(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[escaped-macros(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[escaped-macros(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,69 +75,69 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("escaped-macros(1)")]
+#text(size: 22pt, weight: "bold")[#"escaped-macros(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("escaped-macros - literal macro labels")
+#"escaped-macros - literal macro labels"
 
-#heading(level: 1)[#text("Description")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
-#text("E01 ")#text("indexterm2:[One \\] term]")
+#"E01 "#"indexterm2:[One \\] term]"
 
-#text("E02 ")#text("indexterm:[Hidden \\\\] term]")
+#"E02 "#"indexterm:[Hidden \\\\] term]"
 
-#text("E03 ")#text("((Short \\] term))")
+#"E03 "#"((Short \\] term))"
 
-#text("E04 ")#text("https://example.org[URL \\] text]")
+#"E04 "#"https://example.org[URL \\] text]"
 
-#text("E05 ")#text("mailto:user@example.org[Mail \\] text]")
+#"E05 "#"mailto:user@example.org[Mail \\] text]"
 
-#text("E06 ")#text("xref:target[Cross \\] text]")
+#"E06 "#"xref:target[Cross \\] text]"
 
-#text("E07 ")#text("footnote:[Note \\] text]")
+#"E07 "#"footnote:[Note \\] text]"
 
-#text("E08 ")#text("anchor:target[Anchor \\] text]")
+#"E08 "#"anchor:target[Anchor \\] text]"
 
-#text("E09 ")#text("indexterm2:[Open \\[ text]")
+#"E09 "#"indexterm2:[Open \\[ text]"
 
-#text("E10 ")#text("indexterm2:[")#strong[#text("Bold")]#text(" — ")#text("Attribute \\] text]")
+#"E10 "#"indexterm2:["#strong[#"Bold"]#" — "#"Attribute \\] text]"
 
-#text("E11 ")#text("indexterm2:[Repeated \\\\\\] term]")
+#"E11 "#"indexterm2:[Repeated \\\\\\] term]"
 
-#text("E12 Ordinary \\] and \\[ and \\\\] text.")
+#"E12 Ordinary \\] and \\[ and \\\\] text."
 
-#text("E13 ")#text("((Nested ")#strong[#text("bold")]#text(" \\] term))")
+#"E13 "#"((Nested "#strong[#"bold"]#" \\] term))"
 
-#text("E14 ")#metadata(none)<__indexterm-1>#text("Active ")#text("]")#text(" term")
+#"E14 "#metadata(none)<__indexterm-1>#"Active "#"]"#" term"
 
-#text("E15 ")#link("https://example.org")[#text("Active ")#text("]")#text(" label")]
+#"E15 "#link("https://example.org")[#"Active "#"]"#" label"]
 
-#text("E16 ")#counter(footnote).update(0)#footnote[#text("Active ")#text("]")#text(" note")]#text(" ")#counter(footnote).update(1)#footnote[#text("Repeated ")#text("\\]")#text(" note")]
+#"E16 "#counter(footnote).update(0)#footnote[#"Active "#"]"#" note"]#" "#counter(footnote).update(1)#footnote[#"Repeated "#"\\]"#" note"]
 
-#text("E17 ")#metadata(none)<__indexterm-2>#text("Short active ")#text("\\]")#text(" term")
+#"E17 "#metadata(none)<__indexterm-2>#"Short active "#"\\]"#" term"
 
-#text("E18 ")#link("https://example.org")[#text("Repeated ")#text("\\]")#text(" label")]
+#"E18 "#link("https://example.org")[#"Repeated "#"\\]"#" label"]
 
-#text("E19 ")#link("https://example.org")[#metadata(none)<__indexterm-3>#text("Nested active ")#text("]")#text(" term")]
+#"E19 "#link("https://example.org")[#metadata(none)<__indexterm-3>#"Nested active "#"]"#" term"]
 
-#text("E20 ")#text("[[escaped-target]]")#text(" and ")#text("<<escaped-target>>")#text(".")
+#"E20 "#"[[escaped-target]]"#" and "#"<<escaped-target>>"#"."
 
-#text("E21 ")#text("*literal* \\] text")#text(" and ")#text("<em>raw HTML</em>")#text(".")
+#"E21 "#"*literal* \\] text"#" and "#"<em>raw HTML</em>"#"."
 
 #blockquote[
-#text("E22 ")#metadata(none)<__indexterm-4>#text("Quoted ")#text("\\]")#text(" term")#text(" and ")#text("*literal* \\] text")#text(".")
+#"E22 "#metadata(none)<__indexterm-4>#"Quoted "#"\\]"#" term"#" and "#"*literal* \\] text"#"."
 
 ]
 
 #metadata(none) <id-746172676574>
-#text("E23 ")#context link(query(<id-746172676574>).first().location())[#text("Cross ")#text("]")#text(" label")]#text(" and ")#context link(query(<id-746172676574>).first().location())[#text("Repeated ")#text("\\]")#text(" label")]#text(".")
+#"E23 "#context link(query(<id-746172676574>).first().location())[#"Cross "#"]"#" label"]#" and "#context link(query(<id-746172676574>).first().location())[#"Repeated "#"\\]"#" label"]#"."
 
-#text("E24 ")#counter(footnote).update(2)#footnote[#text("Opening \\[ note")]#text(" and ")#context link(query(<id-746172676574>).first().location())[#text("Opening \\[ label")]#text(".")
+#"E24 "#counter(footnote).update(2)#footnote[#"Opening \\[ note"]#" and "#context link(query(<id-746172676574>).first().location())[#"Opening \\[ label"]#"."
 
-#heading(level: 1)[#text("Index")] <id-5f696e646578>
+#heading(level: 1)[#"Index"] <id-5f696e646578>
 
 #let _acdc_index_pages(targets, sequence) = context {
   let occurrences = targets
@@ -176,19 +176,19 @@
   }
 }
 #columns(2, gutter: 12pt)[
-#text(weight: "bold")[#text("A")]
+#text(weight: "bold")[#"A"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Active ")#text("]")#text(" term")#_acdc_index_pages((<__indexterm-1>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("N")]
+#text(weight: "bold")[#"N"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Nested active ")#text("\\]")#text(" term")#_acdc_index_pages((<__indexterm-3>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("Q")]
+#text(weight: "bold")[#"Q"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Quoted ")#text("\\]")#text(" term")#_acdc_index_pages((<__indexterm-4>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("S")]
+#text(weight: "bold")[#"S"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Short active ")#text("\\]")#text(" term")#_acdc_index_pages((<__indexterm-2>,), "term")]
 ]

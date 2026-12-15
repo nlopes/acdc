@@ -1,7 +1,7 @@
 #set document(
   title: "escaped-macros(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[escaped-macros(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[escaped-macros(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,23 +75,23 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("escaped-macros(1)")]
+#text(size: 22pt, weight: "bold")[#"escaped-macros(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("escaped-macros - literal macro labels")
+#"escaped-macros - literal macro labels"
 
-#heading(level: 1)[#text("Description")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
-#text("S01 Normal ")#text("indexterm2:[Label \\] text]")#text(".")
+#"S01 Normal "#"indexterm2:[Label \\] text]"#"."
 
-#text("S02 indexterm2:[Disabled \\] text] and ((Disabled short \\] text)).")
+#"S02 indexterm2:[Disabled \\] text] and ((Disabled short \\] text))."
 
-#text("S03 ")#text("indexterm2:[Attribute \\] text]")#text(".")
+#"S03 "#"indexterm2:[Attribute \\] text]"#"."
 
-#text("S04 ")#text("indexterm2:[Attribute \\] text]")#text(".")
+#"S04 "#"indexterm2:[Attribute \\] text]"#"."
 
 #{
   // Slice highlighted text without discarding its syntax styles.
@@ -118,7 +118,7 @@
   let links = (
     (),
     (),
-    ((4, 7, body => [#counter(footnote).update(0)#footnote[#text("Code ")#text("]")#text(" note")]]), ),
+    ((4, 7, body => [#counter(footnote).update(0)#footnote[#"Code "#"]"#" note"]]), ),
   )
   let code-links(line) = {
     let start = 0
@@ -133,10 +133,10 @@
   show raw.line: line => code-links(line)
   raw(block: true, "S05 indexterm2:[Code \\] text]\nS06 xref:target[Code \\] text]\nS07 ￼")
 }
-#text("S08 indexterm2:[No substitutions \\] text].")
+#"S08 indexterm2:[No substitutions \\] text]."
 
-#text("S09 ")#text("indexterm2:[")#strong[#text("Late")]#text(" — ")#text("\\] text]")#text(".")
+#"S09 "#"indexterm2:["#strong[#"Late"]#" — "#"\\] text]"#"."
 
-#text("S10 ")#counter(footnote).update(1)#footnote[#text("Frozen {label} ")#text("]")#text(" note")]#text(".")
+#"S10 "#counter(footnote).update(1)#footnote[#"Frozen {label} "#"]"#" note"]#"."
 
-#text("S11 ")#counter(footnote).update(2)#footnote[#text("Early Attribute ")#text("]")#text(" text ")#text("]")#text(" note")]#text(".")
+#"S11 "#counter(footnote).update(2)#footnote[#"Early Attribute "#"]"#" text "#"]"#" note"]#"."

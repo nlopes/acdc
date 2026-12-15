@@ -1,7 +1,7 @@
 #set document(
   title: "Dialogue substitution parity",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Dialogue substitution parity]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Dialogue substitution parity]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,73 +75,73 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Dialogue substitution parity")]
+#text(size: 22pt, weight: "bold")[#"Dialogue substitution parity"]
 ]
 #v(1em)
 
-#blocktitle[#text("Documented conflict")]
-#text(" — ")#text("Come here!")#text(" — ")#text("I said. +")#text(" — ")#text("What is it?")#text(" — ")#text("replied Lance.")
+#blocktitle[#"Documented conflict"]
+#" — "#"Come here!"#" — "#"I said. +"#" — "#"What is it?"#" — "#"replied Lance."
 
-#blocktitle[#text("Documented workaround")]
-#text(" — ")#text("Come here!")#text(" — ")#text("I said.")#linebreak()#text(" — ")#text("What is it?")#text(" — ")#text("replied Lance.")
+#blocktitle[#"Documented workaround"]
+#" — "#"Come here!"#" — "#"I said."#linebreak()#" — "#"What is it?"#" — "#"replied Lance."
 
-#blocktitle[#text("No substitutions")]
-#text("-- First line. + -- Second line.")
+#blocktitle[#"No substitutions"]
+#"-- First line. + -- Second line."
 
-#blocktitle[#text("No post replacements")]
-#text(" — ")#text("First line. +")#text(" — ")#text("Second line.")
+#blocktitle[#"No post replacements"]
+#" — "#"First line. +"#" — "#"Second line."
 
-#blocktitle[#text("No replacements")]
-#text("-- First line.")#linebreak()#text("-- Second line.")
+#blocktitle[#"No replacements"]
+#"-- First line."#linebreak()#"-- Second line."
 
-#blocktitle[#text("No attributes in the workaround")]
-#text(" — ")#text("First line.")#linebreak()#text("{empty}")#text(" — ")#text("Second line.")
+#blocktitle[#"No attributes in the workaround"]
+#" — "#"First line."#linebreak()#"{empty}"#" — "#"Second line."
 
-#blocktitle[#text("No replacements in the workaround")]
-#text("-- First line.")#linebreak()#linebreak()#text("-- Second line.")
+#blocktitle[#"No replacements in the workaround"]
+#"-- First line."#linebreak()#linebreak()#"-- Second line."
 
-#blocktitle[#text("No post replacements in the workaround")]
-#text(" — ")#text("First line. ")#text(" — ")#text("Second line.")
+#blocktitle[#"No post replacements in the workaround"]
+#" — "#"First line. "#" — "#"Second line."
 
-#blocktitle[#text("Replacements before post replacements")]
-#text(" — ")#text("First line. +")#text(" — ")#text("Second line.")
+#blocktitle[#"Replacements before post replacements"]
+#" — "#"First line. +"#" — "#"Second line."
 
-#blocktitle[#text("Post replacements before replacements")]
-#text(" — ")#text("First line.")#linebreak()#text(" — ")#text("Second line.")
+#blocktitle[#"Post replacements before replacements"]
+#" — "#"First line."#linebreak()#" — "#"Second line."
 
-#blocktitle[#text("Replacements moved after post replacements")]
-#text(" — ")#text("First line.")#linebreak()#text(" — ")#text("Second line.")
+#blocktitle[#"Replacements moved after post replacements"]
+#" — "#"First line."#linebreak()#" — "#"Second line."
 
-#blocktitle[#text("Paragraph boundaries")]
-#text(" — ")#text("alpha")
+#blocktitle[#"Paragraph boundaries"]
+#" — "#"alpha"
 
-#text("alpha")#text(" — ")
+#"alpha"#" — "
 
-#blocktitle[#text("Internal boundaries")]
-#text("alpha")#text(" — ")#text("beta")
+#blocktitle[#"Internal boundaries"]
+#"alpha"#" — "#"beta"
 
-#text("alpha")#text("—​")#text("beta")
+#"alpha"#"—​"#"beta"
 
-#text("alpha --beta")
+#"alpha --beta"
 
-#text("alpha-- beta")
+#"alpha-- beta"
 
-#blocktitle[#text("Formatting boundaries")]
-#strong[#text("-- alpha")]
+#blocktitle[#"Formatting boundaries"]
+#strong[#"-- alpha"]
 
-#strong[#text("alpha --")]
+#strong[#"alpha --"]
 
-#strong[#text("alpha")#text(" — ")#text("beta")]
+#strong[#"alpha"#" — "#"beta"]
 
-#text("lead --")#strong[#text("Bold")]
+#"lead --"#strong[#"Bold"]
 
-#strong[#text("Lead")]#text("-- tail")
+#strong[#"Lead"]#"-- tail"
 
-#text(" — ")#strong[#text("Bold")]
+#" — "#strong[#"Bold"]
 
-#strong[#text("Bold")]#text(" — ")
+#strong[#"Bold"]#" — "
 
-#emph[#text("-- italic")]#text(" ")#raw("-- monospace")#text(" ")#highlight[#text("-- highlight")]#text(" ")#text(fill: rgb("#bf0000"))[#text("-- role")]
+#emph[#"-- italic"]#" "#raw("-- monospace")#" "#highlight[#"-- highlight"]#" "#text(fill: rgb("#bf0000"))[#"-- role"]
 
-#blocktitle[#text("Multiple surrounding spaces")]
-#text("alpha ")#text(" — ")#text(" beta")
+#blocktitle[#"Multiple surrounding spaces"]
+#"alpha "#" — "#" beta"

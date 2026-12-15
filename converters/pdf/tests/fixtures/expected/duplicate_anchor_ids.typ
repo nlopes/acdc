@@ -1,7 +1,7 @@
 #set document(
   title: "Duplicate anchor IDs",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Duplicate anchor IDs]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Duplicate anchor IDs]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,11 +75,11 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Duplicate anchor IDs")]
+#text(size: 22pt, weight: "bold")[#"Duplicate anchor IDs"]
 ]
 #v(1em)
 
-#heading(outlined: false, bookmarked: false)[#text("Table of Contents")]
+#heading(outlined: false, bookmarked: false)[#"Table of Contents"]
 #let _acdc_toc_entry(target, depth, body) = context {
   link(
     target,
@@ -95,39 +95,39 @@
     ),
   )
 }
-#_acdc_toc_entry(<acdc-section-0>, 0, [#text("Later section")])
-#_acdc_toc_entry(<id-5f7265666572656e636573>, 0, [#text("References")])
+#_acdc_toc_entry(<acdc-section-0>, 0, [#"Later section"])
+#_acdc_toc_entry(<id-5f7265666572656e636573>, 0, [#"References"])
 #pagebreak()
 
 #metadata(none) <id-736861726564>
-#blocktitle[#text("Example 1. ")#text("First target")]
+#blocktitle[#"Example 1. "#"First target"]
 #examplebox[
-#text("First block content.")
+#"First block content."
 
 ]
 
 #pagebreak(weak: true)
 
-#heading(level: 1)[#text("Later section")] <acdc-section-0>
+#heading(level: 1)[#"Later section"] <acdc-section-0>
 
-#text("See ")#context link(query(<id-736861726564>).first().location())[#text("First target")]#text(".")
+#"See "#context link(query(<id-736861726564>).first().location())[#"First target"]#"."
 
-#text("First ")#metadata(none)<id-696e6c696e65>#text("anchor and second ")#text("anchor. See ")#context link(query(<id-696e6c696e65>).first().location())[#text("[inline]")]#text(".")
+#"First "#metadata(none)<id-696e6c696e65>#"anchor and second "#"anchor. See "#context link(query(<id-696e6c696e65>).first().location())[#"[inline]"]#"."
 
-#text("A ")#metadata(none)<id-666f726d6174746564>#strong[#text("first span")]#text(" and ")#strong[#text("second span")]#text(". See ")#context link(query(<id-666f726d6174746564>).first().location())[#text("[formatted]")]#text(".")
+#"A "#metadata(none)<id-666f726d6174746564>#strong[#"first span"]#" and "#strong[#"second span"]#". See "#context link(query(<id-666f726d6174746564>).first().location())[#"[formatted]"]#"."
 
 #metadata(none) <id-6e6f7465>
 #callout("note")[
-#text("A synthetic paragraph shares this anchor. See ")#context link(query(<id-6e6f7465>).first().location())[#text("[note]")]#text(".")
+#"A synthetic paragraph shares this anchor. See "#context link(query(<id-6e6f7465>).first().location())[#"[note]"]#"."
 
 ]
 
-#heading(level: 1)[#text("References")] <id-5f7265666572656e636573>
+#heading(level: 1)[#"References"] <id-5f7265666572656e636573>
 
 #[
 #set list(marker: box(baseline: -0.2em, rect(width: 0.24em, height: 0.24em, fill: rgb("#6b7280"))))
-  - #block(width: 100%)[#metadata(none)<id-626962>#link(<bibref-id-626962>)[#text("[bib]")]#text(" First entry.")]
-  - #block(width: 100%)[#link(<bibref-id-626962>)[#text("[bib]")]#text(" Second entry.")]
+  - #block(width: 100%)[#metadata(none)<id-626962>#link(<bibref-id-626962>)[#"[bib]"]#" First entry."]
+  - #block(width: 100%)[#link(<bibref-id-626962>)[#"[bib]"]#" Second entry."]
 ]
 
-#text("See ")#metadata(none) <bibref-id-626962>#context link(query(<id-626962>).first().location())[#text("[bib]")]#text(".")
+#"See "#metadata(none) <bibref-id-626962>#context link(query(<id-626962>).first().location())[#"[bib]"]#"."

@@ -1,7 +1,7 @@
 #set document(
   title: "Nested callout contexts",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Nested callout contexts]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Nested callout contexts]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,44 +75,44 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Nested callout contexts")]
+#text(size: 22pt, weight: "bold")[#"Nested callout contexts"]
 ]
 #v(1em)
 
 #raw(block: true, "outer (1) (2)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Outer first.")
+[#"(1)"], [#"Outer first."
 
 #raw(block: true, "inner (1)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Inner first.")
+[#"(1)"], [#"Inner first."
 
-  - #text("Inner bullet.")
+  - #"Inner bullet."
 
 ],
 )
 
 ],
-[#text("(2)")], [#text("Outer second.")],
+[#"(2)"], [#"Outer second."],
 )
 
-#heading(level: 1)[#text("Enclosed literal control")] <id-5f656e636c6f7365645f6c69746572616c5f636f6e74726f6c>
+#heading(level: 1)[#"Enclosed literal control"] <id-5f656e636c6f7365645f6c69746572616c5f636f6e74726f6c>
 
 #raw(block: true, "outer (1) (2)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Before compound block.")
+[#"(1)"], [#"Before compound block."
 
-  - #block(width: 100%)[#text("Ordinary enclosed bullet.")
+  - #block(width: 100%)[#"Ordinary enclosed bullet."
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Literal enclosed continuation.")],
+[#"(1)"], [#"Literal enclosed continuation."],
 )
 
   ]
 
 ],
-[#text("(2)")], [#text("After compound block.")],
+[#"(2)"], [#"After compound block."],
 )

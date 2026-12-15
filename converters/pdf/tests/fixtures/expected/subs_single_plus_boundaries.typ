@@ -1,7 +1,7 @@
 #set document(
   title: "single-plus-boundaries(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[single-plus-boundaries(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[single-plus-boundaries(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,73 +75,73 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("single-plus-boundaries(1)")]
+#text(size: 22pt, weight: "bold")[#"single-plus-boundaries(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("single-plus-boundaries - inspect constrained passthrough boundaries")
+#"single-plus-boundaries - inspect constrained passthrough boundaries"
 
-#heading(level: 1)[#text("Cases")] <id-5f6361736573>
+#heading(level: 1)[#"Cases"] <id-5f6361736573>
 
-#text("S01 A+café+B.")
+#"S01 A+café+B."
 
-#text("S02 + café +.")
+#"S02 + café +."
 
-#text("S03 ")#text("{word}")#text(".")
+#"S03 "#"{word}"#"."
 
-#text("S04 A+café")#text("B | + {word} + | +{word}")#text(".")
+#"S04 A+café"#"B | + {word} + | +{word}"#"."
 
-#text("S05 '")#text("{word}")#text("'.")
+#"S05 '"#"{word}"#"'."
 
-#text("S06 ")#raw("{word}")#text(".")
+#"S06 "#raw("{word}")#"."
 
-#text("S07 A`")#text("{word}")#text("`B.")
+#"S07 A`"#"{word}"#"`B."
 
-#text("S08 :+café+.")
+#"S08 :+café+."
 
-#text("S09 ;+café+.")
+#"S09 ;+café+."
 
-#text("S10 }")#text("{word}")#text(".")
+#"S10 }"#"{word}"#"."
 
-#text("S11 ")#text("{word}")#text("».")
+#"S11 "#"{word}"#"»."
 
-#text("S12 «")#text("{word}")#text(".")
+#"S12 «"#"{word}"#"."
 
-#text("S13 é+café+é.")
+#"S13 é+café+é."
 
-#text("S14 ")#text(" {word} ")#text(".")
+#"S14 "#" {word} "#"."
 
-#text("S15 ")#text("{word} + then +{word}")#text(".")
+#"S15 "#"{word} + then +{word}"#"."
 
-#text("S16 ")#text("{word} + then +{word}")#text(".")
+#"S16 "#"{word} + then +{word}"#"."
 
-#text("S17 ")#text("{word} + then +{word}")#text(".")
+#"S17 "#"{word} + then +{word}"#"."
 
-#text("S18 + café+.")
+#"S18 + café+."
 
-#text("S19")#linebreak()#text("café+.")
+#"S19"#linebreak()#"café+."
 
-#text("S20 +café+.")
+#"S20 +café+."
 
-#text("S21 A\\+café+B.")
+#"S21 A\\+café+B."
 
-#text("S22 ")#text("+before +{word}")#text(" after++.")
+#"S22 "#"+before +{word}"#" after++."
 
-#text("S23 ")#text("++before +{word}")#text(" after+++.")
+#"S23 "#"++before +{word}"#" after+++."
 
-#text("S24 ")#text("pass:[before ")#text("{word}")#text(" after]")#text(".")
+#"S24 "#"pass:[before "#"{word}"#" after]"#"."
 
-#text("S25 ")#text("pass:[before '")#text("{word}")#text("' after]")#text(".")
+#"S25 "#"pass:[before '"#"{word}"#"' after]"#"."
 
-#text("S26 '+café+' and +café+.")
+#"S26 '+café+' and +café+."
 
-#text("S27 A+{word}")#text("B | +{word}")#text(".")
+#"S27 A+{word}"#"B | +{word}"#"."
 
-#text("S28 ")#raw("{word}")#text(" and ")#raw("café")#text(".")
+#"S28 "#raw("{word}")#" and "#raw("café")#"."
 
-#text("S29 ")#raw("{word}")#text(" and ")#raw("café")#text(".")
+#"S29 "#raw("{word}")#" and "#raw("café")#"."
 
 #raw(block: true, "S30 '{word}'.")
 
@@ -149,14 +149,14 @@
 
 #raw(block: true, "S32 '{word}'.")
 
-#text("S33 é+café+.")
+#"S33 é+café+."
 
-#text("S34 +café+́e.")
+#"S34 +café+́e."
 
-#text("S35 '")#text("https://example.org[Site] ((Dormant term)) footnote:[Dormant note.]")#text("'.")
+#"S35 '"#"https://example.org[Site] ((Dormant term)) footnote:[Dormant note.]"#"'."
 
-#text("S36 A`")#text("footnote:[Dormant code note.]")#text("`B.")
+#"S36 A`"#"footnote:[Dormant code note.]"#"`B."
 
-#text("S37 '")#text("{word}")#text("' from an include.")
+#"S37 '"#"{word}"#"' from an include."
 
-#text("S38 A+café")#text("B | + {word} + | +{word}")#text(" from an include.")
+#"S38 A+café"#"B | + {word} + | +{word}"#" from an include."

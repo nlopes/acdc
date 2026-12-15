@@ -1,7 +1,7 @@
 #set document(
   title: "Link labels",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Link labels]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Link labels]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,7 +75,7 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Link labels")]
+#text(size: 22pt, weight: "bold")[#"Link labels"]
 ]
 #v(1em)
 
@@ -132,7 +132,7 @@
   show raw.line: line => index-anchors.at(line.number - 1, default: []) + code-links(line)
   raw(block: true, lang: "rust", "Outer [destination]\nlet a = Bold;\nNested\nIndex link\nTop other.xhtml\nID label\nexample.org/hidden <dev@example.org>")
 }
-#context link(query(<id-636f64652d6c696e6b>).first().location())[#text("[code-link]")]
+#context link(query(<id-636f64652d6c696e6b>).first().location())[#"[code-link]"]
 
 #{
   let index-anchors = (
@@ -216,13 +216,13 @@
   show raw.line: line => index-anchors.at(line.number - 1, default: []) + code-links(line)
   raw(block: true, lang: "rust", "￼")
 }
-#context link(query(<id-656d7074792d636f6465>).first().location())[#text("[empty-code]")]#text(" and ")#context link(query(<id-656d7074792d626c6f636b>).first().location())[#text("[empty-block]")]#text(".")
+#context link(query(<id-656d7074792d636f6465>).first().location())[#"[empty-code]"]#" and "#context link(query(<id-656d7074792d626c6f636b>).first().location())[#"[empty-block]"]#"."
 
-#heading(level: 1)[#text("Outer ")#context link(query(<id-64657374696e6174696f6e>).first().location())[#text("Destination")]] <id-6f75746572>
+#heading(level: 1)[#"Outer "#context link(query(<id-64657374696e6174696f6e>).first().location())[#"Destination"]] <id-6f75746572>
 
-#heading(level: 1)[#text("Destination")] <id-64657374696e6174696f6e>
+#heading(level: 1)[#"Destination"] <id-64657374696e6174696f6e>
 
-#heading(level: 1)[#text("Index")] <id-5f696e646578>
+#heading(level: 1)[#"Index"] <id-5f696e646578>
 
 #let _acdc_index_pages(targets, sequence) = context {
   let occurrences = targets
@@ -261,12 +261,12 @@
   }
 }
 #columns(2, gutter: 12pt)[
-#text(weight: "bold")[#text("H")]
+#text(weight: "bold")[#"H"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Hidden block")#_acdc_index_pages((<__indexterm-3>,), "term")]
 #par(hanging-indent: 1em)[#text("Hidden label")#_acdc_index_pages((<__indexterm-2>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("L")]
+#text(weight: "bold")[#"L"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("link:https://example.org/index[Index link]")#_acdc_index_pages((<__indexterm-1>,), "term")]
 ]

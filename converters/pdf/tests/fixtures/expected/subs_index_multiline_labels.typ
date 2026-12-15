@@ -1,7 +1,7 @@
 #set document(
   title: "Multiline index labels",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Multiline index labels]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Multiline index labels]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,15 +75,15 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Multiline index labels")]
+#text(size: 22pt, weight: "bold")[#"Multiline index labels"]
 ]
 #v(1em)
 
-#text(size: 1.25em)[#text("Flow ")#metadata(none)<__indexterm-1>#text("First Second")#text(" and ")#metadata(none)<__indexterm-2>#text("Macro Label")#text(".")]
+#text(size: 1.25em)[#"Flow "#metadata(none)<__indexterm-1>#"First Second"#" and "#metadata(none)<__indexterm-2>#"Macro Label"#"."]
 
-#text("Concealed ")#metadata(none)<__indexterm-3>#text(" and ")#metadata(none)<__indexterm-4>#text(".")
+#"Concealed "#metadata(none)<__indexterm-3>#" and "#metadata(none)<__indexterm-4>#"."
 
-#metadata(none)<__indexterm-5>#text("bold ")#strong[#text("First Second")]#text(" and ")#metadata(none)<__indexterm-6>#text("two spaces stay")#text(".")
+#metadata(none)<__indexterm-5>#"bold "#strong[#"First Second"]#" and "#metadata(none)<__indexterm-6>#"two spaces stay"#"."
 
 #{
   let index-anchors = (
@@ -93,7 +93,7 @@
   show raw.line: line => index-anchors.at(line.number - 1, default: []) + line
   raw(block: true, "  prefix    Code Label  suffix\nnext    Macro Code line")
 }
-#heading(level: 1)[#text("Index")] <id-5f696e646578>
+#heading(level: 1)[#"Index"] <id-5f696e646578>
 
 #let _acdc_index_pages(targets, sequence) = context {
   let occurrences = targets
@@ -132,34 +132,34 @@
   }
 }
 #columns(2, gutter: 12pt)[
-#text(weight: "bold")[#text("A")]
+#text(weight: "bold")[#"A"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Alias Term") (see #text("Target Term"))]
 #v(0.75em)
-#text(weight: "bold")[#text("B")]
+#text(weight: "bold")[#"B"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("bold ")#strong[#text("First Second")]#_acdc_index_pages((<__indexterm-5>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("C")]
+#text(weight: "bold")[#"C"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Code Label")#_acdc_index_pages((<__indexterm-7>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("F")]
+#text(weight: "bold")[#"F"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("First Second")#_acdc_index_pages((<__indexterm-1>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("M")]
+#text(weight: "bold")[#"M"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Macro Code")#_acdc_index_pages((<__indexterm-8>,), "term")]
 #par(hanging-indent: 1em)[#text("Macro Label")#_acdc_index_pages((<__indexterm-2>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("P")]
+#text(weight: "bold")[#"P"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Primary Term")]
 #pad(left: 1 * 1.25em)[#par(hanging-indent: 1em)[#text("Secondary Term")]]
 #pad(left: 2 * 1.25em)[#par(hanging-indent: 1em)[#text("Tertiary Term")#_acdc_index_pages((<__indexterm-3>,), "term")]]
 #v(0.75em)
-#text(weight: "bold")[#text("T")]
+#text(weight: "bold")[#"T"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("two spaces stay")#_acdc_index_pages((<__indexterm-6>,), "term")]
 ]

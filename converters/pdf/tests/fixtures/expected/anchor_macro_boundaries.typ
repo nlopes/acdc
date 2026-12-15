@@ -1,7 +1,7 @@
 #set document(
   title: "Anchor macros",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Anchor macros]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Anchor macros]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,44 +75,44 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Anchor macros")]
+#text(size: 22pt, weight: "bold")[#"Anchor macros"]
 ]
 #v(1em)
 
-#metadata(none)<id-636166c3a9>#text("Unicode. ")#metadata(none)<id-e69db1e4baac>#text("More Unicode.")
+#metadata(none)<id-636166c3a9>#"Unicode. "#metadata(none)<id-e69db1e4baac>#"More Unicode."
 
-#metadata(none)<id-63616665cc81>#text("Combining mark. ")#metadata(none)<id-61e280bf62>#text("Connector punctuation.")
+#metadata(none)<id-63616665cc81>#"Combining mark. "#metadata(none)<id-61e280bf62>#"Connector punctuation."
 
-#metadata(none)<id-3a636f6c6f6e>#metadata(none)<id-5f756e646572>#metadata(none)<id-612d622e633a64>#text("Targets.")
+#metadata(none)<id-3a636f6c6f6e>#metadata(none)<id-5f756e646572>#metadata(none)<id-612d622e633a64>#"Targets."
 
-#text("before")#metadata(none)<id-6a6f696e6564>#text("after.")
+#"before"#metadata(none)<id-6a6f696e6564>#"after."
 
-#text("Before")#metadata(none)<id-73686f727468616e64>#text("after.")
+#"Before"#metadata(none)<id-73686f727468616e64>#"after."
 
-#metadata(none)<id-636f6d6d61>#metadata(none)<id-71756f746564>#metadata(none)<id-657175616c73>#text("Labels are text.")
+#metadata(none)<id-636f6d6d61>#metadata(none)<id-71756f746564>#metadata(none)<id-657175616c73>#"Labels are text."
 
-#metadata(none)<id-627261636b6574>#metadata(none)<id-6f70656e>#text("Bracket labels.")
+#metadata(none)<id-627261636b6574>#metadata(none)<id-6f70656e>#"Bracket labels."
 
-#text("See ")#context link(query(<id-636166c3a9>).first().location())[#text("Cafe")]#text(", ")#context link(query(<id-e69db1e4baac>).first().location())[#text("Tokyo")]#text(", ")#context link(query(<id-63616665cc81>).first().location())[#text("Decomposed")]#text(", ")#context link(query(<id-61e280bf62>).first().location())[#text("Connector")]#text(", ")#context link(query(<id-3a636f6c6f6e>).first().location())[#text("Colon")]#text(", ")#context link(query(<id-5f756e646572>).first().location())[#text("Underscore")]#text(", ")#context link(query(<id-612d622e633a64>).first().location())[#text("Punctuation")]#text(", ")#context link(query(<id-6a6f696e6564>).first().location())[#text("Joined")]#text(", ")#context link(query(<id-636f6d6d61>).first().location())[#text("Plain, label")]#text(", ")#context link(query(<id-71756f746564>).first().location())[#text("\"Quoted\"")]#text(", ")#context link(query(<id-657175616c73>).first().location())[#text("reftext=Literal,role=red")]#text(", ")#context link(query(<id-627261636b6574>).first().location())[#text("Close ] label")]#text(", ")#context link(query(<id-6f70656e>).first().location())[#text("Open [ bracket")]#text(".")
+#"See "#context link(query(<id-636166c3a9>).first().location())[#"Cafe"]#", "#context link(query(<id-e69db1e4baac>).first().location())[#"Tokyo"]#", "#context link(query(<id-63616665cc81>).first().location())[#"Decomposed"]#", "#context link(query(<id-61e280bf62>).first().location())[#"Connector"]#", "#context link(query(<id-3a636f6c6f6e>).first().location())[#"Colon"]#", "#context link(query(<id-5f756e646572>).first().location())[#"Underscore"]#", "#context link(query(<id-612d622e633a64>).first().location())[#"Punctuation"]#", "#context link(query(<id-6a6f696e6564>).first().location())[#"Joined"]#", "#context link(query(<id-636f6d6d61>).first().location())[#"Plain, label"]#", "#context link(query(<id-71756f746564>).first().location())[#"\"Quoted\""]#", "#context link(query(<id-657175616c73>).first().location())[#"reftext=Literal,role=red"]#", "#context link(query(<id-627261636b6574>).first().location())[#"Close ] label"]#", "#context link(query(<id-6f70656e>).first().location())[#"Open [ bracket"]#"."
 
-#text("anchor:escaped[Escaped]")#text(" \\")#text("anchor:twice[Twice]")#text(" \\anchor:1bad[Invalid].")
+#"anchor:escaped[Escaped]"#" \\"#"anchor:twice[Twice]"#" \\anchor:1bad[Invalid]."
 
-#text("anchor:[] anchor:1bad[Digit] anchor:bad/id[Slash] anchor:bad id[Space] anchor:bad@id[At] anchor:bad%id[Percent] anchor:bad,id[Comma] anchor:bad#id[Hash]")
+#"anchor:[] anchor:1bad[Digit] anchor:bad/id[Slash] anchor:bad id[Space] anchor:bad@id[At] anchor:bad%id[Percent] anchor:bad,id[Comma] anchor:bad#id[Hash]"
 
-#text("anchor:unfinished[Unclosed")
+#"anchor:unfinished[Unclosed"
 
-#text("anchor:wrapped[Two lines]End.")
+#"anchor:wrapped[Two lines]End."
 
-#text("anchor:single[Single]")#text(" ")#text("anchor:double[Double]")#text(" ")#text("anchor:raw[Raw")#text("]")
+#"anchor:single[Single]"#" "#"anchor:double[Double]"#" "#"anchor:raw[Raw"#"]"
 
 #raw(block: true, "anchor:code[Code]Literal.")
 
 #raw(block: true, "anchor:indented[Indented]Literal.")
 
-#metadata(none)<id-746f706963f09f9a80>#text("Symbol in an ID. ")#metadata(none)<id-61c2b762>#text("Punctuation in an ID.")
+#metadata(none)<id-746f706963f09f9a80>#"Symbol in an ID. "#metadata(none)<id-61c2b762>#"Punctuation in an ID."
 
-#metadata(none)<id-61e2808d62>#text("Join control in an ID.")
+#metadata(none)<id-61e2808d62>#"Join control in an ID."
 
-#text("See ")#context link(query(<id-746f706963f09f9a80>).first().location())[#text("Rocket")]#text(", ")#context link(query(<id-61c2b762>).first().location())[#text("Middle dot")]#text(", and ")#context link(query(<id-61e2808d62>).first().location())[#text("Joiner")]#text(".")
+#"See "#context link(query(<id-746f706963f09f9a80>).first().location())[#"Rocket"]#", "#context link(query(<id-61c2b762>).first().location())[#"Middle dot"]#", and "#context link(query(<id-61e2808d62>).first().location())[#"Joiner"]#"."
 
-#text("anchor:🚀bad[Symbol start] anchor:bad id[Nonbreaking space]Remain literal.")
+#"anchor:🚀bad[Symbol start] anchor:bad id[Nonbreaking space]Remain literal."

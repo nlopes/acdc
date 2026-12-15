@@ -1,7 +1,7 @@
 #set document(
   title: "link-formatting-subs(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[link-formatting-subs(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[link-formatting-subs(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,15 +75,15 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("link-formatting-subs(1)")]
+#text(size: 22pt, weight: "bold")[#"link-formatting-subs(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("link-formatting-subs - control formatting at link boundaries")
+#"link-formatting-subs - control formatting at link boundaries"
 
-#heading(level: 1)[#text("Description")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
 #{
   let index-anchors = (
@@ -115,7 +115,7 @@
   let links = (
     ((4, 11, body => [#strong[#body]]), (11, 18, body => [#strong[#link("https://outer.example", body)]]), (18, 23, body => [#strong[#strong[#link("https://outer.example", body)]]]), (23, 28, body => [#strong[#strong[#link("mailto:inner@example.org", body)]]]), (28, 33, body => [#strong[#strong[#link("https://outer.example", body)]]]), (33, 39, body => [#strong[#link("https://outer.example", body)]]), (39, 43, body => [#strong[#body]]), ),
     ((4, 11, body => [#emph[#body]]), (11, 17, body => [#emph[#emph[#link("https://example.org/italic", body)]]]), (17, 23, body => [#emph[#link("https://example.org/italic", body)]]), (23, 27, body => [#emph[#body]]), ),
-    ((4, 11, body => [#strong[#body]]), (11, 16, body => [#strong[#strong[#link("https://example.org/note", body)]]]), (16, 19, body => [#strong[#strong[#[#counter(footnote).update(0)#footnote[#text("Code note.")]<id-666f6f746e6f74653a636f6465>]]]]), (19, 29, body => [#strong[#strong[#link("https://example.org/note", body)]]]), (29, 35, body => [#strong[#link("https://example.org/note", body)]]), (35, 39, body => [#strong[#body]]), ),
+    ((4, 11, body => [#strong[#body]]), (11, 16, body => [#strong[#strong[#link("https://example.org/note", body)]]]), (16, 19, body => [#strong[#strong[#[#counter(footnote).update(0)#footnote[#"Code note."]<id-666f6f746e6f74653a636f6465>]]]]), (19, 29, body => [#strong[#strong[#link("https://example.org/note", body)]]]), (29, 35, body => [#strong[#link("https://example.org/note", body)]]), (35, 39, body => [#strong[#body]]), ),
   )
   let code-links(line) = {
     let start = 0
@@ -206,19 +206,19 @@
   show raw.line: line => code-links(line)
   raw(block: true, "S05 *Before *Literal* after end*.")
 }
-#text("S06 *Before https://example.org/none[*Literal* after] end*.")
+#"S06 *Before https://example.org/none[*Literal* after] end*."
 
-#text("S07 ")#strong[#text("Before https://example.org/only-quotes[*Literal")]#text(" after] end*.")
+#"S07 "#strong[#"Before https://example.org/only-quotes[*Literal"]#" after] end*."
 
-#text("S08 ")#strong[#text("Before ")#link("https://example.org/reordered")[#strong[#text("Bold")]#text(" after")]#text(" end")]#text(".")
+#"S08 "#strong[#"Before "#link("https://example.org/reordered")[#strong[#"Bold"]#" after"]#" end"]#"."
 
-#text("S09 ")#strong[#text("Before ")#link("https://example.org/pass")[#text("https://example.org/pass")]#text("[*Bold")]#text(" after")#text(" end*].")
+#"S09 "#strong[#"Before "#link("https://example.org/pass")[#"https://example.org/pass"]#"[*Bold"]#" after"#" end*]."
 
-#text("S10 ")#strong[#text("Before ")#link("https://example.org/profile")[#strong[#text("Bold")]#text(" after")]#text(" end")]#text(".")
+#"S10 "#strong[#"Before "#link("https://example.org/profile")[#strong[#"Bold"]#" after"]#" end"]#"."
 
-#text("After ")#strong[#text("normal")]#text(" text and ")#footnote(<id-666f6f746e6f74653a636f6465>)#text(".")
+#"After "#strong[#"normal"]#" text and "#footnote(<id-666f6f746e6f74653a636f6465>)#"."
 
-#heading(level: 1)[#text("Index")] <id-5f696e646578>
+#heading(level: 1)[#"Index"] <id-5f696e646578>
 
 #let _acdc_index_pages(targets, sequence) = context {
   let occurrences = targets
@@ -257,7 +257,7 @@
   }
 }
 #columns(2, gutter: 12pt)[
-#text(weight: "bold")[#text("C")]
+#text(weight: "bold")[#"C"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Code term")#_acdc_index_pages((<__indexterm-1>,), "term")]
 ]

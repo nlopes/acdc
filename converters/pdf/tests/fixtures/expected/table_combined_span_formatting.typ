@@ -1,7 +1,7 @@
 #set document(
   title: "Combined table span formatting",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Combined table span formatting]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Combined table span formatting]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -70,86 +70,91 @@
   text(weight: 700, body)
 }
 
+#let _acdc_table_color = rgb("#dddddd")
+#let _acdc_border = 0.5pt + _acdc_table_color
+#let _acdc_divider = 1.25pt + _acdc_table_color
+#let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
+#let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Combined table span formatting")]
+#text(size: 22pt, weight: "bold")[#"Combined table span formatting"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Column defaults")] <id-5f636f6c756d6e5f64656661756c7473>
+#heading(level: 1)[#"Column defaults"] <id-5f636f6c756d6e5f64656661756c7473>
 
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 1. ")#text("Defaults follow source cells")]
+#blocktitle[#"Table 1. "#"Defaults follow source cells"]
 ]
-#table(columns: (1fr, 1fr, 1fr), align: (right + bottom, left + top, center + horizon), stroke: none, table.cell(x: 0, y: 0, colspan: 2, rowspan: 2, align: center + horizon, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#tableemphasis[#text("Combined ")#strong[#text("bold")]#text(" Ada")
+#table(columns: (1fr, 1fr, 1fr), align: (right + bottom, left + top, center + horizon), stroke: none, table.cell(x: 0, y: 0, colspan: 2, rowspan: 2, align: center + horizon, stroke: _acdc_border)[#tableemphasis[#"Combined "#strong[#"bold"]#" Ada"
 
-]], table.cell(x: 2, y: 0, align: left + top, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#tableemphasis[#text("First companion ")#strong[#text("bold")]#text(" Ada")
+]], table.cell(x: 2, y: 0, align: left + top, stroke: _acdc_border)[#tableemphasis[#"First companion "#strong[#"bold"]#" Ada"
 
-]], table.cell(x: 2, y: 1, align: right + bottom, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#tablestrong[#text("Second companion ")#emph[#text("italic")]#text(" Ada")
+]], table.cell(x: 2, y: 1, align: right + bottom, stroke: _acdc_border)[#tablestrong[#"Second companion "#emph[#"italic"]#" Ada"
 
-]], table.cell(x: 0, y: 2, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#tablestrong[#text("First ")#strong[#text("bold")]
+]], table.cell(x: 0, y: 2, stroke: _acdc_border)[#tablestrong[#"First "#strong[#"bold"]
 
-]], table.cell(x: 1, y: 2, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#tableemphasis[#text("Second ")#strong[#text("bold")]
+]], table.cell(x: 1, y: 2, stroke: _acdc_border)[#tableemphasis[#"Second "#strong[#"bold"]
 
-]], table.cell(x: 2, y: 2, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#tableheader[#text("Third ")#emph[#text("italic")]
+]], table.cell(x: 2, y: 2, stroke: _acdc_border)[#tableheader[#"Third "#emph[#"italic"]
 
 ]])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("Table 2. ")#text("Duplicates use each column")]
+#blocktitle[#"Table 2. "#"Duplicates use each column"]
 ]
-#table(columns: (1fr, 1fr, 1fr), align: (right + bottom, left + top, center + horizon), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#tablestrong[#text("Repeated ")#strong[#text("bold")]#text(" Ada")
+#table(columns: (1fr, 1fr, 1fr), align: (right + bottom, left + top, center + horizon), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#tablestrong[#"Repeated "#strong[#"bold"]#" Ada"
 
-]], table.cell(x: 1, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#tableemphasis[#text("Repeated ")#strong[#text("bold")]#text(" Ada")
+]], table.cell(x: 1, y: 0, stroke: _acdc_border)[#tableemphasis[#"Repeated "#strong[#"bold"]#" Ada"
 
-]], table.cell(x: 2, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#tableheader[#text("Repeated ")#strong[#text("bold")]#text(" Ada")
+]], table.cell(x: 2, y: 0, stroke: _acdc_border)[#tableheader[#"Repeated "#strong[#"bold"]#" Ada"
 
 ]])
 
-#heading(level: 1)[#text("Explicit span formats")] <id-5f6578706c696369745f7370616e5f666f726d617473>
+#heading(level: 1)[#"Explicit span formats"] <id-5f6578706c696369745f7370616e5f666f726d617473>
 
-#table(columns: (1fr, 1fr, 1fr), align: (left + top, left + top, left + top), stroke: none, table.cell(x: 0, y: 0, colspan: 2, rowspan: 2, align: left + top, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#tablestrong[#text("Strong ")#emph[#text("italic")]
+#table(columns: (1fr, 1fr, 1fr), align: (left + top, left + top, left + top), stroke: none, table.cell(x: 0, y: 0, colspan: 2, rowspan: 2, align: left + top, stroke: _acdc_border)[#tablestrong[#"Strong "#emph[#"italic"]
 
-]], table.cell(x: 2, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Beside strong")
+]], table.cell(x: 2, y: 0, stroke: _acdc_border)[#"Beside strong"
 
-], table.cell(x: 2, y: 1, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Below strong")
+], table.cell(x: 2, y: 1, stroke: _acdc_border)[#"Below strong"
 
-], table.cell(x: 0, y: 2, colspan: 2, rowspan: 2, align: center + horizon, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#tableemphasis[#text("Emphasis ")#strong[#text("bold")]
+], table.cell(x: 0, y: 2, colspan: 2, rowspan: 2, align: center + horizon, stroke: _acdc_border)[#tableemphasis[#"Emphasis "#strong[#"bold"]
 
-]], table.cell(x: 2, y: 2, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Beside emphasis")
+]], table.cell(x: 2, y: 2, stroke: _acdc_border)[#"Beside emphasis"
 
-], table.cell(x: 2, y: 3, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Below emphasis")
+], table.cell(x: 2, y: 3, stroke: _acdc_border)[#"Below emphasis"
 
-], table.cell(x: 0, y: 4, colspan: 2, rowspan: 2, align: right + bottom, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#tableheader[#text("Header ")#emph[#text("italic")]
+], table.cell(x: 0, y: 4, colspan: 2, rowspan: 2, align: right + bottom, stroke: _acdc_border)[#tableheader[#"Header "#emph[#"italic"]
 
-]], table.cell(x: 2, y: 4, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Beside header")
+]], table.cell(x: 2, y: 4, stroke: _acdc_border)[#"Beside header"
 
-], table.cell(x: 2, y: 5, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Below header")
+], table.cell(x: 2, y: 5, stroke: _acdc_border)[#"Below header"
 
-], table.cell(x: 0, y: 6, colspan: 2, rowspan: 2, align: center + top, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#raw(block: false, "Literal *bold* {span-name}")], table.cell(x: 2, y: 6, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Beside literal")
+], table.cell(x: 0, y: 6, colspan: 2, rowspan: 2, align: center + top, stroke: _acdc_border)[#raw(block: false, "Literal *bold* {span-name}")], table.cell(x: 2, y: 6, stroke: _acdc_border)[#"Beside literal"
 
-], table.cell(x: 2, y: 7, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Below literal")
+], table.cell(x: 2, y: 7, stroke: _acdc_border)[#"Below literal"
 
-], table.cell(x: 0, y: 8, colspan: 2, rowspan: 2, align: right + horizon, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#tablemonospace[#text("Monospace ")#strong[#text("bold")]#text(" Ada")
+], table.cell(x: 0, y: 8, colspan: 2, rowspan: 2, align: right + horizon, stroke: _acdc_border)[#tablemonospace[#"Monospace "#strong[#"bold"]#" Ada"
 
-]], table.cell(x: 2, y: 8, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Beside monospace")
+]], table.cell(x: 2, y: 8, stroke: _acdc_border)[#"Beside monospace"
 
-], table.cell(x: 2, y: 9, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Below monospace")
+], table.cell(x: 2, y: 9, stroke: _acdc_border)[#"Below monospace"
 
 ])
 
-#heading(level: 1)[#text("AsciiDoc span")] <id-5f6173636969646f635f7370616e>
+#heading(level: 1)[#"AsciiDoc span"] <id-5f6173636969646f635f7370616e>
 
-#table(columns: (1fr, 1fr, 1fr), align: (left + top, left + top, left + top), stroke: none, table.cell(x: 0, y: 0, colspan: 2, rowspan: 2, align: left + bottom, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Paragraph in a combined cell.")
+#table(columns: (1fr, 1fr, 1fr), align: (left + top, left + top, left + top), stroke: none, table.cell(x: 0, y: 0, colspan: 2, rowspan: 2, align: left + bottom, stroke: _acdc_border)[#"Paragraph in a combined cell."
 
-  - #text("Nested item one")
-  - #text("Nested item two")
+  - #"Nested item one"
+  - #"Nested item two"
 
-], table.cell(x: 2, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Beside AsciiDoc")
+], table.cell(x: 2, y: 0, stroke: _acdc_border)[#"Beside AsciiDoc"
 
-], table.cell(x: 2, y: 1, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Below AsciiDoc")
+], table.cell(x: 2, y: 1, stroke: _acdc_border)[#"Below AsciiDoc"
 
 ])

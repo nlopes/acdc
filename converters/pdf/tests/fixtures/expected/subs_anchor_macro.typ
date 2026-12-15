@@ -1,7 +1,7 @@
 #set document(
   title: "Anchor macros",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Anchor macros]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Anchor macros]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,21 +75,21 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Anchor macros")]
+#text(size: 22pt, weight: "bold")[#"Anchor macros"]
 ]
 #v(1em)
 
-#metadata(none)<id-657870616e646564>#text("Early attributes.")
+#metadata(none)<id-657870616e646564>#"Early attributes."
 
-#text("anchor:expanded[Expanded label]Late ID. ")#metadata(none)<id-6c6174652d6c6162656c>#text("Late label.")
+#"anchor:expanded[Expanded label]Late ID. "#metadata(none)<id-6c6174652d6c6162656c>#"Late label."
 
-#metadata(none)<id-6c6174652d627261636b6574>#text("Late delimiter.")
+#metadata(none)<id-6c6174652d627261636b6574>#"Late delimiter."
 
-#metadata(none)<id-6c6174652d71756f746573>#text("Late quotes.")
+#metadata(none)<id-6c6174652d71756f746573>#"Late quotes."
 
-#text("anchor:disabled[Disabled]Literal. \\anchor:escaped-disabled[Escaped]Literal.")
+#"anchor:disabled[Disabled]Literal. \\anchor:escaped-disabled[Escaped]Literal."
 
-#text("anchor:none[None]Literal.")
+#"anchor:none[None]Literal."
 
 #{
   // Slice highlighted text without discarding its syntax styles.
@@ -284,4 +284,4 @@
   show raw.line: line => code-links(line)
   raw(block: true, "￼")
 }
-#text("See ")#context link(query(<id-656d7074792d636f6465>).first().location())[#text("Empty code")]#text(", ")#context link(query(<id-6c6174652d627261636b6574>).first().location())[#text("Before]after")]#text(", ")#context link(query(<id-657870616e646564>).first().location())[#text("Expanded label")]#text(", ")#context link(query(<id-6c6174652d6c6162656c>).first().location())[#text("Expanded label")]#text(", ")#context link(query(<id-6c6174652d71756f746573>).first().location())[#strong[#text("Bold")]#text(" label")]#text(", ")#context link(query(<id-636f6465>).first().location())[#text("Code label")]#text(", ")#context link(query(<id-73686f7274>).first().location())[#text("Short label")]#text(", ")#context link(query(<id-636f64652d6f6e6c79>).first().location())[#text("Code only")]#text(", ")#context link(query(<id-6c69746572616c>).first().location())[#text("Literal label")]#text(", ")#context link(query(<id-7374796c6564>).first().location())[#text("Styled label")]#text(", and ")#context link(query(<id-7374796c65642d6c69746572616c>).first().location())[#text("Styled literal")]#text(".")
+#"See "#context link(query(<id-656d7074792d636f6465>).first().location())[#"Empty code"]#", "#context link(query(<id-6c6174652d627261636b6574>).first().location())[#"Before]after"]#", "#context link(query(<id-657870616e646564>).first().location())[#"Expanded label"]#", "#context link(query(<id-6c6174652d6c6162656c>).first().location())[#"Expanded label"]#", "#context link(query(<id-6c6174652d71756f746573>).first().location())[#strong[#"Bold"]#" label"]#", "#context link(query(<id-636f6465>).first().location())[#"Code label"]#", "#context link(query(<id-73686f7274>).first().location())[#"Short label"]#", "#context link(query(<id-636f64652d6f6e6c79>).first().location())[#"Code only"]#", "#context link(query(<id-6c69746572616c>).first().location())[#"Literal label"]#", "#context link(query(<id-7374796c6564>).first().location())[#"Styled label"]#", and "#context link(query(<id-7374796c65642d6c69746572616c>).first().location())[#"Styled literal"]#"."

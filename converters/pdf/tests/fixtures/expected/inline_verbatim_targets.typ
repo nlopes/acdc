@@ -1,7 +1,7 @@
 #set document(
   title: "verbatim-targets(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[verbatim-targets(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[verbatim-targets(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -70,67 +70,72 @@
   text(weight: 700, body)
 }
 
+#let _acdc_table_color = rgb("#dddddd")
+#let _acdc_border = 0.5pt + _acdc_table_color
+#let _acdc_divider = 1.25pt + _acdc_table_color
+#let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
+#let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("verbatim-targets(1)")]
+#text(size: 22pt, weight: "bold")[#"verbatim-targets(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("verbatim-targets - targets inside inline monospace text")
+#"verbatim-targets - targets inside inline monospace text"
 
-#heading(level: 1)[#text("Description")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
-#text("P01 ")#raw("x")#metadata(none)<id-6d6964646c65>#raw("y")#text(".")
+#"P01 "#raw("x")#metadata(none)<id-6d6964646c65>#raw("y")#"."
 
-#text("P02 ")#metadata(none)<id-7374617274>#raw("Start")#text(".")
+#"P02 "#metadata(none)<id-7374617274>#raw("Start")#"."
 
-#text("P03 ")#raw("End")#metadata(none)<id-656e64>#raw("")#text(".")
+#"P03 "#raw("End")#metadata(none)<id-656e64>#raw("")#"."
 
-#text("P04 ")#metadata(none)<id-6669727374>#metadata(none)<id-7365636f6e64>#raw("Adjacent")#text(".")
+#"P04 "#metadata(none)<id-6669727374>#metadata(none)<id-7365636f6e64>#raw("Adjacent")#"."
 
-#text("P05 ")#raw("x ")#metadata(none)<id-6265666f72652d7370616365>#raw("y")#text(".")
+#"P05 "#raw("x ")#metadata(none)<id-6265666f72652d7370616365>#raw("y")#"."
 
-#text("P06 ")#raw("x")#metadata(none)<id-61667465722d7370616365>#raw(" y")#text(".")
+#"P06 "#raw("x")#metadata(none)<id-61667465722d7370616365>#raw(" y")#"."
 
-#text("P07 ")#raw("x ")#metadata(none)<id-626f74682d737061636573>#raw("y")#text(".")
+#"P07 "#raw("x ")#metadata(none)<id-626f74682d737061636573>#raw("y")#"."
 
-#text("P08 ")#raw("café")#metadata(none)<id-756e69636f6465>#raw("fin")#text(".")
+#"P08 "#raw("café")#metadata(none)<id-756e69636f6465>#raw("fin")#"."
 
-#text("P09 ")#raw("x")#metadata(none)<id-73686f727468616e64>#raw("y")#text(".")
+#"P09 "#raw("x")#metadata(none)<id-73686f727468616e64>#raw("y")#"."
 
-#text("P10 ")#metadata(none)<id-656d707479>#raw("")#text(".")
+#"P10 "#metadata(none)<id-656d707479>#raw("")#"."
 
-#text("P11 ")#raw("Before ")#metadata(none)<id-6e65737465642d7370616e>#strong[#raw("Nested")]#raw(" after")#text(".")
+#"P11 "#raw("Before ")#metadata(none)<id-6e65737465642d7370616e>#strong[#raw("Nested")]#raw(" after")#"."
 
-#text("P12 ")#raw("Before ")#metadata(none)<id-656d7074792d7370616e>#raw("after")#text(".")
+#"P12 "#raw("Before ")#metadata(none)<id-656d7074792d7370616e>#raw("after")#"."
 
-#text("P13 ")#metadata(none)<id-6c696e6b2d6964>#link("https://example.org")[#raw("Label")]#raw("")#text(".")
+#"P13 "#metadata(none)<id-6c696e6b2d6964>#link("https://example.org")[#raw("Label")]#raw("")#"."
 
-#text("P14 ")#link("https://example.org")[#raw("Before ")]#metadata(none)<id-6c6162656c2d746172676574>#link("https://example.org")[#raw("after")]#raw("")#text(".")
+#"P14 "#link("https://example.org")[#raw("Before ")]#metadata(none)<id-6c6162656c2d746172676574>#link("https://example.org")[#raw("after")]#raw("")#"."
 
-#text("P15 ")#raw("x")#metadata(none)<id-6174747269627574652d746172676574>#raw("y")#text(".")
+#"P15 "#raw("x")#metadata(none)<id-6174747269627574652d746172676574>#raw("y")#"."
 
-#text("P16 ")#raw("First ")#metadata(none)<id-77726170706564>#raw("second")#text(".")
+#"P16 "#raw("First ")#metadata(none)<id-77726170706564>#raw("second")#"."
 
-  - #text("P17 ")#raw("x")#metadata(none)<id-6c6973742d746172676574>#raw("y")#text(".")
+  - #"P17 "#raw("x")#metadata(none)<id-6c6973742d746172676574>#raw("y")#"."
 
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("P18 ")#raw("x")#metadata(none)<id-63656c6c2d746172676574>#raw("y")#text(".")
+#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"P18 "#raw("x")#metadata(none)<id-63656c6c2d746172676574>#raw("y")#"."
 
 ])
 
-#text("P19 ")#raw("anchor:escaped[]")#text(" and ")#raw("anchor:raw[]")#text(".")
+#"P19 "#raw("anchor:escaped[]")#" and "#raw("anchor:raw[]")#"."
 
-#text("P20 ")#metadata(none)<id-6f757465722d7370616e>#raw("x")#metadata(none)<id-696e6e65722d746172676574>#raw("y")#text(".")
+#"P20 "#metadata(none)<id-6f757465722d7370616e>#raw("x")#metadata(none)<id-696e6e65722d746172676574>#raw("y")#"."
 
-#text("P21 ")#raw(". # <tag> {text} \\path ©")#text(".")
+#"P21 "#raw(". # <tag> {text} \\path ©")#"."
 
-#text("P22 ")#metadata(none)<id-6974616c6963>#emph[#raw("Italic")]#raw(" ")#metadata(none)<id-6e65737465642d6d6f6e6f>#raw("Mono ")#metadata(none)<id-6d61726b>#raw("Marked ")#metadata(none)<id-7375706572>#super[#raw("Sup")]#raw(" ")#metadata(none)<id-737562>#sub[#raw("Sub")]#raw(" ")#metadata(none)<id-646f75626c65>#raw("“Double” ")#metadata(none)<id-73696e676c65>#raw("‘Single’")#text(".")
+#"P22 "#metadata(none)<id-6974616c6963>#emph[#raw("Italic")]#raw(" ")#metadata(none)<id-6e65737465642d6d6f6e6f>#raw("Mono ")#metadata(none)<id-6d61726b>#raw("Marked ")#metadata(none)<id-7375706572>#super[#raw("Sup")]#raw(" ")#metadata(none)<id-737562>#sub[#raw("Sub")]#raw(" ")#metadata(none)<id-646f75626c65>#raw("“Double” ")#metadata(none)<id-73696e676c65>#raw("‘Single’")#"."
 
 #pagebreak(weak: true)
 
-#text("See ")#context link(query(<id-6d6964646c65>).first().location())[#text("Middle")]#text(", ")#context link(query(<id-7374617274>).first().location())[#text("Start")]#text(", ")#context link(query(<id-656e64>).first().location())[#text("End")]#text(", ")#context link(query(<id-6669727374>).first().location())[#text("First")]#text(", ")#context link(query(<id-7365636f6e64>).first().location())[#text("Second")]#text(", ")#context link(query(<id-6265666f72652d7370616365>).first().location())[#text("Before")]#text(", ")#context link(query(<id-61667465722d7370616365>).first().location())[#text("After")]#text(", ")#context link(query(<id-626f74682d737061636573>).first().location())[#text("Both")]#text(", ")#context link(query(<id-756e69636f6465>).first().location())[#text("Unicode")]#text(", ")#context link(query(<id-73686f727468616e64>).first().location())[#text("Short")]#text(", ")#context link(query(<id-656d707479>).first().location())[#text("Empty")]#text(", ")#context link(query(<id-6e65737465642d7370616e>).first().location())[#text("Nested")]#text(", ")#context link(query(<id-656d7074792d7370616e>).first().location())[#text("Empty span")]#text(", ")#context link(query(<id-6c696e6b2d6964>).first().location())[#text("Link ID")]#text(", ")#context link(query(<id-6c6162656c2d746172676574>).first().location())[#text("Label")]#text(", ")#context link(query(<id-6174747269627574652d746172676574>).first().location())[#text("Attribute")]#text(", ")#context link(query(<id-77726170706564>).first().location())[#text("Wrapped")]#text(", ")#context link(query(<id-6c6973742d746172676574>).first().location())[#text("List")]#text(", ")#context link(query(<id-63656c6c2d746172676574>).first().location())[#text("Cell")]#text(", ")#context link(query(<id-6f757465722d7370616e>).first().location())[#text("Outer")]#text(", ")#context link(query(<id-696e6e65722d746172676574>).first().location())[#text("Inner")]#text(", ")#context link(query(<id-6974616c6963>).first().location())[#text("Italic")]#text(", ")#context link(query(<id-6e65737465642d6d6f6e6f>).first().location())[#text("Mono")]#text(", ")#context link(query(<id-6d61726b>).first().location())[#text("Marked")]#text(", ")#context link(query(<id-7375706572>).first().location())[#text("Sup")]#text(", ")#context link(query(<id-737562>).first().location())[#text("Sub")]#text(", ")#context link(query(<id-646f75626c65>).first().location())[#text("Double")]#text(", and ")#context link(query(<id-73696e676c65>).first().location())[#text("Single")]#text(".")
+#"See "#context link(query(<id-6d6964646c65>).first().location())[#"Middle"]#", "#context link(query(<id-7374617274>).first().location())[#"Start"]#", "#context link(query(<id-656e64>).first().location())[#"End"]#", "#context link(query(<id-6669727374>).first().location())[#"First"]#", "#context link(query(<id-7365636f6e64>).first().location())[#"Second"]#", "#context link(query(<id-6265666f72652d7370616365>).first().location())[#"Before"]#", "#context link(query(<id-61667465722d7370616365>).first().location())[#"After"]#", "#context link(query(<id-626f74682d737061636573>).first().location())[#"Both"]#", "#context link(query(<id-756e69636f6465>).first().location())[#"Unicode"]#", "#context link(query(<id-73686f727468616e64>).first().location())[#"Short"]#", "#context link(query(<id-656d707479>).first().location())[#"Empty"]#", "#context link(query(<id-6e65737465642d7370616e>).first().location())[#"Nested"]#", "#context link(query(<id-656d7074792d7370616e>).first().location())[#"Empty span"]#", "#context link(query(<id-6c696e6b2d6964>).first().location())[#"Link ID"]#", "#context link(query(<id-6c6162656c2d746172676574>).first().location())[#"Label"]#", "#context link(query(<id-6174747269627574652d746172676574>).first().location())[#"Attribute"]#", "#context link(query(<id-77726170706564>).first().location())[#"Wrapped"]#", "#context link(query(<id-6c6973742d746172676574>).first().location())[#"List"]#", "#context link(query(<id-63656c6c2d746172676574>).first().location())[#"Cell"]#", "#context link(query(<id-6f757465722d7370616e>).first().location())[#"Outer"]#", "#context link(query(<id-696e6e65722d746172676574>).first().location())[#"Inner"]#", "#context link(query(<id-6974616c6963>).first().location())[#"Italic"]#", "#context link(query(<id-6e65737465642d6d6f6e6f>).first().location())[#"Mono"]#", "#context link(query(<id-6d61726b>).first().location())[#"Marked"]#", "#context link(query(<id-7375706572>).first().location())[#"Sup"]#", "#context link(query(<id-737562>).first().location())[#"Sub"]#", "#context link(query(<id-646f75626c65>).first().location())[#"Double"]#", and "#context link(query(<id-73696e676c65>).first().location())[#"Single"]#"."

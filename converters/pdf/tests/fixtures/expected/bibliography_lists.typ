@@ -1,7 +1,7 @@
 #set document(
   title: "Bibliography list semantics",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Bibliography list semantics]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Bibliography list semantics]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,36 +75,36 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Bibliography list semantics")]
+#text(size: 22pt, weight: "bold")[#"Bibliography list semantics"]
 ]
 #v(1em)
 
-#text(size: 1.25em)[#text("The first citation is ")#metadata(none) <bibref-id-7265662d61>#context link(query(<id-7265662d61>).first().location())[#text("[ref-a]")]#text(", the labelled citation is ")#metadata(none) <bibref-id-7265662d62>#context link(query(<id-7265662d62>).first().location())[#text("[")#text("Short label")#text("]")]#text(", and the first citation repeats as ")#context link(query(<id-7265662d61>).first().location())[#text("[ref-a]")]#text(". An explicit citation label is ")#context link(query(<id-7265662d63>).first().location())[#text("custom citation")]#text(". The numeric citation is ")#metadata(none) <bibref-id-7265662d6e756d6265726564>#context link(query(<id-7265662d6e756d6265726564>).first().location())[#text("[")#text("1")#text("]")]#text(". The regular anchor is referenced as ")#context link(query(<id-726567756c61722d616e63686f72>).first().location())[#text("[regular-anchor]")]#text(".")]
+#text(size: 1.25em)[#"The first citation is "#metadata(none) <bibref-id-7265662d61>#context link(query(<id-7265662d61>).first().location())[#"[ref-a]"]#", the labelled citation is "#metadata(none) <bibref-id-7265662d62>#context link(query(<id-7265662d62>).first().location())[#"["#"Short label"#"]"]#", and the first citation repeats as "#context link(query(<id-7265662d61>).first().location())[#"[ref-a]"]#". An explicit citation label is "#context link(query(<id-7265662d63>).first().location())[#"custom citation"]#". The numeric citation is "#metadata(none) <bibref-id-7265662d6e756d6265726564>#context link(query(<id-7265662d6e756d6265726564>).first().location())[#"["#"1"#"]"]#". The regular anchor is referenced as "#context link(query(<id-726567756c61722d616e63686f72>).first().location())[#"[regular-anchor]"]#"."]
 
-#heading(level: 1)[#text("References")] <id-5f7265666572656e636573>
+#heading(level: 1)[#"References"] <id-5f7265666572656e636573>
 
 #metadata(none) <id-7265666572656e63652d6c697374>
-#blocktitle[#text("Primary sources")]
+#blocktitle[#"Primary sources"]
 #[
 #set list(marker: box(baseline: -0.2em, rect(width: 0.24em, height: 0.24em, fill: rgb("#6b7280"))))
-  - #block(width: 100%)[#metadata(none)<id-7265662d61>#link(<bibref-id-7265662d61>)[#text("[ref-a]")]#text(" First reference.")]
-  - #block(width: 100%)[#metadata(none)<id-7265662d62>#link(<bibref-id-7265662d62>)[#text("[")#text("Short label")#text("]")]#text(" Second reference with a custom label.")]
-  - #block(width: 100%)[#metadata(none)<id-7265662d63>#text("[")#text("Third label")#text("]")#text(" Third reference with a custom label.")]
-  - #block(width: 100%)[#metadata(none)<id-7265662d6e756d6265726564>#link(<bibref-id-7265662d6e756d6265726564>)[#text("[")#text("1")#text("]")]#text(" A numerically labelled reference.")]
-  - #block(width: 100%)[#text("[")#text("[[escaped]]")#text("] Escaped bibliography syntax remains literal.")]
-  - #block(width: 100%)[#metadata(none)<id-726567756c61722d616e63686f72>#text(" A regular inline anchor stays hidden.")]
-  - #block(width: 100%)[#metadata(none)<id-7265662d626c6f636b>#text("[ref-block]")#text(" Reference with attached content.")
+  - #block(width: 100%)[#metadata(none)<id-7265662d61>#link(<bibref-id-7265662d61>)[#"[ref-a]"]#" First reference."]
+  - #block(width: 100%)[#metadata(none)<id-7265662d62>#link(<bibref-id-7265662d62>)[#"["#"Short label"#"]"]#" Second reference with a custom label."]
+  - #block(width: 100%)[#metadata(none)<id-7265662d63>#"["#"Third label"#"]"#" Third reference with a custom label."]
+  - #block(width: 100%)[#metadata(none)<id-7265662d6e756d6265726564>#link(<bibref-id-7265662d6e756d6265726564>)[#"["#"1"#"]"]#" A numerically labelled reference."]
+  - #block(width: 100%)[#"["#"[[escaped]]"#"] Escaped bibliography syntax remains literal."]
+  - #block(width: 100%)[#metadata(none)<id-726567756c61722d616e63686f72>#" A regular inline anchor stays hidden."]
+  - #block(width: 100%)[#metadata(none)<id-7265662d626c6f636b>#"[ref-block]"#" Reference with attached content."
 
-#text("An attached paragraph with ")#strong[#text("formatting")]#text(".")
+#"An attached paragraph with "#strong[#"formatting"]#"."
 
 ]
 ]
 
-#heading(level: 1)[#text("Explicit bibliography list")] <id-5f6578706c696369745f6269626c696f6772617068795f6c697374>
+#heading(level: 1)[#"Explicit bibliography list"] <id-5f6578706c696369745f6269626c696f6772617068795f6c697374>
 
 #[
 #set list(marker: box(baseline: -0.2em, rect(width: 0.24em, height: 0.24em, fill: rgb("#6b7280"))))
-  - #block(width: 100%)[#metadata(none)<id-7265662d6578706c69636974>#link(<bibref-id-7265662d6578706c69636974>)[#text("[ref-explicit]")]#text(" An explicitly styled bibliography entry.")]
+  - #block(width: 100%)[#metadata(none)<id-7265662d6578706c69636974>#link(<bibref-id-7265662d6578706c69636974>)[#"[ref-explicit]"]#" An explicitly styled bibliography entry."]
 ]
 
-#text("See ")#metadata(none) <bibref-id-7265662d6578706c69636974>#context link(query(<id-7265662d6578706c69636974>).first().location())[#text("[ref-explicit]")]#text(".")
+#"See "#metadata(none) <bibref-id-7265662d6578706c69636974>#context link(query(<id-7265662d6578706c69636974>).first().location())[#"[ref-explicit]"]#"."

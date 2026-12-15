@@ -1,7 +1,7 @@
 #set document(
   title: "opening-contexts(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[opening-contexts(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[opening-contexts(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -70,40 +70,45 @@
   text(weight: 700, body)
 }
 
+#let _acdc_table_color = rgb("#dddddd")
+#let _acdc_border = 0.5pt + _acdc_table_color
+#let _acdc_divider = 1.25pt + _acdc_table_color
+#let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
+#let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("opening-contexts(1)")]
+#text(size: 22pt, weight: "bold")[#"opening-contexts(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("opening-contexts - constrained punctuation in substitution contexts")
+#"opening-contexts - constrained punctuation in substitution contexts"
 
-#heading(level: 1)[#text("Description")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
-#text("P01 ")#text("<del>")#strong[#text("bold ")#emph[#text("italic")]]#text("</del>")#text(".")
+#"P01 "#"<del>"#strong[#"bold "#emph[#"italic"]]#"</del>"#"."
 
-#text("P02 ")#text("<del>")#emph[#text("italic *bold*")]#text("</del>")#text(".")
+#"P02 "#"<del>"#emph[#"italic *bold*"]#"</del>"#"."
 
-#text("P03 ")#text("<del>")#raw("Code")#text("</del> <del>")#highlight[#text("Mark")]#text("</del>")#text(".")
+#"P03 "#"<del>"#raw("Code")#"</del> <del>"#highlight[#"Mark"]#"</del>"#"."
 
-#text("P04 ")#text("&")#strong[#text("Bold")]#text(" <")#emph[#text("Italic")]#text(" >")#raw("Code")#text(" =")#highlight[#text("Mark")]#text(".")
+#"P04 "#"&"#strong[#"Bold"]#" <"#emph[#"Italic"]#" >"#raw("Code")#" ="#highlight[#"Mark"]#"."
 
-#text("P05 ")#text(">")#strong[#text("Bold")]#text(" <")#emph[#text("Italic")]#text(" &")#raw("Code")#text(".")
+#"P05 "#">"#strong[#"Bold"]#" <"#emph[#"Italic"]#" &"#raw("Code")#"."
 
-#text("P06 ")#text("pass:q,c[>*Bold* <_Italic_ &`Code`]")#text(".")
+#"P06 "#"pass:q,c[>*Bold* <_Italic_ &`Code`]"#"."
 
-#text("P07 ")#text("<del>")#strong[#text("Bold")]#text("</del>")#text(" ")#text("<del>")#text("*literal*")#text("</del>")#text(".")
+#"P07 "#"<del>"#strong[#"Bold"]#"</del>"#" "#"<del>"#"*literal*"#"</del>"#"."
 
-#text("P08 =*literal* >_literal_ &`literal`.")
+#"P08 =*literal* >_literal_ &`literal`."
 
-#text("P09 >")#strong[#text("Bold")]#text(" <")#emph[#text("Italic")]#text(" &")#raw("Code")#text(".")
+#"P09 >"#strong[#"Bold"]#" <"#emph[#"Italic"]#" &"#raw("Code")#"."
 
-#text("P10 >")#strong[#text("Bold")]#text(" <")#emph[#text("Italic")]#text(" &")#raw("Code")#text(".")
+#"P10 >"#strong[#"Bold"]#" <"#emph[#"Italic"]#" &"#raw("Code")#"."
 
 #{
   // Slice highlighted text without discarding its syntax styles.
@@ -181,15 +186,15 @@
   show raw.line: line => code-links(line)
   raw(block: true, "P12 >Bold =Italic &Code.")
 }
-  - #text("P13 =")#strong[#text("Bold")]#text(" >")#emph[#text("Italic")]#text(" &")#raw("Code")#text(".")
+  - #"P13 ="#strong[#"Bold"]#" >"#emph[#"Italic"]#" &"#raw("Code")#"."
 
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("P14 =")#strong[#text("Bold")]#text(" >")#emph[#text("Italic")]#text(" &")#raw("Code")#text(".")
+#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"P14 ="#strong[#"Bold"]#" >"#emph[#"Italic"]#" &"#raw("Code")#"."
 
 ])
 
-#blocktitle[#text("P15 >")#strong[#text("Bold")]#text(" =")#emph[#text("Italic")]#text(" &")#raw("Code")#text(".")]
-#text("paragraph.")
+#blocktitle[#"P15 >"#strong[#"Bold"]#" ="#emph[#"Italic"]#" &"#raw("Code")#"."]
+#"paragraph."
 
-#heading(level: 2)[#text("P16 >")#strong[#text("Bold")]#text(" =")#emph[#text("Italic")]#text(" &")#raw("Code")#text(".")] <id-5f7031365f626f6c645f6974616c69635f636f6465>
+#heading(level: 2)[#"P16 >"#strong[#"Bold"]#" ="#emph[#"Italic"]#" &"#raw("Code")#"."] <id-5f7031365f626f6c645f6974616c69635f636f6465>
 
-#text("end.")
+#"end."

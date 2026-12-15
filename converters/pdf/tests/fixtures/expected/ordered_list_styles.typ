@@ -1,7 +1,7 @@
 #set document(
   title: "Ordered list styles",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Ordered list styles]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Ordered list styles]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,110 +75,110 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Ordered list styles")]
+#text(size: 22pt, weight: "bold")[#"Ordered list styles"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Default")] <id-5f64656661756c74>
+#heading(level: 1)[#"Default"] <id-5f64656661756c74>
 
 #[
 #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("1.", ..numbers.pos())))
-  + #text("One")
-  + #text("Two")
+  + #"One"
+  + #"Two"
 ]
 
-#heading(level: 1)[#text("Arabic")] <id-5f617261626963>
+#heading(level: 1)[#"Arabic"] <id-5f617261626963>
 
 #[
 #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("1.", ..numbers.pos())))
-  + #text("One")
-  + #text("Two")
+  + #"One"
+  + #"Two"
 ]
 
-#heading(level: 1)[#text("Decimal")] <id-5f646563696d616c>
+#heading(level: 1)[#"Decimal"] <id-5f646563696d616c>
 
 #[
 #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), { let number = numbers.pos().last(); (if number < 10 { "0" } else { "" }) + str(number) + "." }))
-  + #text("One")
-  + #text("Two")
-  + #text("Three")
-  + #text("Four")
-  + #text("Five")
-  + #text("Six")
-  + #text("Seven")
-  + #text("Eight")
-  + #text("Nine")
-  + #text("Ten")
+  + #"One"
+  + #"Two"
+  + #"Three"
+  + #"Four"
+  + #"Five"
+  + #"Six"
+  + #"Seven"
+  + #"Eight"
+  + #"Nine"
+  + #"Ten"
 ]
 
-#heading(level: 1)[#text("Lower alpha")] <id-5f6c6f7765725f616c706861>
+#heading(level: 1)[#"Lower alpha"] <id-5f6c6f7765725f616c706861>
 
 #[
 #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("a.", ..numbers.pos())))
-  + #text("One")
-  + #text("Two")
+  + #"One"
+  + #"Two"
 ]
 
-#heading(level: 1)[#text("Upper alpha")] <id-5f75707065725f616c706861>
+#heading(level: 1)[#"Upper alpha"] <id-5f75707065725f616c706861>
 
 #[
 #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("A.", ..numbers.pos())))
-  + #text("One")
-  + #text("Two")
+  + #"One"
+  + #"Two"
 ]
 
-#heading(level: 1)[#text("Lower roman")] <id-5f6c6f7765725f726f6d616e>
+#heading(level: 1)[#"Lower roman"] <id-5f6c6f7765725f726f6d616e>
 
 #[
 #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("i.", ..numbers.pos())))
-  + #text("One")
-  + #text("Two")
+  + #"One"
+  + #"Two"
 ]
 
-#heading(level: 1)[#text("Upper roman")] <id-5f75707065725f726f6d616e>
+#heading(level: 1)[#"Upper roman"] <id-5f75707065725f726f6d616e>
 
 #[
 #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("I.", ..numbers.pos())))
-  + #text("One")
-  + #text("Two")
+  + #"One"
+  + #"Two"
 ]
 
-#heading(level: 1)[#text("Lower Greek")] <id-5f6c6f7765725f677265656b>
+#heading(level: 1)[#"Lower Greek"] <id-5f6c6f7765725f677265656b>
 
 #[
 #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), { let number = numbers.pos().last(); str.from-unicode(944 + number) + "." }))
-  + #text("One")
-  + #text("Two")
-  + #text("Three")
-  + #text("Four")
-  + #text("Five")
-  + #text("Six")
-  + #text("Seven")
-  + #text("Eight")
-  + #text("Nine")
-  + #text("Ten")
-  + #text("Eleven")
-  + #text("Twelve")
-  + #text("Thirteen")
-  + #text("Fourteen")
-  + #text("Fifteen")
-  + #text("Sixteen")
-  + #text("Seventeen")
-  + #text("Eighteen")
-  + #text("Nineteen")
-  + #text("Twenty")
-  + #text("Twenty-one")
-  + #text("Twenty-two")
-  + #text("Twenty-three")
-  + #text("Twenty-four")
-  + #text("Twenty-five")
-  + #text("Twenty-six")
+  + #"One"
+  + #"Two"
+  + #"Three"
+  + #"Four"
+  + #"Five"
+  + #"Six"
+  + #"Seven"
+  + #"Eight"
+  + #"Nine"
+  + #"Ten"
+  + #"Eleven"
+  + #"Twelve"
+  + #"Thirteen"
+  + #"Fourteen"
+  + #"Fifteen"
+  + #"Sixteen"
+  + #"Seventeen"
+  + #"Eighteen"
+  + #"Nineteen"
+  + #"Twenty"
+  + #"Twenty-one"
+  + #"Twenty-two"
+  + #"Twenty-three"
+  + #"Twenty-four"
+  + #"Twenty-five"
+  + #"Twenty-six"
 ]
 
-#heading(level: 1)[#text("Unknown")] <id-5f756e6b6e6f776e>
+#heading(level: 1)[#"Unknown"] <id-5f756e6b6e6f776e>
 
 #[
 #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("1.", ..numbers.pos())))
-  + #text("One")
-  + #text("Two")
+  + #"One"
+  + #"Two"
 ]

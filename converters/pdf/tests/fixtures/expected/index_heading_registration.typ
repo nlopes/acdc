@@ -1,7 +1,7 @@
 #set document(
   title: "Heading registration",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Heading registration]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Heading registration]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,11 +75,11 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Heading registration")]
+#text(size: 22pt, weight: "bold")[#"Heading registration"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Early Index")] <id-5f6561726c795f696e646578>
+#heading(level: 1)[#"Early Index"] <id-5f6561726c795f696e646578>
 
 #let _acdc_index_pages(targets, sequence) = context {
   let occurrences = targets
@@ -118,23 +118,23 @@
   }
 }
 #columns(2, gutter: 12pt)[
-#text(weight: "bold")[#text("A")]
+#text(weight: "bold")[#"A"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("AutoHeading")]
 #v(0.75em)
-#text(weight: "bold")[#text("D")]
+#text(weight: "bold")[#"D"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("DiscreteTerm")]
 ]
-#heading(level: 1)[#text("Later ")#strong[#metadata(none)<__indexterm-1>#text("AutoHeading")]] <id-5f6c617465725f6175746f68656164696e67>
+#heading(level: 1)[#"Later "#strong[#metadata(none)<__indexterm-1>#"AutoHeading"]] <id-5f6c617465725f6175746f68656164696e67>
 
-#text("Body ")#metadata(none)<__indexterm-2>#text("BodyTerm")#text(".")
+#"Body "#metadata(none)<__indexterm-2>#"BodyTerm"#"."
 
-#heading(level: 2, outlined: false)[#text("Discrete ")#metadata(none)<__indexterm-3>#text("DiscreteTerm")]
+#heading(level: 2, outlined: false)[#"Discrete "#metadata(none)<__indexterm-3>#"DiscreteTerm"]
 
-#text("Text after the discrete heading.")
+#"Text after the discrete heading."
 
-#heading(level: 1)[#text("Final Index")] <id-5f66696e616c5f696e646578>
+#heading(level: 1)[#"Final Index"] <id-5f66696e616c5f696e646578>
 
 #let _acdc_index_pages(targets, sequence) = context {
   let occurrences = targets
@@ -173,15 +173,15 @@
   }
 }
 #columns(2, gutter: 12pt)[
-#text(weight: "bold")[#text("A")]
+#text(weight: "bold")[#"A"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("AutoHeading")#_acdc_index_pages((<__indexterm-1>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("B")]
+#text(weight: "bold")[#"B"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("BodyTerm")#_acdc_index_pages((<__indexterm-2>,), "term")]
 #v(0.75em)
-#text(weight: "bold")[#text("D")]
+#text(weight: "bold")[#"D"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("DiscreteTerm")#_acdc_index_pages((<__indexterm-3>,), "term")]
 ]

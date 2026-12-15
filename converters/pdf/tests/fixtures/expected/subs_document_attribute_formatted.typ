@@ -1,7 +1,7 @@
 #set document(
   title: "prepared-code(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[prepared-code(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[prepared-code(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,19 +75,19 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("prepared-code(1)")]
+#text(size: 22pt, weight: "bold")[#"prepared-code(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("NAME")] <id-5f6e616d65>
+#heading(level: 1)[#"NAME"] <id-5f6e616d65>
 
-#text("prepared-code - formatted attributes in code")
+#"prepared-code - formatted attributes in code"
 
-#heading(level: 1)[#text("SYNOPSIS")] <id-5f73796e6f70736973>
+#heading(level: 1)[#"SYNOPSIS"] <id-5f73796e6f70736973>
 
-#strong[#text("prepared-code")]
+#strong[#"prepared-code"]
 
-#heading(level: 1)[#text("DESCRIPTION")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"DESCRIPTION"] <id-5f6465736372697074696f6e>
 
 #{
   // Slice highlighted text without discarding its syntax styles.
@@ -192,7 +192,7 @@
     }
   }
   let links = (
-    ((8, 12, body => [#strong[#body]]), (15, 18, body => [#counter(footnote).update(0)#footnote[#text("Note body.")]<id-666f6f746e6f74653a6e>]), (21, 24, body => [#footnote(<id-666f6f746e6f74653a6e>)]), ),
+    ((8, 12, body => [#strong[#body]]), (15, 18, body => [#counter(footnote).update(0)#footnote[#"Note body."]<id-666f6f746e6f74653a6e>]), (21, 24, body => [#footnote(<id-666f6f746e6f74653a6e>)]), ),
   )
   let code-links(line) = {
     let start = 0
@@ -248,7 +248,7 @@
   show raw.line: line => index-anchors.at(line.number - 1, default: []) + code-links(line)
   raw(block: true, lang: "rust", "// Highlighted: Bold / ￼ / Site / Term")
 }
-#heading(level: 1)[#text("Index")] <id-5f696e646578>
+#heading(level: 1)[#"Index"] <id-5f696e646578>
 
 #let _acdc_index_pages(targets, sequence) = context {
   let occurrences = targets
@@ -287,7 +287,7 @@
   }
 }
 #columns(2, gutter: 12pt)[
-#text(weight: "bold")[#text("T")]
+#text(weight: "bold")[#"T"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("Term")#_acdc_index_pages((<__indexterm-1>,<__indexterm-2>,), "term")]
 ]

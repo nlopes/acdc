@@ -1,7 +1,7 @@
 #set document(
   title: "Literal document attribute text",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Literal document attribute text]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Literal document attribute text]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -70,16 +70,21 @@
   text(weight: 700, body)
 }
 
+#let _acdc_table_color = rgb("#dddddd")
+#let _acdc_border = 0.5pt + _acdc_table_color
+#let _acdc_divider = 1.25pt + _acdc_table_color
+#let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
+#let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Literal document attribute text")]
+#text(size: 22pt, weight: "bold")[#"Literal document attribute text"]
 ]
 #v(1em)
 
-#heading(outlined: false, bookmarked: false)[#text("\"Contents π\"")]
+#heading(outlined: false, bookmarked: false)[#"\"Contents π\""]
 #let _acdc_toc_entry(target, depth, body) = context {
   link(
     target,
@@ -95,38 +100,38 @@
     ),
   )
 }
-#_acdc_toc_entry(<id-73656374696f6e>, 0, [#text("1. ")#text("One")])
+#_acdc_toc_entry(<id-73656374696f6e>, 0, [#"1. "#"One"])
 #pagebreak()
 
-#text(size: 1.25em)[#text("See ")#context link(query(<id-62697264>).first().location())[#text("\"Target figure π\" 1")]#text(", ")#context link(query(<id-7461626c65>).first().location())[#text("'' 1")]#text(", and ")#context link(query(<id-73656374696f6e>).first().location())[#text("'Part π' 1")]#text(".")]
+#text(size: 1.25em)[#"See "#context link(query(<id-62697264>).first().location())[#"\"Target figure π\" 1"]#", "#context link(query(<id-7461626c65>).first().location())[#"'' 1"]#", and "#context link(query(<id-73656374696f6e>).first().location())[#"'Part π' 1"]#"."]
 
 #metadata(none) <id-62697264>
 #block(width: 100%, breakable: false)[
 #docimage("/images/de454d7e4e1cfda7.svg", alt: "Bird")
-#imagecaption[#text("\"Target figure π\" 1. ")#text("A bird")]
+#imagecaption[#"\"Target figure π\" 1. "#"A bird"]
 ]
 
 #block(sticky: true, above: 0pt, below: 0pt)[
 #metadata(none) <id-7461626c65>
 ]
 #block(sticky: true, above: 0pt, below: 0pt)[
-#blocktitle[#text("'' 1. ")#text("A table")]
+#blocktitle[#"'' 1. "#"A table"]
 ]
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("Cell")
+#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Cell"
 
 ])
 
-#blocktitle[#text("\"Listing π\"tail 1. ")#text("A sample")]
+#blocktitle[#"\"Listing π\"tail 1. "#"A sample"]
 #raw(block: true, "sample")
 
-#blocktitle[#text("'Example π' 1. ")#text("An example")]
+#blocktitle[#"'Example π' 1. "#"An example"]
 #examplebox[
-#text("Body.")
+#"Body."
 
 ]
 
-#heading(level: 1)[#text("1. ")#text("One")] <id-73656374696f6e>
+#heading(level: 1)[#"1. "#"One"] <id-73656374696f6e>
 
-#text("Body.")
+#"Body."
 
-#text("Later see ")#context link(query(<id-73656374696f6e>).first().location())[#text("One")]#text(", ")#context link(query(<id-73656374696f6e>).first().location())[#text("One")]#text(", ")#context link(query(<id-73656374696f6e>).first().location())[#text("'Part π' 1")]#text(", and ")#context link(query(<id-73656374696f6e>).first().location())[#text("One")]#text(".")
+#"Later see "#context link(query(<id-73656374696f6e>).first().location())[#"One"]#", "#context link(query(<id-73656374696f6e>).first().location())[#"One"]#", "#context link(query(<id-73656374696f6e>).first().location())[#"'Part π' 1"]#", and "#context link(query(<id-73656374696f6e>).first().location())[#"One"]#"."

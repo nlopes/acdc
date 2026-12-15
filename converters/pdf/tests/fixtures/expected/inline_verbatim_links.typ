@@ -1,7 +1,7 @@
 #set document(
   title: "inline-links(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[inline-links(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[inline-links(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -70,69 +70,74 @@
   text(weight: 700, body)
 }
 
+#let _acdc_table_color = rgb("#dddddd")
+#let _acdc_border = 0.5pt + _acdc_table_color
+#let _acdc_divider = 1.25pt + _acdc_table_color
+#let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
+#let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("inline-links(1)")]
+#text(size: 22pt, weight: "bold")[#"inline-links(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("inline-links - clickable links inside inline code")
+#"inline-links - clickable links inside inline code"
 
-#heading(level: 1)[#text("Description")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
-#text("P01 ")#metadata(none)<id-6c6162656c2d6964>#link("https://example.org/label")[#raw("Label")]#raw("")#text(".")
+#"P01 "#metadata(none)<id-6c6162656c2d6964>#link("https://example.org/label")[#raw("Label")]#raw("")#"."
 
-#text("P02 ")#raw("Before ")#link("https://example.org/site")[#raw("Site")]#raw(" after")#text(".")
+#"P02 "#raw("Before ")#link("https://example.org/site")[#raw("Site")]#raw(" after")#"."
 
-#text("P03 ")#link("mailto:person@example.org")[#raw("Mail")]#raw("")#text(".")
+#"P03 "#link("mailto:person@example.org")[#raw("Mail")]#raw("")#"."
 
-#text("P04 ")#link("mailto:person@example.org?subject=Subject&body=Body")[#raw("Mail query")]#raw("")#text(".")
+#"P04 "#link("mailto:person@example.org?subject=Subject&body=Body")[#raw("Mail query")]#raw("")#"."
 
-#text("P05 ")#link("https://example.org/bare")[#raw("https://example.org/bare")]#raw("")#text(".")
+#"P05 "#link("https://example.org/bare")[#raw("https://example.org/bare")]#raw("")#"."
 
-#text("P06 ")#link("https://example.org/bracketed")[#raw("https://example.org/bracketed")]#raw("")#text(".")
+#"P06 "#link("https://example.org/bracketed")[#raw("https://example.org/bracketed")]#raw("")#"."
 
-#text("P07 ")#context link(query(<id-64657374696e6174696f6e>).first().location())[#raw("Here")]#raw("")#text(".")
+#"P07 "#context link(query(<id-64657374696e6174696f6e>).first().location())[#raw("Here")]#raw("")#"."
 
-#text("P08 ")#context link(query(<id-64657374696e6174696f6e>).first().location())[#raw("Target")]#raw("")#text(".")
+#"P08 "#context link(query(<id-64657374696e6174696f6e>).first().location())[#raw("Target")]#raw("")#"."
 
-#text("P09 ")#link("other.pdf#chapter")[#raw("Other")]#raw("")#text(".")
+#"P09 "#link("other.pdf#chapter")[#raw("Other")]#raw("")#"."
 
-#text("P10 ")#link("other.pdf#chapter")[#raw("other.pdf")]#raw("")#text(".")
+#"P10 "#link("other.pdf#chapter")[#raw("other.pdf")]#raw("")#"."
 
-#text("P11 ")#metadata(none)<id-666f726d61747465642d6964>#strong[#link("https://example.org/formatted")[#raw("Bold")]]#link("https://example.org/formatted")[#raw(" and ")]#emph[#link("https://example.org/formatted")[#raw("Italic")]]#raw("")#text(".")
+#"P11 "#metadata(none)<id-666f726d61747465642d6964>#strong[#link("https://example.org/formatted")[#raw("Bold")]]#link("https://example.org/formatted")[#raw(" and ")]#emph[#link("https://example.org/formatted")[#raw("Italic")]]#raw("")#"."
 
-#text("P12 ")#link("https://example.org/outer")[#raw("Outer ")]#link("https://example.org/inner")[#raw("Inner")]#link("https://example.org/outer")[#raw(" tail")]#raw("")#text(".")
+#"P12 "#link("https://example.org/outer")[#raw("Outer ")]#link("https://example.org/inner")[#raw("Inner")]#link("https://example.org/outer")[#raw(" tail")]#raw("")#"."
 
-#text("P13 ")#link("https://example.org/anchor")[#raw("Before ")]#metadata(none)<id-6c6162656c2d746172676574>#link("https://example.org/anchor")[#raw("after")]#raw("")#text(".")
+#"P13 "#link("https://example.org/anchor")[#raw("Before ")]#metadata(none)<id-6c6162656c2d746172676574>#link("https://example.org/anchor")[#raw("after")]#raw("")#"."
 
-#text("P14 ")#metadata(none)<id-656d7074792d6c6162656c2d6964>#link("https://example.org/empty")[#raw("https://example.org/empty")]#raw("")#text(".")
+#"P14 "#metadata(none)<id-656d7074792d6c6162656c2d6964>#link("https://example.org/empty")[#raw("https://example.org/empty")]#raw("")#"."
 
-#text("P15 ")#raw("https://example.org/escaped[Literal]")#text(" and ")#raw("https://example.org/raw[Raw]")#text(".")
+#"P15 "#raw("https://example.org/escaped[Literal]")#" and "#raw("https://example.org/raw[Raw]")#"."
 
-#text("P16 ")#link("https://example.org/one")[#raw("One")]#link("https://example.org/two")[#raw("Two")]#raw("")#text(".")
+#"P16 "#link("https://example.org/one")[#raw("One")]#link("https://example.org/two")[#raw("Two")]#raw("")#"."
 
-#text("P17 ")#metadata(none)<id-6475706c6963617465>#link("https://example.org/first")[#raw("First")]#raw("")#text(".")
+#"P17 "#metadata(none)<id-6475706c6963617465>#link("https://example.org/first")[#raw("First")]#raw("")#"."
 
-  - #text("P18 ")#link("https://example.org/item")[#raw("Item")]#raw("")#text(".")
+  - #"P18 "#link("https://example.org/item")[#raw("Item")]#raw("")#"."
 
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("P19 ")#link("https://example.org/cell")[#raw("Cell")]#raw("")#text(".")
+#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"P19 "#link("https://example.org/cell")[#raw("Cell")]#raw("")#"."
 
 ])
 
-#heading(level: 1)[#text("Target")] <id-64657374696e6174696f6e>
+#heading(level: 1)[#"Target"] <id-64657374696e6174696f6e>
 
-#text("P20 Target body.")
+#"P20 Target body."
 
 #pagebreak(weak: true)
 
-#text("P21 ")#link("https://example.org/second")[#raw("Second")]#raw("")#text(".")
+#"P21 "#link("https://example.org/second")[#raw("Second")]#raw("")#"."
 
-#text("See ")#context link(query(<id-6c6162656c2d6964>).first().location())[#text("Label ID")]#text(", ")#context link(query(<id-666f726d61747465642d6964>).first().location())[#text("Formatted ID")]#text(", ")#context link(query(<id-6c6162656c2d746172676574>).first().location())[#text("Anchor ID")]#text(", ")#context link(query(<id-656d7074792d6c6162656c2d6964>).first().location())[#text("Empty label")]#text(", and ")#context link(query(<id-6475706c6963617465>).first().location())[#text("First ID")]#text(".")
+#"See "#context link(query(<id-6c6162656c2d6964>).first().location())[#"Label ID"]#", "#context link(query(<id-666f726d61747465642d6964>).first().location())[#"Formatted ID"]#", "#context link(query(<id-6c6162656c2d746172676574>).first().location())[#"Anchor ID"]#", "#context link(query(<id-656d7074792d6c6162656c2d6964>).first().location())[#"Empty label"]#", and "#context link(query(<id-6475706c6963617465>).first().location())[#"First ID"]#"."
 
-#text("P22 ")#link("https://example.org/query?x=1&y=2")[#raw("Query")]#raw("")#text(".")
+#"P22 "#link("https://example.org/query?x=1&y=2")[#raw("Query")]#raw("")#"."

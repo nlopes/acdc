@@ -1,7 +1,7 @@
 #set document(
   title: "Block image alignment",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Block image alignment]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Block image alignment]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,15 +75,15 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Block image alignment")]
+#text(size: 22pt, weight: "bold")[#"Block image alignment"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Default")] <id-5f64656661756c74>
+#heading(level: 1)[#"Default"] <id-5f64656661756c74>
 
 #docimage("/images/de454d7e4e1cfda7.svg", alt: "Default", width: 90pt)
 
-#heading(level: 1)[#text("Named alignment")] <id-5f6e616d65645f616c69676e6d656e74>
+#heading(level: 1)[#"Named alignment"] <id-5f6e616d65645f616c69676e6d656e74>
 
 #docimage("/images/de454d7e4e1cfda7.svg", alt: "Named left", width: 90pt)
 
@@ -91,7 +91,7 @@
 
 #block(width: 100%, radius: 4pt, clip: true)[#align(right)[#image("/images/de454d7e4e1cfda7.svg", alt: "Named right", width: 90pt)]]
 
-#heading(level: 1)[#text("Alignment roles")] <id-5f616c69676e6d656e745f726f6c6573>
+#heading(level: 1)[#"Alignment roles"] <id-5f616c69676e6d656e745f726f6c6573>
 
 #docimage("/images/de454d7e4e1cfda7.svg", alt: "Left role", width: 90pt)
 
@@ -99,7 +99,7 @@
 
 #block(width: 100%, radius: 4pt, clip: true)[#align(right)[#image("/images/de454d7e4e1cfda7.svg", alt: "Right role", width: 90pt)]]
 
-#heading(level: 1)[#text("Precedence")] <id-5f707265636564656e6365>
+#heading(level: 1)[#"Precedence"] <id-5f707265636564656e6365>
 
 #block(width: 100%, radius: 4pt, clip: true)[#align(center)[#image("/images/de454d7e4e1cfda7.svg", alt: "Named beats role", width: 90pt)]]
 
@@ -109,10 +109,10 @@
 
 #docimage("/images/de454d7e4e1cfda7.svg", alt: "Last role wins again", width: 90pt)
 
-#heading(level: 1)[#text("No positional alignment")] <id-5f6e6f5f706f736974696f6e616c5f616c69676e6d656e74>
+#heading(level: 1)[#"No positional alignment"] <id-5f6e6f5f706f736974696f6e616c5f616c69676e6d656e74>
 
 #docimage("/images/de454d7e4e1cfda7.svg", alt: "Fourth positional attribute", width: 90pt)
 
-#heading(level: 1)[#text("Inline control")] <id-5f696e6c696e655f636f6e74726f6c>
+#heading(level: 1)[#"Inline control"] <id-5f696e6c696e655f636f6e74726f6c>
 
-#text("Before ")#box(image("/images/de454d7e4e1cfda7.svg", alt: "Inline", width: 30pt))#text(" after.")
+#"Before "#box(image("/images/de454d7e4e1cfda7.svg", alt: "Inline", width: 30pt))#" after."

@@ -1,7 +1,7 @@
 #set document(
   title: "Nested link attributes",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Nested link attributes]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Nested link attributes]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,24 +75,24 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Nested link attributes")]
+#text(size: 22pt, weight: "bold")[#"Nested link attributes"]
 ]
 #v(1em)
 
 #metadata(none) <id-746172676574>
-#text(size: 1.25em)[#text("Target.")]
+#text(size: 1.25em)[#"Target."]
 
-#text(fill: rgb("#006000"))[#link("https://example.org")[#text("Label ")#metadata(none)<__indexterm-1>#text(" tail")]]
+#text(fill: rgb("#006000"))[#link("https://example.org")[#"Label "#metadata(none)<__indexterm-1>#" tail"]]
 
-#text(fill: rgb("#006000"))[#link("https://example.org")[#text("Label ")#context link(query(<id-746172676574>).first().location())[#text("Display")]#text(" tail")]]
+#text(fill: rgb("#006000"))[#link("https://example.org")[#"Label "#context link(query(<id-746172676574>).first().location())[#"Display"]#" tail"]]
 
 #text(fill: rgb("#006000"))[#link("https://example.org")[#box(image("/images/de454d7e4e1cfda7.svg", alt: "Label", width: 15pt))]]
 
-#text(fill: rgb("#006000"))[#link("https://example.org")[#text("Label ")#counter(footnote).update(0)#footnote[#text("Note, quoted \\\"text\\\".")]<id-666f6f746e6f74653a6e6f7465>#text(" tail")]]
+#text(fill: rgb("#006000"))[#link("https://example.org")[#"Label "#counter(footnote).update(0)#footnote[#"Note, quoted \\\"text\\\"."]<id-666f6f746e6f74653a6e6f7465>#" tail"]]
 
-#text("Reuse ")#footnote(<id-666f6f746e6f74653a6e6f7465>)#text(".")
+#"Reuse "#footnote(<id-666f6f746e6f74653a6e6f7465>)#"."
 
-#heading(level: 1)[#text("Index")] <id-5f696e646578>
+#heading(level: 1)[#"Index"] <id-5f696e646578>
 
 #let _acdc_index_pages(targets, sequence) = context {
   let occurrences = targets
@@ -131,7 +131,7 @@
   }
 }
 #columns(2, gutter: 12pt)[
-#text(weight: "bold")[#text("T")]
+#text(weight: "bold")[#"T"]
 #v(0.25em)
 #par(hanging-indent: 1em)[#text("term")]
 #pad(left: 1 * 1.25em)[#par(hanging-indent: 1em)[#text("sub")#_acdc_index_pages((<__indexterm-1>,), "term")]]

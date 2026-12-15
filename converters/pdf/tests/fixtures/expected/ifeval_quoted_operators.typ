@@ -1,7 +1,7 @@
 #set document(
   title: "quoted-operators(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[quoted-operators(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[quoted-operators(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,62 +75,62 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("quoted-operators(1)")]
+#text(size: 22pt, weight: "bold")[#"quoted-operators(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("NAME")] <id-5f6e616d65>
+#heading(level: 1)[#"NAME"] <id-5f6e616d65>
 
-#text("quoted-operators - compare quoted operands")
+#"quoted-operators - compare quoted operands"
 
-#heading(level: 1)[#text("DESCRIPTION")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"DESCRIPTION"] <id-5f6465736372697074696f6e>
 
-#text("Q01 Double-quoted markup matches.")
+#"Q01 Double-quoted markup matches."
 
-#text("Q02 Single-quoted markup matches.")
+#"Q02 Single-quoted markup matches."
 
-#text("Q03 Every embedded operator stays text.")
+#"Q03 Every embedded operator stays text."
 
-#text("Q04 Unequal strings match.")
+#"Q04 Unequal strings match."
 
-#text("Q05 Less-than uses string order.")
+#"Q05 Less-than uses string order."
 
-#text("Q06 Less-than-or-equal includes equality.")
+#"Q06 Less-than-or-equal includes equality."
 
-#text("Q07 Greater-than uses string order.")
+#"Q07 Greater-than uses string order."
 
-#text("Q08 Greater-than-or-equal includes equality.")
+#"Q08 Greater-than-or-equal includes equality."
 
-#text("Q09 Brackets remain inside quoted operands.")
+#"Q09 Brackets remain inside quoted operands."
 
-#text("Q10 Attribute references compare with literal markup.")
+#"Q10 Attribute references compare with literal markup."
 
-#text("Q11 Attribute references preserve operator text.")
+#"Q11 Attribute references preserve operator text."
 
-#text("Q12 Both quote styles represent the empty string.")
+#"Q12 Both quote styles represent the empty string."
 
-#text("Q13 Inner whitespace remains significant.")
+#"Q13 Inner whitespace remains significant."
 
-#text("Q14 Outer whitespace does not enter the operand.")
+#"Q14 Outer whitespace does not enter the operand."
 
-#text("Q15 Comparison spaces are optional.")
+#"Q15 Comparison spaces are optional."
 
-#text("Q16 The other quote character is literal.")
+#"Q16 The other quote character is literal."
 
-#text("Q17 Double quotes inside single quotes stay literal.")
+#"Q17 Double quotes inside single quotes stay literal."
 
-#text("Q18 Unicode strings compare across quote styles.")
+#"Q18 Unicode strings compare across quote styles."
 
-#text("Q19 Backslashes stay literal, including before a closing quote.")
+#"Q19 Backslashes stay literal, including before a closing quote."
 
-#text("Q20 Quoted numbers compare as strings.")
+#"Q20 Quoted numbers compare as strings."
 
-#text("Q21 Quoted booleans compare as strings.")
+#"Q21 Quoted booleans compare as strings."
 
-#text("Q22 Quoted arithmetic remains text.")
+#"Q22 Quoted arithmetic remains text."
 
-#text("Q23 Unquoted numbers still compare as numbers.")
+#"Q23 Unquoted numbers still compare as numbers."
 
-#text("Q24 Unquoted booleans retain their meaning.")
+#"Q24 Unquoted booleans retain their meaning."
 
-#text("Q25 Content after all conditions remains visible.")
+#"Q25 Content after all conditions remains visible."

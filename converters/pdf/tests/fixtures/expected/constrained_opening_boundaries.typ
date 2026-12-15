@@ -1,7 +1,7 @@
 #set document(
   title: "opening-bounds(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[opening-bounds(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[opening-bounds(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,76 +75,76 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("opening-bounds(1)")]
+#text(size: 22pt, weight: "bold")[#"opening-bounds(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("opening-bounds - constrained opening punctuation")
+#"opening-bounds - constrained opening punctuation"
 
-#heading(level: 1)[#text("Description")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
-#text("P01 =")#strong[#text("Bold")]#text(" =")#emph[#text("Italic")]#text(" =")#raw("Code")#text(" =")#highlight[#text("Mark")]#text(".")
+#"P01 ="#strong[#"Bold"]#" ="#emph[#"Italic"]#" ="#raw("Code")#" ="#highlight[#"Mark"]#"."
 
-#text("P02 %")#strong[#text("Bold")]#text(" %")#emph[#text("Italic")]#text(" %")#raw("Code")#text(" %")#highlight[#text("Mark")]#text(".")
+#"P02 %"#strong[#"Bold"]#" %"#emph[#"Italic"]#" %"#raw("Code")#" %"#highlight[#"Mark"]#"."
 
-#text("P03 $")#strong[#text("Bold")]#text(" $")#emph[#text("Italic")]#text(" $")#raw("Code")#text(" $")#highlight[#text("Mark")]#text(".")
+#"P03 $"#strong[#"Bold"]#" $"#emph[#"Italic"]#" $"#raw("Code")#" $"#highlight[#"Mark"]#"."
 
-#text("P04 @")#strong[#text("Bold")]#text(" @")#emph[#text("Italic")]#text(" @")#raw("Code")#text(" @")#highlight[#text("Mark")]#text(".")
+#"P04 @"#strong[#"Bold"]#" @"#emph[#"Italic"]#" @"#raw("Code")#" @"#highlight[#"Mark"]#"."
 
-#text("P05 <")#strong[#text("Bold")]#text(" <")#emph[#text("Italic")]#text(" <")#raw("Code")#text(" <")#highlight[#text("Mark")]#text(".")
+#"P05 <"#strong[#"Bold"]#" <"#emph[#"Italic"]#" <"#raw("Code")#" <"#highlight[#"Mark"]#"."
 
-#text("P06 >")#strong[#text("Bold")]#text(" >")#emph[#text("Italic")]#text(" >")#raw("Code")#text(" >")#highlight[#text("Mark")]#text(".")
+#"P06 >"#strong[#"Bold"]#" >"#emph[#"Italic"]#" >"#raw("Code")#" >"#highlight[#"Mark"]#"."
 
-#text("P07 &")#strong[#text("Bold")]#text(" &")#emph[#text("Italic")]#text(" &")#raw("Code")#text(" &#Mark#.")
+#"P07 &"#strong[#"Bold"]#" &"#emph[#"Italic"]#" &"#raw("Code")#" &#Mark#."
 
-#text("P08 :*Bold* :_Italic_ :`Code` :#Mark#.")
+#"P08 :*Bold* :_Italic_ :`Code` :#Mark#."
 
-#text("P09 ;*Bold* ;_Italic_ ;`Code` ;#Mark#.")
+#"P09 ;*Bold* ;_Italic_ ;`Code` ;#Mark#."
 
-#text("P10 }*Bold* }_Italic_ }`Code` }#Mark#.")
+#"P10 }*Bold* }_Italic_ }`Code` }#Mark#."
 
-#text("P11 A*Bold* A_Italic_ A`Code` A#Mark#.")
+#"P11 A*Bold* A_Italic_ A`Code` A#Mark#."
 
-#text("P12 1*Bold* 1_Italic_ 1`Code` 1#Mark#.")
+#"P12 1*Bold* 1_Italic_ 1`Code` 1#Mark#."
 
-#text("P13 _*Bold*.")
+#"P13 _*Bold*."
 
-#text("P14 café*Bold* café_Italic_ café`Code` café#Mark#.")
+#"P14 café*Bold* café_Italic_ café`Code` café#Mark#."
 
-#text("P15 日*Bold* 日_Italic_ 日`Code` 日#Mark#.")
+#"P15 日*Bold* 日_Italic_ 日`Code` 日#Mark#."
 
-#text("P16 «")#strong[#text("Bold")]#text("» «")#emph[#text("Italic")]#text("» «")#raw("Code")#text("» «")#highlight[#text("Mark")]#text("».")
+#"P16 «"#strong[#"Bold"]#"» «"#emph[#"Italic"]#"» «"#raw("Code")#"» «"#highlight[#"Mark"]#"»."
 
-#text("P17 =")#text("*")#text("Bold* =")#text("_")#text("Italic_ =")#text("`")#text("Code` =")#text("#")#text("Mark#.")
+#"P17 ="#"*"#"Bold* ="#"_"#"Italic_ ="#"`"#"Code` ="#"#"#"Mark#."
 
-#text("P18 ")#text("&")#text("*Bold* ")#text("*")#text("_Italic_ ")#text("*")#text("`Code` ")#text(">")#text("#Mark#.")
+#"P18 "#"&"#"*Bold* "#"*"#"_Italic_ "#"*"#"`Code` "#">"#"#Mark#."
 
-#text("P19 :")#strong[#text("Bold")]#text(" ;")#emph[#text("Italic")]#text(" }")#raw("Code")#text(" _")#highlight[#text("Mark")]#text(".")
+#"P19 :"#strong[#"Bold"]#" ;"#emph[#"Italic"]#" }"#raw("Code")#" _"#highlight[#"Mark"]#"."
 
-#text("P20 [")#strong[#text("Bold")]#text("] (")#strong[#text("Bold")]#text(") {")#strong[#text("Bold")]#text("} /")#strong[#text("Bold")]#text("/ |")#strong[#text("Bold")]#text("|.")
+#"P20 ["#strong[#"Bold"]#"] ("#strong[#"Bold"]#") {"#strong[#"Bold"]#"} /"#strong[#"Bold"]#"/ |"#strong[#"Bold"]#"|."
 
-#text("P21 <del>")#strong[#text("Bold")]#text("</del> <del>")#emph[#text("Italic")]#text("</del> <del>")#raw("Code")#text("</del> <del>")#highlight[#text("Mark")]#text("</del>.")
+#"P21 <del>"#strong[#"Bold"]#"</del> <del>"#emph[#"Italic"]#"</del> <del>"#raw("Code")#"</del> <del>"#highlight[#"Mark"]#"</del>."
 
-#text("P22 ")#text("⇒")#strong[#text("Bold")]#text(".")
+#"P22 "#"⇒"#strong[#"Bold"]#"."
 
-#text("P23 =")#strong[#text("Bold")]#text(" =")#metadata(none)<id-636f6465>#raw("Code")#text(".")
+#"P23 ="#strong[#"Bold"]#" ="#metadata(none)<id-636f6465>#raw("Code")#"."
 
-#text("P24 =* leading* =_ trailing _ =` trailing ` =# leading#.")
+#"P24 =* leading* =_ trailing _ =` trailing ` =# leading#."
 
-#text("P25 ")#text("$*literal*")#text(" ")#text("@_literal_")#text(" ")#text("<`literal`")#text(".")
+#"P25 "#"$*literal*"#" "#"@_literal_"#" "#"<`literal`"#"."
 
-#text("P26 =*Bold*word.")
+#"P26 =*Bold*word."
 
-#text("P27 _`Code`.")
+#"P27 _`Code`."
 
-#text("P28 _#Mark#.")
+#"P28 _#Mark#."
 
-#text("P29 =")#raw("Code")#strong[#text("End")]#text(".")
+#"P29 ="#raw("Code")#strong[#"End"]#"."
 
-#text("P30 =_Italic_1.")
+#"P30 =_Italic_1."
 
-#text("P31 =`Code`_.")
+#"P31 =`Code`_."
 
-#text("P32 =#Mark#日.")
+#"P32 =#Mark#日."

@@ -1,7 +1,7 @@
 #set document(
   title: "xml-callout-subs(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[xml-callout-subs(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[xml-callout-subs(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,15 +75,15 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("xml-callout-subs(1)")]
+#text(size: 22pt, weight: "bold")[#"xml-callout-subs(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("xml-callout-subs - substitutions and XML markers")
+#"xml-callout-subs - substitutions and XML markers"
 
-#heading(level: 1)[#text("Synopsis")] <id-5f73796e6f70736973>
+#heading(level: 1)[#"Synopsis"] <id-5f73796e6f70736973>
 
 #{
   // Slice highlighted text without discarding its syntax styles.
@@ -111,7 +111,7 @@
     ((10, 14, body => [#strong[#body]]), ),
     ((4, 8, body => link("https://example.org", body)), ),
     (),
-    ((4, 7, body => [#counter(footnote).update(0)#footnote[#text("Note.")]<id-666f6f746e6f74653a6e6f7465>]), ),
+    ((4, 7, body => [#counter(footnote).update(0)#footnote[#"Note."]<id-666f6f746e6f74653a6e6f7465>]), ),
   )
   let code-links(line) = {
     let start = 0
@@ -127,9 +127,9 @@
   raw(block: true, "S01 café Bold <!--1-->\nS02 Link <!--.--> (1)\nS03 <!--2--> (2)\nS04 ￼ <!--.--> (3)")
 }
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("XML remains literal after a link.")],
-[#text("(2)")], [#text("Protected XML does not consume a number.")],
-[#text("(3)")], [#text("Footnote before a callout.")],
+[#"(1)"], [#"XML remains literal after a link."],
+[#"(2)"], [#"Protected XML does not consume a number."],
+[#"(3)"], [#"Footnote before a callout."],
 )
 
 #raw(block: true, "S05 disabled <!--1--> <1>\nS06 disabled \\<!--2--> \\<2>")
@@ -176,13 +176,13 @@
   raw(block: true, "S08 Bold <!--1-->\nS09 Bold (1)")
 }
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Styled literal paragraph.")],
+[#"(1)"], [#"Styled literal paragraph."],
 )
 
 #raw(block: true, "S10 restored (1)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },
-[#text("(1)")], [#text("Default recognition returns after disabled callouts.")],
+[#"(1)"], [#"Default recognition returns after disabled callouts."],
 )
 
-#text("Reuse ")#footnote(<id-666f6f746e6f74653a6e6f7465>)#text(".")
+#"Reuse "#footnote(<id-666f6f746e6f74653a6e6f7465>)#"."

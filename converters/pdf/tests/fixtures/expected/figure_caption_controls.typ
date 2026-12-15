@@ -1,7 +1,7 @@
 #set document(
   title: "Figure caption controls",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Figure caption controls]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Figure caption controls]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,58 +75,58 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Figure caption controls")]
+#text(size: 22pt, weight: "bold")[#"Figure caption controls"]
 ]
 #v(1em)
 
 #block(width: 100%, breakable: false)[
 #docimage("/images/de454d7e4e1cfda7.svg", alt: "Default", width: 60pt)
-#imagecaption[#text("Figure 1. ")#text("Default label")]
+#imagecaption[#"Figure 1. "#"Default label"]
 ]
 
 #block(width: 100%, breakable: false)[
 #docimage("/images/de454d7e4e1cfda7.svg", alt: "Custom", width: 60pt)
-#imagecaption[#text("Illustration 2. ")#text("Custom document label")]
+#imagecaption[#"Illustration 2. "#"Custom document label"]
 ]
 
 #block(width: 100%, breakable: false)[
 #docimage("/images/de454d7e4e1cfda7.svg", alt: "Empty", width: 60pt)
-#imagecaption[#text(" 3. ")#text("Empty document label")]
+#imagecaption[#" 3. "#"Empty document label"]
 ]
 
 #block(width: 100%, breakable: false)[
 #docimage("/images/de454d7e4e1cfda7.svg", alt: "Disabled", width: 60pt)
-#imagecaption[#text("Disabled document label")]
+#imagecaption[#"Disabled document label"]
 ]
 
 #block(width: 100%, breakable: false)[
 #docimage("/images/de454d7e4e1cfda7.svg", alt: "Restored", width: 60pt)
-#imagecaption[#text("Figure 4. ")#text("Restored document label")]
+#imagecaption[#"Figure 4. "#"Restored document label"]
 ]
 
 #block(width: 100%, breakable: false)[
 #docimage("/images/de454d7e4e1cfda7.svg", alt: "Block custom", width: 60pt)
-#imagecaption[#text("Exhibit: ")#text("Custom block prefix")]
+#imagecaption[#"Exhibit: "#"Custom block prefix"]
 ]
 
 #block(width: 100%, breakable: false)[
 #docimage("/images/de454d7e4e1cfda7.svg", alt: "Block empty", width: 60pt)
-#imagecaption[#text("Empty block prefix")]
+#imagecaption[#"Empty block prefix"]
 ]
 
 #block(width: 100%, breakable: false)[
 #docimage("/images/de454d7e4e1cfda7.svg", alt: "Bare", width: 60pt)
-#imagecaption[#text("Figure 5. ")#text("Bare caption marker")]
+#imagecaption[#"Figure 5. "#"Bare caption marker"]
 ]
 
 #block(width: 100%, breakable: false)[
 #docimage("/images/de454d7e4e1cfda7.svg", alt: "Generic", width: 60pt)
-#imagecaption[#text("Plate:")#text("Generic document prefix")]
+#imagecaption[#"Plate:"#"Generic document prefix"]
 ]
 
 #docimage("/images/de454d7e4e1cfda7.svg", alt: "Untitled", width: 60pt)
 
 #block(width: 100%, breakable: false)[
 #docimage("/images/de454d7e4e1cfda7.svg", alt: "Final", width: 60pt)
-#imagecaption[#text("Figure 6. ")#text("Final automatic caption")]
+#imagecaption[#"Figure 6. "#"Final automatic caption"]
 ]

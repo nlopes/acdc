@@ -1,7 +1,7 @@
 #set document(
   title: "Block Attribute Parity",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Block Attribute Parity]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Block Attribute Parity]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,297 +75,297 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Block Attribute Parity")]
+#text(size: 22pt, weight: "bold")[#"Block Attribute Parity"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Delimiters and slots")] <id-5f64656c696d69746572735f616e645f736c6f7473>
+#heading(level: 1)[#"Delimiters and slots"] <id-5f64656c696d69746572735f616e645f736c6f7473>
 
 #blockquote[
-#text("Balanced brackets.")
+#"Balanced brackets."
 
 
 #text(style: "normal")[
-#attribution[#text("A [x] B")#text(", ")#text("Notes")]
+#attribution[#"A [x] B"#", "#"Notes"]
 
 ]
 ]
 
 #blockquote[
-#text("Unmatched opening bracket.")
+#"Unmatched opening bracket."
 
 
 #text(style: "normal")[
-#attribution[#text("A [x")#text(", ")#text("Notes")]
+#attribution[#"A [x"#", "#"Notes"]
 
 ]
 ]
 
 #blockquote[
-#text("Extra closing bracket.")
+#"Extra closing bracket."
 
 
 #text(style: "normal")[
-#attribution[#text("A ] B")#text(", ")#text("Notes")]
+#attribution[#"A ] B"#", "#"Notes"]
 
 ]
 ]
 
 #blockquote[
-#text("Unquoted comma.")
+#"Unquoted comma."
 
 
 #text(style: "normal")[
-#attribution[#text("https://example.com[Someone")#text(", ")#text("Part 1]")]
+#attribution[#"https://example.com[Someone"#", "#"Part 1]"]
 
 ]
 ]
 
 #blockquote[
-#text("Quoted comma.")
+#"Quoted comma."
 
 
 #text(style: "normal")[
-#attribution[#text("https://example.com[Someone, Part 1]")#text(", ")#text("Final")]
+#attribution[#"https://example.com[Someone, Part 1]"#", "#"Final"]
 
 ]
 ]
 
 #blockquote[
-#text("Quote-delimited slot.")
+#"Quote-delimited slot."
 
 
 #text(style: "normal")[
-#attribution[#text("Quoted author")#text(", ")#text("Adjacent citation")]
+#attribution[#"Quoted author"#", "#"Adjacent citation"]
 
 ]
 ]
 
 #blockquote[
-#text("Empty slot.")
+#"Empty slot."
 
 ]
 
 #blockquote[
-#text("Named slot.")
+#"Named slot."
 
 ]
 
 #blockquote[
-#text("Named author.")
+#"Named author."
 
 
 #text(style: "normal")[
-#attribution[#text("Named Author")#text(", ")#text("Positional Citation")]
+#attribution[#"Named Author"#", "#"Positional Citation"]
 
 ]
 ]
 
 #blockquote[
-#text("Named citation.")
+#"Named citation."
 
 
 #text(style: "normal")[
-#attribution[#text("Positional Author")#text(", ")#text("Named Citation")]
+#attribution[#"Positional Author"#", "#"Named Citation"]
 
 ]
 ]
 
 #blockquote[
-#text("Both fields named.")
+#"Both fields named."
 
 
 #text(style: "normal")[
-#attribution[#text("Named Author")#text(", ")#text("Named Citation")]
+#attribution[#"Named Author"#", "#"Named Citation"]
 
 ]
 ]
 
 #blockquote[
-#text("Unset None value.")
+#"Unset None value."
 
 ]
 
 #blockquote[
-#text("Quoted None value.")
+#"Quoted None value."
 
 
 #text(style: "normal")[
-#attribution[#text("None")#text(", ")#text("Quoted Literal")]
+#attribution[#"None"#", "#"Quoted Literal"]
 
 ]
 ]
 
 #blockquote[
-#text("Positional None value.")
+#"Positional None value."
 
 
 #text(style: "normal")[
-#attribution[#text("None")#text(", ")#text("Positional Literal")]
+#attribution[#"None"#", "#"Positional Literal"]
 
 ]
 ]
 
 #blockquote[
-#text("Spaced equals signs.")
+#"Spaced equals signs."
 
 
 #text(style: "normal")[
-#attribution[#text("Comma, Author")#text(", ")#text("Work")]
+#attribution[#"Comma, Author"#", "#"Work"]
 
 ]
 ]
 
 #blockquote[
-#text("Expanded slots.")
+#"Expanded slots."
 
 
 #text(style: "normal")[
-#attribution[#text("Ada Lovelace")#text(", ")#text("Notes")]
+#attribution[#"Ada Lovelace"#", "#"Notes"]
 
 ]
 ]
 
-#heading(level: 1)[#text("Stacked lists")] <id-5f737461636b65645f6c69737473>
+#heading(level: 1)[#"Stacked lists"] <id-5f737461636b65645f6c69737473>
 
 #blockquote[
-#text("Named-only stack.")
+#"Named-only stack."
 
 
 #text(style: "normal")[
-#attribution[#text("Original Author")#text(", ")#text("Named Citation")]
+#attribution[#"Original Author"#", "#"Named Citation"]
 
 ]
 ]
 
 #blockquote[
-#text("Positional overlay stack.")
+#"Positional overlay stack."
 
 
 #text(style: "normal")[
-#attribution[#text("Replacement Author")#text(", ")#text("Original Citation")]
+#attribution[#"Replacement Author"#", "#"Original Citation"]
 
 ]
 ]
 
-#verse[#text("Style replacement stack.")]
+#verse[#"Style replacement stack."]
 
-#attribution[#text("Replacement Poet")#text(", ")#text("Replacement Poem")]
+#attribution[#"Replacement Poet"#", "#"Replacement Poem"]
 
-#heading(level: 1)[#text("Substitutions")] <id-5f737562737469747574696f6e73>
+#heading(level: 1)[#"Substitutions"] <id-5f737562737469747574696f6e73>
 
 #blockquote[
-#text("Unquoted values.")
+#"Unquoted values."
 
 
 #text(style: "normal")[
-#attribution[#text("Ada *Lovelace*")#text(", ")#text("`Notes`")]
+#attribution[#"Ada *Lovelace*"#", "#"`Notes`"]
 
 ]
 ]
 
 #blockquote[
-#text("Double-quoted values.")
+#"Double-quoted values."
 
 
 #text(style: "normal")[
-#attribution[#text("Grace *Hopper*")#text(", ")#text("`Compiler`")]
+#attribution[#"Grace *Hopper*"#", "#"`Compiler`"]
 
 ]
 ]
 
 #blockquote[
-#text("Single-quoted formatting.")
+#"Single-quoted formatting."
 
 
 #text(style: "normal")[
-#attribution[#text("Margaret ")#strong[#text("Hamilton")]#text(", ")#raw("Apollo")]
+#attribution[#"Margaret "#strong[#"Hamilton"]#", "#raw("Apollo")]
 
 ]
 ]
 
 #blockquote[
-#text("Escaped single quote.")
+#"Escaped single quote."
 
 
 #text(style: "normal")[
-#attribution[#text("A")#text("’")#text("B")#text(", ")#text("Notes")]
+#attribution[#"A"#"’"#"B"#", "#"Notes"]
 
 ]
 ]
 
 #blockquote[
-#text("Unquoted macros.")
+#"Unquoted macros."
 
 
 #text(style: "normal")[
-#attribution[#text("https://example.com[Literal Author]")#text(", ")#text("https://example.org[Literal Work]")]
+#attribution[#"https://example.com[Literal Author]"#", "#"https://example.org[Literal Work]"]
 
 ]
 ]
 
 #blockquote[
-#text("Single-quoted macros.")
+#"Single-quoted macros."
 
 
 #text(style: "normal")[
-#attribution[#link("https://example.com")[#text("Linked Author")]#text(", ")#link("https://example.org")[#text("Linked Work")]]
+#attribution[#link("https://example.com")[#"Linked Author"]#", "#link("https://example.org")[#"Linked Work"]]
 
 ]
 ]
 
 #blockquote[
-#text("Named substitutions.")
+#"Named substitutions."
 
 
 #text(style: "normal")[
-#attribution[#text("Named ")#strong[#text("Author")]#text(", ")#raw("Named Work")]
+#attribution[#"Named "#strong[#"Author"]#", "#raw("Named Work")]
 
 ]
 ]
 
-#heading(level: 1)[#text("Quote and verse forms")] <id-5f71756f74655f616e645f76657273655f666f726d73>
+#heading(level: 1)[#"Quote and verse forms"] <id-5f71756f74655f616e645f76657273655f666f726d73>
 
 #blockquote[
-#text("Styled quote paragraph.")
+#"Styled quote paragraph."
 #text(style: "normal")[
-#attribution[#text("Paragraph ")#strong[#text("Author")]#text(", ")#raw("Paragraph Work")]
+#attribution[#"Paragraph "#strong[#"Author"]#", "#raw("Paragraph Work")]
 
 ]
 ]
 
 #blockquote[
-#text("Citation-only quote paragraph.")]
+#"Citation-only quote paragraph."]
 
-#verse[#text("Styled verse paragraph.")]
+#verse[#"Styled verse paragraph."]
 
-#attribution[#text("Paragraph ")#strong[#text("Poet")]#text(", ")#raw("Paragraph Poem")]
+#attribution[#"Paragraph "#strong[#"Poet"]#", "#raw("Paragraph Poem")]
 
-#verse[#text("Delimited verse block.")]
+#verse[#"Delimited verse block."]
 
-#attribution[#text("Block ")#strong[#text("Poet")]#text(", ")#raw("Block Poem")]
+#attribution[#"Block "#strong[#"Poet"]#", "#raw("Block Poem")]
 
-#heading(level: 1)[#text("Styles and context slots")] <id-5f7374796c65735f616e645f636f6e746578745f736c6f7473>
+#heading(level: 1)[#"Styles and context slots"] <id-5f7374796c65735f616e645f636f6e746578745f736c6f7473>
 
 #metadata(none) <id-7374796c65642d71756f7465>
 #blockquote[
-#text("Adjacent shorthand.")
+#"Adjacent shorthand."
 
 
 #text(style: "normal")[
-#attribution[#text("Ada")]
+#attribution[#"Ada"]
 
 ]
 ]
 
-#text("Spaces disable shorthand.")
+#"Spaces disable shorthand."
 
-#text("Bracketed unknown style.")
+#"Bracketed unknown style."
 
-#text("[[not an anchor]] Double-bracket anchor syntax with spaces remains text.")
+#"[[not an anchor]] Double-bracket anchor syntax with spaces remains text."
 
 #metadata(none) <id-6f6e6c792d6964>
-#text(size: 1.25em)[#text("Shorthand-only metadata.")]
+#text(size: 1.25em)[#"Shorthand-only metadata."]
 
 #raw(block: true, "fn main() {}")
 
@@ -375,4 +375,4 @@
 
 #raw(block: true, "puts \"styled source paragraph\"")
 
-#block[#text("sqrt(4) = 2")]
+#block[#"sqrt(4) = 2"]

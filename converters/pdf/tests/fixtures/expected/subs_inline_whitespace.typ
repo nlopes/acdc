@@ -1,7 +1,7 @@
 #set document(
   title: "Inline whitespace substitutions(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Inline whitespace substitutions(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Inline whitespace substitutions(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,33 +75,33 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Inline whitespace substitutions(1)")]
+#text(size: 22pt, weight: "bold")[#"Inline whitespace substitutions(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("inline-whitespace-substitutions - preserve requested whitespace substitutions")
+#"inline-whitespace-substitutions - preserve requested whitespace substitutions"
 
-#heading(level: 1)[#text("Description")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
-#text("S01 A")#raw(" ")#text("B.")
+#"S01 A"#raw(" ")#"B."
 
-#text("S02 A")#raw(" ")#text("B.")
+#"S02 A"#raw(" ")#"B."
 
-#text("S03 A ` ` B.")
+#"S03 A ` ` B."
 
-#text("S04 A ")#raw(" ")#text(" B.")
+#"S04 A "#raw(" ")#" B."
 
-#text("S05 A")#strong[#text(" ")]#text("B.")
+#"S05 A"#strong[#" "]#"B."
 
-#text("S06 A")#strong[#text(" ")]#text("B.")
+#"S06 A"#strong[#" "]#"B."
 
-#text("S07 A")#raw("{sp}")#text("B.")
+#"S07 A"#raw("{sp}")#"B."
 
-#text("S08 A`` ``B.")
+#"S08 A`` ``B."
 
-#text("S09 A``{sp}``B.")
+#"S09 A``{sp}``B."
 
 #{
   // Slice highlighted text without discarding its syntax styles.
@@ -144,4 +144,4 @@
 }
 #raw(block: true, "S12 A B.")
 
-#text("S13 A")#raw("")#text("B.")
+#"S13 A"#raw("")#"B."

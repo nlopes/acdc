@@ -1,7 +1,7 @@
 #set document(
   title: "code-anchor-spacing(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[code-anchor-spacing(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[code-anchor-spacing(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,15 +75,15 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("code-anchor-spacing(1)")]
+#text(size: 22pt, weight: "bold")[#"code-anchor-spacing(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("code-anchor-spacing - enabled code targets preserve spacing")
+#"code-anchor-spacing - enabled code targets preserve spacing"
 
-#heading(level: 1)[#text("Description")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
 #{
   // Slice highlighted text without discarding its syntax styles.
@@ -245,4 +245,4 @@
 
 #pagebreak(weak: true)
 
-#text("See ")#context link(query(<id-636f64652d6a6f696e6564>).first().location())[#text("Joined")]#text(", ")#context link(query(<id-636f64652d737061636564>).first().location())[#text("Spaced")]#text(", ")#context link(query(<id-636f64652d706572696f64>).first().location())[#text("Period")]#text(", ")#context link(query(<id-636f64652d6f6e6c79>).first().location())[#text("Only")]#text(", ")#context link(query(<id-636f64652d666f726d6174746564>).first().location())[#text("Formatted")]#text(", ")#context link(query(<id-6c69746572616c>).first().location())[#text("Literal")]#text(", and ")#context link(query(<id-6e756d6265726564>).first().location())[#text("Numbered")]#text(".")
+#"See "#context link(query(<id-636f64652d6a6f696e6564>).first().location())[#"Joined"]#", "#context link(query(<id-636f64652d737061636564>).first().location())[#"Spaced"]#", "#context link(query(<id-636f64652d706572696f64>).first().location())[#"Period"]#", "#context link(query(<id-636f64652d6f6e6c79>).first().location())[#"Only"]#", "#context link(query(<id-636f64652d666f726d6174746564>).first().location())[#"Formatted"]#", "#context link(query(<id-6c69746572616c>).first().location())[#"Literal"]#", and "#context link(query(<id-6e756d6265726564>).first().location())[#"Numbered"]#"."

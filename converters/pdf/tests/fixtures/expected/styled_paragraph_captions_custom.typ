@@ -1,7 +1,7 @@
 #set document(
   title: "Custom styled paragraph captions",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Custom styled paragraph captions]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[Custom styled paragraph captions]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,23 +75,23 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("Custom styled paragraph captions")]
+#text(size: 22pt, weight: "bold")[#"Custom styled paragraph captions"]
 ]
 #v(1em)
 
-#blocktitle[#text("Sample 1. ")#text("Example paragraph")]
+#blocktitle[#"Sample 1. "#"Example paragraph"]
 #examplebox[
-#text("Example paragraph content.")
+#"Example paragraph content."
 ]
 
-#blocktitle[#text("Sample 2. ")#text("Example block")]
+#blocktitle[#"Sample 2. "#"Example block"]
 #examplebox[
-#text("Example block content.")
+#"Example block content."
 
 ]
 
-#blocktitle[#text("Code 1. ")#text("Listing paragraph")]
+#blocktitle[#"Code 1. "#"Listing paragraph"]
 #raw(block: true, "listing paragraph")
 
-#blocktitle[#text("Code 2. ")#text("Source block")]
+#blocktitle[#"Code 2. "#"Source block"]
 #raw(block: true, "let block = 1;")

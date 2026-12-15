@@ -1,7 +1,7 @@
 #set document(
   title: "mono-boundaries(1)",
 )
-#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[mono-boundaries(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#grid(columns: (1fr, 1fr, 1fr), align(left)[], align(center)[#context counter(page).display()], align(right)[])])
+#set page(paper: "a4", margin: (x: 2.5cm, y: 2.5cm), fill: rgb("#ffffff"), header: context if counter(page).get().first() > 1 { align(left + horizon)[#text(fill: rgb("#374151"), weight: 500, size: 11pt)[mono-boundaries(1)]] }, footer: text(fill: rgb("#9ca3af"), size: 9pt)[#align(center)[#context counter(page).display()]])
 #set text(font: ("IBM Plex Serif", "Noto Color Emoji"), size: 11pt, weight: 400, fill: rgb("#111111"), tracking: 0em, lang: "en")
 #set par(leading: 0.65em, spacing: 19.15pt, justify: false)
 #set block(spacing: 19.15pt)
@@ -75,114 +75,114 @@
 #set page(numbering: "1")
 #counter(page).update(1)
 #align(center)[
-#text(size: 22pt, weight: "bold")[#text("mono-boundaries(1)")]
+#text(size: 22pt, weight: "bold")[#"mono-boundaries(1)"]
 ]
 #v(1em)
 
-#heading(level: 1)[#text("Name")] <id-5f6e616d65>
+#heading(level: 1)[#"Name"] <id-5f6e616d65>
 
-#text("mono-boundaries - adjacent inline formatting")
+#"mono-boundaries - adjacent inline formatting"
 
-#heading(level: 1)[#text("Description")] <id-5f6465736372697074696f6e>
+#heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
-#text("P01 ")#raw("Code")#strong[#text("End")]#text(".")
+#"P01 "#raw("Code")#strong[#"End"]#"."
 
-#text("P02 ")#raw("Code")#strong[#text("End")]#text(".")
+#"P02 "#raw("Code")#strong[#"End"]#"."
 
-#text("P03 `Code`")#emph[#text("End")]#text(".")
+#"P03 `Code`"#emph[#"End"]#"."
 
-#text("P04 `Code`")#emph[#text("End")]#text(".")
+#"P04 `Code`"#emph[#"End"]#"."
 
-#text("P05 ")#raw("Code")#highlight[#text("End")]#text(".")
+#"P05 "#raw("Code")#highlight[#"End"]#"."
 
-#text("P06 ")#raw("Code")#highlight[#text("End")]#text(".")
+#"P06 "#raw("Code")#highlight[#"End"]#"."
 
-#text("P07 ")#raw("Code")#sub[#text("End")]#text(".")
+#"P07 "#raw("Code")#sub[#"End"]#"."
 
-#text("P08 ")#raw("Code")#super[#text("End")]#text(".")
+#"P08 "#raw("Code")#super[#"End"]#"."
 
-#text("P09 ")#strong[#text("Start")]#raw("Code")#text(".")
+#"P09 "#strong[#"Start"]#raw("Code")#"."
 
-#text("P10 ")#strong[#text("Start")]#raw("Code")#text(".")
+#"P10 "#strong[#"Start"]#raw("Code")#"."
 
-#text("P11 ")#emph[#text("Start")]#text("`Code`.")
+#"P11 "#emph[#"Start"]#"`Code`."
 
-#text("P12 ")#highlight[#text("Start")]#raw("Code")#text(".")
+#"P12 "#highlight[#"Start"]#raw("Code")#"."
 
-#text("P13 ")#raw("Code``Next")#text(".")
+#"P13 "#raw("Code``Next")#"."
 
-#text("P14 `Code`word.")
+#"P14 `Code`word."
 
-#text("P15 word`Code`.")
+#"P15 word`Code`."
 
-#text("P16 ` Code`")#strong[#text("End")]#text(".")
+#"P16 ` Code`"#strong[#"End"]#"."
 
-#text("P17 `Code `")#strong[#text("End")]#text(".")
+#"P17 `Code `"#strong[#"End"]#"."
 
-#text("P18 `Code")#text("’")#text(".")
+#"P18 `Code"#"’"#"."
 
-#text("P19 ")#raw("Code")#text("*")#text("End*.")
+#"P19 "#raw("Code")#"*"#"End*."
 
-#text("P20 ")#raw("Code")#text(":End.")
+#"P20 "#raw("Code")#":End."
 
-#text("P21 ")#raw("Code")#text("😀.")
+#"P21 "#raw("Code")#"😀."
 
-#text("P22 é`Code`.")
+#"P22 é`Code`."
 
-#text("P23 `Code`é.")
+#"P23 `Code`é."
 
-#text("P24 `Code`")#emph[#text("suffix")]#text(".")
+#"P24 `Code`"#emph[#"suffix"]#"."
 
-#text("P25 `Code`_suffix.")
+#"P25 `Code`_suffix."
 
-#text("P26 ")#raw("Code")#text("*suffix.")
+#"P26 "#raw("Code")#"*suffix."
 
-#text("P27 ")#strong[#text("Start ")#raw("Code")]#text(".")
+#"P27 "#strong[#"Start "#raw("Code")]#"."
 
-#text("P28 ")#emph[#text("Start `Code`")]#text(".")
+#"P28 "#emph[#"Start `Code`"]#"."
 
-#text("P29 ")#highlight[#text("Start ")#raw("Code")]#text(".")
+#"P29 "#highlight[#"Start "#raw("Code")]#"."
 
-#text("P30 ")#strong[#raw("Bold")]#raw("")#strong[#text("End")]#text(".")
+#"P30 "#strong[#raw("Bold")]#raw("")#strong[#"End"]#"."
 
-#text("P31 ")#raw("")#strong[#text("End")]#text(".")
+#"P31 "#raw("")#strong[#"End"]#"."
 
-#text("P32 ")#metadata(none)<id-656d7074792d746172676574>#raw("")#strong[#text("End")]#text(".")
+#"P32 "#metadata(none)<id-656d7074792d746172676574>#raw("")#strong[#"End"]#"."
 
-#text("P33 ")#link("https://example.org")[#raw("Site")]#raw("")#strong[#text("End")]#text(".")
+#"P33 "#link("https://example.org")[#raw("Site")]#raw("")#strong[#"End"]#"."
 
-#text("P34 ")#text(fill: rgb("#bf0000"))[#raw("Code")]#strong[#text("End")]#text(".")
+#"P34 "#text(fill: rgb("#bf0000"))[#raw("Code")]#strong[#"End"]#"."
 
-#text("P35 ")#strong[#text("Start")]#text(fill: rgb("#bf0000"))[#raw("Code")]#text(".")
+#"P35 "#strong[#"Start"]#text(fill: rgb("#bf0000"))[#raw("Code")]#"."
 
-#text("P36 ")#raw("Code")#text(" ")#strong[#text("End")]#text(".")
+#"P36 "#raw("Code")#" "#strong[#"End"]#"."
 
-#text("P37 ")#raw("Code")#strong[#text("End")]#text(".")
+#"P37 "#raw("Code")#strong[#"End"]#"."
 
-#text("P38 ")#text("`")#text("Code`")#strong[#text("End")]#text(".")
+#"P38 "#"`"#"Code`"#strong[#"End"]#"."
 
-#text("P39 ")#text("`Code`**End**")#text(".")
+#"P39 "#"`Code`**End**"#"."
 
-#text("P40 ")#raw("Code")#text(" ")#strong[#text("End")]#text(".")
+#"P40 "#raw("Code")#" "#strong[#"End"]#"."
 
-#text("P41 ")#raw("Code")#text("#suffix.")
+#"P41 "#raw("Code")#"#suffix."
 
-#text("P42 `Code`")#emph[#text("End")]#strong[#text("Tail")]#text(".")
+#"P42 `Code`"#emph[#"End"]#strong[#"Tail"]#"."
 
-#text("P43 ")#raw("Code")#strong[#text("End")]#raw("Next")#text(".")
+#"P43 "#raw("Code")#strong[#"End"]#raw("Next")#"."
 
-#text("P44 ")#raw("Code")#text("\\End.")
+#"P44 "#raw("Code")#"\\End."
 
-#text("P45 ")#raw("Code")#text("=End.")
+#"P45 "#raw("Code")#"=End."
 
-#text("P46 ")#raw("Code")#text("%End.")
+#"P46 "#raw("Code")#"%End."
 
-#text("P47 prefix;`Code`")#strong[#text("End")]#text(".")
+#"P47 prefix;`Code`"#strong[#"End"]#"."
 
-#text("P48 prefix}`Code`")#strong[#text("End")]#text(".")
+#"P48 prefix}`Code`"#strong[#"End"]#"."
 
-#text("P49 prefix:`Code`")#strong[#text("End")]#text(".")
+#"P49 prefix:`Code`"#strong[#"End"]#"."
 
-#text("P50 ")#text("<del>&amp;*bold*&amp;</del>")#text(".")
+#"P50 "#"<del>&amp;*bold*&amp;</del>"#"."
 
-#text("P51 `Code`\"End.")
+#"P51 `Code`\"End."
