@@ -160,7 +160,26 @@ impl DocumentState {
         &self,
         mode: CompatibilityMode,
     ) -> Option<std::sync::Weak<ParseResult>> {
+        const TIMESTAMPS: [&str; 8] = [
+            "docdate",
+            "docdatetime",
+            "doctime",
+            "docyear",
+            "localdate",
+            "localdatetime",
+            "localtime",
+            "localyear",
+        ];
         if self.pdf_mode != Some(mode) || !self.parse_diagnostics.is_empty() {
+            return None;
+        }
+        // For string inputs the parser reads the clock for both the document
+        // and local timestamps. A preview may come long after the last edit.
+        if self.attribute_refs.iter().any(|(name, _)| {
+            TIMESTAMPS
+                .iter()
+                .any(|attr| name.eq_ignore_ascii_case(attr))
+        }) {
             return None;
         }
         self.parsed.result.as_ref().map(Arc::downgrade)

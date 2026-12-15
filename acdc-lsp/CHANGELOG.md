@@ -10,9 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - PDF previews open faster after small edits and use less memory on
-  machines with many cores. For documents without includes or parser
-  warnings, the preview can use the editor's analysis of the current
-  revision. An unchanged document can reuse the previous PDF. Changes
+  machines with many cores. The preview can use the editor's analysis
+  of the current revision when there are no includes, parser warnings
+  or references to date and time attributes such as `{localtime}`.
+  An unchanged document can reuse the previous PDF. Changes
   to images and includes, including a new file for a previously missing
   optional include, still appear on the next preview. Closing the document
   or previewing another one releases the saved state. Preview files stay

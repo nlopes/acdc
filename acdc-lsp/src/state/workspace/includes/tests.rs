@@ -337,6 +337,63 @@ fn attributes_optional_targets_and_inactive_includes_use_parser_policy() -> Test
 
 #[test]
 #[cfg(feature = "preview-pdf")]
+fn pdf_preview_refreshes_clock_attributes_without_an_edit() -> TestResult {
+    use crate::config::{AnalysisBackend, ServerOptions};
+    use acdc_parser::CompatibilityMode;
+
+    let workspace = Workspace::new();
+    let uri: Uri = "untitled:time".parse()?;
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        workspace.initialize_analysis(
+            ServerOptions {
+                backend: AnalysisBackend::Pdf,
+                compatibility_mode: mode,
+            },
+            Vec::new(),
+        );
+        for name in [
+            "docdate",
+            "docdatetime",
+            "doctime",
+            "docyear",
+            "localdate",
+            "localdatetime",
+            "localtime",
+            "localyear",
+        ] {
+            let text = format!("= Report\n:stamp: {{{name}}}\n\nGenerated at {{stamp}}.\n");
+            workspace.update_document(uri.clone(), text, 1);
+            assert!(
+                workspace
+                    .preview_input(uri.clone(), false)?
+                    .pdf_parse
+                    .is_none(),
+                "{name} in {mode:?}"
+            );
+        }
+    }
+
+    workspace.initialize_analysis(
+        ServerOptions {
+            backend: AnalysisBackend::Pdf,
+            compatibility_mode: CompatibilityMode::Asciidoctor,
+        },
+        Vec::new(),
+    );
+    workspace.update_document(uri.clone(), "{LocalTime}".to_owned(), 2);
+    assert!(
+        workspace
+            .preview_input(uri.clone(), false)?
+            .pdf_parse
+            .is_none()
+    );
+    workspace.update_document(uri.clone(), ":name: acdc\n\nHello, {name}.".to_owned(), 3);
+    assert!(workspace.preview_input(uri, false)?.pdf_parse.is_some());
+    Ok(())
+}
+
+#[test]
+#[cfg(feature = "preview-pdf")]
 fn pdf_preview_reparses_after_an_include_attempt_or_settings_change() -> TestResult {
     use crate::config::{AnalysisBackend, ServerOptions};
 
