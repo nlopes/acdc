@@ -1,4 +1,4 @@
-use std::{cell::Cell, sync::Arc};
+use std::{cell::Cell, rc::Rc, sync::Arc};
 
 use crate::{Position, model::SourceRange};
 
@@ -169,6 +169,21 @@ impl LineMap {
             last_line: Cell::new(None),
             dense: Some(Arc::new(DenseLines(chunks))),
         }
+    }
+
+    /// A single ASCII line has no offsets or column cache. Its map depends
+    /// on neither the length nor the contents of the particular inline.
+    pub(super) fn for_inline(input: &str) -> Rc<Self> {
+        thread_local! {
+            static SINGLE: Rc<LineMap> = Rc::new(LineMap::new(""));
+        }
+        let map = Self::new(input);
+        if matches!(map.line_starts, Starts::Single)
+            && let Ok(shared) = SINGLE.try_with(Rc::clone)
+        {
+            return shared;
+        }
+        Rc::new(map)
     }
 
     pub(crate) fn new(input: &str) -> Self {

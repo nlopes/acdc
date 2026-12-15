@@ -32,6 +32,42 @@ fn inline_error_preserves_cause_and_reports_document_position() -> Result<(), &'
     Ok(())
 }
 
+#[test]
+fn contractions_preserve_symbols_and_offsets() {
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        let options = Options::builder()
+            .with_compatibility_mode(mode)
+            .build()
+            .expect("valid options");
+        let arena = Bump::new();
+        for input in [
+            "It's *bold* and isn't plain.",
+            "a'b'c",
+            "one\ntwo's café",
+            "123'x",
+        ] {
+            let mut state = ParserState::new(input, &arena, Rc::new(options.clone()));
+            let metadata = BlockParsingMetadata::new(mode);
+            let actual =
+                super::scan::nodes(&state, input, 0, true).expect("unambiguous contractions");
+            let (location, processed) = preprocess_inline_content(
+                &mut state,
+                0,
+                input.len(),
+                0,
+                input,
+                metadata.substitutions,
+            )
+            .expect("preprocessing");
+            let expected = parse_inline_syntax(
+                &processed, input, &mut state, &metadata, &location, true, false,
+            )
+            .expect("general parsing");
+            assert_eq!(actual, expected);
+        }
+    }
+}
+
 proptest! {
     #[test]
     fn simple_text_matches_general_inline_parser(

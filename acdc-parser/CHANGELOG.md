@@ -230,6 +230,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Parsing prose with contractions and short inline markup allocates less
+  temporary memory.
+
 - Parsing lists, tables, and paragraphs with simple formatting or Unicode
   text is faster. Documents with many headings or automatic links also
   take less memory to keep open.

@@ -3,7 +3,7 @@
 //! Only the caller commits a successful run. No parser state is modified.
 
 use crate::{
-    FormatKind, FormattingForm, InlineNode, Plain,
+    FormatKind, FormattingForm, InlineNode, Plain, Symbol, SymbolKind,
     grammar::{
         ParserState,
         helpers::BlockParsingMetadata,
@@ -13,18 +13,24 @@ use crate::{
     storage::Token,
 };
 
-/// A plain fragment or a single pair with a plain body.
+#[derive(Clone, Copy)]
+enum Kind {
+    Plain,
+    Formatted(FormatKind, FormattingForm),
+    Apostrophe,
+}
+
 #[derive(Clone, Copy)]
 struct Fragment {
     start: usize,
     end: usize,
-    format: Option<(FormatKind, FormattingForm)>,
+    kind: Kind,
 }
 
 fn scan<T>(
     text: &str,
     allow_newlines: bool,
-    omit_plain_run: bool,
+    tokens_only: bool,
     mut emit: impl FnMut(Fragment) -> Option<T>,
 ) -> Option<Vec<T>> {
     let bytes = text.as_bytes();
@@ -35,7 +41,7 @@ fn scan<T>(
     let mut plain = 0;
     let mut i = 0;
     while let Some(&byte) = bytes.get(i) {
-        let kind = match byte {
+        let marker = match byte {
             b'*' => FormatKind::Bold,
             b'_' => FormatKind::Italic,
             b'`' => FormatKind::Monospace,
@@ -74,6 +80,29 @@ fn scan<T>(
                 i += 1;
                 continue;
             }
+            // An apostrophe between an ASCII alphanumeric and a letter cannot open a quote or
+            // depend on word context outside this run. Tokens only encode
+            // text and formatting, so leave this case to the node writer.
+            b'\''
+                if !tokens_only
+                    && i > 0
+                    && bytes.get(i - 1).is_some_and(u8::is_ascii_alphanumeric)
+                    && bytes.get(i + 1).is_some_and(u8::is_ascii_alphabetic) =>
+            {
+                result.push(emit(Fragment {
+                    start: plain,
+                    end: i,
+                    kind: Kind::Plain,
+                })?);
+                result.push(emit(Fragment {
+                    start: i,
+                    end: i + 1,
+                    kind: Kind::Apostrophe,
+                })?);
+                i += 1;
+                plain = i;
+                continue;
+            }
             _ => return None,
         };
         let start = i;
@@ -82,23 +111,27 @@ fn scan<T>(
             result.push(emit(Fragment {
                 start: plain,
                 end: start,
-                format: None,
+                kind: Kind::Plain,
             })?);
         }
         i = end;
         result.push(emit(Fragment {
             start,
             end: i,
-            format: Some((kind, form)),
+            kind: Kind::Formatted(marker, form),
         })?);
         plain = i;
     }
-    if plain < text.len() && !(omit_plain_run && plain == 0) {
-        result.push(emit(Fragment {
+    if plain < text.len() && !(tokens_only && plain == 0) {
+        let last = emit(Fragment {
             start: plain,
             end: text.len(),
-            format: None,
-        })?);
+            kind: Kind::Plain,
+        })?;
+        if plain == 0 {
+            return Some(vec![last]);
+        }
+        result.push(last);
     }
     Some(result)
 }
@@ -171,12 +204,13 @@ pub(super) fn tokens(text: &str, allow_newlines: bool) -> Option<Vec<Token>> {
     }
     scan(text, allow_newlines, true, |fragment| {
         let width = fragment.end - fragment.start;
-        match fragment.format {
-            Some((kind, form)) => {
+        match fragment.kind {
+            Kind::Formatted(kind, form) => {
                 let double = form == FormattingForm::Unconstrained;
                 Token::formatted(kind, double, width - if double { 4 } else { 2 })
             }
-            None => Token::plain(width),
+            Kind::Plain => Token::plain(width),
+            Kind::Apostrophe => None,
         }
     })
 }
@@ -198,21 +232,26 @@ pub(super) fn nodes<'a>(
         text,
         allow_newlines,
         false,
-        |Fragment { start, end, format }| {
-            Some(if let Some((kind, form)) = format {
-                let width = if form == FormattingForm::Unconstrained {
-                    2
-                } else {
-                    1
-                };
-                InlineNode::Formatted(crate::Formatted::new(
-                    kind,
-                    form,
-                    vec![plain(start + width, end - width)],
-                    state.create_block_location(start, end, base),
-                ))
-            } else {
-                plain(start, end)
+        |Fragment { start, end, kind }| {
+            Some(match kind {
+                Kind::Plain => plain(start, end),
+                Kind::Apostrophe => InlineNode::Symbol(Symbol {
+                    kind: SymbolKind::CurvedApostrophe,
+                    location: state.create_block_location(start, end, base),
+                }),
+                Kind::Formatted(kind, form) => {
+                    let width = if form == FormattingForm::Unconstrained {
+                        2
+                    } else {
+                        1
+                    };
+                    InlineNode::Formatted(crate::Formatted::new(
+                        kind,
+                        form,
+                        vec![plain(start + width, end - width)],
+                        state.create_block_location(start, end, base),
+                    ))
+                }
             })
         },
     )
