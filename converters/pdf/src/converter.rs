@@ -1,8 +1,6 @@
 use std::{
-    cell::Cell,
     io::{BufWriter, Write},
     path::{Path, PathBuf},
-    rc::Rc,
     time::Instant,
 };
 
@@ -24,11 +22,6 @@ impl acdc_converters_core::Converter<'_> for Converter {
         Ok(Self {
             options,
             parser_options,
-            xref_guard: acdc_converters_core::xref::XrefGuard::default(),
-            example_counter: Rc::new(Cell::new(0)),
-            figure_counter: Rc::new(Cell::new(0)),
-            listing_counter: Rc::new(Cell::new(0)),
-            table_counter: Rc::new(Cell::new(0)),
             pdf_options: PdfOptions::default(),
         })
     }

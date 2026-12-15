@@ -144,10 +144,7 @@ impl<'a> DocumentVisitor<'a> for PdfVisitor<'a, '_, '_> {
             self.write_text_expr(&authors);
             self.writer.write_raw_markup("\n");
         }
-        if title_page
-            && let Some(revision) =
-                revision_text(&TraversalContext::new(self.converter.document_attributes()))
-        {
+        if title_page && let Some(revision) = revision_text(traversal) {
             self.writer.write_raw_markup("#v(0.4em)\n#text(size: 9pt)[");
             self.write_text_expr(&revision);
             self.writer.write_raw_markup("]\n");
