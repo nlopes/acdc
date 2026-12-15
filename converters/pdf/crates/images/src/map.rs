@@ -20,6 +20,32 @@ pub struct ResolvedImage {
     pub path: PathBuf,
 }
 
+#[derive(Debug)]
+pub(super) struct Snapshot {
+    pub(super) image: ResolvedImage,
+    pub(super) digest: [u8; 32],
+    pub(super) extension: &'static str,
+}
+
+/// Successful image validations from one render. Only the full SHA-256
+/// digests and detected formats are kept. File names, paths and encoded
+/// or decoded image bytes are released with the document.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ValidatedImages(Vec<([u8; 32], &'static str)>);
+
+impl ValidatedImages {
+    /// Storage used by the retained validation records.
+    #[must_use]
+    pub fn size_bytes(&self) -> usize {
+        std::mem::size_of_val(self.0.as_slice())
+    }
+
+    pub(super) fn extension(&self, digest: &[u8; 32]) -> Option<&'static str> {
+        let index = self.0.binary_search_by_key(digest, |entry| entry.0).ok()?;
+        self.0.get(index).map(|entry| entry.1)
+    }
+}
+
 /// Maps each source image URL/path to its resolved, embeddable form.
 ///
 /// Built by [`crate::resolve`]. Emitters and `acdc-pdf-render` read the same
@@ -27,7 +53,7 @@ pub struct ResolvedImage {
 /// drift apart.
 #[derive(Debug, Default)]
 pub struct ImageMap {
-    by_url: HashMap<String, ResolvedImage>,
+    by_url: HashMap<String, Snapshot>,
 }
 
 impl ImageMap {
@@ -40,12 +66,26 @@ impl ImageMap {
     /// Look up a resolved image by its original source URL/path.
     #[must_use]
     pub fn get(&self, url: &str) -> Option<&ResolvedImage> {
-        self.by_url.get(url)
+        self.by_url.get(url).map(|snapshot| &snapshot.image)
     }
 
     /// Every resolved image, for registration with the renderer's file resolver.
     pub fn images(&self) -> impl Iterator<Item = &ResolvedImage> {
-        self.by_url.values()
+        self.by_url.values().map(|snapshot| &snapshot.image)
+    }
+
+    /// Identify a set of validated snapshots independently of the temporary
+    /// directory and of the order in which the images were resolved. Keep
+    /// the full SHA-256 digests here even though file names use a prefix.
+    #[must_use]
+    pub fn validated_images(&self) -> ValidatedImages {
+        let mut entries: Vec<_> = self
+            .by_url
+            .values()
+            .map(|s| (s.digest, s.extension))
+            .collect();
+        entries.sort_unstable();
+        ValidatedImages(entries)
     }
 
     /// Merge another map's entries into this one.
@@ -54,7 +94,7 @@ impl ImageMap {
     }
 
     /// Insert a resolved image under its source URL. Used by [`crate::resolve`].
-    pub(super) fn insert(&mut self, url: String, image: ResolvedImage) {
-        self.by_url.insert(url, image);
+    pub(super) fn insert(&mut self, url: String, snapshot: Snapshot) {
+        self.by_url.insert(url, snapshot);
     }
 }

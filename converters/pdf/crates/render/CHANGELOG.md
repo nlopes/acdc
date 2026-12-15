@@ -10,9 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `PreviewSession` speeds up successive previews of one document.
-  `render_generated` can reuse the last PDF and its warnings for unchanged
-  acdc markup without images or custom fonts. Use `render` for arbitrary
-  Typst documents, including ones that read the clock.
+  `render_generated` can reuse the last PDF and its warnings when acdc
+  markup, named destinations and freshly resolved images match. Custom
+  fonts always trigger a new render. Use `render` for arbitrary Typst
+  documents, including ones that read the clock.
 
 ### Changed
 
