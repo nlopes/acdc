@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Converting many PDFs in parallel takes less CPU time, especially when
+  several documents finish at once.
+
 - `render_pdf_owned` accepts the generated Typst source by value so callers
   can hand it to the renderer without keeping a second copy.
 

@@ -215,7 +215,7 @@ impl PreviewSession {
 
     fn clear(&mut self) {
         if self.source.take().is_some() {
-            typst::comemo::evict(0);
+            engine::evict(0);
         }
     }
 }
@@ -403,6 +403,39 @@ mod tests {
         ));
         rendered.warnings.push("Missing glyph".into());
         assert!(!PreviewOutput::fits(&rendered, &[]));
+    }
+
+    #[test]
+    fn concurrent_renders_keep_outputs_separate_after_a_compile_error()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let assets = ImageMap::new();
+        let config = RenderConfig::default();
+        let sources = ["= First\n\nAlpha", "= Second\n\nBeta", "= Third\n\nGamma"];
+        let expected = sources
+            .iter()
+            .map(|s| render_pdf(s, &assets, &config))
+            .collect::<Result<Vec<_>, _>>()?;
+        std::thread::scope(|scope| {
+            let workers = sources
+                .iter()
+                .zip(&expected)
+                .map(|(source, expected)| {
+                    let assets = &assets;
+                    let config = &config;
+                    scope.spawn(move || {
+                        assert!(render_pdf("#undefined_function()", assets, config).is_err());
+                        let rendered = render_pdf(source, assets, config)?;
+                        assert_eq!(rendered.pdf, expected.pdf);
+                        assert_eq!(rendered.warnings, expected.warnings);
+                        Ok::<_, Error>(())
+                    })
+                })
+                .collect::<Vec<_>>();
+            for worker in workers {
+                worker.join().map_err(|_| "PDF worker panicked")??;
+            }
+            Ok(())
+        })
     }
 
     #[test]
