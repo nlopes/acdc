@@ -58,6 +58,7 @@ mod pdf_visitor;
 mod theme_config;
 mod visitor;
 
+pub use acdc_pdf_render::PreviewSession;
 pub use acdc_pdf_typst::{
     PageDimensions, PageGeometryError, PageMargins, PageOrientation, PageSize,
 };
@@ -386,11 +387,37 @@ impl Converter {
         &self.pdf_options
     }
 
+    /// Render a revision of the active editor document, reusing its Typst
+    /// compilation state. See [`PreviewSession`] for the cache lifetime.
+    ///
+    /// # Errors
+    /// Returns an error if preparing, compiling or exporting the document fails.
+    pub fn render_preview(
+        &self,
+        doc: DocumentRef<'_>,
+        source_file: Option<&Path>,
+        diagnostics: &mut Diagnostics<'_>,
+        session: &mut PreviewSession,
+    ) -> Result<Vec<u8>, Error> {
+        self.render_document_with_session(doc, source_file, diagnostics, Some(session))
+            .map(|rendered| rendered.pdf)
+    }
+
     fn render_document(
         &self,
         doc: DocumentRef<'_>,
         source_file: Option<&Path>,
         diagnostics: &mut Diagnostics<'_>,
+    ) -> Result<RenderedPdf, Error> {
+        self.render_document_with_session(doc, source_file, diagnostics, None)
+    }
+
+    fn render_document_with_session(
+        &self,
+        doc: DocumentRef<'_>,
+        source_file: Option<&Path>,
+        diagnostics: &mut Diagnostics<'_>,
+        session: Option<&mut PreviewSession>,
     ) -> Result<RenderedPdf, Error> {
         let prepared = acdc_converters_core::display::prepare(doc)?;
         let doc = prepared.document();
@@ -454,14 +481,14 @@ impl Converter {
             .into_iter()
             .map(|id| NamedDestination::new(encode_label(id), id))
             .collect();
-        let mut rendered = render_pdf_owned(
-            typst,
-            &assets,
-            &RenderConfig {
-                font_dirs,
-                named_destinations,
-            },
-        )
+        let config = RenderConfig {
+            font_dirs,
+            named_destinations,
+        };
+        let mut rendered = match session {
+            Some(session) => session.render(typst, &assets, &config),
+            None => render_pdf_owned(typst, &assets, &config),
+        }
         .map_err(|error| error::with_source_labels(error, document.references(), source_file))?;
         if let Some(start) = page_numbering.conditional_arabic_start() {
             // Typst exports PDF labels only for fixed numbering patterns. A body-relative

@@ -90,7 +90,7 @@ pub struct Backend {
     /// Client capabilities captured during initialization.
     client_features: RwLock<ClientFeatures>,
     #[cfg(feature = "preview")]
-    previews: Arc<Mutex<crate::preview::PreviewStore>>,
+    previews: crate::preview::Previews,
 }
 
 impl Backend {
@@ -103,7 +103,7 @@ impl Backend {
             mutation: Arc::new(Mutex::new(())),
             client_features: RwLock::new(ClientFeatures::default()),
             #[cfg(feature = "preview")]
-            previews: Arc::new(Mutex::new(crate::preview::PreviewStore::default())),
+            previews: crate::preview::Previews::default(),
         }
     }
 
@@ -534,9 +534,7 @@ impl LanguageServer for Backend {
     async fn shutdown(&self) -> Result<()> {
         let _mutation = self.mutation.lock().await;
         #[cfg(feature = "preview")]
-        {
-            *self.previews.lock().await = crate::preview::PreviewStore::default();
-        }
+        self.previews.shutdown().await;
         tracing::info!("Shutting down acdc-lsp");
         Ok(())
     }
@@ -583,10 +581,14 @@ impl LanguageServer for Backend {
     #[tracing::instrument(name = "lsp/didClose", level = "debug", skip_all, fields(uri = params.text_document.uri.as_str()))]
     async fn did_close(&self, params: DidCloseTextDocumentParams) {
         let uri = params.text_document.uri;
+        #[cfg(feature = "preview-pdf")]
+        let closed = uri.clone();
         let affected = self
             .with_workspace(move |workspace| workspace.remove_document(&uri))
             .await
             .unwrap_or_default();
+        #[cfg(feature = "preview-pdf")]
+        self.previews.close(closed).await;
         let refresh = affected.len() > 1;
         self.publish_changes(affected, refresh).await;
     }
@@ -944,11 +946,7 @@ impl LanguageServer for Backend {
             .with_workspace(move |workspace| workspace.preview_input(uri, force_html))
             .await?
             .map_err(Error::invalid_params)?;
-        let mut previews = Arc::clone(&self.previews).lock_owned().await;
-        let rendered = tokio::task::spawn_blocking(move || previews.render(&input))
-            .await
-            .map_err(|_| Error::internal_error())?
-            .map_err(crate::preview::request_failed)?;
+        let rendered = self.previews.render(input).await?;
         if let Some(first) = rendered.warnings.first() {
             self.client.show_message(MessageType::WARNING, format!(
                 "Preview produced {} warning(s): {first}. See the language server log for details.",

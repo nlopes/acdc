@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `PreviewSession` speeds up successive previews of one document. Each
+  preview still reads the current fonts and images.
+
 ### Changed
 
 - `render_pdf_owned` accepts the generated Typst source by value so callers

@@ -13,6 +13,7 @@ mod resolver;
 use std::{collections::HashSet, path::PathBuf, sync::LazyLock};
 
 use acdc_pdf_images::ImageMap;
+use typst::syntax::Source;
 
 pub use error::Error;
 
@@ -93,9 +94,78 @@ pub fn render_pdf_owned(
     assets: &ImageMap,
     config: &RenderConfig,
 ) -> Result<RenderedPdf, Error> {
+    render_source(Source::detached(markup), assets, config, 0)
+}
+
+fn render_source(
+    source: Source,
+    assets: &ImageMap,
+    config: &RenderConfig,
+    cache_age: usize,
+) -> Result<RenderedPdf, Error> {
     let fonts = fonts::load(&config.font_dirs)?;
-    let (pdf, warnings) = engine::render(markup, fonts, assets, &config.named_destinations)?;
+    let (pdf, warnings) =
+        engine::render(source, fonts, assets, &config.named_destinations, cache_age)?;
     Ok(RenderedPdf { pdf, warnings })
+}
+
+/// Incremental compilation for repeated previews of one document.
+///
+/// Typst's memoization cache is process-wide. Use a single session in a
+/// dedicated preview process and drop it when the active document changes.
+/// One-off conversions should use [`render_pdf_owned`].
+#[derive(Default)]
+pub struct PreviewSession {
+    source: Option<Source>,
+}
+
+impl PreviewSession {
+    // Compilation state can be much larger than its source. Account for
+    // expanded includes here, even when the editor buffer itself is small.
+    const MAX_SOURCE_BYTES: usize = 2 * 1024 * 1024;
+
+    /// Render the latest revision, resolving fonts and assets afresh.
+    ///
+    /// # Errors
+    /// Returns the same errors as [`render_pdf`].
+    pub fn render(
+        &mut self,
+        markup: String,
+        assets: &ImageMap,
+        config: &RenderConfig,
+    ) -> Result<RenderedPdf, Error> {
+        if markup.len() > Self::MAX_SOURCE_BYTES {
+            self.clear();
+            return render_pdf_owned(markup, assets, config);
+        }
+
+        let source = if let Some(source) = &mut self.source {
+            source.replace(&markup);
+            drop(markup);
+            source.clone()
+        } else {
+            self.source.insert(Source::detached(markup)).clone()
+        };
+        // Keep only entries used by this compilation. The engine itself and
+        // its file resolver never outlive a render.
+        let result = render_source(source, assets, config, 1);
+        if result.is_err() {
+            self.clear();
+        }
+        result
+    }
+
+    fn clear(&mut self) {
+        if self.source.take().is_some() {
+            typst::comemo::evict(0);
+        }
+    }
+}
+
+impl Drop for PreviewSession {
+    fn drop(&mut self) {
+        self.clear();
+    }
 }
 
 #[cfg(test)]
@@ -199,6 +269,55 @@ mod tests {
                 *pages.get(&page).ok_or("missing page")?
             );
         }
+        Ok(())
+    }
+
+    #[test]
+    fn preview_replaces_text_and_warnings_and_recovers_after_a_failed_edit()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let assets = ImageMap::new();
+        let config = RenderConfig::default();
+        let mut session = PreviewSession::default();
+        let first = session.render("= Before\n\n中".into(), &assets, &config)?;
+        assert_eq!(first.warnings.len(), 1);
+        for text in ["= After\n\nCafé", "= After\n\nCafés", "= After\n\nCafés"] {
+            let revised = session.render(text.to_owned(), &assets, &config)?;
+            assert!(revised.warnings.is_empty(), "{:?}", revised.warnings);
+            assert_eq!(session.source.as_ref().map(Source::text), Some(text));
+            let pdf = lopdf::Document::load_mem(&revised.pdf)?;
+            let page = pdf.extract_text(&[1])?;
+            assert!(page.contains("After") && !page.contains("Before"), "{page}");
+        }
+        assert!(
+            session
+                .render("#undefined_function()".into(), &assets, &config)
+                .is_err()
+        );
+        assert!(session.source.is_none());
+        let fixed = session.render("Fixed".into(), &assets, &config)?;
+        assert!(
+            lopdf::Document::load_mem(&fixed.pdf)?
+                .extract_text(&[1])?
+                .contains("Fixed")
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn oversized_previews_render_without_retaining_a_source()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let assets = ImageMap::new();
+        let config = RenderConfig::default();
+        let mut session = PreviewSession::default();
+        session.render("Small".into(), &assets, &config)?;
+        let large = format!("//{}\nLarge", "x".repeat(PreviewSession::MAX_SOURCE_BYTES));
+        let rendered = session.render(large, &assets, &config)?;
+        assert!(session.source.is_none());
+        assert!(
+            lopdf::Document::load_mem(&rendered.pdf)?
+                .extract_text(&[1])?
+                .contains("Large")
+        );
         Ok(())
     }
 
