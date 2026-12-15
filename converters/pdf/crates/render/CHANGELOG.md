@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- PDF export spends less time resolving links in documents with many named
+  destinations. Repeated labels still point to the first occurrence.
+
 ## [0.1.0] - 2026-10-10
 
 ### Added
