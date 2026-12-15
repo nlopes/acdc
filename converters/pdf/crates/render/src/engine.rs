@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use acdc_pdf_images::ImageMap;
 use typst::{comemo::Track, introspection::Introspector, layout::FrameItem, text::Font};
@@ -49,21 +49,28 @@ pub(crate) fn render(
     let pdf = if named_destinations.is_empty() {
         pdf(&document, &pdf_options)
     } else {
+        // A label can appear more than once. Keep the first match, even if
+        // it has no location, and export in the caller's destination order.
         let labelled = document.introspector().query_labelled();
+        let mut locations = HashMap::with_capacity(labelled.len());
+        for element in labelled {
+            if let Some(label) = element.label() {
+                locations
+                    .entry(label.resolve())
+                    .or_insert_with(|| element.location());
+            }
+        }
         let anchors = named_destinations
             .iter()
             .filter_map(|destination| {
-                labelled
-                    .iter()
-                    .find(|element| {
-                        element
-                            .label()
-                            .is_some_and(|label| label.resolve().as_str() == destination.label)
-                    })
-                    .and_then(typst::foundations::Content::location)
-                    .map(|location| (location, destination.name.clone().into()))
+                let location = locations
+                    .get(destination.label.as_str())
+                    .copied()
+                    .flatten()?;
+                Some((location, destination.name.clone().into()))
             })
             .collect::<Vec<_>>();
+        drop(locations);
         let link_resolver =
             typst::model::LateLinkResolver::new(None, document.introspector().as_ref());
         pdf_in_bundle(&document, &pdf_options, &anchors, link_resolver.track())

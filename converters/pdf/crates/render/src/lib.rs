@@ -155,6 +155,43 @@ mod tests {
     }
 
     #[test]
+    fn named_destinations_use_the_first_match_and_skip_missing_labels()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let config = RenderConfig {
+            named_destinations: vec![
+                NamedDestination::new("absent", "missing"),
+                NamedDestination::new("repeated-label", "first"),
+                NamedDestination::new("end", "second"),
+            ],
+            ..RenderConfig::default()
+        };
+        let markup = "First <repeated-label>\n#pagebreak()\nSecond <repeated-label>\n\nEnd <end>";
+        let rendered = render_pdf(markup, &ImageMap::new(), &config)?;
+        let pdf = lopdf::Document::load_mem(&rendered.pdf)?;
+        let (_, names) = pdf.dereference(pdf.catalog()?.get(b"Names")?)?;
+        let (_, destinations) = pdf.dereference(names.as_dict()?.get(b"Dests")?)?;
+        let (_, entries) = pdf.dereference(destinations.as_dict()?.get(b"Names")?)?;
+        let pages = pdf.get_pages();
+        let entries = entries.as_array()?;
+        assert_eq!(entries.len(), 4);
+        for ([name, target], (expected_name, page)) in entries
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .zip([("first", 1), ("second", 2)])
+        {
+            assert_eq!(lopdf::decode_text_string(name)?, expected_name);
+            let (_, target) = pdf.dereference(target)?;
+            let first = target.as_array()?.first().ok_or("missing page reference")?;
+            assert_eq!(
+                first.as_reference()?,
+                *pages.get(&page).ok_or("missing page")?
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
     fn reports_compile_errors() -> Result<(), Box<dyn std::error::Error>> {
         // `#foo` calls an undefined function.
         let Err(err) = render_pdf(
