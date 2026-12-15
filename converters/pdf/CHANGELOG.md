@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Themes that start Arabic page numbers on a specific body page take
+  less time to render. PDF readers still show Roman page labels before
+  that page.
+
 - Batches of similar-sized PDFs finish faster on machines with many cores.
 
 - Lists, links, cross-references and tables take less time and memory to

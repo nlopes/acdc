@@ -10,7 +10,7 @@ mod error;
 mod fonts;
 mod resolver;
 
-use std::{collections::HashSet, path::PathBuf, sync::LazyLock};
+use std::{collections::HashSet, num::NonZeroUsize, path::PathBuf, sync::LazyLock};
 
 use acdc_pdf_images::{ImageMap, ValidatedImages};
 use typst::syntax::Source;
@@ -94,18 +94,67 @@ pub fn render_pdf_owned(
     assets: &ImageMap,
     config: &RenderConfig,
 ) -> Result<RenderedPdf, Error> {
-    render_source(Source::detached(markup), assets, config, 0)
+    render_source(Source::detached(markup), assets, config, None, 0)
+}
+
+/// Render acdc markup with an optional transition from Roman to Arabic
+/// page labels. The transition is the one-based physical page numbered 1.
+/// A preview session may reuse a previous result for identical inputs.
+/// Always resolve images afresh. For arbitrary Typst source, including
+/// documents that read the clock, use [`render_pdf_owned`] instead.
+///
+/// # Errors
+/// Returns the same errors as [`render_pdf`].
+pub fn render_generated_pdf(
+    markup: String,
+    assets: &ImageMap,
+    config: &RenderConfig,
+    arabic_start: Option<NonZeroUsize>,
+    session: Option<&mut PreviewSession>,
+) -> Result<RenderedPdf, Error> {
+    let Some(session) = session else {
+        return render_source(Source::detached(markup), assets, config, arabic_start, 0);
+    };
+    if !config.font_dirs.is_empty() || markup.len() > PreviewSession::MAX_SOURCE_BYTES {
+        return session.compile(markup, assets, config, arabic_start);
+    }
+    let images = assets.validated_images();
+    if let Some(previous) = &session.output
+        && previous.arabic_start == arabic_start
+        && previous.images == images
+        && session.source.as_ref().is_some_and(|s| s.text() == markup)
+        && previous.destinations == config.named_destinations
+    {
+        return Ok(previous.rendered.clone());
+    }
+    let result = session.compile(markup, assets, config, arabic_start)?;
+    if PreviewOutput::fits(&result, &config.named_destinations, &images) {
+        session.output = Some(PreviewOutput {
+            arabic_start,
+            destinations: config.named_destinations.clone(),
+            images,
+            rendered: result.clone(),
+        });
+    }
+    Ok(result)
 }
 
 fn render_source(
     source: Source,
     assets: &ImageMap,
     config: &RenderConfig,
+    arabic_start: Option<NonZeroUsize>,
     cache_age: usize,
 ) -> Result<RenderedPdf, Error> {
     let fonts = fonts::load(&config.font_dirs)?;
-    let (pdf, warnings) =
-        engine::render(source, fonts, assets, &config.named_destinations, cache_age)?;
+    let (pdf, warnings) = engine::render(
+        source,
+        fonts,
+        assets,
+        &config.named_destinations,
+        arabic_start,
+        cache_age,
+    )?;
     Ok(RenderedPdf { pdf, warnings })
 }
 
@@ -121,6 +170,7 @@ pub struct PreviewSession {
 }
 
 struct PreviewOutput {
+    arabic_start: Option<NonZeroUsize>,
     destinations: Vec<NamedDestination>,
     images: ValidatedImages,
     rendered: RenderedPdf,
@@ -173,26 +223,7 @@ impl PreviewSession {
         assets: &ImageMap,
         config: &RenderConfig,
     ) -> Result<RenderedPdf, Error> {
-        if !config.font_dirs.is_empty() || markup.len() > Self::MAX_SOURCE_BYTES {
-            return self.render(markup, assets, config);
-        }
-        let images = assets.validated_images();
-        if let Some(previous) = &self.output
-            && previous.images == images
-            && self.source.as_ref().is_some_and(|s| s.text() == markup)
-            && previous.destinations == config.named_destinations
-        {
-            return Ok(previous.rendered.clone());
-        }
-        let result = self.render(markup, assets, config)?;
-        if PreviewOutput::fits(&result, &config.named_destinations, &images) {
-            self.output = Some(PreviewOutput {
-                destinations: config.named_destinations.clone(),
-                images,
-                rendered: result.clone(),
-            });
-        }
-        Ok(result)
+        render_generated_pdf(markup, assets, config, None, Some(self))
     }
 
     /// Render the latest revision, resolving fonts and assets afresh.
@@ -205,10 +236,20 @@ impl PreviewSession {
         assets: &ImageMap,
         config: &RenderConfig,
     ) -> Result<RenderedPdf, Error> {
+        self.compile(markup, assets, config, None)
+    }
+
+    fn compile(
+        &mut self,
+        markup: String,
+        assets: &ImageMap,
+        config: &RenderConfig,
+        arabic_start: Option<NonZeroUsize>,
+    ) -> Result<RenderedPdf, Error> {
         self.output = None;
         if markup.len() > Self::MAX_SOURCE_BYTES {
             self.clear();
-            return render_pdf_owned(markup, assets, config);
+            return render_source(Source::detached(markup), assets, config, arabic_start, 0);
         }
 
         let source = if let Some(source) = &mut self.source {
@@ -220,7 +261,7 @@ impl PreviewSession {
         };
         // Keep only entries used by this compilation. The engine itself and
         // its file resolver never outlive a render.
-        let result = render_source(source, assets, config, 1);
+        let result = render_source(source, assets, config, arabic_start, 1);
         if result.is_err() {
             self.clear();
         }
