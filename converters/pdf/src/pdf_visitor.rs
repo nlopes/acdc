@@ -1,5 +1,6 @@
 use std::{
     borrow::Cow,
+    cell::OnceCell,
     collections::HashSet,
     fmt::Write as _,
     mem::{replace, take},
@@ -22,7 +23,9 @@ use acdc_converters_core::{
     table::{CellKind, GridRow, column_count, grid_rows},
     toc::{Config as TocConfig, NumberingConfig, entry_level, has_parts, number_prefixes},
     visitor::InlineVisitor,
-    xref::{CaptionPrefix, CaptionTail, InterdocumentLinks, XrefDisplay, resolve_reference},
+    xref::{
+        CaptionPrefix, CaptionTail, InterdocumentLinks, XrefDisplay, XrefGuard, resolve_reference,
+    },
 };
 use acdc_parser::{
     CaptionKind, ColumnStyle, ColumnWidth, FormatKind, HorizontalAlignment, Location, SectionKind,
@@ -241,7 +244,9 @@ impl BlockImageAlignment {
 
 pub(crate) struct PdfVisitor<'a, 'd, 'm> {
     pub(crate) writer: Writer,
-    pub(crate) converter: Converter,
+    converter: &'m Converter,
+    xref_guard: XrefGuard,
+    captions: FallbackCaptions,
     pub(crate) anchors: Anchors<'a>,
 
     assets: &'m ImageMap,
@@ -272,11 +277,11 @@ pub(crate) struct PdfVisitor<'a, 'd, 'm> {
     body_flow: BodyFlow,
     pub(crate) page_numbering: PageNumberingState,
     populated_index_sections: HashSet<SectionKey<'a>>,
-    index_ids: IndexIds,
-    anonymous_footnote_references: HashSet<u32>,
+    index_ids: OnceCell<IndexIds>,
+    anonymous_footnote_references: OnceCell<HashSet<u32>>,
     /// Cross-reference targets, so a generated discrete heading ID gets a label
     /// only when something links to it.
-    cross_reference_targets: HashSet<&'a str>,
+    cross_reference_targets: OnceCell<HashSet<&'a str>>,
     bibliography_backlinks_written: HashSet<String>,
     unsupported_metadata_warnings: HashSet<&'static str>,
     ordered_unstyled_scope_depth: usize,
@@ -288,6 +293,30 @@ pub(crate) struct PdfVisitor<'a, 'd, 'm> {
     index_catalog: IndexCatalog,
     index_columns: usize,
     index_column_gap_pt: f64,
+}
+
+#[derive(Default)]
+struct FallbackCaptions {
+    example: Option<u32>,
+    figure: Option<u32>,
+    listing: Option<u32>,
+    table: Option<u32>,
+}
+
+impl FallbackCaptions {
+    /// Only caller-built or edited blocks need fallback numbers. Scan for
+    /// the last assigned ordinal once, on first use of each kind per render.
+    fn next(&mut self, document: DocumentRef<'_>, kind: CaptionKind) -> u32 {
+        let counter = match kind {
+            CaptionKind::Figure => &mut self.figure,
+            CaptionKind::Listing => &mut self.listing,
+            CaptionKind::Table => &mut self.table,
+            CaptionKind::Example | _ => &mut self.example,
+        };
+        let number = counter.get_or_insert_with(|| document.highest_caption_number(kind));
+        *number += 1;
+        *number
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -457,11 +486,10 @@ fn anonymous_footnote_references(document: DocumentRef<'_>) -> HashSet<u32> {
 
 impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
     pub(crate) fn new(
-        converter: Converter,
+        converter: &'m Converter,
         assets: &'m ImageMap,
         config: TypstSourceConfig<'m>,
         document: DocumentRef<'a>,
-
         diagnostics: Diagnostics<'d>,
     ) -> Self {
         let theme = config.theme;
@@ -473,8 +501,8 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
             emit_options.page_layout,
             emit_options.page_margin,
         );
-        let doctype = converter
-            .document_attributes()
+        let attributes = document.attributes();
+        let doctype = attributes
             .get("doctype")
             .and_then(|value| {
                 if let Some(value) = value.as_str() {
@@ -486,19 +514,13 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
             .unwrap_or_else(|| converter.options().doctype());
         let is_book = doctype == Doctype::Book;
         let chapter_signifier = if is_book {
-            match converter
-                .document_attributes()
+            match attributes
                 .get("chapter-signifier")
                 .and_then(|value| value.text())
             {
                 Some(signifier) if !signifier.is_empty() => Some(signifier.to_string()),
                 Some(_) => None,
-                None if converter
-                    .document_attributes()
-                    .is_explicit("chapter-signifier") =>
-                {
-                    None
-                }
+                None if attributes.is_explicit("chapter-signifier") => None,
                 None => Some("Chapter".to_string()),
             }
         } else {
@@ -510,7 +532,9 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
             BookPageBreakState::Disabled
         };
         let mut sections_without_id = Vec::new();
-        anchors::sections_without_id(document.blocks(), &mut sections_without_id);
+        if document.toc_entries().any(|entry| entry.id().is_empty()) {
+            anchors::sections_without_id(document.blocks(), &mut sections_without_id);
+        }
         Self {
             writer: Writer::new(),
             anchors: Anchors::new(
@@ -519,7 +543,8 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
                 sections_without_id,
             ),
             converter,
-
+            xref_guard: XrefGuard::default(),
+            captions: FallbackCaptions::default(),
             assets,
             config,
             page_layout: emit_options.page_layout,
@@ -547,10 +572,10 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
             toc_written: false,
             body_flow: BodyFlow::Page,
             page_numbering: PageNumberingState::new(config.page_numbering),
-            anonymous_footnote_references: anonymous_footnote_references(document),
-            cross_reference_targets: cross_reference_targets(document),
+            anonymous_footnote_references: OnceCell::new(),
+            cross_reference_targets: OnceCell::new(),
             populated_index_sections: HashSet::new(),
-            index_ids: IndexIds::new(document),
+            index_ids: OnceCell::new(),
             bibliography_backlinks_written: HashSet::new(),
             unsupported_metadata_warnings: HashSet::new(),
             ordered_unstyled_scope_depth: 0,
@@ -618,8 +643,9 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
     /// Index content can be omitted. Another occurrence of the ID may still
     /// produce a destination, even at identical coordinates in a repeated include.
     fn index_may_hide_destination(&self, id: &str) -> bool {
-        self.index_ids.inside.contains(id)
-            || (self.index_ids.sections.contains(id)
+        let ids = self.index_ids.get_or_init(|| IndexIds::new(self.document));
+        ids.inside.contains(id)
+            || (ids.sections.contains(id)
                 && !self
                     .populated_index_sections
                     .contains(&SectionKey::Id(id.to_owned())))
@@ -1371,7 +1397,9 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
 
     /// Whether a cross-reference links to this ID.
     pub(crate) fn links_to(&self, id: &str) -> bool {
-        self.cross_reference_targets.contains(id)
+        self.cross_reference_targets
+            .get_or_init(|| cross_reference_targets(self.document))
+            .contains(id)
     }
 
     pub(crate) fn write_inline_anchor(&mut self, id: &str) {
@@ -1883,7 +1911,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
     /// source position and assigns the ordinal, so a caption change part-way through a document
     /// applies from that point on, and nested blocks number inner-first.
     fn caption_prefix(
-        &self,
+        &mut self,
         attributes: Option<AttributesRef<'_>>,
         fallback: Option<CaptionKind>,
     ) -> Option<String> {
@@ -1895,7 +1923,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
                 kind,
             } => Some(Self::numbered_caption_prefix(
                 label,
-                number.map_or_else(|| self.next_caption_number(kind), NonZeroU32::get),
+                number.map_or_else(|| self.captions.next(self.document, kind), NonZeroU32::get),
             )),
             CaptionRef::Custom(prefix) => Some(prefix.to_owned()),
             CaptionRef::CustomContent(_) | CaptionRef::Unnumbered | _ => None,
@@ -1903,27 +1931,14 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
     }
 
     fn resolved_caption<'doc>(
-        &'doc self,
+        &self,
         attributes: Option<AttributesRef<'doc>>,
         fallback: Option<CaptionKind>,
-    ) -> Option<CaptionRef<'doc>> {
-        CaptionRef::resolve(
-            attributes?,
-            self.converter.document_attributes().into(),
-            fallback,
-        )
-    }
-
-    fn next_caption_number(&self, kind: CaptionKind) -> u32 {
-        let counter = match kind {
-            CaptionKind::Figure => &self.converter.figure_counter,
-            CaptionKind::Listing => &self.converter.listing_counter,
-            CaptionKind::Table => &self.converter.table_counter,
-            CaptionKind::Example | _ => &self.converter.example_counter,
-        };
-        let number = counter.get() + 1;
-        counter.set(number);
-        number
+    ) -> Option<CaptionRef<'doc>>
+    where
+        'a: 'doc,
+    {
+        CaptionRef::resolve(attributes?, self.document.attributes(), fallback)
     }
 
     /// Asciidoctor formats a caption as `"{label} {number}. "`, so a label set with no value
@@ -4374,6 +4389,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
                 let _ = write!(self.writer, "<{label}>");
             } else if self
                 .anonymous_footnote_references
+                .get_or_init(|| anonymous_footnote_references(self.document))
                 .contains(&footnote.number())
             {
                 let _ = write!(
@@ -4630,7 +4646,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         // The catalog borrows the document, and the cloned resolution guard is
         // independent of `self`, so both outlive the `&mut self` render calls.
         let references = self.document.references();
-        let guard = self.converter.xref_guard.clone();
+        let guard = self.xref_guard.clone();
         let target = xref.target();
 
         if xref.target_is_local() && target.is_empty() {
@@ -4781,7 +4797,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         traversal: &mut TraversalContext<'a>,
         text: ContentRef<'_>,
     ) -> Result<(), Error> {
-        if self.converter.xref_guard.is_resolving() {
+        if self.xref_guard.is_resolving() {
             self.write_text_expr("[^top]");
             return Ok(());
         }
@@ -5678,17 +5694,35 @@ fn literal_table_cell_text<'doc>(blocks: impl Iterator<Item = BlockRef<'doc>>) -
 #[cfg(test)]
 mod tests {
     use super::{
-        BlockImageAlignment, ImageWidth, block_image_alignment, expand_code_tabs, image_width,
-        long_unbreakable_ranges, measurement_points, prose_whitespace, wrap_code_text,
+        BlockImageAlignment, FallbackCaptions, ImageWidth, block_image_alignment, expand_code_tabs,
+        image_width, long_unbreakable_ranges, measurement_points, prose_whitespace, wrap_code_text,
         wrap_code_text_with_line_origins,
     };
     use acdc_parser::{
-        Options, ParseResult,
+        CaptionKind, Options, ParseResult,
         ast::{AttributesRef, BlockKind, BlockRef},
         parse,
     };
 
     type TestError = Box<dyn std::error::Error>;
+
+    #[test]
+    fn fallback_captions_continue_each_series_per_render() -> Result<(), TestError> {
+        let parsed = parse(
+            ".First\nimage::one.svg[]\n\n.Second\nimage::two.svg[]\n\n.Title\n|===\n|Value\n|===\n",
+            &Options::default(),
+        )?;
+        let doc = parsed.document();
+        for _ in 0..2 {
+            let mut captions = FallbackCaptions::default();
+            assert_eq!(captions.next(doc, CaptionKind::Figure), 3);
+            assert_eq!(captions.next(doc, CaptionKind::Table), 2);
+            assert_eq!(captions.next(doc, CaptionKind::Listing), 1);
+            assert_eq!(captions.next(doc, CaptionKind::Example), 1);
+            assert_eq!(captions.next(doc, CaptionKind::Figure), 4);
+        }
+        Ok(())
+    }
 
     /// The attributes of the block image a parsed document starts with.
     fn image_attributes(parsed: &ParseResult) -> Result<AttributesRef<'_>, TestError> {

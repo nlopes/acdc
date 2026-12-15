@@ -9,30 +9,27 @@
 
 use std::{
     borrow::Cow,
-    cell::Cell,
     collections::{BTreeSet, HashMap, HashSet},
     fmt::Write as _,
     fs::{File, write},
     io::Read,
     num::NonZeroUsize,
     path::{Path, PathBuf},
-    rc::Rc,
     time::{Duration, Instant},
 };
 
 use acdc_converters_core::{
-    BackendProfile, Converter as _, Diagnostics, InlineTextTransform, Options, TimingFormat,
-    TraversalContext, Warning, author_name, document_attribute_text,
+    BackendProfile, Diagnostics, InlineTextTransform, Options, TimingFormat, TraversalContext,
+    Warning, author_name, document_attribute_text,
     icon::{
         IconMode, custom_image_source as admonition_icon_source, image_source as icon_image_source,
     },
     media::resolve_target,
     toc::Config as TocConfig,
     visitor::{BlockVisitor, DocumentVisitor},
-    xref::XrefGuard,
 };
 use acdc_parser::{
-    CaptionKind, DocumentAttributes, Location, Options as ParserOptions, SafeMode, SourceLocation,
+    DocumentAttributes, Location, Options as ParserOptions, SafeMode, SourceLocation,
     ast::{
         AdmonitionRef, AttributeValueRef, AttributesRef, BlockKind, BlockRef, CaptionRef,
         ContentRef, ContentRole, DocumentAttributesRef, DocumentRef, IndexTermRef,
@@ -330,16 +327,6 @@ impl PageSetup {
 pub struct Converter {
     options: Options,
     parser_options: ParserOptions,
-    /// Keeps a cross-reference inside a resolved target's text from recursing.
-    xref_guard: XrefGuard,
-    /// Fallback counter for example captions the parser did not number.
-    example_counter: Rc<Cell<u32>>,
-    /// Fallback counter for figure captions the parser did not number.
-    figure_counter: Rc<Cell<u32>>,
-    /// Fallback counter for listing and source captions the parser did not number.
-    listing_counter: Rc<Cell<u32>>,
-    /// Fallback counter for table captions the parser did not number.
-    table_counter: Rc<Cell<u32>>,
     pdf_options: PdfOptions,
 }
 
@@ -426,21 +413,26 @@ impl Converter {
             Self::write_loaded_theme_config(path, theme)?;
         }
 
-        // Validated image snapshots are spooled here so their bytes are read on
-        // demand and cannot change between validation and rendering. The
-        // directory is removed after rendering has consumed the snapshots.
-        let spool = tempfile::Builder::new()
-            .prefix("acdc-pdf-images-")
-            .tempdir()?;
-
         let asset_start = Instant::now();
         let preparation = collect_pdf_preparation(doc);
         Self::report_unsupported_font_icons(&preparation.unsupported_font_icons, diagnostics);
-        let mut assets =
-            self.resolve_images(doc, &preparation, source_file, spool.path(), diagnostics)?;
-        let resolved_document_image_count = assets.images().count();
+        // Keep validated snapshots alive until Typst finishes reading them.
+        // Documents without an image or logo need no temporary directory.
+        let spool;
+        let (assets, resolved_document_image_count, logo) =
+            if preparation.image_urls.is_empty() && self.pdf_options.logo.is_none() {
+                (ImageMap::new(), 0, None)
+            } else {
+                spool = tempfile::Builder::new()
+                    .prefix("acdc-pdf-images-")
+                    .tempdir()?;
+                let mut assets =
+                    self.resolve_images(doc, &preparation, source_file, spool.path(), diagnostics)?;
+                let count = assets.images().count();
+                let logo = self.resolve_logo(&mut assets, spool.path(), diagnostics)?;
+                (assets, count, logo)
+            };
         let font_dirs = self.pdf_options.font_dirs.clone();
-        let logo = self.resolve_logo(&mut assets, spool.path(), diagnostics)?;
         let asset_duration = asset_start.elapsed();
 
         let emit_start = Instant::now();
@@ -518,32 +510,14 @@ impl Converter {
         config: TypstSourceConfig<'_>,
         diagnostics: &mut Diagnostics<'_>,
     ) -> Result<String, Error> {
-        let mut converter = Converter::new(self.options.clone(), ParserOptions::builder())?
-            .with_pdf_options(self.pdf_options.clone());
-        converter.parser_options =
-            ParserOptions::builder().build_with_document_attributes(doc.attributes().into());
-        // The parser numbers every caption it resolved. These counters only number a title it
-        // could not — one on a caller-built block, or added after parsing — so they start past
-        // every assigned ordinal instead of colliding with one. Assigning rather than raising
-        // keeps a repeated render deterministic.
-        converter
-            .example_counter
-            .set(doc.highest_caption_number(CaptionKind::Example));
-        converter
-            .figure_counter
-            .set(doc.highest_caption_number(CaptionKind::Figure));
-        converter
-            .listing_counter
-            .set(doc.highest_caption_number(CaptionKind::Listing));
-        converter
-            .table_counter
-            .set(doc.highest_caption_number(CaptionKind::Table));
         let mut traversal = TraversalContext::new(doc.attributes());
-        let mut visitor = PdfVisitor::new(converter, assets, config, doc, diagnostics.reborrow())
+        let mut visitor = PdfVisitor::new(self, assets, config, doc, diagnostics.reborrow())
             .with_preparation(preparation, &traversal);
-        heading_index::visit_terms(doc, |traversal, term| {
-            visitor.register_heading_index_term(traversal, term)
-        })?;
+        if preparation.has_index_terms {
+            heading_index::visit_terms(doc, |traversal, term| {
+                visitor.register_heading_index_term(traversal, term)
+            })?;
+        }
         preamble::write(&mut visitor.writer, config.theme, config.emit_options);
         if preparation.has_tables {
             write_table_strokes(&mut visitor.writer, config.theme);
@@ -616,21 +590,15 @@ impl Converter {
     }
 
     fn page_numbering_plan(&self, doc: DocumentRef<'_>, theme: &Theme) -> PageNumberingPlan {
+        let attributes = self.document_attributes();
         let has_title_page = doc.header().is_some()
-            && (self
-                .parser_options
-                .document_attributes()
-                .get("title-page")
-                .is_some()
+            && (attributes.get("title-page").is_some()
                 || matches!(
-                    self.parser_options.document_attributes().get("doctype"),
+                    attributes.get("doctype"),
                     Some(value) if value.as_str() == Some("book")
                 )
                 || self.options.doctype() == acdc_converters_core::Doctype::Book);
-        let toc = TocConfig::resolve(
-            None,
-            &TraversalContext::new(self.parser_options.document_attributes()),
-        );
+        let toc = TocConfig::resolve(None, &TraversalContext::new(attributes));
         PageNumberingPlan::new(
             theme.page_numbering_start_at,
             has_title_page,
@@ -1844,7 +1812,7 @@ fn encode_footnote_label(value: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use acdc_converters_core::{Warning, WarningSource};
+    use acdc_converters_core::{Converter as _, Warning, WarningSource};
     use acdc_parser::parse;
     use acdc_pdf_render::render_pdf;
     use std::{error::Error as StdError, io::Error as IoError};
@@ -2781,7 +2749,7 @@ mod tests {
         {
             let diagnostics = Diagnostics::new(&source, &mut warnings);
             let mut visitor = PdfVisitor::new(
-                converter,
+                &converter,
                 &assets,
                 TypstSourceConfig::new(
                     &theme,
