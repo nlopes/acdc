@@ -41,6 +41,7 @@
 #let _acdc_divider = 1.25pt + _acdc_table_color
 #let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
 #let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
+#let _acdc_cell = table.cell.with(stroke: _acdc_border)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
@@ -82,9 +83,9 @@
 
 #heading(level: 1)[#"Heading "#emph[#"HeadingBoth"]#" "#raw("HeadingCode")] <id-5f68656164696e675f68656164696e67626f74685f68656164696e67636f6465>
 
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#strong[#"CellBold "#emph[#"CellBoth"]#" CellTail"]
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, _acdc_cell[#strong[#"CellBold "#emph[#"CellBoth"]#" CellTail"]
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#emph[#"CellItalic "#strong[#"CellReverse"]#" CellEnd"]
+], _acdc_cell[#emph[#"CellItalic "#strong[#"CellReverse"]#" CellEnd"]
 
 ])
 

@@ -71,6 +71,7 @@
 #let _acdc_divider = 1.25pt + _acdc_table_color
 #let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
 #let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
+#let _acdc_cell = table.cell.with(stroke: _acdc_border)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
@@ -152,7 +153,7 @@
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"'' 1. "#"A table"]
 ]
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Cell"
+#table(columns: (1fr), align: (left + top), stroke: none, _acdc_cell[#"Cell"
 
 ])
 

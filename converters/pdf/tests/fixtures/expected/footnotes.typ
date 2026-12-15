@@ -36,6 +36,7 @@
 #let _acdc_divider = 1.25pt + _acdc_table_color
 #let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
 #let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
+#let _acdc_cell = table.cell.with(stroke: _acdc_border)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
@@ -61,7 +62,7 @@
 
 #"A "#strong[#"formatted "#counter(footnote).update(4)#footnote[#"Formatted note."]<id-666f6f746e6f74653a666f726d6174746564>]#"."
 
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Cell "#counter(footnote).update(5)#footnote[#"Cell note."]<id-666f6f746e6f74653a63656c6c>
+#table(columns: (1fr), align: (left + top), stroke: none, _acdc_cell[#"Cell "#counter(footnote).update(5)#footnote[#"Cell note."]<id-666f6f746e6f74653a63656c6c>
 
 ])
 

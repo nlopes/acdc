@@ -66,6 +66,7 @@
 #let _acdc_divider = 1.25pt + _acdc_table_color
 #let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
 #let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
+#let _acdc_cell = table.cell.with(stroke: _acdc_border)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
@@ -102,15 +103,15 @@
 #block(above: 0pt, below: 0pt, inset: (left: 1.5em))[#"Description."]
 ]
 
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#metadata(none) <id-63656c6c2d746172676574>
+#table(columns: (1fr), align: (left + top), stroke: none, _acdc_cell[#metadata(none) <id-63656c6c2d746172676574>
 #blocktitle[#"Cell title "#counter(footnote).update(6)#footnote[#"Cell title note."]<id-666f6f746e6f74653a616364632d63656c6c2d666f6f746e6f74652d37>]
 #"Cell paragraph."
 
-], table.cell(x: 0, y: 1, stroke: _acdc_border)[#"Reused cell note "#"[cell]"#" and next "#counter(footnote).update(7)#footnote[#"Next cell note."]#"."
+], _acdc_cell[#"Reused cell note "#"[cell]"#" and next "#counter(footnote).update(7)#footnote[#"Next cell note."]#"."
 
 ])
 
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#".Ordinary cell text "#counter(footnote).update(8)#footnote[#"Ordinary cell note."]#" [example] Ordinary cell paragraph."
+#table(columns: (1fr), align: (left + top), stroke: none, _acdc_cell[#".Ordinary cell text "#counter(footnote).update(8)#footnote[#"Ordinary cell note."]#" [example] Ordinary cell paragraph."
 
 ])
 

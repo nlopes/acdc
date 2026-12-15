@@ -41,6 +41,7 @@
 #let _acdc_divider = 1.25pt + _acdc_table_color
 #let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
 #let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
+#let _acdc_cell = table.cell.with(stroke: _acdc_border)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #metadata(none) <id-646f63756d656e742d746f70>
@@ -134,7 +135,7 @@
 #metadata(none) <id-6c697374696e67>
 #raw(block: true, "P08 Listing target.")
 
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"P09 "#metadata(none)<id-63656c6c>#"Cell target."
+#table(columns: (1fr), align: (left + top), stroke: none, _acdc_cell[#"P09 "#metadata(none)<id-63656c6c>#"Cell target."
 
 ])
 

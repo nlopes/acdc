@@ -31,8 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   numbers remain decorative in tagged PDFs. Entries at page breaks
   no longer create extra links with an empty click area.
 
-- PDF conversion uses less CPU and memory on documents with many table
-  cells. The source saved by `--emit-typst` is smaller.
+- Large tables take less CPU and memory to render. For regular grids,
+  `--emit-typst` leaves cell positions and borders implicit where possible.
 
 - Reopening an unchanged preview can reuse the previous PDF. Editing text
   no longer requires decoding unchanged images again for validation. Edits

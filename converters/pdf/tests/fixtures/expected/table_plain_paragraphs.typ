@@ -40,6 +40,7 @@
 #let _acdc_divider = 1.25pt + _acdc_table_color
 #let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
 #let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
+#let _acdc_cell = table.cell.with(stroke: _acdc_border)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
@@ -56,41 +57,41 @@
 
 #heading(level: 1)[#"Synopsis"] <id-5f73796e6f70736973>
 
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"P01 Before. //// P01 Inside. //// P01 After."
+#table(columns: (1fr), align: (left + top), stroke: none, _acdc_cell[#"P01 Before. //// P01 Inside. //// P01 After."
 
 #"P01 Second paragraph."
 
-], table.cell(x: 0, y: 1, stroke: _acdc_border)[#"P02 Before. ---- P02 Listing-looking text. ---- [source] P02 After. * P02 List-looking text. == P02 Heading-looking text. image::example.png[Example] P02 End."
+], _acdc_cell[#"P02 Before. ---- P02 Listing-looking text. ---- [source] P02 After. * P02 List-looking text. == P02 Heading-looking text. image::example.png[Example] P02 End."
 
-], table.cell(x: 0, y: 2, stroke: _acdc_border)[#"[comment] P03 Visible paragraph."
+], _acdc_cell[#"[comment] P03 Visible paragraph."
 
-], table.cell(x: 0, y: 3, stroke: _acdc_border)[#"NOTE: P04 Ordinary paragraph text."
+], _acdc_cell[#"NOTE: P04 Ordinary paragraph text."
 
-], table.cell(x: 0, y: 4, stroke: _acdc_border)[#".P05 Block-looking title P05 Ordinary paragraph text."
+], _acdc_cell[#".P05 Block-looking title P05 Ordinary paragraph text."
 
-], table.cell(x: 0, y: 5, stroke: _acdc_border)[#"P06 Before. ==== P06 Example-looking text. ==== "#"…"#". P06 Literal-looking text. "#"…"#". "#emph[#"__"]#" P06 Quote-looking text. "#emph[#"__"]#" — "#"P06 Open-looking text."#" — "#"P06 End."
+], _acdc_cell[#"P06 Before. ==== P06 Example-looking text. ==== "#"…"#". P06 Literal-looking text. "#"…"#". "#emph[#"__"]#" P06 Quote-looking text. "#emph[#"__"]#" — "#"P06 Open-looking text."#" — "#"P06 End."
 
-], table.cell(x: 0, y: 6, stroke: _acdc_border)[#"P07 Before. P07 After."
+], _acdc_cell[#"P07 Before. P07 After."
 
-], table.cell(x: 0, y: 7, stroke: _acdc_border)[#"P08 Before."
+], _acdc_cell[#"P08 Before."
 
 #" P08 Indented paragraph."
 
 ])
 
-#table(columns: (1fr, 1fr, 1fr, 1fr), align: (left + top, left + top, left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#tablestrong[#"S09 Before. //// S09 Inside. //// S09 After."
+#table(columns: (1fr, 1fr, 1fr, 1fr), align: (left + top, left + top, left + top, left + top), stroke: none, _acdc_cell[#tablestrong[#"S09 Before. //// S09 Inside. //// S09 After."
 
 #"S09 Second paragraph."
 
-]], table.cell(x: 1, y: 0, stroke: _acdc_border)[#tableemphasis[#"E10 Before. ---- E10 Inside. ---- E10 After."
+]], _acdc_cell[#tableemphasis[#"E10 Before. ---- E10 Inside. ---- E10 After."
 
-]], table.cell(x: 2, y: 0, stroke: _acdc_border)[#tablemonospace[#"M11 Before. "#"…"#". M11 Inside. "#"…"#". M11 After."
+]], _acdc_cell[#tablemonospace[#"M11 Before. "#"…"#". M11 Inside. "#"…"#". M11 After."
 
-]], table.cell(x: 3, y: 0, stroke: _acdc_border)[#tableheader[#"H12 Before. "#emph[#"__"]#" H12 Inside. "#emph[#"__"]#" H12 After."
+]], _acdc_cell[#tableheader[#"H12 Before. "#emph[#"__"]#" H12 Inside. "#emph[#"__"]#" H12 After."
 
 ]])
 
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#raw(block: false, "L13 Before.\n////\nL13 Visible.\n////\n\nL13 After.")], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"A14 Before."
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, _acdc_cell[#raw(block: false, "L13 Before.\n////\nL13 Visible.\n////\n\nL13 After.")], _acdc_cell[#"A14 Before."
 
 #"A14 After."
 

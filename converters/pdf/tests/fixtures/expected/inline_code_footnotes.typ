@@ -66,6 +66,7 @@
 #let _acdc_divider = 1.25pt + _acdc_table_color
 #let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
 #let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
+#let _acdc_cell = table.cell.with(stroke: _acdc_border)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
@@ -152,9 +153,9 @@
 
 #"I07 See "#link(<id-6e6f746573>)[#"Notes"]#", "#link(<id-7469746c6564>)[#"Title "#super[7]#raw("")]#", and "#footnote(<id-666f6f746e6f74653a68656164696e67>)#"."
 
-#table(columns: (1fr, 3fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"I08 "#raw("prefix")#counter(footnote).update(7)#footnote[#"Cell note."]<id-666f6f746e6f74653a63656c6c>#raw("suffix")
+#table(columns: (1fr, 3fr), align: (left + top, left + top), stroke: none, _acdc_cell[#"I08 "#raw("prefix")#counter(footnote).update(7)#footnote[#"Cell note."]<id-666f6f746e6f74653a63656c6c>#raw("suffix")
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"Neighbor."
+], _acdc_cell[#"Neighbor."
 
 ])
 

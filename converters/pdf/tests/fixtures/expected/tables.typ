@@ -58,6 +58,7 @@
 #let _acdc_divider = 1.25pt + _acdc_table_color
 #let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
 #let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
+#let _acdc_cell = table.cell.with(stroke: _acdc_border)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
@@ -84,9 +85,9 @@
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 2. "#"Body only"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"one"
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, _acdc_cell[#"one"
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"two"
+], _acdc_cell[#"two"
 
 ])
 
@@ -116,66 +117,66 @@
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 4. "#"Inferred equal widths"]
 ]
-#table(columns: (1fr, 1fr, 1fr), align: (left + top, left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"one"
+#table(columns: (1fr, 1fr, 1fr), align: (left + top, left + top, left + top), stroke: none, _acdc_cell[#"one"
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"two"
+], _acdc_cell[#"two"
 
-], table.cell(x: 2, y: 0, stroke: _acdc_border)[#"three"
+], _acdc_cell[#"three"
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 5. "#"Proportional widths"]
 ]
-#table(columns: (1fr, 3fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"one"
+#table(columns: (1fr, 3fr), align: (left + top, left + top), stroke: none, _acdc_cell[#"one"
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"three"
+], _acdc_cell[#"three"
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 6. "#"Percentage widths"]
 ]
-#table(columns: (25fr, 75fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"twenty-five"
+#table(columns: (25fr, 75fr), align: (left + top, left + top), stroke: none, _acdc_cell[#"twenty-five"
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"seventy-five"
+], _acdc_cell[#"seventy-five"
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 7. "#"Mixed numeric and percentage widths"]
 ]
-#table(columns: (1fr, 25fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"one"
+#table(columns: (1fr, 25fr), align: (left + top, left + top), stroke: none, _acdc_cell[#"one"
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"twenty-five"
+], _acdc_cell[#"twenty-five"
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 8. "#"Automatic widths"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"one"
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, _acdc_cell[#"one"
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"two"
+], _acdc_cell[#"two"
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 9. "#"Automatic width with fixed widths"]
 ]
-#table(columns: (1fr, 20%, 30%), align: (left + top, left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"fifty"
+#table(columns: (1fr, 20%, 30%), align: (left + top, left + top, left + top), stroke: none, _acdc_cell[#"fifty"
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"twenty"
+], _acdc_cell[#"twenty"
 
-], table.cell(x: 2, y: 0, stroke: _acdc_border)[#"thirty"
+], _acdc_cell[#"thirty"
 
 ])
 
 #context {
 let acdc-table-body = [
-#table(columns: 2, align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"one"
+#table(columns: 2, align: (left + top, left + top), stroke: none, _acdc_cell[#"one"
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"three"
+], _acdc_cell[#"three"
 
 ])
 
@@ -193,24 +194,24 @@ align(left, [
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 11. "#"Horizontal column alignment"]
 ]
-#table(columns: (1fr, 1fr, 1fr), align: (left + top, center + top, right + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Left"
+#table(columns: (1fr, 1fr, 1fr), align: (left + top, center + top, right + top), stroke: none, _acdc_cell[#"Left"
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"Center"
+], _acdc_cell[#"Center"
 
-], table.cell(x: 2, y: 0, stroke: _acdc_border)[#"Right"
+], _acdc_cell[#"Right"
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 12. "#"Vertical column alignment"]
 ]
-#table(columns: (1fr, 1fr, 1fr, 1fr), align: (left + top, left + horizon, left + bottom, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Top"
+#table(columns: (1fr, 1fr, 1fr, 1fr), align: (left + top, left + horizon, left + bottom, left + top), stroke: none, _acdc_cell[#"Top"
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"Middle"
+], _acdc_cell[#"Middle"
 
-], table.cell(x: 2, y: 0, stroke: _acdc_border)[#"Bottom"
+], _acdc_cell[#"Bottom"
 
-], table.cell(x: 3, y: 0, stroke: _acdc_border)[#"This deliberately long cell makes the row tall enough to show each vertical alignment."
+], _acdc_cell[#"This deliberately long cell makes the row tall enough to show each vertical alignment."
 
 ])
 
@@ -223,7 +224,7 @@ align(left, [
 
 ], table.cell(x: 2, y: 0, align: right, stroke: _acdc_border)[#"Right"
 
-], table.cell(x: 3, y: 0, stroke: _acdc_border)[#"This deliberately long cell makes the row tall enough to show horizontal overrides while retaining bottom alignment."
+], _acdc_cell[#"This deliberately long cell makes the row tall enough to show horizontal overrides while retaining bottom alignment."
 
 ], table.cell(x: 0, y: 1, align: top, stroke: _acdc_border)[#"Top"
 
@@ -231,7 +232,7 @@ align(left, [
 
 ], table.cell(x: 2, y: 1, align: bottom, stroke: _acdc_border)[#"Bottom"
 
-], table.cell(x: 3, y: 1, stroke: _acdc_border)[#"This deliberately long cell makes the row tall enough to show vertical overrides while retaining right alignment."
+], _acdc_cell[#"This deliberately long cell makes the row tall enough to show vertical overrides while retaining right alignment."
 
 ], table.cell(x: 0, y: 2, align: left + top, stroke: _acdc_border)[#"Left and top"
 
@@ -239,7 +240,7 @@ align(left, [
 
 ], table.cell(x: 2, y: 2, align: right + bottom, stroke: _acdc_border)[#"Right and bottom"
 
-], table.cell(x: 3, y: 2, stroke: _acdc_border)[#"This deliberately long cell makes the row tall enough to show combined alignment overrides."
+], _acdc_cell[#"This deliberately long cell makes the row tall enough to show combined alignment overrides."
 
 ])
 
@@ -282,30 +283,30 @@ align(left, [
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 16. "#"Column cell styles"]
 ]
-#table(columns: (1fr, 1fr, 1fr, 1fr, 1fr, 1fr), align: (left + top, left + top, left + top, left + top, left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Default "#strong[#"bold"]#" Ada"
+#table(columns: (1fr, 1fr, 1fr, 1fr, 1fr, 1fr), align: (left + top, left + top, left + top, left + top, left + top, left + top), stroke: none, _acdc_cell[#"Default "#strong[#"bold"]#" Ada"
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#tableemphasis[#"Emphasis "#strong[#"bold"]#" Ada"
+], _acdc_cell[#tableemphasis[#"Emphasis "#strong[#"bold"]#" Ada"
 
-]], table.cell(x: 2, y: 0, stroke: _acdc_border)[#tableheader[#"Header "#emph[#"italic"]#" Ada"
+]], _acdc_cell[#tableheader[#"Header "#emph[#"italic"]#" Ada"
 
-]], table.cell(x: 3, y: 0, stroke: _acdc_border)[#raw(block: false, "Literal *bold* {table-name}")], table.cell(x: 4, y: 0, stroke: _acdc_border)[#tablemonospace[#"Monospace "#strong[#"bold"]#" Ada"
+]], _acdc_cell[#raw(block: false, "Literal *bold* {table-name}")], _acdc_cell[#tablemonospace[#"Monospace "#strong[#"bold"]#" Ada"
 
-]], table.cell(x: 5, y: 0, stroke: _acdc_border)[#tablestrong[#"Strong "#emph[#"italic"]#" Ada"
+]], _acdc_cell[#tablestrong[#"Strong "#emph[#"italic"]#" Ada"
 
 ]])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 17. "#"Cell style overrides"]
 ]
-#table(columns: (1fr, 1fr, 1fr), align: (left + top, left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Default"
+#table(columns: (1fr, 1fr, 1fr), align: (left + top, left + top, left + top), stroke: none, _acdc_cell[#"Default"
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#tableemphasis[#"Emphasis"
+], _acdc_cell[#tableemphasis[#"Emphasis"
 
-]], table.cell(x: 2, y: 0, stroke: _acdc_border)[#tableheader[#"Header"
+]], _acdc_cell[#tableheader[#"Header"
 
-]], table.cell(x: 0, y: 1, stroke: _acdc_border)[#raw(block: false, "Literal *bold* {table-name}")], table.cell(x: 1, y: 1, stroke: _acdc_border)[#tablemonospace[#"Monospace "#strong[#"bold"]#" Ada"
+]], _acdc_cell[#raw(block: false, "Literal *bold* {table-name}")], _acdc_cell[#tablemonospace[#"Monospace "#strong[#"bold"]#" Ada"
 
-]], table.cell(x: 2, y: 1, stroke: _acdc_border)[#tablestrong[#"Strong "#emph[#"italic"]#" Ada"
+]], _acdc_cell[#tablestrong[#"Strong "#emph[#"italic"]#" Ada"
 
 ]])
 
@@ -331,6 +332,6 @@ align(left, [
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 19. "#"Literal and monospace whitespace"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#raw(block: false, "Literal  keeps\n  spaces and *marks* {table-name}")], table.cell(x: 1, y: 0, stroke: _acdc_border)[#tablemonospace[#"Monospace collapses spaces and "#strong[#"formats"]#" Ada"
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, _acdc_cell[#raw(block: false, "Literal  keeps\n  spaces and *marks* {table-name}")], _acdc_cell[#tablemonospace[#"Monospace collapses spaces and "#strong[#"formats"]#" Ada"
 
 ]])

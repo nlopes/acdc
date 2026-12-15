@@ -53,6 +53,7 @@
 #let _acdc_divider = 1.25pt + _acdc_table_color
 #let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
 #let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
+#let _acdc_cell = table.cell.with(stroke: _acdc_border)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
@@ -73,361 +74,361 @@ let acdc-table-body = [
 
 ], table.cell(x: 1, y: 1, stroke: _acdc_after_header)[#"1"
 
-], table.cell(x: 0, y: 2, stroke: _acdc_border)[#"Row 002"
+], _acdc_cell[#"Row 002"
 
-], table.cell(x: 1, y: 2, stroke: _acdc_border)[#"2"
+], _acdc_cell[#"2"
 
-], table.cell(x: 0, y: 3, stroke: _acdc_border)[#"Row 003"
+], _acdc_cell[#"Row 003"
 
-], table.cell(x: 1, y: 3, stroke: _acdc_border)[#"3"
+], _acdc_cell[#"3"
 
-], table.cell(x: 0, y: 4, stroke: _acdc_border)[#"Row 004"
+], _acdc_cell[#"Row 004"
 
-], table.cell(x: 1, y: 4, stroke: _acdc_border)[#"4"
+], _acdc_cell[#"4"
 
-], table.cell(x: 0, y: 5, stroke: _acdc_border)[#"Row 005"
+], _acdc_cell[#"Row 005"
 
-], table.cell(x: 1, y: 5, stroke: _acdc_border)[#"5"
+], _acdc_cell[#"5"
 
-], table.cell(x: 0, y: 6, stroke: _acdc_border)[#"Row 006"
+], _acdc_cell[#"Row 006"
 
-], table.cell(x: 1, y: 6, stroke: _acdc_border)[#"6"
+], _acdc_cell[#"6"
 
-], table.cell(x: 0, y: 7, stroke: _acdc_border)[#"Row 007"
+], _acdc_cell[#"Row 007"
 
-], table.cell(x: 1, y: 7, stroke: _acdc_border)[#"7"
+], _acdc_cell[#"7"
 
-], table.cell(x: 0, y: 8, stroke: _acdc_border)[#"Row 008"
+], _acdc_cell[#"Row 008"
 
-], table.cell(x: 1, y: 8, stroke: _acdc_border)[#"8"
+], _acdc_cell[#"8"
 
-], table.cell(x: 0, y: 9, stroke: _acdc_border)[#"Row 009"
+], _acdc_cell[#"Row 009"
 
-], table.cell(x: 1, y: 9, stroke: _acdc_border)[#"9"
+], _acdc_cell[#"9"
 
-], table.cell(x: 0, y: 10, stroke: _acdc_border)[#"Row 010"
+], _acdc_cell[#"Row 010"
 
-], table.cell(x: 1, y: 10, stroke: _acdc_border)[#"10"
+], _acdc_cell[#"10"
 
-], table.cell(x: 0, y: 11, stroke: _acdc_border)[#"Row 011"
+], _acdc_cell[#"Row 011"
 
-], table.cell(x: 1, y: 11, stroke: _acdc_border)[#"11"
+], _acdc_cell[#"11"
 
-], table.cell(x: 0, y: 12, stroke: _acdc_border)[#"Row 012"
+], _acdc_cell[#"Row 012"
 
-], table.cell(x: 1, y: 12, stroke: _acdc_border)[#"12"
+], _acdc_cell[#"12"
 
-], table.cell(x: 0, y: 13, stroke: _acdc_border)[#"Row 013"
+], _acdc_cell[#"Row 013"
 
-], table.cell(x: 1, y: 13, stroke: _acdc_border)[#"13"
+], _acdc_cell[#"13"
 
-], table.cell(x: 0, y: 14, stroke: _acdc_border)[#"Row 014"
+], _acdc_cell[#"Row 014"
 
-], table.cell(x: 1, y: 14, stroke: _acdc_border)[#"14"
+], _acdc_cell[#"14"
 
-], table.cell(x: 0, y: 15, stroke: _acdc_border)[#"Row 015"
+], _acdc_cell[#"Row 015"
 
-], table.cell(x: 1, y: 15, stroke: _acdc_border)[#"15"
+], _acdc_cell[#"15"
 
-], table.cell(x: 0, y: 16, stroke: _acdc_border)[#"Row 016"
+], _acdc_cell[#"Row 016"
 
-], table.cell(x: 1, y: 16, stroke: _acdc_border)[#"16"
+], _acdc_cell[#"16"
 
-], table.cell(x: 0, y: 17, stroke: _acdc_border)[#"Row 017"
+], _acdc_cell[#"Row 017"
 
-], table.cell(x: 1, y: 17, stroke: _acdc_border)[#"17"
+], _acdc_cell[#"17"
 
-], table.cell(x: 0, y: 18, stroke: _acdc_border)[#"Row 018"
+], _acdc_cell[#"Row 018"
 
-], table.cell(x: 1, y: 18, stroke: _acdc_border)[#"18"
+], _acdc_cell[#"18"
 
-], table.cell(x: 0, y: 19, stroke: _acdc_border)[#"Row 019"
+], _acdc_cell[#"Row 019"
 
-], table.cell(x: 1, y: 19, stroke: _acdc_border)[#"19"
+], _acdc_cell[#"19"
 
-], table.cell(x: 0, y: 20, stroke: _acdc_border)[#"Row 020"
+], _acdc_cell[#"Row 020"
 
-], table.cell(x: 1, y: 20, stroke: _acdc_border)[#"20"
+], _acdc_cell[#"20"
 
-], table.cell(x: 0, y: 21, stroke: _acdc_border)[#"Row 021"
+], _acdc_cell[#"Row 021"
 
-], table.cell(x: 1, y: 21, stroke: _acdc_border)[#"21"
+], _acdc_cell[#"21"
 
-], table.cell(x: 0, y: 22, stroke: _acdc_border)[#"Row 022"
+], _acdc_cell[#"Row 022"
 
-], table.cell(x: 1, y: 22, stroke: _acdc_border)[#"22"
+], _acdc_cell[#"22"
 
-], table.cell(x: 0, y: 23, stroke: _acdc_border)[#"Row 023"
+], _acdc_cell[#"Row 023"
 
-], table.cell(x: 1, y: 23, stroke: _acdc_border)[#"23"
+], _acdc_cell[#"23"
 
-], table.cell(x: 0, y: 24, stroke: _acdc_border)[#"Row 024"
+], _acdc_cell[#"Row 024"
 
-], table.cell(x: 1, y: 24, stroke: _acdc_border)[#"24"
+], _acdc_cell[#"24"
 
-], table.cell(x: 0, y: 25, stroke: _acdc_border)[#"Row 025"
+], _acdc_cell[#"Row 025"
 
-], table.cell(x: 1, y: 25, stroke: _acdc_border)[#"25"
+], _acdc_cell[#"25"
 
-], table.cell(x: 0, y: 26, stroke: _acdc_border)[#"Row 026"
+], _acdc_cell[#"Row 026"
 
-], table.cell(x: 1, y: 26, stroke: _acdc_border)[#"26"
+], _acdc_cell[#"26"
 
-], table.cell(x: 0, y: 27, stroke: _acdc_border)[#"Row 027"
+], _acdc_cell[#"Row 027"
 
-], table.cell(x: 1, y: 27, stroke: _acdc_border)[#"27"
+], _acdc_cell[#"27"
 
-], table.cell(x: 0, y: 28, stroke: _acdc_border)[#"Row 028"
+], _acdc_cell[#"Row 028"
 
-], table.cell(x: 1, y: 28, stroke: _acdc_border)[#"28"
+], _acdc_cell[#"28"
 
-], table.cell(x: 0, y: 29, stroke: _acdc_border)[#"Row 029"
+], _acdc_cell[#"Row 029"
 
-], table.cell(x: 1, y: 29, stroke: _acdc_border)[#"29"
+], _acdc_cell[#"29"
 
-], table.cell(x: 0, y: 30, stroke: _acdc_border)[#"Row 030"
+], _acdc_cell[#"Row 030"
 
-], table.cell(x: 1, y: 30, stroke: _acdc_border)[#"30"
+], _acdc_cell[#"30"
 
-], table.cell(x: 0, y: 31, stroke: _acdc_border)[#"Row 031"
+], _acdc_cell[#"Row 031"
 
-], table.cell(x: 1, y: 31, stroke: _acdc_border)[#"31"
+], _acdc_cell[#"31"
 
-], table.cell(x: 0, y: 32, stroke: _acdc_border)[#"Row 032"
+], _acdc_cell[#"Row 032"
 
-], table.cell(x: 1, y: 32, stroke: _acdc_border)[#"32"
+], _acdc_cell[#"32"
 
-], table.cell(x: 0, y: 33, stroke: _acdc_border)[#"Row 033"
+], _acdc_cell[#"Row 033"
 
-], table.cell(x: 1, y: 33, stroke: _acdc_border)[#"33"
+], _acdc_cell[#"33"
 
-], table.cell(x: 0, y: 34, stroke: _acdc_border)[#"Row 034"
+], _acdc_cell[#"Row 034"
 
-], table.cell(x: 1, y: 34, stroke: _acdc_border)[#"34"
+], _acdc_cell[#"34"
 
-], table.cell(x: 0, y: 35, stroke: _acdc_border)[#"Row 035"
+], _acdc_cell[#"Row 035"
 
-], table.cell(x: 1, y: 35, stroke: _acdc_border)[#"35"
+], _acdc_cell[#"35"
 
-], table.cell(x: 0, y: 36, stroke: _acdc_border)[#"Row 036"
+], _acdc_cell[#"Row 036"
 
-], table.cell(x: 1, y: 36, stroke: _acdc_border)[#"36"
+], _acdc_cell[#"36"
 
-], table.cell(x: 0, y: 37, stroke: _acdc_border)[#"Row 037"
+], _acdc_cell[#"Row 037"
 
-], table.cell(x: 1, y: 37, stroke: _acdc_border)[#"37"
+], _acdc_cell[#"37"
 
-], table.cell(x: 0, y: 38, stroke: _acdc_border)[#"Row 038"
+], _acdc_cell[#"Row 038"
 
-], table.cell(x: 1, y: 38, stroke: _acdc_border)[#"38"
+], _acdc_cell[#"38"
 
-], table.cell(x: 0, y: 39, stroke: _acdc_border)[#"Row 039"
+], _acdc_cell[#"Row 039"
 
-], table.cell(x: 1, y: 39, stroke: _acdc_border)[#"39"
+], _acdc_cell[#"39"
 
-], table.cell(x: 0, y: 40, stroke: _acdc_border)[#"Row 040"
+], _acdc_cell[#"Row 040"
 
-], table.cell(x: 1, y: 40, stroke: _acdc_border)[#"40"
+], _acdc_cell[#"40"
 
-], table.cell(x: 0, y: 41, stroke: _acdc_border)[#"Row 041"
+], _acdc_cell[#"Row 041"
 
-], table.cell(x: 1, y: 41, stroke: _acdc_border)[#"41"
+], _acdc_cell[#"41"
 
-], table.cell(x: 0, y: 42, stroke: _acdc_border)[#"Row 042"
+], _acdc_cell[#"Row 042"
 
-], table.cell(x: 1, y: 42, stroke: _acdc_border)[#"42"
+], _acdc_cell[#"42"
 
-], table.cell(x: 0, y: 43, stroke: _acdc_border)[#"Row 043"
+], _acdc_cell[#"Row 043"
 
-], table.cell(x: 1, y: 43, stroke: _acdc_border)[#"43"
+], _acdc_cell[#"43"
 
-], table.cell(x: 0, y: 44, stroke: _acdc_border)[#"Row 044"
+], _acdc_cell[#"Row 044"
 
-], table.cell(x: 1, y: 44, stroke: _acdc_border)[#"44"
+], _acdc_cell[#"44"
 
-], table.cell(x: 0, y: 45, stroke: _acdc_border)[#"Row 045"
+], _acdc_cell[#"Row 045"
 
-], table.cell(x: 1, y: 45, stroke: _acdc_border)[#"45"
+], _acdc_cell[#"45"
 
-], table.cell(x: 0, y: 46, stroke: _acdc_border)[#"Row 046"
+], _acdc_cell[#"Row 046"
 
-], table.cell(x: 1, y: 46, stroke: _acdc_border)[#"46"
+], _acdc_cell[#"46"
 
-], table.cell(x: 0, y: 47, stroke: _acdc_border)[#"Row 047"
+], _acdc_cell[#"Row 047"
 
-], table.cell(x: 1, y: 47, stroke: _acdc_border)[#"47"
+], _acdc_cell[#"47"
 
-], table.cell(x: 0, y: 48, stroke: _acdc_border)[#"Row 048"
+], _acdc_cell[#"Row 048"
 
-], table.cell(x: 1, y: 48, stroke: _acdc_border)[#"48"
+], _acdc_cell[#"48"
 
-], table.cell(x: 0, y: 49, stroke: _acdc_border)[#"Row 049"
+], _acdc_cell[#"Row 049"
 
-], table.cell(x: 1, y: 49, stroke: _acdc_border)[#"49"
+], _acdc_cell[#"49"
 
-], table.cell(x: 0, y: 50, stroke: _acdc_border)[#"Row 050"
+], _acdc_cell[#"Row 050"
 
-], table.cell(x: 1, y: 50, stroke: _acdc_border)[#"50"
+], _acdc_cell[#"50"
 
-], table.cell(x: 0, y: 51, stroke: _acdc_border)[#"Row 051"
+], _acdc_cell[#"Row 051"
 
-], table.cell(x: 1, y: 51, stroke: _acdc_border)[#"51"
+], _acdc_cell[#"51"
 
-], table.cell(x: 0, y: 52, stroke: _acdc_border)[#"Row 052"
+], _acdc_cell[#"Row 052"
 
-], table.cell(x: 1, y: 52, stroke: _acdc_border)[#"52"
+], _acdc_cell[#"52"
 
-], table.cell(x: 0, y: 53, stroke: _acdc_border)[#"Row 053"
+], _acdc_cell[#"Row 053"
 
-], table.cell(x: 1, y: 53, stroke: _acdc_border)[#"53"
+], _acdc_cell[#"53"
 
-], table.cell(x: 0, y: 54, stroke: _acdc_border)[#"Row 054"
+], _acdc_cell[#"Row 054"
 
-], table.cell(x: 1, y: 54, stroke: _acdc_border)[#"54"
+], _acdc_cell[#"54"
 
-], table.cell(x: 0, y: 55, stroke: _acdc_border)[#"Row 055"
+], _acdc_cell[#"Row 055"
 
-], table.cell(x: 1, y: 55, stroke: _acdc_border)[#"55"
+], _acdc_cell[#"55"
 
-], table.cell(x: 0, y: 56, stroke: _acdc_border)[#"Row 056"
+], _acdc_cell[#"Row 056"
 
-], table.cell(x: 1, y: 56, stroke: _acdc_border)[#"56"
+], _acdc_cell[#"56"
 
-], table.cell(x: 0, y: 57, stroke: _acdc_border)[#"Row 057"
+], _acdc_cell[#"Row 057"
 
-], table.cell(x: 1, y: 57, stroke: _acdc_border)[#"57"
+], _acdc_cell[#"57"
 
-], table.cell(x: 0, y: 58, stroke: _acdc_border)[#"Row 058"
+], _acdc_cell[#"Row 058"
 
-], table.cell(x: 1, y: 58, stroke: _acdc_border)[#"58"
+], _acdc_cell[#"58"
 
-], table.cell(x: 0, y: 59, stroke: _acdc_border)[#"Row 059"
+], _acdc_cell[#"Row 059"
 
-], table.cell(x: 1, y: 59, stroke: _acdc_border)[#"59"
+], _acdc_cell[#"59"
 
-], table.cell(x: 0, y: 60, stroke: _acdc_border)[#"Row 060"
+], _acdc_cell[#"Row 060"
 
-], table.cell(x: 1, y: 60, stroke: _acdc_border)[#"60"
+], _acdc_cell[#"60"
 
-], table.cell(x: 0, y: 61, stroke: _acdc_border)[#"Row 061"
+], _acdc_cell[#"Row 061"
 
-], table.cell(x: 1, y: 61, stroke: _acdc_border)[#"61"
+], _acdc_cell[#"61"
 
-], table.cell(x: 0, y: 62, stroke: _acdc_border)[#"Row 062"
+], _acdc_cell[#"Row 062"
 
-], table.cell(x: 1, y: 62, stroke: _acdc_border)[#"62"
+], _acdc_cell[#"62"
 
-], table.cell(x: 0, y: 63, stroke: _acdc_border)[#"Row 063"
+], _acdc_cell[#"Row 063"
 
-], table.cell(x: 1, y: 63, stroke: _acdc_border)[#"63"
+], _acdc_cell[#"63"
 
-], table.cell(x: 0, y: 64, stroke: _acdc_border)[#"Row 064"
+], _acdc_cell[#"Row 064"
 
-], table.cell(x: 1, y: 64, stroke: _acdc_border)[#"64"
+], _acdc_cell[#"64"
 
-], table.cell(x: 0, y: 65, stroke: _acdc_border)[#"Row 065"
+], _acdc_cell[#"Row 065"
 
-], table.cell(x: 1, y: 65, stroke: _acdc_border)[#"65"
+], _acdc_cell[#"65"
 
-], table.cell(x: 0, y: 66, stroke: _acdc_border)[#"Row 066"
+], _acdc_cell[#"Row 066"
 
-], table.cell(x: 1, y: 66, stroke: _acdc_border)[#"66"
+], _acdc_cell[#"66"
 
-], table.cell(x: 0, y: 67, stroke: _acdc_border)[#"Row 067"
+], _acdc_cell[#"Row 067"
 
-], table.cell(x: 1, y: 67, stroke: _acdc_border)[#"67"
+], _acdc_cell[#"67"
 
-], table.cell(x: 0, y: 68, stroke: _acdc_border)[#"Row 068"
+], _acdc_cell[#"Row 068"
 
-], table.cell(x: 1, y: 68, stroke: _acdc_border)[#"68"
+], _acdc_cell[#"68"
 
-], table.cell(x: 0, y: 69, stroke: _acdc_border)[#"Row 069"
+], _acdc_cell[#"Row 069"
 
-], table.cell(x: 1, y: 69, stroke: _acdc_border)[#"69"
+], _acdc_cell[#"69"
 
-], table.cell(x: 0, y: 70, stroke: _acdc_border)[#"Row 070"
+], _acdc_cell[#"Row 070"
 
-], table.cell(x: 1, y: 70, stroke: _acdc_border)[#"70"
+], _acdc_cell[#"70"
 
-], table.cell(x: 0, y: 71, stroke: _acdc_border)[#"Row 071"
+], _acdc_cell[#"Row 071"
 
-], table.cell(x: 1, y: 71, stroke: _acdc_border)[#"71"
+], _acdc_cell[#"71"
 
-], table.cell(x: 0, y: 72, stroke: _acdc_border)[#"Row 072"
+], _acdc_cell[#"Row 072"
 
-], table.cell(x: 1, y: 72, stroke: _acdc_border)[#"72"
+], _acdc_cell[#"72"
 
-], table.cell(x: 0, y: 73, stroke: _acdc_border)[#"Row 073"
+], _acdc_cell[#"Row 073"
 
-], table.cell(x: 1, y: 73, stroke: _acdc_border)[#"73"
+], _acdc_cell[#"73"
 
-], table.cell(x: 0, y: 74, stroke: _acdc_border)[#"Row 074"
+], _acdc_cell[#"Row 074"
 
-], table.cell(x: 1, y: 74, stroke: _acdc_border)[#"74"
+], _acdc_cell[#"74"
 
-], table.cell(x: 0, y: 75, stroke: _acdc_border)[#"Row 075"
+], _acdc_cell[#"Row 075"
 
-], table.cell(x: 1, y: 75, stroke: _acdc_border)[#"75"
+], _acdc_cell[#"75"
 
-], table.cell(x: 0, y: 76, stroke: _acdc_border)[#"Row 076"
+], _acdc_cell[#"Row 076"
 
-], table.cell(x: 1, y: 76, stroke: _acdc_border)[#"76"
+], _acdc_cell[#"76"
 
-], table.cell(x: 0, y: 77, stroke: _acdc_border)[#"Row 077"
+], _acdc_cell[#"Row 077"
 
-], table.cell(x: 1, y: 77, stroke: _acdc_border)[#"77"
+], _acdc_cell[#"77"
 
-], table.cell(x: 0, y: 78, stroke: _acdc_border)[#"Row 078"
+], _acdc_cell[#"Row 078"
 
-], table.cell(x: 1, y: 78, stroke: _acdc_border)[#"78"
+], _acdc_cell[#"78"
 
-], table.cell(x: 0, y: 79, stroke: _acdc_border)[#"Row 079"
+], _acdc_cell[#"Row 079"
 
-], table.cell(x: 1, y: 79, stroke: _acdc_border)[#"79"
+], _acdc_cell[#"79"
 
-], table.cell(x: 0, y: 80, stroke: _acdc_border)[#"Row 080"
+], _acdc_cell[#"Row 080"
 
-], table.cell(x: 1, y: 80, stroke: _acdc_border)[#"80"
+], _acdc_cell[#"80"
 
-], table.cell(x: 0, y: 81, stroke: _acdc_border)[#"Row 081"
+], _acdc_cell[#"Row 081"
 
-], table.cell(x: 1, y: 81, stroke: _acdc_border)[#"81"
+], _acdc_cell[#"81"
 
-], table.cell(x: 0, y: 82, stroke: _acdc_border)[#"Row 082"
+], _acdc_cell[#"Row 082"
 
-], table.cell(x: 1, y: 82, stroke: _acdc_border)[#"82"
+], _acdc_cell[#"82"
 
-], table.cell(x: 0, y: 83, stroke: _acdc_border)[#"Row 083"
+], _acdc_cell[#"Row 083"
 
-], table.cell(x: 1, y: 83, stroke: _acdc_border)[#"83"
+], _acdc_cell[#"83"
 
-], table.cell(x: 0, y: 84, stroke: _acdc_border)[#"Row 084"
+], _acdc_cell[#"Row 084"
 
-], table.cell(x: 1, y: 84, stroke: _acdc_border)[#"84"
+], _acdc_cell[#"84"
 
-], table.cell(x: 0, y: 85, stroke: _acdc_border)[#"Row 085"
+], _acdc_cell[#"Row 085"
 
-], table.cell(x: 1, y: 85, stroke: _acdc_border)[#"85"
+], _acdc_cell[#"85"
 
-], table.cell(x: 0, y: 86, stroke: _acdc_border)[#"Row 086"
+], _acdc_cell[#"Row 086"
 
-], table.cell(x: 1, y: 86, stroke: _acdc_border)[#"86"
+], _acdc_cell[#"86"
 
-], table.cell(x: 0, y: 87, stroke: _acdc_border)[#"Row 087"
+], _acdc_cell[#"Row 087"
 
-], table.cell(x: 1, y: 87, stroke: _acdc_border)[#"87"
+], _acdc_cell[#"87"
 
-], table.cell(x: 0, y: 88, stroke: _acdc_border)[#"Row 088"
+], _acdc_cell[#"Row 088"
 
-], table.cell(x: 1, y: 88, stroke: _acdc_border)[#"88"
+], _acdc_cell[#"88"
 
-], table.cell(x: 0, y: 89, stroke: _acdc_border)[#"Row 089"
+], _acdc_cell[#"Row 089"
 
-], table.cell(x: 1, y: 89, stroke: _acdc_border)[#"89"
+], _acdc_cell[#"89"
 
-], table.cell(x: 0, y: 90, stroke: _acdc_border)[#"Row 090"
+], _acdc_cell[#"Row 090"
 
-], table.cell(x: 1, y: 90, stroke: _acdc_border)[#"90"
+], _acdc_cell[#"90"
 
 ], table.footer(repeat: false, table.cell(x: 0, y: 91, stroke: _acdc_border, fill: rgb("#f0f0f0"))[#"Grand total"
 

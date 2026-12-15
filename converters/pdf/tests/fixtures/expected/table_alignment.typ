@@ -53,6 +53,7 @@
 #let _acdc_divider = 1.25pt + _acdc_table_color
 #let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
 #let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
+#let _acdc_cell = table.cell.with(stroke: _acdc_border)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
@@ -67,9 +68,9 @@
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 1. "#"Default left alignment"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Default left"
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, _acdc_cell[#"Default left"
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"A wider second cell"
+], _acdc_cell[#"A wider second cell"
 
 ])
 
@@ -80,9 +81,9 @@
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 2. "#"Explicit center alignment"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Explicit center"
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, _acdc_cell[#"Explicit center"
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"A wider second cell"
+], _acdc_cell[#"A wider second cell"
 
 ])
 
@@ -94,9 +95,9 @@
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 3. "#"Explicit right alignment"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Explicit right"
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, _acdc_cell[#"Explicit right"
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"A wider second cell"
+], _acdc_cell[#"A wider second cell"
 
 ])
 
@@ -108,9 +109,9 @@
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 4. "#"Role attribute alignment"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Role attribute"
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, _acdc_cell[#"Role attribute"
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"A wider second cell"
+], _acdc_cell[#"A wider second cell"
 
 ])
 
@@ -121,9 +122,9 @@
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 5. "#"Alignment attribute takes precedence over role"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Attribute left"
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, _acdc_cell[#"Attribute left"
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"A wider second cell"
+], _acdc_cell[#"A wider second cell"
 
 ])
 
@@ -134,9 +135,9 @@
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 6. "#"Invalid alignment falls through to role"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Fallback right"
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, _acdc_cell[#"Fallback right"
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"A wider second cell"
+], _acdc_cell[#"A wider second cell"
 
 ])
 
@@ -148,9 +149,9 @@
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 7. "#"Blank alignment falls through to role"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Fallback center"
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, _acdc_cell[#"Fallback center"
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"A wider second cell"
+], _acdc_cell[#"A wider second cell"
 
 ])
 
@@ -162,9 +163,9 @@
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 8. "#"Alignment values are case-sensitive"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Case fallback center"
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, _acdc_cell[#"Case fallback center"
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"A wider second cell"
+], _acdc_cell[#"A wider second cell"
 
 ])
 
@@ -176,9 +177,9 @@
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 9. "#"Last valid alignment role wins"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Last role right"
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, _acdc_cell[#"Last role right"
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"A wider second cell"
+], _acdc_cell[#"A wider second cell"
 
 ])
 
@@ -189,9 +190,9 @@
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 10. "#"Float attribute does not float in print"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Float ignored"
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, _acdc_cell[#"Float ignored"
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"A wider second cell"
+], _acdc_cell[#"A wider second cell"
 
 ])
 
@@ -201,9 +202,9 @@
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 11. "#"Float-style role does not float in print"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Float role ignored"
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, _acdc_cell[#"Float role ignored"
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"A wider second cell"
+], _acdc_cell[#"A wider second cell"
 
 ])
 
@@ -211,9 +212,9 @@
 
 #context {
 let acdc-table-body = [
-#table(columns: 2, align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Auto"
+#table(columns: 2, align: (left + top, left + top), stroke: none, _acdc_cell[#"Auto"
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"Width"
+], _acdc_cell[#"Width"
 
 ])
 
@@ -230,9 +231,9 @@ align(center, [
 
 #context {
 let acdc-table-body = [
-#table(columns: 2, align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Auto"
+#table(columns: 2, align: (left + top, left + top), stroke: none, _acdc_cell[#"Auto"
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"Width"
+], _acdc_cell[#"Width"
 
 ])
 
@@ -250,8 +251,8 @@ align(right, [
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 14. "#"Full-width alignment has no visible effect"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Full"
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, _acdc_cell[#"Full"
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"Width"
+], _acdc_cell[#"Width"
 
 ])

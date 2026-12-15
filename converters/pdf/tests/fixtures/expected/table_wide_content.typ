@@ -59,6 +59,7 @@
 #let _acdc_divider = 1.25pt + _acdc_table_color
 #let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
 #let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
+#let _acdc_cell = table.cell.with(stroke: _acdc_border)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
@@ -72,104 +73,104 @@
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 1. "#"Many columns with wrapping prose"]
 ]
-#table(columns: (1fr, 1fr, 1fr, 1fr, 1fr, 1fr, 1fr, 1fr), align: (left + top, left + top, left + top, left + top, left + top, left + top, left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"One two three"
+#table(columns: (1fr, 1fr, 1fr, 1fr, 1fr, 1fr, 1fr, 1fr), align: (left + top, left + top, left + top, left + top, left + top, left + top, left + top, left + top), stroke: none, _acdc_cell[#"One two three"
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"Four five six"
+], _acdc_cell[#"Four five six"
 
-], table.cell(x: 2, y: 0, stroke: _acdc_border)[#"Seven eight nine"
+], _acdc_cell[#"Seven eight nine"
 
-], table.cell(x: 3, y: 0, stroke: _acdc_border)[#"Ten eleven twelve"
+], _acdc_cell[#"Ten eleven twelve"
 
-], table.cell(x: 4, y: 0, stroke: _acdc_border)[#"Thirteen fourteen"
+], _acdc_cell[#"Thirteen fourteen"
 
-], table.cell(x: 5, y: 0, stroke: _acdc_border)[#"Fifteen sixteen"
+], _acdc_cell[#"Fifteen sixteen"
 
-], table.cell(x: 6, y: 0, stroke: _acdc_border)[#("Seventeen".clusters().map(text).join(box(width: 0pt)))#" eighteen"
+], _acdc_cell[#("Seventeen".clusters().map(text).join(box(width: 0pt)))#" eighteen"
 
-], table.cell(x: 7, y: 0, stroke: _acdc_border)[#"Nineteen twenty"
+], _acdc_cell[#"Nineteen twenty"
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 2. "#"Long unbreakable token"]
 ]
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Label"
+#table(columns: (1fr), align: (left + top), stroke: none, _acdc_cell[#"Label"
 
-], table.cell(x: 0, y: 1, stroke: _acdc_border)[#("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789".clusters().map(text).join(box(width: 0pt)))
+], _acdc_cell[#("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789".clusters().map(text).join(box(width: 0pt)))
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 3. "#"Formatted long token"]
 ]
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#strong[#("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789".clusters().map(text).join(box(width: 0pt)))]
+#table(columns: (1fr), align: (left + top), stroke: none, _acdc_cell[#strong[#("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789".clusters().map(text).join(box(width: 0pt)))]
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 4. "#"Inline monospace long token"]
 ]
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789".clusters().map(value => raw(block: false, value)).join(box(width: 0pt)))
+#table(columns: (1fr), align: (left + top), stroke: none, _acdc_cell[#("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789".clusters().map(value => raw(block: false, value)).join(box(width: 0pt)))
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 5. "#"Long URL"]
 ]
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Site"
+#table(columns: (1fr), align: (left + top), stroke: none, _acdc_cell[#"Site"
 
-], table.cell(x: 0, y: 1, stroke: _acdc_border)[#link("https://example.com/ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")[#"https://example.com/ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"]
+], _acdc_cell[#link("https://example.com/ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")[#"https://example.com/ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"]
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 6. "#"Literal cell with long token"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789".clusters().map(value => raw(block: false, value)).join(box(width: 0pt)))], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"Literal neighbor"
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, _acdc_cell[#("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789".clusters().map(value => raw(block: false, value)).join(box(width: 0pt)))], _acdc_cell[#"Literal neighbor"
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 7. "#"Explicit narrow columns"]
 ]
-#table(columns: (10fr, 10fr, 10fr, 10fr, 10fr, 10fr, 10fr, 30fr), align: (left + top, left + top, left + top, left + top, left + top, left + top, left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"One"
+#table(columns: (10fr, 10fr, 10fr, 10fr, 10fr, 10fr, 10fr, 30fr), align: (left + top, left + top, left + top, left + top, left + top, left + top, left + top, left + top), stroke: none, _acdc_cell[#"One"
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"Two"
+], _acdc_cell[#"Two"
 
-], table.cell(x: 2, y: 0, stroke: _acdc_border)[#"Three"
+], _acdc_cell[#"Three"
 
-], table.cell(x: 3, y: 0, stroke: _acdc_border)[#"Four"
+], _acdc_cell[#"Four"
 
-], table.cell(x: 4, y: 0, stroke: _acdc_border)[#"Five"
+], _acdc_cell[#"Five"
 
-], table.cell(x: 5, y: 0, stroke: _acdc_border)[#"Six"
+], _acdc_cell[#"Six"
 
-], table.cell(x: 6, y: 0, stroke: _acdc_border)[#"Seven"
+], _acdc_cell[#"Seven"
 
-], table.cell(x: 7, y: 0, stroke: _acdc_border)[#"Eight with enough prose to wrap"
+], _acdc_cell[#"Eight with enough prose to wrap"
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 8. "#"Explicit narrow column with long token"]
 ]
-#table(columns: (10fr, 90fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789".clusters().map(text).join(box(width: 0pt)))
+#table(columns: (10fr, 90fr), align: (left + top, left + top), stroke: none, _acdc_cell[#("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789".clusters().map(text).join(box(width: 0pt)))
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"Wide neighbor"
+], _acdc_cell[#"Wide neighbor"
 
 ])
 
 #context {
 let acdc-table-body = [
-#table(columns: 5, align: (left + top, left + top, left + top, left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"First long heading"
+#table(columns: 5, align: (left + top, left + top, left + top, left + top, left + top), stroke: none, _acdc_cell[#"First long heading"
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"Second long heading"
+], _acdc_cell[#"Second long heading"
 
-], table.cell(x: 2, y: 0, stroke: _acdc_border)[#"Third long heading"
+], _acdc_cell[#"Third long heading"
 
-], table.cell(x: 3, y: 0, stroke: _acdc_border)[#"Fourth long heading"
+], _acdc_cell[#"Fourth long heading"
 
-], table.cell(x: 4, y: 0, stroke: _acdc_border)[#"Fifth long heading"
+], _acdc_cell[#"Fifth long heading"
 
 ])
 
@@ -186,11 +187,11 @@ align(left, [
 
 #context {
 let acdc-table-body = [
-#table(columns: 3, align: (left + top, left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Alpha"
+#table(columns: 3, align: (left + top, left + top, left + top), stroke: none, _acdc_cell[#"Alpha"
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789".clusters().map(text).join(box(width: 0pt)))
+], _acdc_cell[#("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789".clusters().map(text).join(box(width: 0pt)))
 
-], table.cell(x: 2, y: 0, stroke: _acdc_border)[#"Omega"
+], _acdc_cell[#"Omega"
 
 ])
 
@@ -223,21 +224,21 @@ align(left, [
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 12. "#"Nested AsciiDoc and source content"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"A paragraph with enough ordinary prose to wrap inside the first table cell without crossing the page edge."
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, _acdc_cell[#"A paragraph with enough ordinary prose to wrap inside the first table cell without crossing the page edge."
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#raw(block: true, "fn this_long_source_line_should_wrap_\ninside_the_table_cell_without_crossin\ng_the_page_edge() {}")
+], _acdc_cell[#raw(block: true, "fn this_long_source_line_should_wrap_\ninside_the_table_cell_without_crossin\ng_the_page_edge() {}")
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 13. "#"Nested table with long content"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789".clusters().map(text).join(box(width: 0pt)))
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, _acdc_cell[#table(columns: (1fr), align: (left + top), stroke: none, _acdc_cell[#("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789".clusters().map(text).join(box(width: 0pt)))
 
-], table.cell(x: 0, y: 1, stroke: _acdc_border)[#"Nested neighbor"
+], _acdc_cell[#"Nested neighbor"
 
 ])
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"Outer neighbor"
+], _acdc_cell[#"Outer neighbor"
 
 ])

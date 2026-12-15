@@ -66,6 +66,7 @@
 #let _acdc_divider = 1.25pt + _acdc_table_color
 #let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
 #let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
+#let _acdc_cell = table.cell.with(stroke: _acdc_border)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
@@ -78,14 +79,14 @@
 
 #heading(level: 1)[#"Defaults and nesting"] <id-5f64656661756c74735f616e645f6e657374696e67>
 
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Untitled tables do not consume a number."
+#table(columns: (1fr), align: (left + top), stroke: none, _acdc_cell[#"Untitled tables do not consume a number."
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 1. "#"First "#strong[#"table"]]
 ]
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"First cell"
+#table(columns: (1fr), align: (left + top), stroke: none, _acdc_cell[#"First cell"
 
 ])
 
@@ -98,17 +99,17 @@
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 2. "#"Formatted "#emph[#"title"]#", "#raw("mono")#", Ada, and "#link("https://example.com")[#"link"]]
 ]
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Formatted title cell"
+#table(columns: (1fr), align: (left + top), stroke: none, _acdc_cell[#"Formatted title cell"
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 4. "#"Outer table"]
 ]
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#block(sticky: true, above: 0pt, below: 0pt)[
+#table(columns: (1fr), align: (left + top), stroke: none, _acdc_cell[#block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 3. "#"Nested "#strong[#"table"]]
 ]
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Nested cell"
+#table(columns: (1fr), align: (left + top), stroke: none, _acdc_cell[#"Nested cell"
 
 ])
 
@@ -117,6 +118,6 @@
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 5. "#"After nested table"]
 ]
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"After nested cell"
+#table(columns: (1fr), align: (left + top), stroke: none, _acdc_cell[#"After nested cell"
 
 ])

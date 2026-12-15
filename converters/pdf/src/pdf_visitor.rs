@@ -408,6 +408,7 @@ enum ParagraphAlignment {
 
 struct TableRenderContext<'doc> {
     columns: Vec<ColumnFormatRef<'doc>>,
+    automatic_cells: bool,
     presentation: TablePresentation,
     column_count: usize,
     row_count: usize,
@@ -3536,6 +3537,16 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
             / 100;
         let context = TableRenderContext {
             columns,
+            // Typst can place the next cell itself only if there are no
+            // missing cells or span placeholders in the grid.
+            automatic_cells: matches!(presentation.frame(), TableFrame::All)
+                && matches!(presentation.grid(), TableGrid::All)
+                && matches!(presentation.stripes(), TableStripes::None)
+                && grid.iter().all(|row| {
+                    row.cells
+                        .iter()
+                        .all(|cell| matches!(cell, CellKind::Content { .. }))
+                }),
             presentation,
             column_count,
             row_count,
@@ -3712,13 +3723,6 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
     ) -> Result<(), Error> {
         let cell_ref = cell;
         let TableCellPosition { x, y, .. } = position;
-        let _ = write!(self.writer, "table.cell(x: {x}, y: {y}");
-        if cell_ref.colspan() > 1 {
-            let _ = write!(self.writer, ", colspan: {}", cell_ref.colspan());
-        }
-        if cell_ref.rowspan() > 1 {
-            let _ = write!(self.writer, ", rowspan: {}", cell_ref.rowspan());
-        }
         let style = if position.is_header {
             ColumnStyle::Header
         } else {
@@ -3742,17 +3746,37 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
             .map_or_else(default_alignment, |column| {
                 (column.halign(), column.valign())
             });
-        if let Some(alignment) = table_cell_alignment(
+        let alignment = table_cell_alignment(
             cell_ref,
             style,
             source_column_alignment,
             physical_column_alignment,
-        ) {
-            let _ = write!(self.writer, ", align: {alignment}");
+        );
+        // Keep explicit strokes on both sides of the header divider.
+        // Footer cells can also have a fill supplied by the theme.
+        if context.automatic_cells
+            && (context.header_rows == 0 || y > context.header_rows)
+            && !position.is_footer
+            && cell.colspan() == 1
+            && cell.rowspan() == 1
+            && alignment.is_none()
+        {
+            self.writer.write_raw_markup("_acdc_cell[");
+        } else {
+            let _ = write!(self.writer, "table.cell(x: {x}, y: {y}");
+            if cell_ref.colspan() > 1 {
+                let _ = write!(self.writer, ", colspan: {}", cell_ref.colspan());
+            }
+            if cell_ref.rowspan() > 1 {
+                let _ = write!(self.writer, ", rowspan: {}", cell_ref.rowspan());
+            }
+            if let Some(alignment) = alignment {
+                let _ = write!(self.writer, ", align: {alignment}");
+            }
+            self.write_table_cell_stroke(context, cell_ref, position);
+            self.write_table_cell_fill(context, position);
+            self.writer.write_raw_markup(")[");
         }
-        self.write_table_cell_stroke(context, cell_ref, position);
-        self.write_table_cell_fill(context, position);
-        self.writer.write_raw_markup(")[");
         let outer_cell_state = replace(
             &mut self.table_cell_section_state,
             TableCellSectionState::Inside {

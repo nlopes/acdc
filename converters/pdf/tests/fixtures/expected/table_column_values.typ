@@ -58,6 +58,7 @@
 #let _acdc_divider = 1.25pt + _acdc_table_color
 #let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
 #let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
+#let _acdc_cell = table.cell.with(stroke: _acdc_border)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
@@ -71,136 +72,136 @@
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 1. "#"Literal quote characters"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#strong[#"Cell 1"]
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, _acdc_cell[#strong[#"Cell 1"]
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#strong[#"Cell 2"]
+], _acdc_cell[#strong[#"Cell 2"]
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 2. "#"Invalid beside valid"]
 ]
-#table(columns: (2fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#strong[#"Cell 1"]
+#table(columns: (2fr), align: (left + top), stroke: none, _acdc_cell[#strong[#"Cell 1"]
 
-], table.cell(x: 0, y: 1, stroke: _acdc_border)[#strong[#"Cell 2"]
+], _acdc_cell[#strong[#"Cell 2"]
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 3. "#"No partial alignment"]
 ]
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#strong[#"Cell 1"]
+#table(columns: (1fr), align: (left + top), stroke: none, _acdc_cell[#strong[#"Cell 1"]
 
-], table.cell(x: 0, y: 1, stroke: _acdc_border)[#strong[#"Cell 2"]
+], _acdc_cell[#strong[#"Cell 2"]
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 4. "#"No partial multiplier"]
 ]
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#strong[#"Cell 1"]
+#table(columns: (1fr), align: (left + top), stroke: none, _acdc_cell[#strong[#"Cell 1"]
 
-], table.cell(x: 0, y: 1, stroke: _acdc_border)[#strong[#"Cell 2"]
+], _acdc_cell[#strong[#"Cell 2"]
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 5. "#"Full repeated specification"]
 ]
-#table(columns: (3%, 3%, 1fr), align: (left + bottom, left + bottom, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#strong[#"Cell 1"]
+#table(columns: (3%, 3%, 1fr), align: (left + bottom, left + bottom, left + top), stroke: none, _acdc_cell[#strong[#"Cell 1"]
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#strong[#"Cell 2"]
+], _acdc_cell[#strong[#"Cell 2"]
 
-], table.cell(x: 2, y: 0, stroke: _acdc_border)[#tablemonospace[#strong[#"Cell 3"]
+], _acdc_cell[#tablemonospace[#strong[#"Cell 3"]
 
 ]])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 6. "#"Alignment defaults"]
 ]
-#table(columns: (1fr, 1fr), align: (right + top, left + horizon), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#strong[#"Cell 1"]
+#table(columns: (1fr, 1fr), align: (right + top, left + horizon), stroke: none, _acdc_cell[#strong[#"Cell 1"]
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#strong[#"Cell 2"]
+], _acdc_cell[#strong[#"Cell 2"]
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 7. "#"Count shorthand"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#strong[#"Cell 1"]
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, _acdc_cell[#strong[#"Cell 1"]
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#strong[#"Cell 2"]
+], _acdc_cell[#strong[#"Cell 2"]
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 8. "#"Semicolon records"]
 ]
-#table(columns: (1fr, 2fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#strong[#"Cell 1"]
+#table(columns: (1fr, 2fr), align: (left + top, left + top), stroke: none, _acdc_cell[#strong[#"Cell 1"]
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#strong[#"Cell 2"]
+], _acdc_cell[#strong[#"Cell 2"]
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 9. "#"Embedded spaces"]
 ]
-#table(columns: (1fr, 2fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#strong[#"Cell 1"]
+#table(columns: (1fr, 2fr), align: (left + top, left + top), stroke: none, _acdc_cell[#strong[#"Cell 1"]
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#strong[#"Cell 2"]
+], _acdc_cell[#strong[#"Cell 2"]
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 10. "#"Empty records"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#strong[#"Cell 1"]
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, _acdc_cell[#strong[#"Cell 1"]
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#strong[#"Cell 2"]
+], _acdc_cell[#strong[#"Cell 2"]
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 11. "#"Unknown style"]
 ]
-#table(columns: (1fr, 2fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#strong[#"Cell 1"]
+#table(columns: (1fr, 2fr), align: (left + top, left + top), stroke: none, _acdc_cell[#strong[#"Cell 1"]
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#strong[#"Cell 2"]
+], _acdc_cell[#strong[#"Cell 2"]
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 12. "#"Zero repetition"]
 ]
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#strong[#"Cell 1"]
+#table(columns: (1fr), align: (left + top), stroke: none, _acdc_cell[#strong[#"Cell 1"]
 
-], table.cell(x: 0, y: 1, stroke: _acdc_border)[#strong[#"Cell 2"]
+], _acdc_cell[#strong[#"Cell 2"]
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 13. "#"Percentage widths"]
 ]
-#table(columns: (25fr, 75fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#strong[#"Cell 1"]
+#table(columns: (25fr, 75fr), align: (left + top, left + top), stroke: none, _acdc_cell[#strong[#"Cell 1"]
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#strong[#"Cell 2"]
+], _acdc_cell[#strong[#"Cell 2"]
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 14. "#"Unicode junk"]
 ]
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#strong[#"Cell 1"]
+#table(columns: (1fr), align: (left + top), stroke: none, _acdc_cell[#strong[#"Cell 1"]
 
-], table.cell(x: 0, y: 1, stroke: _acdc_border)[#strong[#"Cell 2"]
+], _acdc_cell[#strong[#"Cell 2"]
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 15. "#"Syntactic outer quotes"]
 ]
-#table(columns: (1fr, 2fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#strong[#"First"]
+#table(columns: (1fr, 2fr), align: (left + top, left + top), stroke: none, _acdc_cell[#strong[#"First"]
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#strong[#"Second"]
+], _acdc_cell[#strong[#"Second"]
 
 ])

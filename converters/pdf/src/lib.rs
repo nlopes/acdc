@@ -1100,7 +1100,8 @@ fn write_table_strokes(writer: &mut Writer, theme: &Theme) {
         "#let _acdc_border = {}pt + _acdc_table_color
 #let _acdc_divider = {}pt + _acdc_table_color
 #let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
-#let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)",
+#let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
+#let _acdc_cell = table.cell.with(stroke: _acdc_border)",
         table.border_width_pt, table.header_divider_width_pt,
     );
 }
@@ -4183,6 +4184,46 @@ mod tests {
                 .collect::<Vec<_>>(),
             [1, 3]
         );
+        Ok(())
+    }
+
+    #[test]
+    fn table_cell_placement_preserves_overrides_and_gaps() -> Result<(), Box<dyn StdError>> {
+        let converter = Converter::new(Options::default(), ParserOptions::builder())?;
+        let source = WarningSource::new("pdf");
+        for (input, automatic, explicit) in [
+            (
+                "[cols=\"1,1\",options=header]\n|===\n|A |B\n|C |D\n|E >|F\n|G |H\n|===\n",
+                3,
+                "table.cell(x: 1, y: 2, align:",
+            ),
+            (
+                "[cols=\"1,1\"]\n|===\n.2+|AB |C\n|D\n|E |F\n|===\n",
+                0,
+                "table.cell(x: 1, y: 1",
+            ),
+            (
+                "[cols=\"1,1\"]\n|===\n2+|AB\n|C |D\n|===\n",
+                0,
+                "colspan: 2",
+            ),
+            (
+                "[cols=\"1,1\",stripes=even]\n|===\n|A |B\n|C |D\n|===\n",
+                0,
+                "table.cell(x: 1, y: 1",
+            ),
+        ] {
+            let parsed = parse(input, converter.parser_options())?;
+            let markup = converter.convert_to_typst_source(
+                parsed.document(),
+                &mut Diagnostics::new(&source, &mut Vec::new()),
+            )?;
+            let (_, table) = markup.split_once("#table(").ok_or("missing table")?;
+            assert_eq!(table.matches("_acdc_cell[").count(), automatic, "{table}");
+            assert!(table.contains(explicit), "{table}");
+            let rendered = render_pdf(&markup, &ImageMap::new(), &RenderConfig::default())?;
+            assert!(rendered.warnings.is_empty(), "{:?}", rendered.warnings);
+        }
         Ok(())
     }
 

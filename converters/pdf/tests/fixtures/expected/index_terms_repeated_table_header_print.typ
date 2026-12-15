@@ -60,6 +60,7 @@
 #let _acdc_divider = 1.25pt + _acdc_table_color
 #let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
 #let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
+#let _acdc_cell = table.cell.with(stroke: _acdc_border)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
@@ -82,81 +83,81 @@
 
 ], table.cell(x: 1, y: 1, stroke: _acdc_after_header)[#"The first body row contains "#metadata(none)<__indexterm-8>#" and enough text to exercise normal table-cell wrapping."
 
-], table.cell(x: 0, y: 2, stroke: _acdc_border)[#"2"
+], _acdc_cell[#"2"
 
-], table.cell(x: 1, y: 2, stroke: _acdc_border)[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
+], _acdc_cell[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
 
-], table.cell(x: 0, y: 3, stroke: _acdc_border)[#"3"
+], _acdc_cell[#"3"
 
-], table.cell(x: 1, y: 3, stroke: _acdc_border)[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
+], _acdc_cell[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
 
-], table.cell(x: 0, y: 4, stroke: _acdc_border)[#"4"
+], _acdc_cell[#"4"
 
-], table.cell(x: 1, y: 4, stroke: _acdc_border)[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
+], _acdc_cell[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
 
-], table.cell(x: 0, y: 5, stroke: _acdc_border)[#"5"
+], _acdc_cell[#"5"
 
-], table.cell(x: 1, y: 5, stroke: _acdc_border)[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
+], _acdc_cell[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
 
-], table.cell(x: 0, y: 6, stroke: _acdc_border)[#"6"
+], _acdc_cell[#"6"
 
-], table.cell(x: 1, y: 6, stroke: _acdc_border)[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
+], _acdc_cell[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
 
-], table.cell(x: 0, y: 7, stroke: _acdc_border)[#"7"
+], _acdc_cell[#"7"
 
-], table.cell(x: 1, y: 7, stroke: _acdc_border)[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
+], _acdc_cell[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
 
-], table.cell(x: 0, y: 8, stroke: _acdc_border)[#"8"
+], _acdc_cell[#"8"
 
-], table.cell(x: 1, y: 8, stroke: _acdc_border)[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
+], _acdc_cell[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
 
-], table.cell(x: 0, y: 9, stroke: _acdc_border)[#"9"
+], _acdc_cell[#"9"
 
-], table.cell(x: 1, y: 9, stroke: _acdc_border)[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
+], _acdc_cell[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
 
-], table.cell(x: 0, y: 10, stroke: _acdc_border)[#"10"
+], _acdc_cell[#"10"
 
-], table.cell(x: 1, y: 10, stroke: _acdc_border)[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
+], _acdc_cell[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
 
-], table.cell(x: 0, y: 11, stroke: _acdc_border)[#"11"
+], _acdc_cell[#"11"
 
-], table.cell(x: 1, y: 11, stroke: _acdc_border)[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
+], _acdc_cell[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
 
-], table.cell(x: 0, y: 12, stroke: _acdc_border)[#"12"
+], _acdc_cell[#"12"
 
-], table.cell(x: 1, y: 12, stroke: _acdc_border)[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
+], _acdc_cell[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
 
-], table.cell(x: 0, y: 13, stroke: _acdc_border)[#"13"
+], _acdc_cell[#"13"
 
-], table.cell(x: 1, y: 13, stroke: _acdc_border)[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
+], _acdc_cell[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
 
-], table.cell(x: 0, y: 14, stroke: _acdc_border)[#"14"
+], _acdc_cell[#"14"
 
-], table.cell(x: 1, y: 14, stroke: _acdc_border)[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
+], _acdc_cell[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
 
-], table.cell(x: 0, y: 15, stroke: _acdc_border)[#"15"
+], _acdc_cell[#"15"
 
-], table.cell(x: 1, y: 15, stroke: _acdc_border)[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
+], _acdc_cell[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
 
-], table.cell(x: 0, y: 16, stroke: _acdc_border)[#"16"
+], _acdc_cell[#"16"
 
-], table.cell(x: 1, y: 16, stroke: _acdc_border)[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
+], _acdc_cell[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
 
-], table.cell(x: 0, y: 17, stroke: _acdc_border)[#"17"
+], _acdc_cell[#"17"
 
-], table.cell(x: 1, y: 17, stroke: _acdc_border)[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
+], _acdc_cell[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
 
-], table.cell(x: 0, y: 18, stroke: _acdc_border)[#"18"
+], _acdc_cell[#"18"
 
-], table.cell(x: 1, y: 18, stroke: _acdc_border)[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
+], _acdc_cell[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
 
-], table.cell(x: 0, y: 19, stroke: _acdc_border)[#"19"
+], _acdc_cell[#"19"
 
-], table.cell(x: 1, y: 19, stroke: _acdc_border)[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
+], _acdc_cell[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
 
-], table.cell(x: 0, y: 20, stroke: _acdc_border)[#"20"
+], _acdc_cell[#"20"
 
-], table.cell(x: 1, y: 20, stroke: _acdc_border)[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
+], _acdc_cell[#"A deliberately long body row that helps the table continue onto another page while keeping the fixture deterministic."
 
 ], table.footer(repeat: false, table.cell(x: 0, y: 21, stroke: _acdc_border, fill: rgb("#f0f0f0"))[#"Footer "#metadata(none)<__indexterm-9>
 
