@@ -42,7 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Large tables take less CPU and memory to render. For regular grids,
   `--emit-typst` leaves cell positions and borders implicit where possible.
 
-- Reopening an unchanged preview can reuse the previous PDF. Editing text
+- Refreshing an unchanged preview can reuse the previous PDF. Editing text
   no longer requires decoding unchanged images again for validation. Edits
   to included files and images still appear in the next preview.
 
@@ -56,6 +56,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   use the same units as the rest of the timing report.
 
 ### Fixed
+
+- Section bookmarks and tagged headings now include the text of ordinary
+  cross-references. For example, `== Outer <<destination>>` produces the
+  bookmark “Outer Destination” when the target is titled “Destination”.
+  Documents with repeating table headers still use the previous behavior.
 
 - Comment blocks (`////` and `[comment]` open blocks) no longer change PDF
   layout, as in Asciidoctor PDF. Alone before the first section, they don't
