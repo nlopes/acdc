@@ -98,26 +98,39 @@ fn run_end(bytes: &[u8], start: usize, accept: fn(&u8) -> bool) -> usize {
 /// Named entities (`&euro;`), decimal NCRs (`&#167;`), and hex NCRs (`&#x00A7;`)
 /// are passed through unchanged. Only `&` that does not begin a valid entity is escaped.
 #[must_use]
-pub(crate) fn escape_ampersands(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut result = String::with_capacity(text.len());
-    // Every iteration consumes at least one character, so the scan is bounded
-    // by the input length.
-    let mut chars = text.char_indices().peekable();
+pub(crate) fn escape_ampersands(text: &str) -> Cow<'_, str> {
+    escape_preserving_references(text, false)
+}
 
-    while let Some((i, ch)) = chars.next() {
-        if ch != '&' {
-            result.push(ch);
-        } else if let Some(end) = html_entity_end(bytes, i) {
-            // Valid entity — copy it verbatim (all ASCII, safe to slice)
-            result.push_str(&text[i..=end]);
-            while chars.next_if(|&(j, _)| j <= end).is_some() {}
-        } else {
-            result.push_str("&amp;");
+/// Escape a quoted HTML attribute that can already contain character references.
+pub(crate) fn escape_attribute_preserving_references(text: &str) -> Cow<'_, str> {
+    escape_preserving_references(text, true)
+}
+
+fn escape_preserving_references(text: &str, attribute: bool) -> Cow<'_, str> {
+    let mut result = String::new();
+    let mut start = 0;
+    for (offset, byte) in text.bytes().enumerate() {
+        let entity = match byte {
+            b'&' if html_entity_end(text.as_bytes(), offset).is_none() => "&amp;",
+            b'<' if attribute => "&lt;",
+            b'>' if attribute => "&gt;",
+            b'"' if attribute => "&quot;",
+            _ => continue,
+        };
+        // All delimiters are ASCII, so both sides are UTF-8 boundaries.
+        if start == 0 {
+            result.reserve(text.len() + entity.len());
         }
+        result.push_str(&text[start..offset]);
+        result.push_str(entity);
+        start = offset + 1;
     }
-
-    result
+    if start == 0 {
+        return Cow::Borrowed(text);
+    }
+    result.push_str(&text[start..]);
+    Cow::Owned(result)
 }
 
 #[cfg(test)]
@@ -137,6 +150,19 @@ mod tests {
             encode_html_entities("&gt; <&>°", Ampersands::AlreadyHandled),
             "&gt; &lt;&&gt;&#176;"
         );
+    }
+
+    #[test]
+    fn quoted_attributes_borrow_unchanged_values_and_preserve_references() {
+        let escape = escape_attribute_preserving_references;
+        for value in ["rust", "", "ü&amp;&#167;&#x00A7;"] {
+            assert!(matches!(escape(value), Cow::Borrowed(_)));
+        }
+        assert_eq!(
+            escape("λ<&amp;\"&>&#x;😃"),
+            "λ&lt;&amp;&quot;&amp;&gt;&amp;#x;😃"
+        );
+        assert_eq!(escape_ampersands("<\"&>"), "<\"&amp;>");
     }
 
     #[test]

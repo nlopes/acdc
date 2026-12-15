@@ -75,13 +75,13 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         } else {
             if converter.variant() == HtmlVariant::Semantic {
                 let class = build_class(
-                    &format!("doc-section level-{effective_level}"),
+                    format!("doc-section level-{effective_level}"),
                     section.metadata().roles().iter(),
                 );
                 writeln!(self.writer, "<section class=\"{class}\">")?;
             } else {
                 let class = build_class(
-                    &format!("sect{effective_level}"),
+                    format!("sect{effective_level}"),
                     section.metadata().roles().iter(),
                 );
                 writeln!(self.writer, "<div class=\"{class}\">")?;

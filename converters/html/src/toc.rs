@@ -193,7 +193,7 @@ fn toc_class(toc_macro: Option<TableOfContentsRef<'_>>, default: &str, embedded:
                 }
                 class.push_str(role);
             }
-            return crate::inlines::escape_attribute_preserving_references(&class);
+            return crate::inlines::escape_attribute_preserving_references(&class).into_owned();
         }
     }
     crate::inlines::escape_attribute_preserving_references(if embedded && default == "toc2" {
@@ -201,6 +201,7 @@ fn toc_class(toc_macro: Option<TableOfContentsRef<'_>>, default: &str, embedded:
     } else {
         default
     })
+    .into_owned()
 }
 
 impl<'a, W: Write> HtmlVisitor<'a, '_, W> {

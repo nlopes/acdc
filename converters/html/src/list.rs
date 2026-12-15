@@ -81,7 +81,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
             wrapper_class.push(' ');
             wrapper_class.push_str(style);
         }
-        wrapper_class = build_class(&wrapper_class, data.metadata().roles().iter());
+        let wrapper_class = build_class(wrapper_class, data.metadata().roles().iter());
         writeln!(self.writer, " class=\"{wrapper_class}\">")?;
         if semantic && has_title {
             self.render_title_content(
@@ -150,7 +150,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         if let Some(id) = data.metadata().id() {
             crate::write_element_id(&mut self.writer, Some(id))?;
         }
-        let class = build_class(&format!("olist {style}"), data.metadata().roles().iter());
+        let class = build_class(format!("olist {style}"), data.metadata().roles().iter());
         writeln!(self.writer, " class=\"{class}\">")?;
         if semantic && has_title {
             self.render_title_content(
@@ -458,7 +458,7 @@ fn visit_standard_description_list<'a, W: Write>(
     } else {
         "dlist".to_string()
     };
-    let class = build_class(&base_class, data.metadata().roles().iter());
+    let class = build_class(base_class, data.metadata().roles().iter());
     writeln!(writer, " class=\"{class}\">")?;
     let _ = writer;
     visitor.render_title_content(
@@ -697,7 +697,7 @@ fn visit_description_list_semantic<'a, W: Write>(
     } else {
         "dlist".to_string()
     };
-    let class = build_class(&base_class, data.metadata().roles().iter());
+    let class = build_class(base_class, data.metadata().roles().iter());
 
     let wrapper_tag = if has_title { "section" } else { "div" };
     write!(visitor.writer, "<{wrapper_tag}")?;

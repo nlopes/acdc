@@ -1,6 +1,6 @@
 use std::{borrow::Cow, io::Write};
 
-use acdc_converters_core::{TraversalContext, substitutions::effective_subs};
+use acdc_converters_core::TraversalContext;
 
 use acdc_parser::{
     CaptionKind, StemNotation, Substitution,
@@ -15,7 +15,7 @@ use crate::{
     write_element_id, write_id, write_semantic_attribution,
 };
 
-fn block_class(base: &str, attributes: Option<AttributesRef<'_>>) -> String {
+fn block_class<'a>(base: &'a str, attributes: Option<AttributesRef<'_>>) -> Cow<'a, str> {
     let roles = match attributes.and_then(|attributes| attributes.get("role")) {
         Some(AttributeValueRef::Tokens(roles)) => Some(roles),
         _ => None,
@@ -506,13 +506,12 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
     ) -> Result<(), Error> {
         let source_indent =
             crate::source_indent::resolve(attributes, traversal, &mut self.diagnostics);
-        let subs = effective_subs(
-            match attributes.and_then(|attributes| attributes.get("subs")) {
-                Some(AttributeValueRef::Substitutions(spec)) => Some(spec),
-                _ => None,
-            },
-            true,
-        );
+        let subs = match attributes.and_then(|attributes| attributes.get("subs")) {
+            Some(AttributeValueRef::Substitutions(spec)) => {
+                Cow::Owned(spec.resolve(Substitution::VERBATIM))
+            }
+            _ => Cow::Borrowed(Substitution::VERBATIM),
+        };
 
         crate::render_pre_code(traversal, content, attributes, self, &subs, source_indent)
     }
@@ -527,8 +526,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         let title = data.metadata().title();
         let attributes = Some(data.metadata().attributes());
 
-        let converter = self.converter.clone();
-        if converter.variant() == HtmlVariant::Semantic {
+        if self.converter.variant() == HtmlVariant::Semantic {
             return self.render_listing_block_semantic(traversal, data, caption_kind);
         }
 
