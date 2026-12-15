@@ -1331,6 +1331,38 @@ fn verse_keeps_pdf_line_positions_and_macro_targets(
 }
 
 #[test]
+fn section_cross_reference_reaches_the_bookmark_and_tagged_heading() -> Result<(), Error> {
+    let pdf = render_input(
+        "= Guide\n\n== Outer <<destination>>\n\nSee below.\n\n<<<\n\n[#destination]\n== Destination\n\nDetails.\n",
+    )?;
+    assert_eq!(internal_link_pages(&pdf, 1)?, [2]);
+
+    let dictionaries = || pdf.objects.values().filter_map(|obj| obj.as_dict().ok());
+    let expected = "Outer Destination";
+    assert!(
+        dictionaries().any(|dict| {
+            dict.has(b"Dest")
+                && dict
+                    .get(b"Title")
+                    .and_then(decode_text_string)
+                    .is_ok_and(|title| title == expected)
+        }),
+        "missing section bookmark"
+    );
+    assert!(
+        dictionaries().any(|dict| {
+            matches!(dict.get(b"S"), Ok(Object::Name(role)) if role == b"H1")
+                && dict
+                    .get(b"T")
+                    .and_then(decode_text_string)
+                    .is_ok_and(|title| title == expected)
+        }),
+        "missing tagged heading"
+    );
+    Ok(())
+}
+
+#[test]
 fn title_substitutions_keep_pdf_links_and_footnotes() -> Result<(), Error> {
     let source = "= Titles\n\n.Title link:https://example.org/title[Link (C)] footnote:note[Note (R).]\n[#target]\n[subs=\"none\"]\nBody (C) footnote:[Inactive note.].\n\nReuse footnote:note[] and see <<target,Target>>.\n";
     let parsed = parse(source, &Options::default())?;
