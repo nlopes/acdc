@@ -1,4 +1,4 @@
-use std::borrow::Cow;
+use std::sync::OnceLock;
 
 use acdc_parser::{
     CompatibilityMode, DocumentAttributeAssignment, DocumentAttributeValue,
@@ -59,7 +59,57 @@ pub struct TraversalContext<'doc> {
     header: DocumentAttributesRef<'doc>,
     overlay: Overlay<'doc>,
     scopes: Vec<Overlay<'doc>>,
-    footnotes: FxHashMap<u32, (FootnoteDefinitionRef<'doc>, Cow<'doc, str>)>,
+    footnotes: Vec<RegisteredNote<'doc>>,
+}
+
+#[derive(Debug)]
+struct RegisteredNote<'doc> {
+    definition: FootnoteDefinitionRef<'doc>,
+    // Cell labels override the authored ID. Numeric labels are only needed
+    // by backends that actually ask for them.
+    label: OnceLock<String>,
+}
+
+impl<'doc> RegisteredNote<'doc> {
+    fn collect(document: DocumentRef<'doc>) -> Vec<Self> {
+        let mut labels = None;
+        let mut notes = Vec::with_capacity(document.footnotes().count());
+        for definition in document.footnotes() {
+            notes.push(RegisteredNote {
+                definition,
+                label: OnceLock::new(),
+            });
+        }
+        for node in document.descendants() {
+            if let StructuralRef::TableCell(cell) = node {
+                for definition in cell.footnotes() {
+                    // Only cell notes need collision detection. A number
+                    // cannot collide with the qualified cell prefix.
+                    let labels = labels.get_or_insert_with(|| {
+                        document
+                            .footnotes()
+                            .filter_map(FootnoteDefinitionRef::id)
+                            .map(str::to_lowercase)
+                            .collect::<FxHashSet<_>>()
+                    });
+                    let mut label = format!("acdc-cell-footnote-{}", definition.number());
+                    while !labels.insert(label.clone()) {
+                        label.push('_');
+                    }
+                    notes.push(RegisteredNote {
+                        definition,
+                        label: OnceLock::from(label),
+                    });
+                }
+            }
+        }
+        // Root definitions already arrive in numbering order. Merge cell
+        // definitions into that order only for documents that contain them.
+        if labels.is_some() {
+            notes.sort_unstable_by_key(|note| note.definition.number());
+        }
+        notes
+    }
 }
 
 impl<'doc> TraversalContext<'doc> {
@@ -71,46 +121,47 @@ impl<'doc> TraversalContext<'doc> {
         document: DocumentRef<'doc>,
         operation: impl FnOnce(&mut Self) -> R,
     ) -> R {
-        let previous = std::mem::take(&mut self.footnotes);
-        let mut labels = FxHashSet::default();
-        for note in document.footnotes() {
-            let label = note
-                .id()
-                .map_or_else(|| Cow::Owned(note.number().to_string()), Cow::Borrowed);
-            labels.insert(label.to_lowercase());
-            self.footnotes.insert(note.number(), (note, label));
-        }
-        for node in document.descendants() {
-            if let StructuralRef::TableCell(cell) = node {
-                for note in cell.footnotes() {
-                    let mut label = format!("acdc-cell-footnote-{}", note.number());
-                    while !labels.insert(label.to_lowercase()) {
-                        label.push('_');
-                    }
-                    self.footnotes
-                        .insert(note.number(), (note, Cow::Owned(label)));
-                }
-            }
-        }
+        let previous = std::mem::replace(&mut self.footnotes, RegisteredNote::collect(document));
         let result = operation(self);
         self.footnotes = previous;
         result
+    }
+
+    fn registered_note(&self, number: u32) -> Option<&RegisteredNote<'doc>> {
+        let notes = &self.footnotes;
+        // Numbers normally start at one with no gaps. A sparse catalog
+        // should never require a correspondingly large allocation.
+        if let Some(index) = number.checked_sub(1)
+            && let Some(note) = notes.get(index as usize)
+            && note.definition.number() == number
+        {
+            return Some(note);
+        }
+        let index = notes
+            .binary_search_by_key(&number, |note| note.definition.number())
+            .ok()?;
+        notes.get(index)
     }
 
     /// Borrow the owning catalog's definition by its document-wide number.
     /// Available during [`crate::visitor::DocumentVisitor::visit_document`].
     #[must_use]
     pub fn footnote_definition(&self, number: u32) -> Option<FootnoteDefinitionRef<'doc>> {
-        self.footnotes
-            .get(&number)
-            .map(|(definition, _)| *definition)
+        self.registered_note(number).map(|note| note.definition)
     }
 
     /// Output label for a registered note. Root labels retain their name or number.
     /// Cell labels are qualified and avoid every registered root label.
     #[must_use]
     pub fn footnote_label(&self, number: u32) -> Option<&str> {
-        self.footnotes.get(&number).map(|(_, label)| label.as_ref())
+        let note = self.registered_note(number)?;
+        Some(
+            note.label
+                .get()
+                .map(String::as_str)
+                .or_else(|| note.definition.id())
+                .unwrap_or_else(|| note.label.get_or_init(|| number.to_string())),
+        )
     }
 
     /// Apply attribute assignments in a skipped block in source order.
@@ -205,7 +256,7 @@ impl<'doc> TraversalContext<'doc> {
             header: header.into(),
             overlay: Overlay::default(),
             scopes: Vec::new(),
-            footnotes: FxHashMap::default(),
+            footnotes: Vec::new(),
         }
     }
 
@@ -299,6 +350,24 @@ mod tests {
     use crate::{document_attribute_text, visitor::BlockVisitor};
 
     type Error = Box<dyn std::error::Error>;
+
+    #[test]
+    fn numeric_footnote_labels_and_interleaved_cell_notes() -> Result<(), Error> {
+        let parsed = parse(
+            "footnote:[Outer.]\n\n[cols=a,options=noheader]\n|===\n|footnote:same[Cell.]\n|===\n\nfootnote:ACDC-cell-footnote-2[Last.]\n",
+            &Options::default(),
+        )?;
+        let document = parsed.document();
+        let mut context = TraversalContext::new(document.attributes());
+        context.with_document(document, |context| {
+            assert_eq!(context.footnote_label(0), None);
+            assert_eq!(context.footnote_label(1), Some("1"));
+            assert_eq!(context.footnote_label(2), Some("acdc-cell-footnote-2_"));
+            assert_eq!(context.footnote_label(3), Some("ACDC-cell-footnote-2"));
+            assert!(context.footnote_definition(u32::MAX).is_none());
+        });
+        Ok(())
+    }
 
     #[test]
     fn cell_footnote_labels_avoid_root_collisions_and_restore_after_errors() -> Result<(), Error> {
