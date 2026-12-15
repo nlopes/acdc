@@ -34,8 +34,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - PDF conversion uses less CPU and memory on documents with many table
   cells. The source saved by `--emit-typst` is smaller.
 
-- Reopening an unchanged preview can reuse the previous PDF. Edits to
-  included files and images still appear in the next preview.
+- Reopening an unchanged preview can reuse the previous PDF. Editing text
+  no longer requires decoding unchanged images again for validation. Edits
+  to included files and images still appear in the next preview.
 
 - PDFs with long tables of contents can finish with one fewer layout pass,
   reducing both conversion time and peak memory.

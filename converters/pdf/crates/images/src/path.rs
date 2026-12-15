@@ -1,14 +1,11 @@
 use std::fmt::Write as _;
 
-use sha2::{Digest, Sha256};
-
 /// The content-addressed base file name for an image (`<hash>.<ext>`).
 ///
 /// Content hashing means two references to identical bytes collapse to one name
 /// (free deduplication of both the virtual path and any spooled file) and the
 /// name is stable across runs.
-pub(super) fn content_name(bytes: &[u8], extension: &str) -> String {
-    let digest = Sha256::digest(bytes);
+pub(super) fn content_name(digest: &[u8; 32], extension: &str) -> String {
     let mut hex = String::with_capacity(16);
     for byte in digest.iter().take(8) {
         let _ = write!(hex, "{byte:02x}");

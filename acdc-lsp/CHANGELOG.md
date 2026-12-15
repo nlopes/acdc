@@ -10,10 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - PDF previews open faster after small edits and use less memory on
-  machines with many cores. An unchanged document
-  without images or custom fonts can reuse the previous PDF. Closing the
-  document or previewing a different one releases the saved state. Existing
-  preview files stay available until the server shuts down.
+  machines with many cores. An unchanged document can reuse the previous
+  PDF, including when it contains images. Changes to includes and images
+  still appear on the next preview. Closing the document or previewing a
+  different one releases the saved state. Existing preview files stay
+  available until the server shuts down.
 
 - Syntax error diagnostics give the position once. Extension errors put the
   position before the processor's message.

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `ResolveConfig::with_validated_images` lets preview clients reuse checks
+  for unchanged images. Source permissions and size limits still apply
+  to each request.
+
 ## [0.2.0] - 2026-11-28
 
 ### Added

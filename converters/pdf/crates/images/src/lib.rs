@@ -21,8 +21,10 @@ mod spool;
 
 use std::{collections::HashSet, path::PathBuf, time::Duration};
 
+use sha2::{Digest, Sha256};
+
 pub use error::Error;
-pub use map::{ImageMap, ResolvedImage};
+pub use map::{ImageMap, ResolvedImage, ValidatedImages};
 
 /// Which image sources the resolver may access.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -71,6 +73,7 @@ pub struct ResolveConfig {
     max_total_bytes: u64,
     source_policy: SourcePolicy,
     remote_concurrency: usize,
+    validated: ValidatedImages,
 }
 
 impl ResolveConfig {
@@ -87,7 +90,17 @@ impl ResolveConfig {
             max_total_bytes: 100 * 1024 * 1024,
             source_policy: SourcePolicy::Unrestricted,
             remote_concurrency: 2,
+            validated: ValidatedImages::default(),
         }
+    }
+
+    /// Reuse successful format and decode checks from the preceding render.
+    /// Sources are still read under the current policy and quotas. Only
+    /// identical content can skip decoding.
+    #[must_use]
+    pub fn with_validated_images(mut self, previous: &ValidatedImages) -> Self {
+        self.validated.clone_from(previous);
+        self
     }
 
     /// Set the per-request HTTP deadline, from DNS lookup through the response
@@ -280,7 +293,7 @@ fn remote_batch_limit(config: &ResolveConfig, remaining_bytes: u64, seen: usize)
 
 fn record_image(
     url: &str,
-    result: Result<(ResolvedImage, u64), Error>,
+    result: Result<(map::Snapshot, u64), Error>,
     resolved: &mut ImageResolutionReport,
     accepted_bytes: &mut u64,
     bytes_exhausted: &mut bool,
@@ -305,7 +318,7 @@ fn resolve_one(
     url: &str,
     config: &ResolveConfig,
     remaining_bytes: u64,
-) -> Result<(ResolvedImage, u64), Error> {
+) -> Result<(map::Snapshot, u64), Error> {
     finish_image(
         fetcher.fetch(url, config.max_bytes.min(remaining_bytes)),
         config,
@@ -317,7 +330,7 @@ fn finish_image(
     raw: Result<Vec<u8>, Error>,
     config: &ResolveConfig,
     remaining_bytes: u64,
-) -> Result<(ResolvedImage, u64), Error> {
+) -> Result<(map::Snapshot, u64), Error> {
     let raw = raw.map_err(|error| {
         if remaining_bytes < config.max_bytes && matches!(error, Error::TooLarge { .. }) {
             Error::TotalBytesLimit {
@@ -327,12 +340,24 @@ fn finish_image(
             error
         }
     })?;
-    let detected = detect::detect(&raw)?;
-    let name = path::content_name(&raw, detected.extension);
+    let digest = Sha256::digest(&raw).into();
+    let extension = match config.validated.extension(&digest) {
+        Some(extension) => extension,
+        None => detect::detect(&raw)?.extension,
+    };
+    let name = path::content_name(&digest, extension);
     let virtual_path = path::virtual_path(&name);
     let path = spool::write(&config.spool_dir, &name, &raw)?;
     // Charge every accepted source, including content that already has a snapshot.
-    Ok((ResolvedImage { virtual_path, path }, raw.len() as u64))
+    let image = ResolvedImage { virtual_path, path };
+    Ok((
+        map::Snapshot {
+            image,
+            digest,
+            extension,
+        },
+        raw.len() as u64,
+    ))
 }
 
 #[cfg(test)]
@@ -367,6 +392,65 @@ mod tests {
 
     fn assets_are_empty(assets: &ImageMap) -> bool {
         assets.images().next().is_none()
+    }
+
+    #[test]
+    fn snapshot_fingerprint_tracks_the_bytes_across_resolutions()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let project = tempfile::tempdir()?;
+        let file = project.path().join("plot.svg");
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="red"/></svg>"#;
+        std::fs::write(&file, svg)?;
+        std::fs::write(project.path().join("pic.png"), png_bytes()?)?;
+        let first = spool()?;
+        let second = spool()?;
+        let old = ResolveConfig::new(project.path(), first.path());
+        let new = ResolveConfig::new(project.path(), second.path());
+        let original = resolve(&["pic.png", "plot.svg"], &old).assets;
+        let key = original.validated_images();
+        assert!(key.size_bytes() > 0);
+        let new = new.with_validated_images(&key);
+        let mut refreshed = resolve(&["plot.svg", "pic.png"], &new).assets;
+        assert_eq!(key, refreshed.validated_images());
+        std::fs::write(&file, svg.replace("red", "tan"))?;
+        refreshed.extend(resolve(&["plot.svg"], &new).assets);
+        assert_ne!(key, refreshed.validated_images());
+        assert_ne!(key, resolve(&["pic.png"], &old).assets.validated_images());
+        assert_eq!(ImageMap::new().validated_images().size_bytes(), 0);
+        std::fs::write(&file, "<svg")?;
+        let broken = resolve(&["plot.svg"], &new);
+        assert!(assets_are_empty(&broken.assets));
+        assert_eq!(broken.failures.len(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn prior_validation_still_checks_access_and_charges_each_source()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let data = format!("data:image/png;base64,{PNG_1X1_B64}");
+        let original = spool()?;
+        let initial = resolve(&[&data], &spooled_config(&original));
+        let next = spool()?;
+        let known = initial.assets.validated_images();
+        let config = spooled_config(&next).with_validated_images(&known);
+        let size = u64::try_from(png_bytes()?.len())?;
+        let other = format!("data:image/png;base64, {PNG_1X1_B64}");
+        let limited = resolve(&[&data, &other], &config.with_max_total_bytes(size));
+        assert!(limited.assets.get(&data).is_some());
+        assert!(matches!(
+            limited.failures.as_slice(),
+            [ResolveFailure {
+                error: Error::TotalBytesLimit { .. },
+                ..
+            }]
+        ));
+        let denied = spooled_config(&next)
+            .with_validated_images(&known)
+            .with_source_policy(SourcePolicy::DenyAll);
+        let blocked = resolve(&[&data], &denied);
+        assert!(assets_are_empty(&blocked.assets));
+        assert_eq!(blocked.failures.len(), 1);
+        Ok(())
     }
 
     #[test]

@@ -37,7 +37,8 @@ use acdc_parser::{
     },
 };
 use acdc_pdf_images::{
-    Error as ImageError, ImageMap, ResolveConfig, ResolveFailure, SourcePolicy, resolve,
+    Error as ImageError, ImageMap, ResolveConfig, ResolveFailure, SourcePolicy, ValidatedImages,
+    resolve,
 };
 use acdc_pdf_render::{NamedDestination, RenderConfig, render_pdf_owned};
 use acdc_pdf_theme::{PageNumberingStart, PageOrientation as ThemePageOrientation, Theme};
@@ -426,10 +427,19 @@ impl Converter {
                 spool = tempfile::Builder::new()
                     .prefix("acdc-pdf-images-")
                     .tempdir()?;
-                let mut assets =
-                    self.resolve_images(doc, &preparation, source_file, spool.path(), diagnostics)?;
+                let previous = session
+                    .as_deref()
+                    .and_then(PreviewSession::validated_images);
+                let mut assets = self.resolve_images(
+                    doc,
+                    &preparation,
+                    source_file,
+                    spool.path(),
+                    previous,
+                    diagnostics,
+                )?;
                 let count = assets.images().count();
-                let logo = self.resolve_logo(&mut assets, spool.path(), diagnostics)?;
+                let logo = self.resolve_logo(&mut assets, spool.path(), previous, diagnostics)?;
                 (assets, count, logo)
             };
         let font_dirs = self.pdf_options.font_dirs.clone();
@@ -740,6 +750,7 @@ impl Converter {
         preparation: &PdfPreparation<'_>,
         source_file: Option<&Path>,
         spool_dir: &Path,
+        previous: Option<&ValidatedImages>,
         diagnostics: &mut Diagnostics<'_>,
     ) -> Result<ImageMap, Error> {
         if preparation.image_urls.is_empty() {
@@ -750,7 +761,10 @@ impl Converter {
             self.options.safe_mode(),
             doc.attributes().contains("allow-uri-read"),
         );
-        let config = ResolveConfig::new(base_dir, spool_dir).with_source_policy(source_policy);
+        let mut config = ResolveConfig::new(base_dir, spool_dir).with_source_policy(source_policy);
+        if let Some(validated) = previous {
+            config = config.with_validated_images(validated);
+        }
         let config = if let Some(count) = self.pdf_options.remote_image_concurrency {
             config.with_remote_concurrency(count)
         } else {
@@ -834,6 +848,7 @@ impl Converter {
         &self,
         assets: &mut ImageMap,
         spool_dir: &Path,
+        previous: Option<&ValidatedImages>,
         diagnostics: &mut Diagnostics<'_>,
     ) -> Result<Option<String>, Error> {
         let Some(logo_path) = &self.pdf_options.logo else {
@@ -842,10 +857,13 @@ impl Converter {
         let url = logo_path.to_string_lossy();
         // The logo is an explicit converter option rather than a document
         // reference, so safe mode does not block it.
-        let config = ResolveConfig::new(
+        let mut config = ResolveConfig::new(
             std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
             spool_dir,
         );
+        if let Some(validated) = previous {
+            config = config.with_validated_images(validated);
+        }
         let mut resolved = resolve(&[url.as_ref()], &config);
         if let Some(image) = resolved.assets.get(url.as_ref()) {
             let virtual_path = image.virtual_path.clone();
