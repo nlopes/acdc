@@ -268,6 +268,57 @@ mod enabled {
 
     #[cfg(feature = "preview-pdf")]
     #[test]
+    fn pdf_preview_reloads_dependencies_without_an_edit_to_the_root() -> TestResult {
+        let project = Project::new("preview-refresh")?;
+        let uri = project.uri("root.adoc")?;
+        let include = project.path().join("part.adoc");
+        let image = project.path().join("picture.svg");
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="30" height="30"><rect width="30" height="30" fill="green"/></svg>"#;
+        fs::write(&include, "ORIGINAL\n")?;
+        fs::write(&image, svg)?;
+        let requests = Rc::new(RefCell::new(Vec::new()));
+        let mut client = client_with_preview(true, Rc::clone(&requests))?;
+        client.open_document(
+            &uri,
+            "= Preview\n\ninclude::part.adoc[]\n\nimage::picture.svg[UNAVAILABLE]\n",
+        )?;
+        execute_command(&mut client, CONFIGURED_COMMAND, &json!([uri]))?;
+        let pdf_uri = preview_uri(&requests)?;
+        let path = pdf_uri.to_file_path().ok_or("missing PDF")?;
+        let bytes = fs::read(&path)?;
+        let text = lopdf::Document::load_mem(&bytes)?.extract_text(&[1])?;
+        assert!(
+            text.contains("ORIGINAL") && !text.contains("UNAVAILABLE"),
+            "{text}"
+        );
+
+        fs::write(&image, svg.replace("green", "blue"))?;
+        execute_command(&mut client, CONFIGURED_COMMAND, &json!([uri]))?;
+        assert!(
+            fs::read(&path)? != bytes,
+            "preview reused the previous image"
+        );
+        fs::write(&include, "REVISED\n")?;
+        fs::remove_file(&image)?;
+        execute_command(&mut client, CONFIGURED_COMMAND, &json!([uri]))?;
+        let text = lopdf::Document::load(&path)?.extract_text(&[1])?;
+        assert!(
+            text.contains("REVISED") && !text.contains("ORIGINAL"),
+            "{text}"
+        );
+        assert!(text.contains("UNAVAILABLE"), "{text}");
+        client.send_notification(
+            "textDocument/didClose",
+            json!({"textDocument": {"uri": uri}}),
+        )?;
+        assert!(path.exists());
+        client.shutdown();
+        assert!(!path.exists());
+        Ok(())
+    }
+
+    #[cfg(feature = "preview-pdf")]
+    #[test]
     fn pdf_preview_supports_untitled_buffers_and_reports_viewer_refusal() -> TestResult {
         let requests = Rc::new(RefCell::new(Vec::new()));
         let mut client = client_with_preview(false, Rc::clone(&requests))?;

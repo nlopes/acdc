@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Repeated PDF previews of the same document can reuse unchanged content.
+  Edits to included files and images still appear in the next preview.
+
 - PDFs with long tables of contents can finish with one fewer layout pass,
   reducing both conversion time and peak memory.
 

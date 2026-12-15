@@ -1,7 +1,9 @@
 use std::collections::{BTreeSet, HashMap};
 
 use acdc_pdf_images::ImageMap;
-use typst::{comemo::Track, introspection::Introspector, layout::FrameItem, text::Font};
+use typst::{
+    comemo::Track, introspection::Introspector, layout::FrameItem, syntax::Source, text::Font,
+};
 use typst_as_lib::TypstEngine;
 use typst_layout::PagedDocument;
 use typst_pdf::{PdfOptions, pdf, pdf_in_bundle};
@@ -12,7 +14,7 @@ use crate::{
     resolver::ImageFileResolver,
 };
 
-/// Build a Typst engine for `markup` with `fonts` and `assets` registered,
+/// Build a Typst engine for `source` with `fonts` and `assets` registered,
 /// compile it, and export the laid-out document to PDF bytes.
 ///
 /// Images are served from disk on demand by [`ImageFileResolver`], so their
@@ -23,13 +25,15 @@ use crate::{
 /// Compilation and missing-glyph warnings are returned alongside the document
 /// so the caller can surface them without failing the build.
 pub(crate) fn render(
-    markup: String,
+    source: Source,
     fonts: Vec<Font>,
     assets: &ImageMap,
     named_destinations: &[NamedDestination],
+    cache_age: usize,
 ) -> Result<(Vec<u8>, Vec<String>), Error> {
     let engine = TypstEngine::builder()
-        .main_file(markup)
+        .comemo_evict_max_age(Some(cache_age))
+        .main_file(source)
         .fonts(fonts)
         .with_static_file_resolver([(
             acdc_pdf_theme::HIGHLIGHT_THEME_PATH,
@@ -39,8 +43,8 @@ pub(crate) fn render(
         .build();
 
     let result = engine.compile::<PagedDocument>();
-    // Export only needs the finished pages. Release the source and syntax tree
-    // before allocating the PDF buffers.
+    // Export only needs the finished pages. For a one-off render this also
+    // releases the source and syntax tree before allocating the PDF buffers.
     drop(engine);
     let mut warnings = collect_warnings(&result.warnings);
     let document = result.output?;

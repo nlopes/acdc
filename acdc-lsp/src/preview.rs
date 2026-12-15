@@ -1,16 +1,12 @@
 //! On-demand previews of editor buffers in the system's external viewer.
 
-use std::{
-    borrow::Cow,
-    collections::HashMap,
-    io::Write,
-    path::{Path, PathBuf},
-    sync::Arc,
-};
+use std::{borrow::Cow, collections::HashMap, io::Write, path::PathBuf, sync::Arc};
 
 use acdc_converters_core::{Converter as _, Diagnostics, GeneratorMetadata, Options};
 use acdc_converters_html::{Converter, HtmlVariant};
-use acdc_parser::{IncludeLoader, SafeMode};
+#[cfg(feature = "preview-pdf")]
+use acdc_converters_pdf::PreviewSession;
+use acdc_parser::{IncludeLoader, SafeMode, ast::DocumentRef};
 use lol_html::{RewriteStrSettings, element, html_content::ContentType, rewrite_str};
 use tempfile::{NamedTempFile, TempDir};
 use tower_lsp_server::{
@@ -22,8 +18,12 @@ use tower_lsp_server::{
 
 use crate::{config::AnalysisBackend, convert::file_path_to_uri};
 
+mod worker;
+pub(crate) use worker::Previews;
+
 pub(crate) const COMMAND: &str = "acdc.preview";
 pub(crate) const HTML_COMMAND: &str = "acdc.previewHtml";
+#[cfg(not(feature = "preview-pdf"))]
 const PDF_UNAVAILABLE: &str = "PDF preview requires an acdc-lsp build with the preview-pdf feature";
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -116,6 +116,8 @@ fn code_action(uri: &Uri, command: &str, title: &str) -> CodeAction {
 pub(crate) struct PreviewStore {
     directory: Option<TempDir>,
     files: HashMap<(Uri, PreviewFormat), PathBuf>,
+    #[cfg(feature = "preview-pdf")]
+    pdf: Option<(Uri, PreviewSession)>,
 }
 
 pub(crate) struct RenderedPreview {
@@ -133,10 +135,18 @@ pub(crate) struct PreviewInput {
 }
 
 impl PreviewStore {
-    pub(crate) fn render(&mut self, input: &PreviewInput) -> Result<RenderedPreview, String> {
-        if !input.format.available() {
-            return Err(PDF_UNAVAILABLE.into());
+    #[cfg(feature = "preview-pdf")]
+    fn close(&mut self, uri: &Uri) {
+        if self.pdf.as_ref().is_some_and(|(active, _)| active == uri) {
+            self.pdf = None;
         }
+    }
+
+    pub(crate) fn render(&mut self, input: &PreviewInput) -> Result<RenderedPreview, String> {
+        // Only put the session back after the new PDF has been published.
+        // A failed render or a switch to another document drops its cache.
+        #[cfg(feature = "preview-pdf")]
+        let mut session = self.pdf.take().filter(|(uri, _)| *uri == input.source_uri);
         if self.directory.is_none() {
             self.directory = Some(
                 tempfile::Builder::new()
@@ -163,7 +173,14 @@ impl PreviewStore {
         let (bytes, warnings) = match input.format {
             PreviewFormat::Html => render_html(input, &uri, HtmlVariant::Standard)?,
             PreviewFormat::SemanticHtml => render_html(input, &uri, HtmlVariant::Semantic)?,
-            PreviewFormat::Pdf => render_pdf(input)?,
+            #[cfg(feature = "preview-pdf")]
+            PreviewFormat::Pdf => {
+                let (_, active) = session
+                    .get_or_insert_with(|| (input.source_uri.clone(), PreviewSession::default()));
+                render_pdf(input, active)?
+            }
+            #[cfg(not(feature = "preview-pdf"))]
+            PreviewFormat::Pdf => return Err(PDF_UNAVAILABLE.into()),
         };
 
         // Replace the previous snapshot only after conversion and writing succeed.
@@ -172,8 +189,45 @@ impl PreviewStore {
         file.write_all(&bytes).map_err(|error| error.to_string())?;
         file.persist(&path).map_err(|error| error.to_string())?;
         self.files.insert(key, path);
+        #[cfg(feature = "preview-pdf")]
+        {
+            self.pdf = session;
+        }
         Ok(RenderedPreview { uri, warnings })
     }
+}
+
+#[cfg(all(test, feature = "preview-pdf"))]
+#[test]
+fn closing_a_preview_releases_only_the_active_cache_and_preserves_output()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut store = PreviewStore::default();
+    let mut input = PreviewInput {
+        compatibility_mode: acdc_parser::CompatibilityMode::default(),
+        format: PreviewFormat::Pdf,
+        source_uri: "untitled:first.adoc".parse()?,
+        text: Arc::new("= First\n\nAlpha\n".into()),
+        base_dir: None,
+        include_loader: IncludeLoader::Disabled,
+    };
+    let first = store.render(&input)?.uri;
+    let previous = input.source_uri;
+    input.source_uri = "untitled:second.adoc".parse()?;
+    input.text = Arc::new("= Second\n\nBeta\n".into());
+    let second = store.render(&input)?.uri;
+    assert_ne!(first, second);
+    store.close(&previous);
+    assert_eq!(
+        store.pdf.as_ref().map(|(uri, _)| uri),
+        Some(&input.source_uri)
+    );
+    store.close(&input.source_uri);
+    assert!(store.pdf.is_none());
+    for uri in [&first, &second] {
+        assert!(uri.to_file_path().is_some_and(|path| path.exists()));
+    }
+    assert_eq!(store.render(&input)?.uri, second);
+    Ok(())
 }
 
 fn parser_options(input: &PreviewInput) -> acdc_parser::OptionsBuilder {
@@ -187,10 +241,10 @@ fn parser_options(input: &PreviewInput) -> acdc_parser::OptionsBuilder {
     parser_options
 }
 
-fn convert<'a>(
+fn convert<'a, C: acdc_converters_core::Converter<'a>>(
     input: &PreviewInput,
-    converter: &impl acdc_converters_core::Converter<'a>,
-    source_file: Option<&Path>,
+    converter: &C,
+    render: impl FnOnce(DocumentRef<'_>, &mut Diagnostics<'_>) -> Result<Vec<u8>, C::Error>,
 ) -> Result<(Vec<u8>, Vec<String>), String> {
     let mut parsed =
         acdc_parser::parse(&input.text, converter.parser_options()).map_err(|error| {
@@ -204,29 +258,27 @@ fn convert<'a>(
         .iter()
         .map(ToString::to_string)
         .collect();
-    let mut bytes = Vec::new();
     let mut converter_warnings = Vec::new();
     let source = converter.warning_source();
-    converter
-        .write_to(
-            parsed.document(),
-            &mut bytes,
-            source_file,
-            None,
-            &mut Diagnostics::new(&source, &mut converter_warnings),
+    let bytes = render(
+        parsed.document(),
+        &mut Diagnostics::new(&source, &mut converter_warnings),
+    )
+    .map_err(|error| {
+        format!(
+            "Could not render preview: {}",
+            acdc_parser::error_message(&error)
         )
-        .map_err(|error| {
-            format!(
-                "Could not render preview: {}",
-                acdc_parser::error_message(&error)
-            )
-        })?;
+    })?;
     warnings.extend(converter_warnings.iter().map(ToString::to_string));
     Ok((bytes, warnings))
 }
 
 #[cfg(feature = "preview-pdf")]
-fn render_pdf(input: &PreviewInput) -> Result<(Vec<u8>, Vec<String>), String> {
+fn render_pdf(
+    input: &PreviewInput,
+    session: &mut PreviewSession,
+) -> Result<(Vec<u8>, Vec<String>), String> {
     // Untitled buffers have no directory to confine image reads to.
     let safe_mode = if input.base_dir.is_some() {
         SafeMode::Server
@@ -242,12 +294,9 @@ fn render_pdf(input: &PreviewInput) -> Result<(Vec<u8>, Vec<String>), String> {
         .base_dir
         .as_ref()
         .and_then(|_| input.source_uri.to_file_path());
-    convert(input, &converter, source_file.as_deref())
-}
-
-#[cfg(not(feature = "preview-pdf"))]
-fn render_pdf(_input: &PreviewInput) -> Result<(Vec<u8>, Vec<String>), String> {
-    Err(PDF_UNAVAILABLE.into())
+    convert(input, &converter, |doc, diagnostics| {
+        converter.render_preview(doc, source_file.as_deref(), diagnostics, session)
+    })
 }
 
 fn render_html(
@@ -272,7 +321,11 @@ fn render_html(
         variant,
     )
     .map_err(|error| acdc_parser::error_message(&error))?;
-    let (bytes, warnings) = convert(input, &converter, None)?;
+    let (bytes, warnings) = convert(input, &converter, |doc, diagnostics| {
+        let mut bytes = Vec::new();
+        converter.write_to(doc, &mut bytes, None, None, diagnostics)?;
+        Ok(bytes)
+    })?;
     if input.base_dir.is_none() {
         return Ok((bytes, warnings));
     }
