@@ -2,6 +2,7 @@ use acdc_parser::{CompatibilityMode, Options, ParseResult, parse, parse_file};
 use lopdf::{Document as PdfDocument, Object, ObjectId, decode_text_string};
 use std::{
     collections::HashMap,
+    fmt::Write as _,
     fs::read_to_string,
     path::{Path, PathBuf},
 };
@@ -3896,6 +3897,40 @@ fn toc_links_reach_sections_without_ids() -> Result<(), Error> {
     )?;
     assert_eq!(pdf.get_pages().len(), 3);
     assert_eq!(internal_link_pages(&pdf, 1)?, [2, 3]);
+    Ok(())
+}
+
+#[test]
+fn multipage_toc_links_follow_final_pagination() -> Result<(), Error> {
+    const SECTIONS: u32 = 32;
+    let wrapped = "A long heading with *formatted words* that wrap across several lines ".repeat(3);
+    for title in ["Short", wrapped.as_str()] {
+        let mut source = String::from("= Guide\n:toc:\n:toclevels: 1\n\n");
+        for number in 1..=SECTIONS {
+            if number > 1 {
+                source.push_str("<<<\n\n");
+            }
+            writeln!(
+                source,
+                "== {title} {number}\n\n=== Omitted {number}\n\nBody {number}.\n"
+            )?;
+        }
+        let pdf = render_input(&source)?;
+        let last = u32::try_from(pdf.get_pages().len())?;
+        // Each section has its own page after the contents. A wrapped title
+        // can produce several annotations pointing to the same section.
+        assert!(last >= SECTIONS + 2);
+        let first = last - SECTIONS + 1;
+        let mut links = Vec::new();
+        for page in 1..first {
+            let targets = internal_link_pages(&pdf, page)?;
+            assert!(!targets.is_empty(), "empty contents page {page}");
+            links.extend(targets);
+            assert!(!pdf.extract_text(&[page])?.contains("Omitted"));
+        }
+        links.dedup();
+        assert_eq!(links, (first..=last).collect::<Vec<_>>());
+    }
     Ok(())
 }
 
