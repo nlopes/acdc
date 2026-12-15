@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- PDF conversion uses less memory for the generated Typst source, including
+  when saving a copy with `--emit-typst`.
+
 - PDF image resolution, Typst output, rendering and total conversion time
   use the same units as the rest of the timing report.
 

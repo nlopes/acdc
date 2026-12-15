@@ -39,6 +39,9 @@ pub(crate) fn render(
         .build();
 
     let result = engine.compile::<PagedDocument>();
+    // Export only needs the finished pages. Release the source and syntax tree
+    // before allocating the PDF buffers.
+    drop(engine);
     let mut warnings = collect_warnings(&result.warnings);
     let document = result.output?;
     warnings.extend(missing_glyph_warnings(&document));

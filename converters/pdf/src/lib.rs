@@ -42,7 +42,7 @@ use acdc_parser::{
 use acdc_pdf_images::{
     Error as ImageError, ImageMap, ResolveConfig, ResolveFailure, SourcePolicy, resolve,
 };
-use acdc_pdf_render::{NamedDestination, RenderConfig, render_pdf};
+use acdc_pdf_render::{NamedDestination, RenderConfig, render_pdf_owned};
 use acdc_pdf_theme::{PageNumberingStart, PageOrientation as ThemePageOrientation, Theme};
 use acdc_pdf_typst::{
     DocumentLocale, DocumentMetadata, EmitOptions, Error as TypstError, Writer, preamble,
@@ -429,6 +429,7 @@ impl Converter {
             TypstSourceConfig::new(theme, &emit_options, page_numbering),
             diagnostics,
         )?;
+        drop(preparation);
         self.write_debug_typst(&typst)?;
         let emit_duration = emit_start.elapsed();
 
@@ -453,8 +454,8 @@ impl Converter {
             .into_iter()
             .map(|id| NamedDestination::new(encode_label(id), id))
             .collect();
-        let mut rendered = render_pdf(
-            &typst,
+        let mut rendered = render_pdf_owned(
+            typst,
             &assets,
             &RenderConfig {
                 font_dirs,
@@ -1792,6 +1793,7 @@ fn encode_footnote_label(value: &str) -> String {
 mod tests {
     use acdc_converters_core::{Warning, WarningSource};
     use acdc_parser::parse;
+    use acdc_pdf_render::render_pdf;
     use std::{error::Error as StdError, io::Error as IoError};
     use tempfile::{NamedTempFile, tempdir};
 

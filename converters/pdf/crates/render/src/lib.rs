@@ -2,7 +2,7 @@
 //!
 //! This is the only crate that depends on the Typst compiler. Everything
 //! upstream produces a plain `String`, keeping the heavy dependency isolated
-//! behind a `&str` boundary.
+//! behind a string boundary.
 #![forbid(unsafe_code)]
 
 mod engine;
@@ -81,9 +81,20 @@ pub fn render_pdf(
     assets: &ImageMap,
     config: &RenderConfig,
 ) -> Result<RenderedPdf, Error> {
+    render_pdf_owned(markup.to_owned(), assets, config)
+}
+
+/// Compile a generated document without copying its Typst source.
+///
+/// # Errors
+/// Returns the same errors as [`render_pdf`].
+pub fn render_pdf_owned(
+    markup: String,
+    assets: &ImageMap,
+    config: &RenderConfig,
+) -> Result<RenderedPdf, Error> {
     let fonts = fonts::load(&config.font_dirs)?;
-    let (pdf, warnings) =
-        engine::render(markup.to_owned(), fonts, assets, &config.named_destinations)?;
+    let (pdf, warnings) = engine::render(markup, fonts, assets, &config.named_destinations)?;
     Ok(RenderedPdf { pdf, warnings })
 }
 
