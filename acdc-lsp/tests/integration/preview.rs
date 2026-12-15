@@ -268,6 +268,40 @@ mod enabled {
 
     #[cfg(feature = "preview-pdf")]
     #[test]
+    fn repeated_pdf_preview_still_reads_a_changed_include() -> TestResult {
+        let project = Project::new("preview-repeat")?;
+        let uri = project.uri("root.adoc")?;
+        let include = project.path().join("part.adoc");
+        fs::write(&include, "ORIGINAL\n")?;
+        let requests = Rc::new(RefCell::new(Vec::new()));
+        let mut client = client_with_preview(true, Rc::clone(&requests))?;
+        client.open_document(&uri, "= Preview\n\ninclude::part.adoc[]\n")?;
+        execute_command(&mut client, CONFIGURED_COMMAND, &json!([uri]))?;
+        let pdf_uri = preview_uri(&requests)?;
+        let path = pdf_uri.to_file_path().ok_or("missing PDF")?;
+        let first = fs::read(&path)?;
+        assert!(
+            lopdf::Document::load_mem(&first)?
+                .extract_text(&[1])?
+                .contains("ORIGINAL")
+        );
+
+        // A viewer may remove the file while the document remains open.
+        fs::remove_file(&path)?;
+        execute_command(&mut client, CONFIGURED_COMMAND, &json!([uri]))?;
+        assert_eq!(fs::read(&path)?, first);
+        fs::write(&include, "REVISED\n")?;
+        execute_command(&mut client, CONFIGURED_COMMAND, &json!([uri]))?;
+        let text = lopdf::Document::load(&path)?.extract_text(&[1])?;
+        assert!(
+            text.contains("REVISED") && !text.contains("ORIGINAL"),
+            "{text}"
+        );
+        Ok(())
+    }
+
+    #[cfg(feature = "preview-pdf")]
+    #[test]
     fn pdf_preview_reloads_dependencies_without_an_edit_to_the_root() -> TestResult {
         let project = Project::new("preview-refresh")?;
         let uri = project.uri("root.adoc")?;
