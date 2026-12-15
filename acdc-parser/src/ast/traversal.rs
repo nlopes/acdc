@@ -76,9 +76,7 @@ impl<'doc> StructuralRef<'doc> {
             },
             Self::Block(block) => match block.kind() {
                 BlockKind::Section(section) => Children::Blocks(section.block_iter()),
-                BlockKind::Admonition(admonition) => {
-                    Children::Blocks(Blocks::Stored(admonition.node.blocks.iter()))
-                }
+                BlockKind::Admonition(admonition) => Children::Blocks(admonition.block_iter()),
                 BlockKind::DelimitedExample(block) => Children::Blocks(block.block_iter()),
                 BlockKind::DelimitedOpen(block) => Children::Blocks(block.block_iter()),
                 BlockKind::DelimitedSidebar(block) => Children::Blocks(block.block_iter()),

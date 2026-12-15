@@ -119,22 +119,26 @@ pub(super) fn common_indent(content: &str) -> usize {
         .unwrap_or(0)
 }
 
+#[derive(Clone, Copy)]
 pub(super) struct ParagraphParams<'a> {
     pub(super) start: usize,
     pub(super) content_start: usize,
     pub(super) end: usize,
     pub(super) offset: usize,
     pub(super) content: &'a str,
-    pub(super) admonition: Option<(String, usize, usize)>,
+    pub(super) admonition: Option<(&'a str, usize, usize)>,
 }
 
 /// A paragraph whose style names an admonition, such as `[NOTE]`.
-fn style_admonition(metadata: &BlockMetadata<'_>, start: usize) -> Option<(String, usize, usize)> {
+fn style_admonition<'a>(
+    metadata: &'a BlockMetadata<'_>,
+    start: usize,
+) -> Option<(&'a str, usize, usize)> {
     metadata
         .style
         .as_deref()
         .filter(|style| matches!(*style, "NOTE" | "TIP" | "IMPORTANT" | "CAUTION" | "WARNING"))
-        .map(|style| (style.to_string(), start, start))
+        .map(|style| (style, start, start))
 }
 
 pub(super) fn short_paragraph<'a>(
@@ -237,13 +241,13 @@ pub(super) fn build_paragraph<'a>(
     let admonition =
         admonition.or_else(|| style_admonition(&block_metadata.metadata, content_start));
     if let Some((variant, admonition_start, admonition_end)) = admonition {
-        let Ok(parsed_variant) = AdmonitionVariant::from_str(&variant) else {
+        let Ok(parsed_variant) = AdmonitionVariant::from_str(variant) else {
             tracing::error!("invalid admonition variant");
             return Err(Error(crate::error::Detail::InvalidAdmonitionVariant(
                 Box::new(state.create_error_source_location(
                     state.create_location(admonition_start + offset, admonition_end + offset - 1),
                 )),
-                variant,
+                variant.to_owned(),
             )));
         };
         tracing::debug!("found admonition block with variant");
