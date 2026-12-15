@@ -1066,7 +1066,7 @@ impl<'a> ParserState<'a> {
             line_map: if std::ptr::eq(input, parent.input) {
                 Rc::clone(&parent.line_map)
             } else {
-                Rc::new(LineMap::new(input))
+                LineMap::for_inline(input)
             },
             input,
             input_origin: None,

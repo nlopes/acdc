@@ -1,6 +1,20 @@
 use proptest::prelude::*;
 
 use super::LineMap;
+
+#[test]
+fn inline_maps_share_only_the_stateless_case() {
+    let a = LineMap::for_inline("a");
+    let b = LineMap::for_inline("abcdef");
+    assert!(std::rc::Rc::ptr_eq(&a, &b));
+    assert_eq!(b.offset_to_position(5, "abcdef"), Position::new(1, 6));
+    assert_eq!(a.offset_to_position(1, "a"), Position::new(1, 2));
+    for (input, end) in [("é", Position::new(1, 2)), ("a\nb", Position::new(2, 2))] {
+        let map = LineMap::for_inline(input);
+        assert!(!std::rc::Rc::ptr_eq(&a, &map));
+        assert_eq!(map.offset_to_position(input.len(), input), end);
+    }
+}
 use crate::Position;
 
 #[test]
