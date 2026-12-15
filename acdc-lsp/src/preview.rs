@@ -128,6 +128,8 @@ pub(crate) struct RenderedPreview {
 }
 
 pub(crate) struct PreviewInput {
+    #[cfg(feature = "preview-pdf")]
+    pub(crate) pdf_parse: Option<std::sync::Weak<acdc_parser::ParseResult>>,
     pub(crate) compatibility_mode: acdc_parser::CompatibilityMode,
     pub(crate) format: PreviewFormat,
     pub(crate) source_uri: Uri,
@@ -205,9 +207,71 @@ impl PreviewStore {
 
 #[cfg(all(test, feature = "preview-pdf"))]
 #[test]
+fn pdf_preview_shares_only_the_matching_editor_revision() -> Result<(), Box<dyn std::error::Error>>
+{
+    use acdc_parser::CompatibilityMode;
+
+    use crate::{config::ServerOptions, state::Workspace};
+
+    let workspace = Workspace::new();
+    let uri: Uri = "untitled:shared.adoc".parse()?;
+    let text = "= Preview\n\nifdef::backend-pdf[]\n== Only in PDF\nendif::[]\n\nifndef::allow-uri-read[]\nLocal only.\nendif::[]\n";
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        workspace.initialize_analysis(
+            ServerOptions {
+                backend: AnalysisBackend::Pdf,
+                compatibility_mode: mode,
+            },
+            Vec::new(),
+        );
+        workspace.update_document(uri.clone(), text.to_owned(), 1);
+        let input = workspace.preview_input(uri.clone(), false)?;
+        assert!(
+            workspace
+                .preview_input(uri.clone(), true)?
+                .pdf_parse
+                .is_none()
+        );
+        let snapshot = input.pdf_parse.as_ref().ok_or("missing shared parse")?;
+        {
+            let shared = snapshot.upgrade().ok_or("expired parse")?;
+            let current = workspace.get_document(&uri).ok_or("missing document")?;
+            assert!(std::ptr::eq(
+                shared.as_ref(),
+                current.ast().ok_or("missing parse")?
+            ));
+            assert!(!shared.document().attributes().contains("allow-uri-read"));
+        }
+        let expected = render_pdf(&input, &mut PreviewSession::default())?;
+        workspace.update_document(uri.clone(), "Changed.".to_owned(), 2);
+        assert!(snapshot.upgrade().is_none());
+        // A queued request still has its original text if the index has moved on.
+        let fresh = render_pdf(&input, &mut PreviewSession::default())?;
+        assert_eq!(expected.1, fresh.1);
+        assert!(
+            expected.0 == fresh.0,
+            "queued preview rendered a different document"
+        );
+        workspace.update_document(uri.clone(), "= Title\n\n=== Skipped Level\n".to_owned(), 3);
+        let warned = workspace.preview_input(uri.clone(), false)?;
+        assert!(warned.pdf_parse.is_none());
+        let (_, warnings) = render_pdf(&warned, &mut PreviewSession::default())?;
+        assert!(
+            warnings
+                .iter()
+                .any(|message| message.contains("section title out of sequence")),
+            "missing parser warning in {warnings:?}"
+        );
+    }
+    Ok(())
+}
+
+#[cfg(all(test, feature = "preview-pdf"))]
+#[test]
 fn html_previews_leave_pdf_workers_idle() -> Result<(), Box<dyn std::error::Error>> {
     let mut store = PreviewStore::default();
     let mut input = PreviewInput {
+        pdf_parse: None,
         compatibility_mode: acdc_parser::CompatibilityMode::default(),
         format: PreviewFormat::Html,
         source_uri: "untitled:formats.adoc".parse()?,
@@ -234,6 +298,7 @@ fn closing_a_preview_releases_only_the_active_cache_and_preserves_output()
 -> Result<(), Box<dyn std::error::Error>> {
     let mut store = PreviewStore::default();
     let mut input = PreviewInput {
+        pdf_parse: None,
         compatibility_mode: acdc_parser::CompatibilityMode::default(),
         format: PreviewFormat::Pdf,
         source_uri: "untitled:first.adoc".parse()?,
@@ -275,20 +340,22 @@ fn parser_options(input: &PreviewInput) -> acdc_parser::OptionsBuilder {
 fn convert<'a, C: acdc_converters_core::Converter<'a>>(
     input: &PreviewInput,
     converter: &C,
+    indexed: Option<&acdc_parser::ParseResult>,
     render: impl FnOnce(DocumentRef<'_>, &mut Diagnostics<'_>) -> Result<Vec<u8>, C::Error>,
 ) -> Result<(Vec<u8>, Vec<String>), String> {
-    let mut parsed =
-        acdc_parser::parse(&input.text, converter.parser_options()).map_err(|error| {
+    let fresh;
+    let parsed = if let Some(parsed) = indexed {
+        parsed
+    } else {
+        fresh = acdc_parser::parse(&input.text, converter.parser_options()).map_err(|error| {
             format!(
                 "Could not parse preview: {}",
                 acdc_parser::error_message(&error)
             )
         })?;
-    let mut warnings: Vec<String> = parsed
-        .take_warnings()
-        .iter()
-        .map(ToString::to_string)
-        .collect();
+        &fresh
+    };
+    let mut warnings: Vec<String> = parsed.warnings().iter().map(ToString::to_string).collect();
     let mut converter_warnings = Vec::new();
     let source = converter.warning_source();
     let bytes = render(
@@ -346,7 +413,8 @@ fn render_pdf(
         .base_dir
         .as_ref()
         .and_then(|_| input.source_uri.to_file_path());
-    convert(input, &converter, |doc, diagnostics| {
+    let indexed = input.pdf_parse.as_ref().and_then(std::sync::Weak::upgrade);
+    convert(input, &converter, indexed.as_deref(), |doc, diagnostics| {
         converter.render_preview(doc, source_file.as_deref(), diagnostics, session)
     })
 }
@@ -373,7 +441,7 @@ fn render_html(
         variant,
     )
     .map_err(|error| acdc_parser::error_message(&error))?;
-    let (bytes, warnings) = convert(input, &converter, |doc, diagnostics| {
+    let (bytes, warnings) = convert(input, &converter, None, |doc, diagnostics| {
         let mut bytes = Vec::new();
         converter.write_to(doc, &mut bytes, None, None, diagnostics)?;
         Ok(bytes)

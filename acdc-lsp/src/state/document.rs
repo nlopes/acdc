@@ -1,14 +1,9 @@
 //! Single document state management
 
-use std::{
-    collections::HashMap,
-    path::PathBuf,
-    sync::{Arc, Mutex, MutexGuard},
-};
+use std::{collections::HashMap, path::PathBuf, sync::Arc};
 
 use acdc_parser::{
-    CompatibilityMode, Location, ParseResult, Position, SourceLocation,
-    ast::{DocumentAttributesRef, DocumentRef},
+    CompatibilityMode, Location, ParseResult, Position, SourceLocation, ast::DocumentAttributesRef,
 };
 use tower_lsp_server::ls_types::{Diagnostic, Uri};
 
@@ -26,31 +21,12 @@ pub(crate) enum OwnedSource {
 ///
 /// Keep the original text for cursor positions and edits. The parser's text
 /// has already expanded or removed preprocessor directives.
-///
-/// The parser arena is not `Sync`. The mutex lets the workspace share a result
-/// while [`AstGuard`] limits AST access to one reader at a time.
 #[derive(Debug)]
 pub(crate) struct ParsedText {
     /// Keep the original allocation when sharing editor text with include readers.
     source: Arc<String>,
-    /// Parsed document, when available. Behind a `Mutex` purely to satisfy
-    /// `Sync` — the inner value is only ever read.
-    parsed: Option<Mutex<ParseResult>>,
-}
-
-/// Keeps the parsed result locked while its document is read.
-pub(crate) struct AstGuard<'a> {
-    guard: MutexGuard<'a, ParseResult>,
-}
-
-impl AstGuard<'_> {
-    pub(crate) fn document(&self) -> DocumentRef<'_> {
-        self.guard.document()
-    }
-
-    pub(super) fn source_location(&self, location: &Location) -> SourceLocation {
-        self.guard.source_location(location)
-    }
+    /// One immutable result, shared by readers of this revision.
+    result: Option<Arc<ParseResult>>,
 }
 
 impl ParsedText {
@@ -62,22 +38,22 @@ impl ParsedText {
     /// consumed. The caller is expected to have already drained warnings
     /// out of the `ParseResult` (via `take_warnings()`) before calling
     /// this, so the stored value carries the AST alone.
-    pub(super) fn from_parsed(raw_source: Box<str>, parsed: ParseResult) -> Self {
+    pub(super) fn from_parsed(raw_source: Arc<String>, parsed: ParseResult) -> Self {
         Self {
-            source: Arc::new(raw_source.into_string()),
-            parsed: Some(Mutex::new(parsed)),
+            source: raw_source,
+            result: Some(Arc::new(parsed)),
         }
     }
 
     /// Wrap raw source text (used when parsing failed).
-    pub(super) fn from_source(source: Box<str>) -> Self {
+    pub(super) fn from_source(source: Arc<String>) -> Self {
         Self {
-            source: Arc::new(source.into_string()),
-            parsed: None,
+            source,
+            result: None,
         }
     }
 
-    /// Borrow the source text without locking.
+    /// Borrow the original editor text.
     pub(crate) fn text(&self) -> &str {
         &self.source
     }
@@ -86,13 +62,8 @@ impl ParsedText {
         Arc::clone(&self.source)
     }
 
-    /// Obtain a guard for a successful parse. The guard holds the mutex until dropped.
-    pub(crate) fn ast(&self) -> Option<AstGuard<'_>> {
-        let parsed = self.parsed.as_ref()?;
-        let guard = parsed
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        Some(AstGuard { guard })
+    pub(crate) fn ast(&self) -> Option<&ParseResult> {
+        self.result.as_deref()
     }
 }
 
@@ -134,6 +105,9 @@ pub(crate) struct ConditionalBlock {
 pub(crate) struct DocumentState {
     /// Source text + parsed AST. Access the AST via [`ParsedText::ast`].
     pub(crate) parsed: ParsedText,
+    /// Set only for a PDF analysis that did not try to open any includes.
+    #[cfg(feature = "preview-pdf")]
+    pub(super) pdf_mode: Option<CompatibilityMode>,
     /// Version from the editor (for sync validation)
     pub(crate) version: i32,
     /// Current parser and workspace diagnostics for the entry file.
@@ -175,12 +149,21 @@ impl DocumentState {
         self.parsed.text()
     }
 
-    /// Obtain a locked handle to the parsed AST, if parsing succeeded.
-    ///
-    /// Dereferences to `&Document<'_>`; the underlying mutex is held for
-    /// the guard's lifetime, so keep the guard short-lived.
-    pub(crate) fn ast(&self) -> Option<AstGuard<'_>> {
+    /// Borrow the immutable result of a successful parse.
+    pub(crate) fn ast(&self) -> Option<&ParseResult> {
         self.parsed.ast()
+    }
+
+    /// A queued preview must not keep an old document alive.
+    #[cfg(feature = "preview-pdf")]
+    pub(super) fn pdf_snapshot(
+        &self,
+        mode: CompatibilityMode,
+    ) -> Option<std::sync::Weak<ParseResult>> {
+        if self.pdf_mode != Some(mode) || !self.parse_diagnostics.is_empty() {
+            return None;
+        }
+        self.parsed.result.as_ref().map(Arc::downgrade)
     }
 
     /// Construct a `DocumentState` representing a parse failure.
@@ -191,7 +174,7 @@ impl DocumentState {
     #[cfg(test)]
     #[must_use]
     pub(crate) fn new_failure(text: String, version: i32) -> Self {
-        let parsed = ParsedText::from_source(text.into_boxed_str());
+        let parsed = ParsedText::from_source(Arc::new(text));
         let raw_text = parsed.text();
         let definitions = extract_attribute_defs(raw_text);
         let references = extract_attribute_refs(raw_text, CompatibilityMode::default());
@@ -203,6 +186,8 @@ impl DocumentState {
 
         Self {
             parsed,
+            #[cfg(feature = "preview-pdf")]
+            pdf_mode: None,
             version,
             parse_diagnostics: Vec::new(),
             check_raw_includes: true,

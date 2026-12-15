@@ -14,6 +14,8 @@ use acdc_parser::{
 use tower_lsp_server::ls_types::Uri;
 
 use super::{ADOC_EXTENSIONS, Workspace};
+#[cfg(feature = "preview-pdf")]
+use crate::config::AnalysisBackend;
 use crate::limits::MAX_INDEXABLE_FILE_BYTES;
 
 impl Workspace {
@@ -25,32 +27,48 @@ impl Workspace {
     }
 
     pub(super) fn index_with_includes(&self, uri: Uri, text: String, version: i32) -> Vec<Uri> {
-        let options = self.parser_options_for(&uri);
+        let settings = self.settings_for(&uri);
+        let options = self.parser_profiles.get(settings);
         self.include_dependencies.remove(&uri);
-        if u64::try_from(text.len()).unwrap_or(u64::MAX) > MAX_INDEXABLE_FILE_BYTES {
-            return self.index_document_with_options(uri, text, version, options);
-        }
-        let Some(provider) = self.include_provider(&uri, Arc::new(text.clone())) else {
-            return self.index_document_with_options(uri, text, version, options);
+        let text = Arc::new(text);
+        let provider = if text.len() as u64 <= MAX_INDEXABLE_FILE_BYTES {
+            self.include_provider(&uri, Arc::clone(&text))
+        } else {
+            None
         };
-        let source_provider = Arc::clone(&provider);
-        let options = options
-            .clone()
-            .into_builder()
-            .with_base_dir(&provider.directory)
-            .with_include_loader(IncludeLoader::custom(
-                move |target: &IncludeSourceTarget| source_provider.open(target),
-            ))
-            .build_with_document_attributes(options.document_attributes().clone());
-        let affected = self.index_document_with_options(uri.clone(), text, version, &options);
-        self.include_dependencies.insert(
-            uri,
-            provider
-                .dependencies
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .clone(),
-        );
+        let local = provider.as_ref().map(|provider| {
+            let source_provider = Arc::clone(provider);
+            options
+                .clone()
+                .into_builder()
+                .with_base_dir(&provider.directory)
+                .with_include_loader(IncludeLoader::custom(
+                    move |target: &IncludeSourceTarget| source_provider.open(target),
+                ))
+                .build_with_document_attributes(options.document_attributes().clone())
+        });
+        let state = Self::parse_and_index(text, version, local.as_ref().unwrap_or(options));
+        let dependencies = provider.map(|provider| {
+            std::mem::take(
+                &mut *provider
+                    .dependencies
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner),
+            )
+        });
+        // Record eligibility with this revision. An optional or missing include
+        // is still a dependency and may change before the next preview.
+        #[cfg(feature = "preview-pdf")]
+        let state = super::DocumentState {
+            pdf_mode: (settings.backend == AnalysisBackend::Pdf
+                && dependencies.as_ref().is_none_or(HashSet::is_empty))
+            .then_some(settings.compatibility_mode),
+            ..state
+        };
+        let affected = self.index_document(uri.clone(), state);
+        if let Some(paths) = dependencies {
+            self.include_dependencies.insert(uri, paths);
+        }
         affected
     }
 
@@ -84,20 +102,26 @@ impl Workspace {
         uri: Uri,
         force_html: bool,
     ) -> Result<crate::preview::PreviewInput, &'static str> {
-        let text = {
-            let document = self
-                .documents
-                .get(&uri)
-                .ok_or("The preview document must be open in the editor")?;
-            if document.text().len() as u64 > MAX_INDEXABLE_FILE_BYTES {
-                return Err("Preview is limited to documents of 10 MiB");
-            }
-            document.parsed.text_snapshot()
+        let settings = self.settings_for(&uri);
+        let document = self
+            .documents
+            .get(&uri)
+            .ok_or("The preview document must be open in the editor")?;
+        if document.text().len() as u64 > MAX_INDEXABLE_FILE_BYTES {
+            return Err("Preview is limited to documents of 10 MiB");
+        }
+        let text = document.parsed.text_snapshot();
+        #[cfg(feature = "preview-pdf")]
+        let pdf_parse = if !force_html && settings.backend == AnalysisBackend::Pdf {
+            document.pdf_snapshot(settings.compatibility_mode)
+        } else {
+            None
         };
+        drop(document);
         let format = if force_html {
             crate::preview::PreviewFormat::Html
         } else {
-            crate::preview::PreviewFormat::for_backend(self.backend_for(&uri))
+            crate::preview::PreviewFormat::for_backend(settings.backend)
                 .ok_or("Preview supports HTML5, semantic HTML, and PDF; use acdc.previewHtml for other backends")?
         };
         let provider = self.include_provider(&uri, Arc::clone(&text));
@@ -106,7 +130,9 @@ impl Workspace {
             IncludeLoader::custom(move |target: &IncludeSourceTarget| provider.open(target))
         });
         Ok(crate::preview::PreviewInput {
-            compatibility_mode: self.settings_for(&uri).compatibility_mode,
+            compatibility_mode: settings.compatibility_mode,
+            #[cfg(feature = "preview-pdf")]
+            pdf_parse,
             format,
             source_uri: uri,
             text,
