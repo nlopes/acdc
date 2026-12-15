@@ -689,11 +689,10 @@ where
     }
 
     run_multi_file::<P, _>(
+        args,
         base_options,
         &document_attributes,
-        files_to_process,
         extensions,
-        args.timings,
         make_converter,
     )
 }
@@ -776,12 +775,38 @@ where
     Ok(summary)
 }
 
+// The single-file path above has already handled --out-file.
+fn map_batch<T: Send, E: Send>(
+    args: &Args,
+    convert: impl Fn(&PathBuf) -> Result<T, E> + Sync + Send,
+) -> Result<Vec<T>, E> {
+    #[cfg(feature = "pdf")]
+    if args.backend == BackendArg::Pdf && args.files.len() > rayon::current_num_threads() {
+        // PDF export yields to Rayon while waiting for its own jobs. A split
+        // slice can start another document on that same stack. The bridge
+        // pulls work only from the outermost loop on each worker, so a slow
+        // file doesn't hold up other workers or keep more documents alive.
+        let mut results = args
+            .files
+            .iter()
+            .enumerate()
+            .par_bridge()
+            .map(|(index, file)| convert(file).map(|result| (index, result)))
+            .collect::<Result<Vec<_>, _>>()?;
+        // par_bridge does not preserve input order. Diagnostics, timings and
+        // --open must still follow the command line.
+        results.sort_unstable_by_key(|(index, _)| *index);
+        return Ok(results.into_iter().map(|(_, result)| result).collect());
+    }
+
+    args.files.par_iter().map(convert).collect()
+}
+
 fn run_multi_file<P, F>(
+    args: &Args,
     base_options: &Options,
     document_attributes: &OptionsBuilder,
-    files_to_process: &[PathBuf],
     extensions: Option<&Extensions>,
-    timings: Option<TimingMode>,
     make_converter: F,
 ) -> MietteResult<ConversionSummary>
 where
@@ -790,7 +815,7 @@ where
     F: Fn(Options, OptionsBuilder) -> Result<P, P::Error> + Send + Sync,
 {
     let show_timings = base_options.timings();
-    let multi_file = files_to_process.len() > 1;
+    let multi_file = args.files.len() > 1;
     let wall_clock_start = show_timings.then(Instant::now);
 
     // Parse and convert each document in one worker so parsed arenas are bounded
@@ -804,26 +829,23 @@ where
         base_options.clone()
     };
 
-    let file_results: Vec<FileResult<P::Error>> = files_to_process
-        .par_iter()
-        .map(|file| -> Result<_, P::Error> {
-            let converter = configure_pipeline(
-                make_converter(converter_options.clone(), document_attributes.clone())?,
-                extensions,
-                show_timings,
-            );
-            let entry = if show_timings {
-                let now = Instant::now();
-                let result = converter.parse_file(file);
-                (file.clone(), result, Some(now.elapsed()))
-            } else {
-                let result = converter.parse_file(file);
-                (file.clone(), result, None)
-            };
-            Ok(convert_parse_result(entry, &converter))
-        })
-        .collect::<Result<_, _>>()
-        .map_err(|e| error::display(&e))?;
+    let file_results = map_batch(args, |file| -> Result<_, P::Error> {
+        let converter = configure_pipeline(
+            make_converter(converter_options.clone(), document_attributes.clone())?,
+            extensions,
+            show_timings,
+        );
+        let entry = if show_timings {
+            let now = Instant::now();
+            let result = converter.parse_file(file);
+            (file.clone(), result, Some(now.elapsed()))
+        } else {
+            let result = converter.parse_file(file);
+            (file.clone(), result, None)
+        };
+        Ok(convert_parse_result(entry, &converter))
+    })
+    .map_err(|e| error::display(&e))?;
 
     if show_timings && multi_file {
         let wall_clock = wall_clock_start.map(|s| s.elapsed());
@@ -834,7 +856,7 @@ where
         render_summary(&timing_entries, wall_clock, base_options.timing_format());
     }
 
-    file_results.report(timings, base_options.timing_format())
+    file_results.report(args.timings, base_options.timing_format())
 }
 
 fn convert_parse_result<P>(
@@ -1047,6 +1069,35 @@ mod tests {
             #[cfg(feature = "tck")]
             Commands::Tck(_) => Err(miette::miette!("test command selected tck")),
         }
+    }
+
+    #[cfg(feature = "pdf")]
+    #[test]
+    fn pdf_batch_bounds_nested_work_and_reports_in_input_order() -> MietteResult<()> {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let mut args = parse_pdf_args(["acdc", "convert", "-b", "pdf", "file.adoc"])?;
+        args.files = (0..32)
+            .map(|n| PathBuf::from(format!("{n}.adoc")))
+            .collect();
+        for workers in [1, 4] {
+            let pool = rayon::ThreadPoolBuilder::new()
+                .num_threads(workers)
+                .build()
+                .map_err(|error| miette::miette!(error))?;
+            let active = AtomicUsize::new(0);
+            let results = pool.install(|| {
+                map_batch(&args, |path| {
+                    assert!(active.fetch_add(1, Ordering::Relaxed) < workers);
+                    // Model the PDF exporter yielding while the document is live.
+                    rayon::yield_now();
+                    active.fetch_sub(1, Ordering::Relaxed);
+                    Ok::<_, miette::Report>(path.clone())
+                })
+            })?;
+            assert_eq!(results, args.files);
+        }
+        Ok(())
     }
 
     #[cfg(feature = "pdf")]

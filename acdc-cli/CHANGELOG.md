@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `acdc convert -b pdf` uses less memory on large batches by limiting the
+  number of PDFs in progress to the worker count. Diagnostics stay in
+  command-line order.
+
 - Starting a conversion without extensions allocates less memory.
 
 - Syntax error messages give the position once. Extension errors put the position
