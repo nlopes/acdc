@@ -369,7 +369,12 @@ fn built_in_catalog() -> MietteResult<ExtensionCatalog> {
 }
 
 pub(crate) fn run(args: &Args) -> MietteResult<()> {
-    run_with_extensions(args, &built_in_catalog()?)
+    let available = if args.extensions.is_empty() {
+        ExtensionCatalog::default()
+    } else {
+        built_in_catalog()?
+    };
+    run_with_extensions(args, &available)
 }
 
 fn run_with_extensions(args: &Args, available: &ExtensionCatalog) -> MietteResult<()> {

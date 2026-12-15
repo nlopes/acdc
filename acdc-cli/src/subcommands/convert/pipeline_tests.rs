@@ -297,7 +297,21 @@ fn extension_flag_is_shown_once_a_package_is_built_in() -> TestResult {
     let packages = built_in_catalog()?.names().len() + CONFIGURED_EXTENSIONS.len();
     let help = TestArgs::command().render_long_help().to_string();
     assert_eq!(help.contains("--extension"), packages > 0, "{help}");
-    let parsed = args(["--extension".into(), "wrap".into(), "doc.adoc".into()])?;
+    // Builds without HTML have no default backend.
+    let backend = BackendArg::value_variants()
+        .first()
+        .and_then(ValueEnum::to_possible_value)
+        .ok_or("backend")?;
+    let parsed = args(
+        [
+            "--backend",
+            backend.get_name(),
+            "--extension",
+            "wrap",
+            "doc.adoc",
+        ]
+        .map(OsString::from),
+    )?;
     assert_eq!(parsed.extensions, ["wrap"]);
     Ok(())
 }

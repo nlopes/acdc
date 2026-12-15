@@ -71,11 +71,15 @@ fn setup_logging() {
 
 fn main() {
     setup_logging();
-    let matches = Cli::command().get_matches();
-    let cli = match Cli::from_arg_matches(&matches) {
-        Ok(cli) => cli,
-        Err(error) => error.exit(),
-    };
+    let mut matches = Cli::command().get_matches();
+    // Lint needs the original argument positions to order repeated overrides.
+    // Other commands can take ownership of clap's parsed values directly.
+    let cli = if cfg!(feature = "lint") && matches.subcommand_name() == Some("lint") {
+        Cli::from_arg_matches(&matches)
+    } else {
+        Cli::from_arg_matches_mut(&mut matches)
+    }
+    .unwrap_or_else(|error| error.exit());
 
     #[cfg(feature = "lint")]
     let full_error_output = match &cli.command {
