@@ -3946,6 +3946,18 @@ fn toc_marks_only_the_dots_as_decoration_in_a_short_entry() -> Result<(), Error>
 }
 
 #[test]
+fn single_paragraph_keeps_its_accessibility_tag() -> Result<(), Error> {
+    let pdf = render_input("A single paragraph.")?;
+    assert!(pdf.objects.values().any(|object| {
+        object.as_dict().is_ok_and(|dict| {
+            dict.get(b"Type").and_then(Object::as_name).ok() == Some(b"StructElem")
+                && dict.get(b"S").and_then(Object::as_name).ok() == Some(b"P")
+        })
+    }));
+    Ok(())
+}
+
+#[test]
 fn multipage_toc_links_follow_final_pagination() -> Result<(), Error> {
     const SECTIONS: u32 = 64;
     let wrapped = "A long heading with *formatted words* that wrap across several lines ".repeat(3);

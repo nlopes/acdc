@@ -136,6 +136,7 @@
 ], 1)
 #pagebreak()
 
+#show: body => block(width: 100%, body + parbreak())
 #heading(level: 1)[#"Section"] <id-5f73656374696f6e>
 
 #"Inline control: Research "#"&"#" "#"<"#"Development"#">"#"."

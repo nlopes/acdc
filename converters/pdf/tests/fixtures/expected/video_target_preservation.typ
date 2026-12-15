@@ -74,6 +74,7 @@
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
+#show: body => block(width: 100%, body + parbreak())
 #"► "#link("one.mp4,two.mp4")[#"one.mp4,two.mp4"]#" "#emph[#"(video)"]
 
 

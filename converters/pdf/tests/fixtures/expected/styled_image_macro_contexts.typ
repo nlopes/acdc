@@ -74,6 +74,7 @@
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
+#show: body => block(width: 100%, body + parbreak())
 #align(center)[
 #text(size: 22pt, weight: "bold")[#"Styled image macro contexts"]
 ]

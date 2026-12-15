@@ -83,4 +83,5 @@
 
 #set page(numbering: "1")
 #counter(page).update(1)
+#show: body => block(width: 100%, body + parbreak())
 #"Custom version label body."

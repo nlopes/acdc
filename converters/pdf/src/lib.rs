@@ -383,10 +383,6 @@ impl Converter {
         self.parser_options.document_attributes()
     }
 
-    fn pdf_options(&self) -> &PdfOptions {
-        &self.pdf_options
-    }
-
     /// Render a revision of the active editor document, reusing its Typst
     /// compilation state. See [`PreviewSession`] for the cache lifetime.
     ///
@@ -544,7 +540,7 @@ impl Converter {
             .set(doc.highest_caption_number(CaptionKind::Table));
         let mut traversal = TraversalContext::new(doc.attributes());
         let mut visitor = PdfVisitor::new(converter, assets, config, doc, diagnostics.reborrow())
-            .with_populated_index_sections(preparation.populated_index_sections.clone());
+            .with_preparation(preparation, &traversal);
         heading_index::visit_terms(doc, |traversal, term| {
             visitor.register_heading_index_term(traversal, term)
         })?;
@@ -611,6 +607,14 @@ impl Converter {
         }
     }
 
+    fn toc_placement<'a>(&self, toc: &'a TocConfig) -> &'a str {
+        if toc.placement() == "none" && self.pdf_options.toc {
+            "auto"
+        } else {
+            toc.placement()
+        }
+    }
+
     fn page_numbering_plan(&self, doc: DocumentRef<'_>, theme: &Theme) -> PageNumberingPlan {
         let has_title_page = doc.header().is_some()
             && (self
@@ -627,17 +631,10 @@ impl Converter {
             None,
             &TraversalContext::new(self.parser_options.document_attributes()),
         );
-        let placement = if toc.placement() == "none" && self.pdf_options.toc {
-            "auto"
-        } else {
-            toc.placement()
-        };
-        let has_automatic_toc = doc.toc_entries().next().is_some()
-            && matches!(placement, "auto" | "left" | "right" | "top" | "bottom");
         PageNumberingPlan::new(
             theme.page_numbering_start_at,
             has_title_page,
-            has_automatic_toc,
+            has_automatic_toc(doc, self.toc_placement(&toc)),
         )
     }
 
@@ -1314,6 +1311,11 @@ fn metadata_attribute(attributes: DocumentAttributesRef<'_>, name: &str) -> Opti
     document_attribute_text(attributes.get(name)).map(str::to_owned)
 }
 
+fn has_automatic_toc(doc: DocumentRef<'_>, placement: &str) -> bool {
+    doc.toc_entries().next().is_some()
+        && matches!(placement, "auto" | "left" | "right" | "top" | "bottom")
+}
+
 fn collect_pdf_preparation(doc: DocumentRef<'_>) -> PdfPreparation<'_> {
     let mut preparation = PdfPreparation::default();
     let Ok(()) = heading_index::visit_terms(doc, |_, _| {
@@ -1343,6 +1345,7 @@ struct PdfPreparation<'doc> {
     image_icons: Vec<ImageIconReference>,
     unsupported_font_icons: Vec<UnsupportedFontIcon>,
     has_index_terms: bool,
+    has_page_breaks: bool,
     has_tables: bool,
     has_unbreakable_blocks: bool,
     has_autofit_blocks: bool,
@@ -1505,11 +1508,14 @@ impl<'doc> BlockVisitor<'doc> for PreparationVisitor<'doc> {
                     )?;
                 }
             }
-            BlockKind::TableOfContents(_)
-            | BlockKind::DiscreteHeading(_)
-            | BlockKind::DocumentAttribute(_)
+            BlockKind::TableOfContents(_) | BlockKind::PageBreak(_) => {
+                preparation.has_page_breaks = true;
+            }
+            BlockKind::DocumentAttribute(attribute) => {
+                preparation.has_page_breaks |= matches!(attribute.name(), "toc" | "toc-placement");
+            }
+            BlockKind::DiscreteHeading(_)
             | BlockKind::ThematicBreak(_)
-            | BlockKind::PageBreak(_)
             | BlockKind::UnorderedList(_)
             | BlockKind::OrderedList(_)
             | BlockKind::Section(_)
@@ -2081,6 +2087,45 @@ mod tests {
             [(0, "r".to_owned(), 1), (3, "D".to_owned(), 1)]
         );
         assert!(warnings.is_empty(), "{warnings:?}");
+        Ok(())
+    }
+
+    #[test]
+    fn document_toc_can_precede_body_without_caller_attributes() -> Result<(), Box<dyn StdError>> {
+        let parsed = parse(
+            "= Guide\n:toc:\n\n== First section\n\nBody.\n",
+            &ParserOptions::default(),
+        )?;
+        let converter = Converter::new(Options::default(), ParserOptions::builder())?;
+        let source = WarningSource::new("pdf");
+        let mut warnings = Vec::new();
+        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
+        let rendered = converter.render_document(parsed.document(), None, &mut diagnostics)?;
+        let pdf = PdfDocument::load_mem(&rendered.pdf)?;
+        assert_eq!(pdf.get_pages().len(), 2);
+        assert!(pdf.extract_text(&[1])?.contains("First section"));
+        assert!(pdf.extract_text(&[2])?.contains("Body."));
+        assert!(warnings.is_empty(), "{warnings:?}");
+        Ok(())
+    }
+
+    #[test]
+    fn page_breaks_and_footnotes_stay_in_the_page_flow() -> Result<(), Box<dyn StdError>> {
+        for input in [
+            "First.\n\n<<<\n\nSecond.",
+            "= Guide\n\n== Notes\n\nFirst.footnote:[Note.]\n\nSecond.",
+            "= Guide\n:toc: preamble\n\nIntro.\n\n== Section\n\nBody.",
+            "= Guide\n:toc: macro\n\nIntro.\n\ntoc::[]\n\n== Section\n\nBody.",
+        ] {
+            let parsed = parse(input, &ParserOptions::default())?;
+            let converter = Converter::new(Options::default(), ParserOptions::builder())?;
+            let source = WarningSource::new("pdf");
+            let mut warnings = Vec::new();
+            let mut diagnostics = Diagnostics::new(&source, &mut warnings);
+            let typst = converter.convert_to_typst_source(parsed.document(), &mut diagnostics)?;
+            assert!(!typst.contains("#show: body => block("), "{input}");
+            assert!(warnings.is_empty(), "{warnings:?}");
+        }
         Ok(())
     }
 
