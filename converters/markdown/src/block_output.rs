@@ -84,10 +84,11 @@ impl<W> BlockOutput<W> {
 
 impl<W: Write> BlockOutput<W> {
     fn flush_deferred(&mut self) -> io::Result<()> {
-        let deferred = std::mem::take(&mut self.scope_mut().deferred);
-        if !deferred.is_empty() {
-            self.inner.write_all(deferred.as_bytes())?;
-            self.scope_mut().written += deferred.len() as u64;
+        let scope = self.captures.last_mut().unwrap_or(&mut self.root);
+        if !scope.deferred.is_empty() {
+            self.inner.write_all(scope.deferred.as_bytes())?;
+            scope.written += scope.deferred.len() as u64;
+            scope.deferred.clear();
         }
         Ok(())
     }

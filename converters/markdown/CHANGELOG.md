@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Converting documents with many source listings takes less time and
+  allocates less temporary memory.
+
 - CommonMark and GitHub Flavored Markdown use fewer temporary strings
   when escaping prose.
 

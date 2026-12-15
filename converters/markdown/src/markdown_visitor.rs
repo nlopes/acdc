@@ -200,13 +200,6 @@ fn has_option(attributes: AttributesRef<'_>, name: &str) -> bool {
     matches!(attributes.get("options"), Some(AttributeValueRef::Tokens(tokens)) if tokens.contains(name))
 }
 
-fn block_style(attributes: AttributesRef<'_>) -> Option<&str> {
-    match attributes.get("style") {
-        Some(AttributeValueRef::Text(text)) => Some(text),
-        _ => None,
-    }
-}
-
 fn is_linked_image(node: InlineRef<'_>) -> bool {
     matches!(node.kind(), InlineKind::Image(image) if image.attributes().get("link").and_then(AttributeValueRef::as_str).is_some())
 }
@@ -616,10 +609,19 @@ impl<'a, 'd, W: Write> MarkdownVisitor<'a, 'd, W> {
         attributes: AttributesRef<'_>,
         content: ContentRef<'_>,
     ) -> Result<(), Error> {
+        let language = source_language(attributes);
+        // A single verbatim node has neither callout guards nor index terms.
+        let mut nodes = content.inlines();
+        if nodes.len() == 1
+            && let Some(node) = nodes.next()
+            && let InlineKind::Verbatim(text) = node.kind()
+        {
+            self.warn_source_options(attributes, text.text(), language);
+            return self.write_raw_fenced_code_block(language, text.text());
+        }
         acdc_converters_core::index::visit_index_inlines(content.inlines(), &mut |term, _| {
             self.register_index_term(traversal, term)
         })?;
-        let language = source_language(attributes);
         let (content, unknown) = source_content(content, language);
         if let Some(node) = unknown {
             self.warn_unknown_inline_node_ref(node);
@@ -634,7 +636,11 @@ impl<'a, 'd, W: Write> MarkdownVisitor<'a, 'd, W> {
         language: Option<&str>,
         content: &str,
     ) -> Result<(), Error> {
-        let fence = "`".repeat(max_backtick_run(content).saturating_add(1).max(3));
+        let fence = if content.contains("```") {
+            Cow::Owned("`".repeat(max_backtick_run(content).saturating_add(1)))
+        } else {
+            Cow::Borrowed("```")
+        };
         writeln!(self.writer, "{fence}{}", language.unwrap_or_default())?;
         write!(self.writer, "{content}")?;
         if !content.ends_with('\n') {
@@ -665,10 +671,7 @@ impl<'a, 'd, W: Write> MarkdownVisitor<'a, 'd, W> {
                 "Use a Markdown renderer extension for selected-line highlighting, or use a backend that supports this source presentation option.",
             );
         }
-        if block_style(attributes) == Some("source")
-            && language == Some("php")
-            && has_option(attributes, "mixed")
-        {
+        if language == Some("php") && has_option(attributes, "mixed") {
             self.warn_once(
                 "php-mixed-highlighting",
                 "PHP source block mixed-mode highlighting is not supported by the Markdown backend; rendering a normal PHP code fence",
