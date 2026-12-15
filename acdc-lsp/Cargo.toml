@@ -22,7 +22,7 @@ path = "src/lib.rs"
 [features]
 default = ["preview", "preview-pdf"]
 preview = ["dep:acdc-converters-html", "dep:lol_html", "dep:tempfile"]
-preview-pdf = ["preview", "dep:acdc-converters-pdf"]
+preview-pdf = ["preview", "dep:acdc-converters-pdf", "dep:rayon"]
 
 [dependencies]
 acdc-converters-core.workspace = true
@@ -33,6 +33,7 @@ dashmap = "6"
 self_cell = "1"
 fluent-uri = "0.4.1"
 lol_html = { version = "3.0.1", optional = true }
+rayon = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

@@ -1,5 +1,5 @@
-//! Previews already serialize writes to stable URLs. Run them on one lazy
-//! worker so successive Typst compilations reuse the same thread's memory.
+//! A single worker owns the preview files and serializes writes to their
+//! stable URLs. PDF rendering can delegate work to its own small pool.
 
 use std::{
     panic::{AssertUnwindSafe, catch_unwind},
