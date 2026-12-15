@@ -108,7 +108,7 @@
 
 #verse[]
 
-#"After "#"©"#". Reuse "#footnote(<id-666f6f746e6f74653a706172616772617068>)#" and "#footnote(<id-666f6f746e6f74653a64656c696d69746564>)#". See "#context link(query(<id-7061726167726170682d746172676574>).first().location())[#"Paragraph"]#" and "#context link(query(<id-64656c696d697465642d746172676574>).first().location())[#"Delimited"]#"."
+#"After "#"©"#". Reuse "#footnote(<id-666f6f746e6f74653a706172616772617068>)#" and "#footnote(<id-666f6f746e6f74653a64656c696d69746564>)#". See "#link(<id-7061726167726170682d746172676574>)[#"Paragraph"]#" and "#link(<id-64656c696d697465642d746172676574>)[#"Delimited"]#"."
 
 #heading(level: 1)[#"Index"] <id-5f696e646578>
 

@@ -56,8 +56,8 @@
   }
   let links = (
     ((10, 21, body => link("https://example.org/path?q=one&x=two", body)), ),
-    ((12, 23, body => context link(query(<id-64657374696e6174696f6e>).first().location(), body)), ),
-    ((16, 27, body => context link(query(<id-64657374696e6174696f6e>).first().location(), body)), ),
+    ((12, 23, body => link(<id-64657374696e6174696f6e>, body)), ),
+    ((16, 27, body => link(<id-64657374696e6174696f6e>, body)), ),
     ((14, 31, body => link("https://example.org/unicode", body)), ),
     ((0, 25, body => link("https://example.org/empty", body)), (26, 36, body => link("mailto:dev@example.org", body)), ),
     ((0, 24, body => link("https://example.org/bare", body)), (25, 34, body => link("https://example.org/named", body)), ),
@@ -103,7 +103,7 @@
   let links = (
     ((2, 15, body => link("https://example.org/literal", body)), ),
     (),
-    ((2, 19, body => context link(query(<id-64657374696e6174696f6e>).first().location(), body)), ),
+    ((2, 19, body => link(<id-64657374696e6174696f6e>, body)), ),
   )
   let code-links(line) = {
     let start = 0
@@ -141,7 +141,7 @@
     }
   }
   let links = (
-    ((7, 18, body => link("https://example.org/styled", body)), (23, 34, body => context link(query(<id-64657374696e6174696f6e>).first().location(), body)), ),
+    ((7, 18, body => link("https://example.org/styled", body)), (23, 34, body => link(<id-64657374696e6174696f6e>, body)), ),
   )
   let code-links(line) = {
     let start = 0
@@ -179,7 +179,7 @@
     }
   }
   let links = (
-    ((8, 22, body => link("https://example.org/styled-literal", body)), (27, 38, body => context link(query(<id-64657374696e6174696f6e>).first().location(), body)), ),
+    ((8, 22, body => link("https://example.org/styled-literal", body)), (27, 38, body => link(<id-64657374696e6174696f6e>, body)), ),
   )
   let code-links(line) = {
     let start = 0
@@ -217,7 +217,7 @@
     }
   }
   let links = (
-    ((9, 22, body => link("https://example.org/indented", body)), (27, 38, body => context link(query(<id-64657374696e6174696f6e>).first().location(), body)), ),
+    ((9, 22, body => link("https://example.org/indented", body)), (27, 38, body => link(<id-64657374696e6174696f6e>, body)), ),
   )
   let code-links(line) = {
     let start = 0

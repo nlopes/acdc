@@ -65,8 +65,8 @@
   }
   let links = (
     ((10, 21, body => link("https://example.org/path?q=one&x=two", body)), ),
-    ((13, 24, body => context link(query(<id-64657374696e6174696f6e>).first().location(), body)), ),
-    ((16, 27, body => context link(query(<id-64657374696e6174696f6e>).first().location(), body)), ),
+    ((13, 24, body => link(<id-64657374696e6174696f6e>, body)), ),
+    ((16, 27, body => link(<id-64657374696e6174696f6e>, body)), ),
     ((14, 31, body => link("https://example.org/unicode", body)), ),
     ((24, 36, body => link("https://example.org/index", body)), ),
     ((0, 81, body => link("https://example.org/wrapped", body)), ),
@@ -127,7 +127,7 @@
     }
   }
   let links = (
-    ((13, 24, body => context link(query(<id-64657374696e6174696f6e>).first().location(), body)), (36, 43, body => link("https://example.org/autofit", body)), ),
+    ((13, 24, body => link(<id-64657374696e6174696f6e>, body)), (36, 43, body => link("https://example.org/autofit", body)), ),
   )
   let code-links(line) = {
     let start = 0
@@ -222,8 +222,8 @@
   let links = (
     ((12, 17, body => [#metadata(none)<id-6d756c74696c696e652d6c696e6b>] + link("https://example.org/multiline", body)), ),
     ((0, 6, body => link("https://example.org/multiline", body)), ),
-    ((13, 18, body => context link(query(<id-64657374696e6174696f6e>).first().location(), body)), ),
-    ((0, 6, body => context link(query(<id-64657374696e6174696f6e>).first().location(), body)), ),
+    ((13, 18, body => link(<id-64657374696e6174696f6e>, body)), ),
+    ((0, 6, body => link(<id-64657374696e6174696f6e>, body)), ),
   )
   let code-links(line) = {
     let start = 0
@@ -253,7 +253,7 @@
   raw(block: true, lang: "rust", "let first = First\nsecond;\nlet second = First\nsecond;")
 }
 
-#context link(query(<id-6d756c74696c696e652d6c696e6b>).first().location())[#"[multiline-link]"]
+#link(<id-6d756c74696c696e652d6c696e6b>)[#"[multiline-link]"]
 
 #pagebreak(weak: true)
 

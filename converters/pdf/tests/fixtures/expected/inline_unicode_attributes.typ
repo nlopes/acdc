@@ -111,7 +111,7 @@
 
 #"R36 "#strong[#"Before "#emph[#"Inside"]#" After"]#"."
 
-#"R37 "#context link(query(<id-636166c3a9>).first().location())[#"First"]#" "#context link(query(<id-c3a9636f6c65>).first().location())[#"Second"]#" "#context link(query(<id-e69db1e4baac>).first().location())[#"Third"]#" "#context link(query(<id-63616665cc81>).first().location())[#"Fourth"]#" "#context link(query(<id-746f706963f09f9a80>).first().location())[#"Fifth"]#"."
+#"R37 "#link(<id-636166c3a9>)[#"First"]#" "#link(<id-c3a9636f6c65>)[#"Second"]#" "#link(<id-e69db1e4baac>)[#"Third"]#" "#link(<id-63616665cc81>)[#"Fourth"]#" "#link(<id-746f706963f09f9a80>)[#"Fifth"]#"."
 
 #"R38 "#strong[#"End"]#"."
 

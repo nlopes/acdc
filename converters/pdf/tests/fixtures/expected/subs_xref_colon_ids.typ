@@ -43,9 +43,9 @@
 
 #heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
-#"S01 "#context link(query(<id-746f7069633a6f6e65>).first().location())[#"Late attribute"]#" and "#context link(query(<id-746f7069633a6f6e65>).first().location())[#"Written"]#"."
+#"S01 "#link(<id-746f7069633a6f6e65>)[#"Late attribute"]#" and "#link(<id-746f7069633a6f6e65>)[#"Written"]#"."
 
-#"S02 "#context link(query(<id-746f7069633a6f6e65>).first().location())[#"Early attribute"]#"."
+#"S02 "#link(<id-746f7069633a6f6e65>)[#"Early attribute"]#"."
 
 #"S03 xref:topic:one[Disabled] and <<topic:one>>."
 
@@ -72,8 +72,8 @@
     }
   }
   let links = (
-    ((4, 8, body => context link(query(<id-746f7069633a6f6e65>).first().location(), body)), (9, 19, body => context link(query(<id-746f7069633a6f6e65>).first().location(), body)), (20, 28, body => context link(query(<id-612d622e633a64>).first().location(), body)), ),
-    ((4, 15, body => context link(query(<id-746f7069633a6f6e65>).first().location(), body)), ),
+    ((4, 8, body => link(<id-746f7069633a6f6e65>, body)), (9, 19, body => link(<id-746f7069633a6f6e65>, body)), (20, 28, body => link(<id-612d622e633a64>, body)), ),
+    ((4, 15, body => link(<id-746f7069633a6f6e65>, body)), ),
   )
   let code-links(line) = {
     let start = 0

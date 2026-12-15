@@ -150,7 +150,7 @@
 #blocktitle[#"Title "#counter(footnote).update(6)#footnote[#"Title note."]<id-666f6f746e6f74653a7469746c65>#raw("")]
 #"Paragraph."
 
-#"I07 See "#context link(query(<id-6e6f746573>).first().location())[#"Notes"]#", "#context link(query(<id-7469746c6564>).first().location())[#"Title "#super[7]#raw("")]#", and "#footnote(<id-666f6f746e6f74653a68656164696e67>)#"."
+#"I07 See "#link(<id-6e6f746573>)[#"Notes"]#", "#link(<id-7469746c6564>)[#"Title "#super[7]#raw("")]#", and "#footnote(<id-666f6f746e6f74653a68656164696e67>)#"."
 
 #table(columns: (1fr, 3fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"I08 "#raw("prefix")#counter(footnote).update(7)#footnote[#"Cell note."]<id-666f6f746e6f74653a63656c6c>#raw("suffix")
 

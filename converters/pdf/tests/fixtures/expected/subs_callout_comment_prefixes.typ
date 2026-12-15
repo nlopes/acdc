@@ -183,7 +183,7 @@
 [#"(1)"], [#"Protected and formatted prefixes retain ownership."],
 )
 
-#"See "#context link(query(<id-746172676574>).first().location())[#"[target]"]#", "#footnote(<id-666f6f746e6f74653a6e6f7465>)#", and "#context link(query(<id-5f696e646578>).first().location())[#"Index"]#"."
+#"See "#link(<id-746172676574>)[#"[target]"]#", "#footnote(<id-666f6f746e6f74653a6e6f7465>)#", and "#link(<id-5f696e646578>)[#"Index"]#"."
 
 #heading(level: 1)[#"Index"] <id-5f696e646578>
 

@@ -83,15 +83,15 @@
 
 #heading(level: 1)[#"Cross-references"] <id-5f63726f73735f7265666572656e636573>
 
-#"Forward section reference: "#context link(query(<id-73656374696f6e2d746172676574>).first().location())[#"Section title"]
+#"Forward section reference: "#link(<id-73656374696f6e2d746172676574>)[#"Section title"]
 
-#"Forward macro reference: "#context link(query(<id-73656374696f6e2d746172676574>).first().location())[#"Section title"]
+#"Forward macro reference: "#link(<id-73656374696f6e2d746172676574>)[#"Section title"]
 
-#"Explicit reference text: "#context link(query(<id-73656374696f6e2d746172676574>).first().location())[#"Custom section"]
+#"Explicit reference text: "#link(<id-73656374696f6e2d746172676574>)[#"Custom section"]
 
-#"Label reference: "#context link(query(<id-6c6162656c2d746172676574>).first().location())[#"Reference label"]
+#"Label reference: "#link(<id-6c6162656c2d746172676574>)[#"Reference label"]
 
-#"Untitled target reference: "#context link(query(<id-756e7469746c65642d746172676574>).first().location())[#"[untitled-target]"]
+#"Untitled target reference: "#link(<id-756e7469746c65642d746172676574>)[#"[untitled-target]"]
 
 #"Unresolved reference: "#"[missing-target]"
 

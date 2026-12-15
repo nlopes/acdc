@@ -95,7 +95,7 @@
 }
 #raw(block: true, "S09 \\indexterm2:[Disabled] \\xref:target[Disabled] \\https://example.org[Disabled]")
 
-#"S10 \\\\"#metadata(none)<__indexterm-1>#"Late index"#" and \\\\"#context link(query(<id-746172676574>).first().location())[#"Late reference"]#"."
+#"S10 \\\\"#metadata(none)<__indexterm-1>#"Late index"#" and \\\\"#link(<id-746172676574>)[#"Late reference"]#"."
 
 #"S11 \\"#"indexterm2:[Early index]"#" and \\"#"xref:target[Early reference]"#"."
 

@@ -93,4 +93,4 @@
 
 #heading(level: 1)[#"Second"] <acdc-section-0>
 
-#"Second section content. See "#context link(query(<id-73616d65>).first().location())[#"First"]#"."
+#"Second section content. See "#link(<id-73616d65>)[#"First"]#"."

@@ -29,50 +29,50 @@
 
 #heading(level: 1)[#"Target"] <id-746172676574>
 
-#context link(query(<id-746172676574>).first().location())[#"Before "#counter(footnote).update(0)#footnote[#"Square note."]#" after"]
+#link(<id-746172676574>)[#"Before "#counter(footnote).update(0)#footnote[#"Square note."]#" after"]
 
-#context link(query(<id-746172676574>).first().location())[#"Before "#counter(footnote).update(1)#footnote[#"Angle note."]#" after"]
+#link(<id-746172676574>)[#"Before "#counter(footnote).update(1)#footnote[#"Angle note."]#" after"]
 
-#context link(query(<id-746172676574>).first().location())[#"Before "#counter(footnote).update(2)#footnote[#"Shared note."]<id-666f6f746e6f74653a736861726564>#" after"]
+#link(<id-746172676574>)[#"Before "#counter(footnote).update(2)#footnote[#"Shared note."]<id-666f6f746e6f74653a736861726564>#" after"]
 
-#context link(query(<id-746172676574>).first().location())[#"Before "#footnote(<id-666f6f746e6f74653a736861726564>)#" after"]
+#link(<id-746172676574>)[#"Before "#footnote(<id-666f6f746e6f74653a736861726564>)#" after"]
 
-#context link(query(<id-746172676574>).first().location())[#"Before "#footnote(<id-666f6f746e6f74653a736861726564>)#" after"]
+#link(<id-746172676574>)[#"Before "#footnote(<id-666f6f746e6f74653a736861726564>)#" after"]
 
-#context link(query(<id-746172676574>).first().location())[#"Before "#footnote(<id-666f6f746e6f74653a736861726564>)#" after"]
+#link(<id-746172676574>)[#"Before "#footnote(<id-666f6f746e6f74653a736861726564>)#" after"]
 
-#context link(query(<id-746172676574>).first().location())[#counter(footnote).update(3)#footnote[#"First note."]#" after"]
+#link(<id-746172676574>)[#counter(footnote).update(3)#footnote[#"First note."]#" after"]
 
-#context link(query(<id-746172676574>).first().location())[#"Before "#counter(footnote).update(4)#footnote[#"Last note."]]
+#link(<id-746172676574>)[#"Before "#counter(footnote).update(4)#footnote[#"Last note."]]
 
-#context link(query(<id-746172676574>).first().location())[#footnote(<id-666f6f746e6f74653a736861726564>)]
+#link(<id-746172676574>)[#footnote(<id-666f6f746e6f74653a736861726564>)]
 
-#context link(query(<id-746172676574>).first().location())[#"Before "#counter(footnote).update(5)#footnote[#"One."]#counter(footnote).update(6)#footnote[#"Two."]#" after"]
+#link(<id-746172676574>)[#"Before "#counter(footnote).update(5)#footnote[#"One."]#counter(footnote).update(6)#footnote[#"Two."]#" after"]
 
-#context link(query(<id-746172676574>).first().location())[#"Before "#strong[#"bold "#counter(footnote).update(7)#footnote[#"Bold note."]#" after"]#" tail"]
+#link(<id-746172676574>)[#"Before "#strong[#"bold "#counter(footnote).update(7)#footnote[#"Bold note."]#" after"]#" tail"]
 
-#context link(query(<id-746172676574>).first().location())[#"Before "#counter(footnote).update(8)#footnote[#"Note with [nested] brackets."]#" after"]
+#link(<id-746172676574>)[#"Before "#counter(footnote).update(8)#footnote[#"Note with [nested] brackets."]#" after"]
 
-#context link(query(<id-746172676574>).first().location())[#"Before "#counter(footnote).update(9)#footnote[#"Note for Éva."]#" after"]
+#link(<id-746172676574>)[#"Before "#counter(footnote).update(9)#footnote[#"Note for Éva."]#" after"]
 
-#context link(query(<id-746172676574>).first().location())[#"Éva \"quoted\" "#counter(footnote).update(10)#footnote[#"Note Éva, with commas."]#" after"]
+#link(<id-746172676574>)[#"Éva \"quoted\" "#counter(footnote).update(10)#footnote[#"Note Éva, with commas."]#" after"]
 
-#context link(query(<id-746172676574>).first().location())[#"Before "#counter(footnote).update(11)#footnote[#"First line second line."]#" after"]
+#link(<id-746172676574>)[#"Before "#counter(footnote).update(11)#footnote[#"First line second line."]#" after"]
 
-#context link(query(<id-746172676574>).first().location())[#"Before "#counter(footnote).update(12)#footnote[#"A "#link("https://example.org")[#"site"]#" and "#metadata(none)<__indexterm-1>#"IndexEntry"#"."]#" after"]
+#link(<id-746172676574>)[#"Before "#counter(footnote).update(12)#footnote[#"A "#link("https://example.org")[#"site"]#" and "#metadata(none)<__indexterm-1>#"IndexEntry"#"."]#" after"]
 
 #link("other.pdf#there")[#"Before "#footnote(<id-666f6f746e6f74653a736861726564>)#" after"]
 
-#context link(query(<id-746172676574>).first().location())[#"Before "#"[missing]"#" after"]
+#link(<id-746172676574>)[#"Before "#"[missing]"#" after"]
 
-#context link(query(<id-746172676574>).first().location())[#"Before "#"footnote:[Escaped note.]"#" after"]
+#link(<id-746172676574>)[#"Before "#"footnote:[Escaped note.]"#" after"]
 
-#context link(query(<id-746172676574>).first().location())[#"Before literal "#"]"#" bracket after"]
+#link(<id-746172676574>)[#"Before literal "#"]"#" bracket after"]
 
-#context link(query(<id-746172676574>).first().location())[#"Before [ordinary"]#" after]"
+#link(<id-746172676574>)[#"Before [ordinary"]#" after]"
 
-#context link(query(<id-746172676574>).first().location())[#"Before xref:target[inner"]#" after]"
+#link(<id-746172676574>)[#"Before xref:target[inner"]#" after]"
 
-#context link(query(<id-746172676574>).first().location())[#"Before footnote:["]#" after]"
+#link(<id-746172676574>)[#"Before footnote:["]#" after]"
 
-#context link(query(<id-746172676574>).first().location())[#"Target"]
+#link(<id-746172676574>)[#"Target"]

@@ -160,4 +160,4 @@
 
 #"P15 "#"Second duplicate."
 
-#"See "#context link(query(<id-646f63756d656e742d746f70>).first().location())[#"Document"]#", "#context link(query(<id-63686170746572>).first().location())[#"Chapter"]#", "#context link(query(<id-696e6c696e65>).first().location())[#"Inline"]#", "#context link(query(<id-636166c3a9>).first().location())[#"Accent"]#", "#context link(query(<id-746f706963f09f9a80>).first().location())[#"Rocket"]#", "#context link(query(<id-69642d3633363836313730373436353732>).first().location())[#"Collision"]#", "#context link(query(<id-626f6f6b>).first().location())[#"Book"]#", and "#context link(query(<id-6475706c6963617465>).first().location())[#"First"]#"."
+#"See "#link(<id-646f63756d656e742d746f70>)[#"Document"]#", "#link(<id-63686170746572>)[#"Chapter"]#", "#link(<id-696e6c696e65>)[#"Inline"]#", "#link(<id-636166c3a9>)[#"Accent"]#", "#link(<id-746f706963f09f9a80>)[#"Rocket"]#", "#link(<id-69642d3633363836313730373436353732>)[#"Collision"]#", "#link(<id-626f6f6b>)[#"Book"]#", and "#link(<id-6475706c6963617465>)[#"First"]#"."

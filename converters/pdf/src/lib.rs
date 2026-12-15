@@ -1314,6 +1314,7 @@ struct PdfPreparation<'doc> {
     has_index_terms: bool,
     has_page_breaks: bool,
     has_tables: bool,
+    has_table_headers: bool,
     has_unbreakable_blocks: bool,
     has_autofit_blocks: bool,
     needs_admonition_label_helper: bool,
@@ -1522,6 +1523,7 @@ impl<'doc> BlockVisitor<'doc> for PreparationVisitor<'doc> {
             BlockKind::Admonition(block) => traversal.visit_blocks(self, block.blocks())?,
             BlockKind::DelimitedTable(table) => {
                 self.preparation.has_tables = true;
+                self.preparation.has_table_headers |= table.header().is_some();
                 for row in table
                     .header()
                     .into_iter()
@@ -2862,12 +2864,7 @@ mod tests {
             typst.contains(&format!("#_acdc_toc_entry(width, <{label}>, 0,")),
             "{typst}"
         );
-        assert!(
-            typst.contains(&format!(
-                "#context link(query(<{label}>).first().location())["
-            )),
-            "{typst}"
-        );
+        assert!(typst.contains(&format!("#link(<{label}>)[")), "{typst}");
         assert!(
             typst.contains(&format!(
                 "#place[#hide[#heading(level: 1)[#\"1. \"#\"Hidden \"#strong[#\"Section\"]] <{label}>]]"
@@ -3416,10 +3413,7 @@ mod tests {
         for expected in [
             "#link(\"Other.pdf\")[#\"Other.pdf\"]".to_string(),
             "#link(\"Other.pdf\")[#\"Other\"]".to_string(),
-            format!(
-                "#context link(query(<{}>).first().location())[#\"Other.adoc\"]",
-                encode_label("_other_adoc")
-            ),
+            format!("#link(<{}>)[#\"Other.adoc\"]", encode_label("_other_adoc")),
             "#link(\"Foo.pdf#Bar\")[#\"Foo.pdf\"]".to_string(),
         ] {
             assert!(
@@ -3458,11 +3452,7 @@ mod tests {
         let section_label = encode_label("_syntax_highlighting");
         assert!(typst.contains("#\"[Syntax Highlighting]\""), "{typst}");
         assert_eq!(
-            typst
-                .matches(&format!(
-                    "#context link(query(<{section_label}>).first().location())"
-                ))
-                .count(),
+            typst.matches(&format!("#link(<{section_label}>)")).count(),
             1
         );
 
@@ -3516,14 +3506,7 @@ mod tests {
             ("_control_title", 1),
         ] {
             let label = encode_label(target);
-            assert_eq!(
-                typst
-                    .matches(&format!(
-                        "#context link(query(<{label}>).first().location())"
-                    ))
-                    .count(),
-                count
-            );
+            assert_eq!(typst.matches(&format!("#link(<{label}>)")).count(), count);
         }
         assert_eq!(typst.matches("#\"[Target raw Title]\"").count(), 2);
         assert_eq!(typst.matches("#\"[Missing raw Title]\"").count(), 2);
@@ -3581,9 +3564,9 @@ mod tests {
 
         let typst = converter.convert_to_typst_source(parsed.document(), &mut diagnostics)?;
         for expected in [
-            "#context link(query(<id-7461626c652d746172676574>).first().location())[#\"Caption \"#strong[#\"bold\"]#\" \"#emph[#\"italic\"]#\" \"#raw(\"mono\")#\" Ada\"]",
-            "#context link(query(<id-7461626c652d746172676574>).first().location())[#\"Own \"#strong[#\"bold\"]#\" \"#emph[#\"italic\"]#\" \"#raw(\"mono\")#\" Ada \"#link(\"https://example.com\")[#\"link\"]]",
-            "#context link(query(<id-7461626c652d746172676574>).first().location())[#\"Table 1\"#\", “\"#\"Caption \"#strong[#\"bold\"]#\" \"#emph[#\"italic\"]#\" \"#raw(\"mono\")#\" Ada\"#\"”\"]",
+            "#link(<id-7461626c652d746172676574>)[#\"Caption \"#strong[#\"bold\"]#\" \"#emph[#\"italic\"]#\" \"#raw(\"mono\")#\" Ada\"]",
+            "#link(<id-7461626c652d746172676574>)[#\"Own \"#strong[#\"bold\"]#\" \"#emph[#\"italic\"]#\" \"#raw(\"mono\")#\" Ada \"#link(\"https://example.com\")[#\"link\"]]",
+            "#link(<id-7461626c652d746172676574>)[#\"Table 1\"#\", “\"#\"Caption \"#strong[#\"bold\"]#\" \"#emph[#\"italic\"]#\" \"#raw(\"mono\")#\" Ada\"#\"”\"]",
             "#blocktitle[#\"Table 1. \"#\"Caption \"#strong[#\"bold\"]#\" \"#emph[#\"italic\"]#\" \"#raw(\"mono\")#\" Ada\"]",
         ] {
             assert!(typst.contains(expected), "expected {expected:?} in {typst}");

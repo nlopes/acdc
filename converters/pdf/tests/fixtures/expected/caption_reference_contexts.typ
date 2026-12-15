@@ -84,25 +84,25 @@
 
 ]
 
-#"Section reference: "#context link(query(<id-73656374696f6e2d6578616d706c65>).first().location())[#"Example 1"#", “"#"Section example"#"”"]#"."
+#"Section reference: "#link(<id-73656374696f6e2d6578616d706c65>)[#"Example 1"#", “"#"Section example"#"”"]#"."
 
 #heading(level: 1)[#"List context"] <id-5f6c6973745f636f6e74657874>
 
-  - #block(width: 100%)[#"List item refers forward to "#context link(query(<id-6c6973742d6c697374696e67>).first().location())[#"Listing 1"#", “"#"List listing"#"”"]#"."
+  - #block(width: 100%)[#"List item refers forward to "#link(<id-6c6973742d6c697374696e67>)[#"Listing 1"#", “"#"List listing"#"”"]#"."
 
 #metadata(none) <id-6c6973742d6c697374696e67>
 #blocktitle[#"Listing 1. "#"List listing"]
 #raw(block: true, "fn in_list() {}")
 
-#"List item refers back to "#context link(query(<id-73656374696f6e2d6578616d706c65>).first().location())[#"Example 1"#", “"#"Section example"#"”"]#"."
+#"List item refers back to "#link(<id-73656374696f6e2d6578616d706c65>)[#"Example 1"#", “"#"Section example"#"”"]#"."
 
   ]
 
-#"After list: "#context link(query(<id-6c6973742d6c697374696e67>).first().location())[#"Listing 1"#", “"#"List listing"#"”"]#"."
+#"After list: "#link(<id-6c6973742d6c697374696e67>)[#"Listing 1"#", “"#"List listing"#"”"]#"."
 
 #heading(level: 1)[#"Table-cell context"] <id-5f7461626c655f63656c6c5f636f6e74657874>
 
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Cell refers forward to "#context link(query(<id-63656c6c2d6578616d706c65>).first().location())[#"Example 2"#", “"#"Cell example"#"”"]#"."
+#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Cell refers forward to "#link(<id-63656c6c2d6578616d706c65>)[#"Example 2"#", “"#"Cell example"#"”"]#"."
 
 #metadata(none) <id-63656c6c2d6578616d706c65>
 #blocktitle[#"Example 2. "#"Cell example"]
@@ -111,15 +111,15 @@
 
 ]
 
-#"Cell refers back to "#context link(query(<id-73656374696f6e2d6578616d706c65>).first().location())[#"Example 1"#", “"#"Section example"#"”"]#"."
+#"Cell refers back to "#link(<id-73656374696f6e2d6578616d706c65>)[#"Example 1"#", “"#"Section example"#"”"]#"."
 
 ])
 
-#"After table: "#context link(query(<id-63656c6c2d6578616d706c65>).first().location())[#"Example 2"#", “"#"Cell example"#"”"]#"."
+#"After table: "#link(<id-63656c6c2d6578616d706c65>)[#"Example 2"#", “"#"Cell example"#"”"]#"."
 
 #heading(level: 1)[#"Multi-page context"] <id-5f6d756c74695f706167655f636f6e74657874>
 
-#"Forward across pages: "#context link(query(<id-706167652d7461626c65>).first().location())[#"Table 1"#", “"#"Page table"#"”"]#"."
+#"Forward across pages: "#link(<id-706167652d7461626c65>)[#"Table 1"#", “"#"Page table"#"”"]#"."
 
 #pagebreak(weak: true)
 
@@ -135,4 +135,4 @@
 
 #pagebreak(weak: true)
 
-#"Backward across pages: "#context link(query(<id-706167652d7461626c65>).first().location())[#"Table 1"#", “"#"Page table"#"”"]#"."
+#"Backward across pages: "#link(<id-706167652d7461626c65>)[#"Table 1"#", “"#"Page table"#"”"]#"."

@@ -69,7 +69,7 @@
 #imagecaption[#"π "#"©"#" "#"→"#" — "#"Figure "#"→"#" — "]
 ]
 
-#context link(query(<id-666967757265>).first().location())[#"π "#"©"#" "#"→"#" — "#", “"#"Figure "#"→"#" — "#"”"]#"."
+#link(<id-666967757265>)[#"π "#"©"#" "#"→"#" — "#", “"#"Figure "#"→"#" — "#"”"]#"."
 
 #_acdc_image_callout([#"π "#"©"#" "#"→"#" — "])[
 #"Admonition body."

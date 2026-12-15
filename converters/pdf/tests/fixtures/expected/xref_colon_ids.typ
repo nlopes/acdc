@@ -38,19 +38,19 @@
 
 #heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
-#"C01 "#context link(query(<id-3a636f6c6f6e>).first().location())[#"Leading colon"]#" and "#context link(query(<id-3a636f6c6f6e>).first().location())[#"Leading label"]#" and "#context link(query(<id-3a636f6c6f6e>).first().location())[#"Leading macro"]#" and "#context link(query(<id-3a636f6c6f6e>).first().location())[#"Leading fragment"]#"."
+#"C01 "#link(<id-3a636f6c6f6e>)[#"Leading colon"]#" and "#link(<id-3a636f6c6f6e>)[#"Leading label"]#" and "#link(<id-3a636f6c6f6e>)[#"Leading macro"]#" and "#link(<id-3a636f6c6f6e>)[#"Leading fragment"]#"."
 
-#"C02 "#context link(query(<id-612d622e633a64>).first().location())[#"Mixed ID"]#" and "#context link(query(<id-612d622e633a64>).first().location())[#"Mixed shorthand"]#" and "#link("a-b.c:d")[#"a-b.c:d"]#" and "#link("a-b.c:d")[#"Mixed macro"]#" and "#context link(query(<id-612d622e633a64>).first().location())[#"Mixed fragment"]#"."
+#"C02 "#link(<id-612d622e633a64>)[#"Mixed ID"]#" and "#link(<id-612d622e633a64>)[#"Mixed shorthand"]#" and "#link("a-b.c:d")[#"a-b.c:d"]#" and "#link("a-b.c:d")[#"Mixed macro"]#" and "#link(<id-612d622e633a64>)[#"Mixed fragment"]#"."
 
-#"C03 "#context link(query(<id-746f7069633a6f6e65>).first().location())[#"Topic One"]#" and "#context link(query(<id-746f7069633a6f6e65>).first().location())[#"Topic One"]#" and "#context link(query(<id-746f7069633a6f6e65>).first().location())[#"Topic fragment"]#"."
+#"C03 "#link(<id-746f7069633a6f6e65>)[#"Topic One"]#" and "#link(<id-746f7069633a6f6e65>)[#"Topic One"]#" and "#link(<id-746f7069633a6f6e65>)[#"Topic fragment"]#"."
 
-#"C04 "#context link(query(<id-687474703a6c6f63616c>).first().location())[#"Scheme-like local"]#" and "#context link(query(<id-687474703a6c6f63616c>).first().location())[#"Scheme-like ID"]#"."
+#"C04 "#link(<id-687474703a6c6f63616c>)[#"Scheme-like local"]#" and "#link(<id-687474703a6c6f63616c>)[#"Scheme-like ID"]#"."
 
 #"C05 "#"[missing:one]"#" and "#"Missing macro"#" and "#"Missing fragment"#"."
 
 #"C06 "#link("guide.pdf#topic:one")[#"Other document"]#" and "#link("https://example.org/guide.pdf#topic:one")[#"External URL"]#"."
 
-#"C07 "#context link(query(<id-5f636861707465725f64657461696c73>).first().location())[#"Chapter: Details"]#" and "#context link(query(<id-6f7264696e617279>).first().location())[#"Ordinary"]#"."
+#"C07 "#link(<id-5f636861707465725f64657461696c73>)[#"Chapter: Details"]#" and "#link(<id-6f7264696e617279>)[#"Ordinary"]#"."
 
 #metadata(none)<id-3a636f6c6f6e>#"Leading target."
 
@@ -68,9 +68,9 @@
 
 #heading(level: 1)[#"Chapter: Details"] <id-5f636861707465725f64657461696c73>
 
-#"C08 "#context link(query(<id-746f7069633a6f6e65>).first().location())[#"Topic One"]#" and "#context link(query(<id-746f7069633a6f6e65>).first().location())[#"Backward macro"]#"."
+#"C08 "#link(<id-746f7069633a6f6e65>)[#"Topic One"]#" and "#link(<id-746f7069633a6f6e65>)[#"Backward macro"]#"."
 
-#"C09 "#context link(query(<id-746f7069633a6f6e65>).first().location())[#"Attribute"]#" and "#context link(query(<id-746f7069633a6f6e65>).first().location())[#"Passthrough"]#" and <<"#"a-b.c:d"#",Passed shorthand>>."
+#"C09 "#link(<id-746f7069633a6f6e65>)[#"Attribute"]#" and "#link(<id-746f7069633a6f6e65>)[#"Passthrough"]#" and <<"#"a-b.c:d"#",Passed shorthand>>."
 
 #"C10 "#"xref:topic:one[Escaped]"#" and "#"<<topic:one>>"#" and xref:topic:one[unfinished."
 

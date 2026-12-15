@@ -95,4 +95,4 @@
 
 #"Inline "#box(image("/images/de454d7e4e1cfda7.svg", alt: "Alternative text", width: 18pt))#"."
 
-#"See "#context link(query(<id-6d6163726f2d7469746c65>).first().location())[#"Macro "#strong[#"bold"]#" expanded"]#"."
+#"See "#link(<id-6d6163726f2d7469746c65>)[#"Macro "#strong[#"bold"]#" expanded"]#"."

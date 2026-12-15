@@ -31,6 +31,6 @@
 #metadata(none) <id-736166652d70617373>
 #block(width: 100%)[#raw(block: false, "plain *not bold* {value}\n  preserved indentation\n#set text(fill: red)\n\"] #pagebreak() #text(\"injected\") [\"")]
 
-#"See "#context link(query(<id-736166652d70617373>).first().location())[#"Reference-only title"]#"."
+#"See "#link(<id-736166652d70617373>)[#"Reference-only title"]#"."
 
 #"After passthrough."

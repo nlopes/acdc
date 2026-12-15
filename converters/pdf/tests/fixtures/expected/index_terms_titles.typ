@@ -87,9 +87,9 @@
 
 #heading(level: 1)[#"Source "#metadata(none)<__indexterm-1>#"Source term"] <id-736f75726365>
 
-#"An automatic reference does not add an occurrence: "#context link(query(<id-736f75726365>).first().location())[#"Source "#"Source term"]#"."
+#"An automatic reference does not add an occurrence: "#link(<id-736f75726365>)[#"Source "#"Source term"]#"."
 
-#"An explicit reference does: "#context link(query(<id-736f75726365>).first().location())[#"Explicit "#metadata(none)<__indexterm-2>#"Explicit term"]#"."
+#"An explicit reference does: "#link(<id-736f75726365>)[#"Explicit "#metadata(none)<__indexterm-2>#"Explicit term"]#"."
 
 #heading(level: 1)[#"Index "#metadata(none)<__indexterm-3>#"Index title term"] <id-5f696e6465785f696e6465785f7469746c655f7465726d>
 

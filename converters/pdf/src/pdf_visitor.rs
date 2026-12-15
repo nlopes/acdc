@@ -596,6 +596,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         preparation: &PdfPreparation<'a>,
         traversal: &TraversalContext<'a>,
     ) -> Self {
+        self.anchors.may_repeat = preparation.has_table_headers;
         self.populated_index_sections
             .clone_from(&preparation.populated_index_sections);
         // Page commands and footnotes need the outer page flow. In particular,
@@ -2645,11 +2646,8 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
                             self.write_optional_index_link(&encode_label(target));
                         }
                         Some(CodeLinkTarget::Internal(target)) => {
-                            let _ = write!(
-                                self.writer,
-                                "context link(query(<{}>).first().location(), body)",
-                                encode_label(target)
-                            );
+                            self.start_label_link(&encode_label(target));
+                            self.writer.write_raw_markup(", body)");
                         }
                         Some(CodeLinkTarget::DocumentTop) => {
                             self.writer
@@ -4825,6 +4823,19 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         Ok(())
     }
 
+    /// A unique label links directly. Only repeated labels need a layout
+    /// query to choose the first occurrence.
+    fn start_label_link(&mut self, label: &str) {
+        if self.anchors.may_repeat {
+            let _ = write!(
+                self.writer,
+                "context link(query(<{label}>).first().location()"
+            );
+        } else {
+            let _ = write!(self.writer, "link(<{label}>");
+        }
+    }
+
     /// Write `content` inside a Typst link to `target`'s label, or `content`
     /// alone when the target has no destination.
     fn write_labelled_link(
@@ -4838,10 +4849,9 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
             self.write_optional_index_link(&label);
             self.writer.write_raw_markup(")[");
         } else {
-            let _ = write!(
-                self.writer,
-                "#context link(query(<{label}>).first().location())["
-            );
+            self.writer.write_raw_markup("#");
+            self.start_label_link(&label);
+            self.writer.write_raw_markup(")[");
         }
         content(self)?;
         self.writer.write_raw_markup("]");

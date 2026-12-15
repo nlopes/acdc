@@ -42,7 +42,7 @@
 
 #"N03 "#metadata(none)<__indexterm-3>#"Before "#link("mailto:user@example.org")[#"Mail"]#" after"#" end."
 
-#"N04 "#metadata(none)<__indexterm-4>#"Before "#context link(query(<id-746172676574>).first().location())[#"Target"]#" after"#" end."
+#"N04 "#metadata(none)<__indexterm-4>#"Before "#link(<id-746172676574>)[#"Target"]#" after"#" end."
 
 #"N05 "#metadata(none)<__indexterm-5>#"Before "#counter(footnote).update(0)#footnote[#"Only note."]<id-666f6f746e6f74653a6f6e65>#" after"#" end. Reuse "#footnote(<id-666f6f746e6f74653a6f6e65>)#"."
 
@@ -58,7 +58,7 @@
 
 #"N11 "#metadata(none)<__indexterm-11>#" end."
 
-#"N12 "#metadata(none)<__indexterm-12>#"Before "#metadata(none)<id-696e6e6572>#" after"#" end. See "#context link(query(<id-696e6e6572>).first().location())[#"Inner"]#"."
+#"N12 "#metadata(none)<__indexterm-12>#"Before "#metadata(none)<id-696e6e6572>#" after"#" end. See "#link(<id-696e6e6572>)[#"Inner"]#"."
 
 #"N13 "#metadata(none)<__indexterm-13>#"Before "#strong[\[ #"Save" \]]#" after"#" end."
 
@@ -66,7 +66,7 @@
 
 #"N15 "#metadata(none)<__indexterm-15>#"Before "#strong[#"File"#" "#text(size: 1.15em, fill: rgb("#374151"))[›]#" "#"Open"#" "#text(size: 1.15em, fill: rgb("#374151"))[›]#" "#"Recent"]#" after"#" end."
 
-#"N16 "#metadata(none)<__indexterm-16>#"Before "#context link(query(<id-746172676574>).first().location())[#"Target] text"]#" after"#" end."
+#"N16 "#metadata(none)<__indexterm-16>#"Before "#link(<id-746172676574>)[#"Target] text"]#" after"#" end."
 
 #"N17 "#metadata(none)<__indexterm-17>#"Before "#link("https://example.org/format")[#strong[#"Bold"]]#" after"#" end."
 

@@ -68,9 +68,9 @@
 
 #"P06 "#link("https://example.org/bracketed")[#raw("https://example.org/bracketed")]#raw("")#"."
 
-#"P07 "#context link(query(<id-64657374696e6174696f6e>).first().location())[#raw("Here")]#raw("")#"."
+#"P07 "#link(<id-64657374696e6174696f6e>)[#raw("Here")]#raw("")#"."
 
-#"P08 "#context link(query(<id-64657374696e6174696f6e>).first().location())[#raw("Target")]#raw("")#"."
+#"P08 "#link(<id-64657374696e6174696f6e>)[#raw("Target")]#raw("")#"."
 
 #"P09 "#link("other.pdf#chapter")[#raw("Other")]#raw("")#"."
 
@@ -104,6 +104,6 @@
 
 #"P21 "#link("https://example.org/second")[#raw("Second")]#raw("")#"."
 
-#"See "#context link(query(<id-6c6162656c2d6964>).first().location())[#"Label ID"]#", "#context link(query(<id-666f726d61747465642d6964>).first().location())[#"Formatted ID"]#", "#context link(query(<id-6c6162656c2d746172676574>).first().location())[#"Anchor ID"]#", "#context link(query(<id-656d7074792d6c6162656c2d6964>).first().location())[#"Empty label"]#", and "#context link(query(<id-6475706c6963617465>).first().location())[#"First ID"]#"."
+#"See "#link(<id-6c6162656c2d6964>)[#"Label ID"]#", "#link(<id-666f726d61747465642d6964>)[#"Formatted ID"]#", "#link(<id-6c6162656c2d746172676574>)[#"Anchor ID"]#", "#link(<id-656d7074792d6c6162656c2d6964>)[#"Empty label"]#", and "#link(<id-6475706c6963617465>)[#"First ID"]#"."
 
 #"P22 "#link("https://example.org/query?x=1&y=2")[#raw("Query")]#raw("")#"."

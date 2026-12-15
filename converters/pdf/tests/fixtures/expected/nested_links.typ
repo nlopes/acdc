@@ -129,9 +129,9 @@
 
 #link("https://outer.example")[#"Before "#link("mailto:test@example.org")[#"Inner"]#strong[#link("https://adjacent.example")[#"Adjacent"]]#" after"]#"."
 
-#link("https://outer.example")[#"Before "#context link(query(<id-746172676574>).first().location())[#"Explicit"]#" and "#context link(query(<id-746172676574>).first().location())[#"Target "#link("mailto:title@example.org")[#"Title link"]]#" after"]#"."
+#link("https://outer.example")[#"Before "#link(<id-746172676574>)[#"Explicit"]#" and "#link(<id-746172676574>)[#"Target "#link("mailto:title@example.org")[#"Title link"]]#" after"]#"."
 
-#context link(query(<id-746172676574>).first().location())[#"Before "#link("mailto:ref@example.org")[#"Inner"]#" after"]
+#link(<id-746172676574>)[#"Before "#link("mailto:ref@example.org")[#"Inner"]#" after"]
 
 #link("https://outer.example")[#"Before "#counter(footnote).update(0)#footnote[#"Footnote with "#link("https://note.example")[#"Note"]#"."]<id-666f6f746e6f74653a6e6573746564>#" "#metadata(none)<id-6c6162656c2d616e63686f72>#link("mailto:test@example.org")[#"Inner"]#" after"]#"."
 
@@ -139,7 +139,7 @@
 
 #heading(level: 2)[#"Target "#link("mailto:title@example.org")[#"Title link"]] <id-746172676574>
 
-#"See "#context link(query(<id-746172676574>).first().location())[#"Target "#link("mailto:title@example.org")[#"Title link"]]#", "#context link(query(<id-6f757465722d6964>).first().location())[#"Outer"]#", "#context link(query(<id-6f6e6c792d6964>).first().location())[#"Only"]#", and "#context link(query(<id-6c6162656c2d616e63686f72>).first().location())[#"Anchor"]#"."
+#"See "#link(<id-746172676574>)[#"Target "#link("mailto:title@example.org")[#"Title link"]]#", "#link(<id-6f757465722d6964>)[#"Outer"]#", "#link(<id-6f6e6c792d6964>)[#"Only"]#", and "#link(<id-6c6162656c2d616e63686f72>)[#"Anchor"]#"."
 
 #link("https://outer.example")[#"Before "#box(link("https://image.example")[#image("/images/de454d7e4e1cfda7.svg", alt: "Picture")])#" after"]#"."
 

@@ -63,7 +63,7 @@
 #metadata(none) <id-6e6174697665>
 #"P18 "#text(fill: rgb("#bf0000"))[#"<em>styled</em>"]#"."
 
-#"P19 "#context link(query(<id-6e6174697665>).first().location())[#"[native]"]#"."
+#"P19 "#link(<id-6e6174697665>)[#"[native]"]#"."
 
 #"P20 "#"<a id=\"html-only\" href=\"https://example.org/raw\">raw link</a>"#"."
 
@@ -80,4 +80,4 @@
 
 #block(width: 100%)[#raw(block: false, "B04 <em>AsciiDoc bold expanded</em>")]
 
-#"B05 "#context link(query(<id-626c6f636b2d616e63686f72>).first().location())[#"[block-anchor]"]#"."
+#"B05 "#link(<id-626c6f636b2d616e63686f72>)[#"[block-anchor]"]#"."

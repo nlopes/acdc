@@ -64,7 +64,7 @@
     }
   }
   let links = (
-    ((0, 19, body => context link(query(<id-6f75746572>).first().location(), body)), ),
+    ((0, 19, body => link(<id-6f75746572>, body)), ),
     ((8, 12, body => [#strong[#link("https://example.org/a", body)]]), ),
     ((0, 6, body => [#strong[#link("https://example.org/nested", body)]]), ),
     ((0, 10, body => link("https://example.org/index", body)), ),
@@ -85,7 +85,7 @@
   show raw.line: line => index-anchors.at(line.number - 1, default: []) + code-links(line)
   raw(block: true, lang: "rust", "Outer [destination]\nlet a = Bold;\nNested\nIndex link\nTop other.xhtml\nID label\nexample.org/hidden <dev@example.org>")
 }
-#context link(query(<id-636f64652d6c696e6b>).first().location())[#"[code-link]"]
+#link(<id-636f64652d6c696e6b>)[#"[code-link]"]
 
 #{
   let index-anchors = (
@@ -169,9 +169,9 @@
   show raw.line: line => index-anchors.at(line.number - 1, default: []) + code-links(line)
   raw(block: true, lang: "rust", "￼")
 }
-#context link(query(<id-656d7074792d636f6465>).first().location())[#"[empty-code]"]#" and "#context link(query(<id-656d7074792d626c6f636b>).first().location())[#"[empty-block]"]#"."
+#link(<id-656d7074792d636f6465>)[#"[empty-code]"]#" and "#link(<id-656d7074792d626c6f636b>)[#"[empty-block]"]#"."
 
-#heading(level: 1)[#"Outer "#context link(query(<id-64657374696e6174696f6e>).first().location())[#"Destination"]] <id-6f75746572>
+#heading(level: 1)[#"Outer "#link(<id-64657374696e6174696f6e>)[#"Destination"]] <id-6f75746572>
 
 #heading(level: 1)[#"Destination"] <id-64657374696e6174696f6e>
 

@@ -109,4 +109,4 @@
   show raw.line: line => code-links(line)
   raw(block: true, "R10 © Next")
 }
-#"After "#context link(query(<id-68657265>).first().location())[#"[here]"]#"."
+#"After "#link(<id-68657265>)[#"[here]"]#"."

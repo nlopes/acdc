@@ -138,7 +138,7 @@
 #pagebreak()
 
 #show: body => block(width: 100%, body + parbreak())
-#text(size: 1.25em)[#"See "#context link(query(<id-62697264>).first().location())[#"\"Target figure π\" 1"]#", "#context link(query(<id-7461626c65>).first().location())[#"'' 1"]#", and "#context link(query(<id-73656374696f6e>).first().location())[#"'Part π' 1"]#"."]
+#text(size: 1.25em)[#"See "#link(<id-62697264>)[#"\"Target figure π\" 1"]#", "#link(<id-7461626c65>)[#"'' 1"]#", and "#link(<id-73656374696f6e>)[#"'Part π' 1"]#"."]
 
 #metadata(none) <id-62697264>
 #block(width: 100%, breakable: false)[
@@ -169,4 +169,4 @@
 
 #"Body."
 
-#"Later see "#context link(query(<id-73656374696f6e>).first().location())[#"One"]#", "#context link(query(<id-73656374696f6e>).first().location())[#"One"]#", "#context link(query(<id-73656374696f6e>).first().location())[#"'Part π' 1"]#", and "#context link(query(<id-73656374696f6e>).first().location())[#"One"]#"."
+#"Later see "#link(<id-73656374696f6e>)[#"One"]#", "#link(<id-73656374696f6e>)[#"One"]#", "#link(<id-73656374696f6e>)[#"'Part π' 1"]#", and "#link(<id-73656374696f6e>)[#"One"]#"."

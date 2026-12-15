@@ -49,7 +49,7 @@
 
 #"Early literal "#"((Start Expanded "#strong[#"bold"]#"))"#"."
 
-#"Link "#metadata(none)<__indexterm-6>#"Link "#link("https://example.org")[#"Caption"]#" and "#metadata(none)<__indexterm-7>#"Cross "#context link(query(<id-746172676574>).first().location())[#"Target"]#"."
+#"Link "#metadata(none)<__indexterm-6>#"Link "#link("https://example.org")[#"Caption"]#" and "#metadata(none)<__indexterm-7>#"Cross "#link(<id-746172676574>)[#"Target"]#"."
 
 #"Nested "#metadata(none)<__indexterm-8>#"Note "#counter(footnote).update(0)#footnote[#"One"]#" after "#counter(footnote).update(1)#footnote[#"Two"]#"."
 

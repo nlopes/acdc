@@ -40,7 +40,7 @@
 
 #metadata(none)<id-627261636b6574>#metadata(none)<id-6f70656e>#"Bracket labels."
 
-#"See "#context link(query(<id-636166c3a9>).first().location())[#"Cafe"]#", "#context link(query(<id-e69db1e4baac>).first().location())[#"Tokyo"]#", "#context link(query(<id-63616665cc81>).first().location())[#"Decomposed"]#", "#context link(query(<id-61e280bf62>).first().location())[#"Connector"]#", "#context link(query(<id-3a636f6c6f6e>).first().location())[#"Colon"]#", "#context link(query(<id-5f756e646572>).first().location())[#"Underscore"]#", "#context link(query(<id-612d622e633a64>).first().location())[#"Punctuation"]#", "#context link(query(<id-6a6f696e6564>).first().location())[#"Joined"]#", "#context link(query(<id-636f6d6d61>).first().location())[#"Plain, label"]#", "#context link(query(<id-71756f746564>).first().location())[#"\"Quoted\""]#", "#context link(query(<id-657175616c73>).first().location())[#"reftext=Literal,role=red"]#", "#context link(query(<id-627261636b6574>).first().location())[#"Close ] label"]#", "#context link(query(<id-6f70656e>).first().location())[#"Open [ bracket"]#"."
+#"See "#link(<id-636166c3a9>)[#"Cafe"]#", "#link(<id-e69db1e4baac>)[#"Tokyo"]#", "#link(<id-63616665cc81>)[#"Decomposed"]#", "#link(<id-61e280bf62>)[#"Connector"]#", "#link(<id-3a636f6c6f6e>)[#"Colon"]#", "#link(<id-5f756e646572>)[#"Underscore"]#", "#link(<id-612d622e633a64>)[#"Punctuation"]#", "#link(<id-6a6f696e6564>)[#"Joined"]#", "#link(<id-636f6d6d61>)[#"Plain, label"]#", "#link(<id-71756f746564>)[#"\"Quoted\""]#", "#link(<id-657175616c73>)[#"reftext=Literal,role=red"]#", "#link(<id-627261636b6574>)[#"Close ] label"]#", "#link(<id-6f70656e>)[#"Open [ bracket"]#"."
 
 #"anchor:escaped[Escaped]"#" \\"#"anchor:twice[Twice]"#" \\anchor:1bad[Invalid]."
 
@@ -60,6 +60,6 @@
 
 #metadata(none)<id-61e2808d62>#"Join control in an ID."
 
-#"See "#context link(query(<id-746f706963f09f9a80>).first().location())[#"Rocket"]#", "#context link(query(<id-61c2b762>).first().location())[#"Middle dot"]#", and "#context link(query(<id-61e2808d62>).first().location())[#"Joiner"]#"."
+#"See "#link(<id-746f706963f09f9a80>)[#"Rocket"]#", "#link(<id-61c2b762>)[#"Middle dot"]#", and "#link(<id-61e2808d62>)[#"Joiner"]#"."
 
 #"anchor:🚀bad[Symbol start] anchor:bad id[Nonbreaking space]Remain literal."

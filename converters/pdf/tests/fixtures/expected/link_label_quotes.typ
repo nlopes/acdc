@@ -108,7 +108,7 @@
 
 #text(fill: rgb("#006000"))[#link("https://example.org")[#"One "#"\""#"quote"#"\""#" "#metadata(none)<id-746172676574>#" two"]]
 
-#"See "#context link(query(<id-746172676574>).first().location())[#"Target"]#"."
+#"See "#link(<id-746172676574>)[#"Target"]#"."
 
 #blocktitle[#"One \\\"quote\\\" two"]
 #"Block title control."
@@ -116,7 +116,7 @@
 #metadata(none) <id-787265662d746172676574>
 #"Target."
 
-#context link(query(<id-787265662d746172676574>).first().location())[#"One \\\"quote\\\" two"]
+#link(<id-787265662d746172676574>)[#"One \\\"quote\\\" two"]
 
 #text(fill: rgb("#006000"))[#link("https://example.org")[#"Label "#metadata(none)<__indexterm-2>#"One "#"\""#"quote"#"\""#" "#counter(footnote).update(1)#footnote[#"Note \\\"quote\\\"."]<id-666f6f746e6f74653a71756f746564>#" tail"]]
 

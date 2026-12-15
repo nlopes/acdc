@@ -28,10 +28,10 @@
 ]
 #v(1em)
 
-#text(size: 1.25em)[#"Forward: "#context link(query(<id-696e636c756465642d746172676574>).first().location())[#"Section 1"]#" and "#context link(query(<id-696e636c756465642d746172676574>).first().location())[#"Section 1"]#". Explicit: "#context link(query(<id-646f747465642e6964>).first().location())[#"Custom "#strong[#"label"]]#". External same ID: "#link("other.pdf#included-target")[#"other.pdf"]#". Missing local: "#"[missing.id]"#". URL: "#link("https://example.org/other.pdf#included-target")[#"External"]#"."]
+#text(size: 1.25em)[#"Forward: "#link(<id-696e636c756465642d746172676574>)[#"Section 1"]#" and "#link(<id-696e636c756465642d746172676574>)[#"Section 1"]#". Explicit: "#link(<id-646f747465642e6964>)[#"Custom "#strong[#"label"]]#". External same ID: "#link("other.pdf#included-target")[#"other.pdf"]#". Missing local: "#"[missing.id]"#". URL: "#link("https://example.org/other.pdf#included-target")[#"External"]#"."]
 
 #heading(level: 1)[#"1. "#"Included target"] <id-696e636c756465642d746172676574>
 
 #"Target content with "#metadata(none)<id-646f747465642e6964>#"an anchor."
 
-#"Backward: "#context link(query(<id-696e636c756465642d746172676574>).first().location())[#"Section 1"]#"."
+#"Backward: "#link(<id-696e636c756465642d746172676574>)[#"Section 1"]#"."

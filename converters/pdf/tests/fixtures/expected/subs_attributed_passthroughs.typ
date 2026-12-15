@@ -33,6 +33,6 @@
 
 #"P06 x[.red]"#"word"#". x"#text(fill: rgb("#bf0000"))[#"word"]#"y."
 
-#"P07 "#context link(query(<id-726177>).first().location())[#"[raw]"]#"."
+#"P07 "#link(<id-726177>)[#"[raw]"]#"."
 
 #"P08 "#text(fill: rgb("#bf0000"))[#"<b>protected</b>"]#"."

@@ -33,7 +33,7 @@
 
 #link("https://example.org")[#"Expanded"]
 
-#"See "#context link(query(<id-636f64652d746172676574>).first().location())[#"Code target"]#"."
+#"See "#link(<id-636f64652d746172676574>)[#"Code target"]#"."
 
 #{
   // Slice highlighted text without discarding its syntax styles.

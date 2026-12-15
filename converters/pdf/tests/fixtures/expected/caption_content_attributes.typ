@@ -83,4 +83,4 @@
 #imagecaption[#strong[#"Custom"]#". "#"Image title"]
 ]
 
-#"See "#context link(query(<id-637573746f6d2d696d616765>).first().location())[#strong[#"Custom"]]#"."
+#"See "#link(<id-637573746f6d2d696d616765>)[#strong[#"Custom"]]#"."

@@ -88,4 +88,4 @@
 
 ])
 
-#"See "#context link(query(<id-7374796c6564>).first().location())[#"Styled"]#", "#context link(query(<id-656d707479>).first().location())[#"Empty"]#"."
+#"See "#link(<id-7374796c6564>)[#"Styled"]#", "#link(<id-656d707479>)[#"Empty"]#"."

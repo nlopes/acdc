@@ -74,19 +74,19 @@
 ]
 #v(1em)
 
-#"Full: "#context link(query(<id-666967757265>).first().location())[#"Figure 9"#", “"#"Figure "#emph[#"title"]#"”"]#"; "#context link(query(<id-7461626c65>).first().location())[#"Exhibit 7"#", “"#"Table "#strong[#"title"]#"”"]#"; "#context link(query(<id-6578616d706c65>).first().location())[#"Résumé 2"#", “"#"Example title"#"”"]#"; "#context link(query(<id-6c697374696e67>).first().location())[#"Code A"#", “"#"Listing title"#"”"]#"."
+#"Full: "#link(<id-666967757265>)[#"Figure 9"#", “"#"Figure "#emph[#"title"]#"”"]#"; "#link(<id-7461626c65>)[#"Exhibit 7"#", “"#"Table "#strong[#"title"]#"”"]#"; "#link(<id-6578616d706c65>)[#"Résumé 2"#", “"#"Example title"#"”"]#"; "#link(<id-6c697374696e67>)[#"Code A"#", “"#"Listing title"#"”"]#"."
 
-#"Short: "#context link(query(<id-666967757265>).first().location())[#"Figure 9"]#"; "#context link(query(<id-7461626c65>).first().location())[#"Exhibit 7"]#"; "#context link(query(<id-6578616d706c65>).first().location())[#"Résumé 2"]#"; "#context link(query(<id-6c697374696e67>).first().location())[#"Code A"]#"."
+#"Short: "#link(<id-666967757265>)[#"Figure 9"]#"; "#link(<id-7461626c65>)[#"Exhibit 7"]#"; "#link(<id-6578616d706c65>)[#"Résumé 2"]#"; "#link(<id-6c697374696e67>)[#"Code A"]#"."
 
-#"Basic: "#context link(query(<id-7461626c65>).first().location())[#"Table "#strong[#"title"]]#"."
+#"Basic: "#link(<id-7461626c65>)[#"Table "#strong[#"title"]]#"."
 
-#"Overrides: "#context link(query(<id-7461626c65>).first().location())[#"Written label."]#"; "#context link(query(<id-6c6162656c6c6564>).first().location())[#"Chosen. "]#"; "#context link(query(<id-6c6162656c6c6564>).first().location())[#"Chosen. "]#"."
+#"Overrides: "#link(<id-7461626c65>)[#"Written label."]#"; "#link(<id-6c6162656c6c6564>)[#"Chosen. "]#"; "#link(<id-6c6162656c6c6564>)[#"Chosen. "]#"."
 
-#"Exact suffix: "#context link(query(<id-7265706561746564>).first().location())[#"Exhibit. "]#"; "#context link(query(<id-7265706561746564>).first().location())[#"Exhibit. "#", “"#"Repeated suffix"#"”"]#"; "#context link(query(<id-736570617261746f72>).first().location())[#""]#"; "#context link(query(<id-736570617261746f72>).first().location())[#""#", “"#"Separator only"#"”"]#"."
+#"Exact suffix: "#link(<id-7265706561746564>)[#"Exhibit. "]#"; "#link(<id-7265706561746564>)[#"Exhibit. "#", “"#"Repeated suffix"#"”"]#"; "#link(<id-736570617261746f72>)[#""]#"; "#link(<id-736570617261746f72>)[#""#", “"#"Separator only"#"”"]#"."
 
-#"Other endings: "#context link(query(<id-706572696f64>).first().location())[#"Exhibit."]#"; "#context link(query(<id-706572696f64>).first().location())[#"Exhibit."#", “"#"Period only"#"”"]#"; "#context link(query(<id-737061636573>).first().location())[#"Exhibit.  "]#"; "#context link(query(<id-737061636573>).first().location())[#"Exhibit.  "#", “"#"Two spaces"#"”"]#"; "#context link(query(<id-636f6c6f6e>).first().location())[#"Exhibit: "]#"; "#context link(query(<id-636f6c6f6e>).first().location())[#"Exhibit: "#", “"#"Colon suffix"#"”"]#"."
+#"Other endings: "#link(<id-706572696f64>)[#"Exhibit."]#"; "#link(<id-706572696f64>)[#"Exhibit."#", “"#"Period only"#"”"]#"; "#link(<id-737061636573>)[#"Exhibit.  "]#"; "#link(<id-737061636573>)[#"Exhibit.  "#", “"#"Two spaces"#"”"]#"; "#link(<id-636f6c6f6e>)[#"Exhibit: "]#"; "#link(<id-636f6c6f6e>)[#"Exhibit: "#", “"#"Colon suffix"#"”"]#"."
 
-#"Empty caption: "#context link(query(<id-656d707479>).first().location())[#"Empty caption"]#"; "#context link(query(<id-656d707479>).first().location())[#"Empty caption"]#"."
+#"Empty caption: "#link(<id-656d707479>)[#"Empty caption"]#"; "#link(<id-656d707479>)[#"Empty caption"]#"."
 
 #metadata(none) <id-666967757265>
 #block(width: 100%, breakable: false)[
@@ -163,8 +163,8 @@
 #"Body."
 ]
 
-#"Document full: "#context link(query(<id-67656e65726963>).first().location())[#"Document 3"#", “"#"Document caption"#"”"]#"."
+#"Document full: "#link(<id-67656e65726963>)[#"Document 3"#", “"#"Document caption"#"”"]#"."
 
-#"Document short: "#context link(query(<id-67656e65726963>).first().location())[#"Document 3"]#"; "#context link(query(<id-7461626c65>).first().location())[#"Exhibit 7"]#"."
+#"Document short: "#link(<id-67656e65726963>)[#"Document 3"]#"; "#link(<id-7461626c65>)[#"Exhibit 7"]#"."
 
-#"Default: "#context link(query(<id-7461626c65>).first().location())[#"Table "#strong[#"title"]]#"."
+#"Default: "#link(<id-7461626c65>)[#"Table "#strong[#"title"]]#"."

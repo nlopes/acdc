@@ -38,7 +38,7 @@
 ]
 #v(1em)
 
-#"See "#context link(query(<id-746172676574>).first().location())[#"Target "#strong[#"label"]]#", "#context link(query(<id-656d707479>).first().location())[#"[empty]"]#", "#context link(query(<id-657870616e646564>).first().location())[#"Expanded label"]#", "#context link(query(<id-62756c6c6574>).first().location())[#"Bullet label"]#", "#context link(query(<id-7465726d>).first().location())[#"Term label"]#", "#context link(query(<id-63656c6c>).first().location())[#"Cell label"]#", and "#context link(query(<id-6e6f7465>).first().location())[#"Note label"]#"."
+#"See "#link(<id-746172676574>)[#"Target "#strong[#"label"]]#", "#link(<id-656d707479>)[#"[empty]"]#", "#link(<id-657870616e646564>)[#"Expanded label"]#", "#link(<id-62756c6c6574>)[#"Bullet label"]#", "#link(<id-7465726d>)[#"Term label"]#", "#link(<id-63656c6c>)[#"Cell label"]#", and "#link(<id-6e6f7465>)[#"Note label"]#"."
 
 #metadata(none)<id-746172676574>#"Destination text."
 
@@ -61,12 +61,12 @@
 
 #"Text "#counter(footnote).update(0)#footnote[#metadata(none)<id-6e6f7465>#"Footnote body."]#"."
 
-#context link(query(<id-746172676574>).first().location())[#"Before "#metadata(none)<id-787265662d6c6162656c>#"after"]#"."
+#link(<id-746172676574>)[#"Before "#metadata(none)<id-787265662d6c6162656c>#"after"]#"."
 
 #link("https://example.org")[#"Before "#metadata(none)<id-75726c2d6c6162656c>#"after"]#"."
 
-#"See "#context link(query(<id-787265662d6c6162656c>).first().location())[#"Inner label"]#" and "#context link(query(<id-75726c2d6c6162656c>).first().location())[#"URL label"]#"."
+#"See "#link(<id-787265662d6c6162656c>)[#"Inner label"]#" and "#link(<id-75726c2d6c6162656c>)[#"URL label"]#"."
 
 #metadata(none)<id-6669727374>#metadata(none)<id-7365636f6e64>#"Adjacent anchors."
 
-#"See "#context link(query(<id-6669727374>).first().location())[#"First"]#", "#context link(query(<id-7365636f6e64>).first().location())[#"Second"]#", and "#context link(query(<id-746172676574>).first().location())[#"Target "#strong[#"label"]]#"."
+#"See "#link(<id-6669727374>)[#"First"]#", "#link(<id-7365636f6e64>)[#"Second"]#", and "#link(<id-746172676574>)[#"Target "#strong[#"label"]]#"."

@@ -82,4 +82,4 @@ grid(columns: (term-width, 1fr), column-gutter: 20pt, row-gutter: 0.5em, align: 
   - #block(width: 100%)[#strong[#"Unordered one"#":"]#linebreak()#strong[#"Unordered two"#":"] #"Shared unordered body."]
 ]
 
-#"See "#context link(query(<id-66697273742d7465726d>).first().location())[#"[first-term]"]#" and "#context link(query(<id-7365636f6e642d7465726d>).first().location())[#"[second-term]"]#"."
+#"See "#link(<id-66697273742d7465726d>)[#"[first-term]"]#" and "#link(<id-7365636f6e642d7465726d>)[#"[second-term]"]#"."
