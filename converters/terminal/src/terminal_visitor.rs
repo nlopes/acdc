@@ -21,7 +21,7 @@ use acdc_parser::{
 };
 use crossterm::{
     QueueableCommand,
-    style::{Color, PrintStyledContent, SetBackgroundColor, SetForegroundColor, Stylize},
+    style::{Color, PrintStyledContent, SetBackgroundColor, SetForegroundColor, Stylize, style},
 };
 
 use crate::{Converter, Error};
@@ -66,7 +66,7 @@ impl<'a, 'd, W: Write> TerminalVisitor<'a, 'd, W> {
             writeln!(self.writer, "─────")?;
             for footnote in footnotes {
                 self.writer.queue(PrintStyledContent(
-                    format!("[{}]", footnote.number())
+                    style(format_args!("[{}]", footnote.number()))
                         .with(self.converter.appearance.colors.footnote)
                         .bold(),
                 ))?;

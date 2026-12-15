@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Rendering section headings and footnote numbers uses fewer temporary strings.
 - Rendering source listings with no callouts allocates less temporary memory.
 - Rendering tables with the default borders takes less time and memory.
 
