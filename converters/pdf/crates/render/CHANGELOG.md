@@ -17,8 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Converting many PDFs in parallel takes less CPU time, especially when
-  several documents finish at once.
+- Converting similar documents in parallel takes less CPU time, including
+  when several documents finish at once. Missing glyphs still produce
+  warnings for each document.
 
 - `render_pdf_owned` accepts the generated Typst source by value so callers
   can hand it to the renderer without keeping a second copy.

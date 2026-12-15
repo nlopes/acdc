@@ -49,10 +49,14 @@ pub(crate) fn render(
     // Export only needs the finished pages. For a one-off render this also
     // releases the source and syntax tree before allocating the PDF buffers.
     drop(engine);
-    evict(cache_age);
     let mut warnings = collect_warnings(&result.warnings);
+    if let Ok(document) = &result.output {
+        warnings.extend(missing_glyph_warnings(document));
+    }
+    // Keep entries available to other compilers during the glyph check.
+    // Evict before export and before propagating a compilation error.
+    evict(cache_age);
     let document = result.output?;
-    warnings.extend(missing_glyph_warnings(&document));
     let pdf_options = PdfOptions {
         tagged: true,
         ..PdfOptions::default()
