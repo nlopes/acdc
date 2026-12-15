@@ -31,8 +31,7 @@ fn render_cell_content<'a, W: Write>(
     column: Option<ColumnFormatRef<'_>>,
     visitor: &mut TerminalVisitor<'a, '_, W>,
     traversal: &mut TraversalContext<'a>,
-) -> Result<Cell, Error> {
-    let converter = visitor.converter;
+) -> Result<(Cell, usize), Error> {
     let scoped =
         col.style().or_else(|| column.map(ColumnFormatRef::style)) == Some(ColumnStyle::AsciiDoc);
     let mut render = |traversal: &mut TraversalContext<'a>| {
@@ -47,7 +46,17 @@ fn render_cell_content<'a, W: Write>(
         render(traversal)
     }?;
 
-    Ok(apply_cell_format(Cell::new(text), col, column, converter))
+    // A style may resume on the empty line after a trailing newline.
+    // Only then can the table's line count differ from the captured text.
+    let styled_end = text.ends_with('\n') && text.contains('\x1b');
+    let height = text.lines().count().max(1);
+    let cell = apply_cell_format(Cell::new_owned(text), col, column, visitor.converter);
+    let height = if styled_end {
+        cell.content().lines().count().max(1)
+    } else {
+        height
+    };
+    Ok((cell, height))
 }
 
 fn apply_cell_format(
@@ -120,7 +129,7 @@ fn pad_cell_vertically(
         (padding, 0)
     };
     let padded = format!("{}{}{}", "\n".repeat(before), content, "\n".repeat(after));
-    apply_cell_format(Cell::new(padded), col, column, converter)
+    apply_cell_format(Cell::new_owned(padded), col, column, converter)
 }
 
 fn row_cells_with_columns<'doc>(
@@ -141,15 +150,20 @@ fn render_row_cells<'a, W: Write>(
     let cells = row_cells_with_columns(row, table)
         .map(|(cell, column)| render_cell_content(cell, column, visitor, traversal))
         .collect::<Result<Vec<_>, _>>()?;
-    let max_lines = cells
-        .iter()
-        .map(|cell| cell.content().lines().count().max(1))
-        .max()
-        .unwrap_or(1);
+    let max_lines = cells.iter().map(|(_, height)| *height).max().unwrap_or(1);
+    if max_lines == 1 {
+        return Ok(cells.into_iter().map(|(cell, _)| cell).collect());
+    }
     Ok(cells
         .into_iter()
         .zip(row_cells_with_columns(row, table))
-        .map(|(cell, (col, column))| pad_cell_vertically(cell, col, column, converter, max_lines))
+        .map(|((cell, height), (col, column))| {
+            if height == max_lines {
+                cell
+            } else {
+                pad_cell_vertically(cell, col, column, converter, max_lines)
+            }
+        })
         .collect())
 }
 
@@ -617,7 +631,7 @@ fn build_comfy_cells_from_grid<'a, W: Write>(
                 if let Some((_, (col, column))) =
                     source_cells.find(|(index, _)| index == cell_index)
                 {
-                    let mut c = render_cell_content(col, column, visitor, traversal)?;
+                    let (mut c, _) = render_cell_content(col, column, visitor, traversal)?;
                     if grid_row.is_header {
                         c = c
                             .fg(converter.appearance.colors.table_header)
@@ -696,14 +710,14 @@ fn apply_column_widths(table_widget: &mut Table, tbl: TableRef<'_>, num_cols: us
     }
 }
 
-fn render_table_without_spans<'a>(
+fn populate_table<'a>(
     traversal: &mut TraversalContext<'a>,
     table_widget: &mut Table,
     tbl: TableRef<'a>,
     visitor: &mut TerminalVisitor<'a, '_, impl std::io::Write>,
     converter: &Converter<'a>,
     presentation: TablePresentation,
-) -> Result<String, Error> {
+) -> Result<(), Error> {
     apply_column_widths(table_widget, tbl, tbl.columns().count());
 
     if let Some(header) = tbl.header() {
@@ -741,19 +755,7 @@ fn render_table_without_spans<'a>(
         table_widget.add_row(footer_cells);
     }
 
-    let rendered = format!("{table_widget}");
-    let boundaries = find_column_boundaries(&rendered);
-    let row_count = usize::from(tbl.header().is_some())
-        + tbl.rows().count()
-        + usize::from(tbl.footer().is_some());
-    let line_types = classify_lines(&rendered, row_count);
-    Ok(apply_table_presentation(
-        &rendered,
-        tbl.header().is_some(),
-        &boundaries,
-        &line_types,
-        presentation,
-    ))
+    Ok(())
 }
 
 pub(crate) fn visit_table<'a, W: std::io::Write>(
@@ -814,13 +816,15 @@ pub(crate) fn visit_table<'a, W: std::io::Write>(
         let result =
             apply_table_presentation(&result, header_set, &boundaries, &line_types, presentation);
 
-        let result = align_table(&result, tbl.metadata().attributes(), terminal_width);
-        let w = visitor.writer_mut();
-        writeln!(w, "{result}")?;
-        return Ok(());
+        return write_table(
+            visitor.writer_mut(),
+            &result,
+            tbl.metadata().attributes(),
+            terminal_width,
+        );
     }
 
-    let rendered = render_table_without_spans(
+    populate_table(
         traversal,
         &mut table_widget,
         tbl,
@@ -828,10 +832,36 @@ pub(crate) fn visit_table<'a, W: std::io::Write>(
         converter,
         presentation,
     )?;
-    let rendered = align_table(&rendered, tbl.metadata().attributes(), terminal_width);
+    let attributes = tbl.metadata().attributes();
     let w = visitor.writer_mut();
-    writeln!(w, "{rendered}")?;
-    Ok(())
+    // The full grid already has the requested borders. Write each laid-out
+    // line once, without joining, measuring and splitting the entire table.
+    if presentation.frame() == TableFrame::All
+        && presentation.grid() == TableGrid::All
+        && table_alignment(attributes).is_none()
+    {
+        let mut lines = table_widget.lines();
+        writeln!(w, "{}", lines.next().unwrap_or_default())?;
+        for line in lines {
+            writeln!(w, "{line}")?;
+        }
+        return Ok(());
+    }
+
+    let rendered = format!("{table_widget}");
+    let boundaries = find_column_boundaries(&rendered);
+    let row_count = usize::from(tbl.header().is_some())
+        + tbl.rows().count()
+        + usize::from(tbl.footer().is_some());
+    let line_types = classify_lines(&rendered, row_count);
+    let result = apply_table_presentation(
+        &rendered,
+        tbl.header().is_some(),
+        &boundaries,
+        &line_types,
+        presentation,
+    );
+    write_table(w, &result, attributes, terminal_width)
 }
 
 fn table_width(attributes: AttributesRef<'_>, terminal_width: usize) -> Option<usize> {
@@ -852,31 +882,38 @@ fn table_width(attributes: AttributesRef<'_>, terminal_width: usize) -> Option<u
     Some((terminal_width.saturating_mul(percent) / 100).max(1))
 }
 
-fn align_table(output: &str, attributes: AttributesRef<'_>, terminal_width: usize) -> String {
-    let alignment = attributes
+fn table_alignment(attributes: AttributesRef<'_>) -> Option<&str> {
+    attributes
         .get("align")
         .and_then(AttributeValueRef::as_str)
         .or_else(|| attributes.get("float").and_then(AttributeValueRef::as_str))
-        .and_then(|value| matches!(value, "left" | "center" | "right").then_some(value));
-    let Some(alignment) = alignment else {
-        return output.to_string();
-    };
-    let width = output.lines().map(visible_line_len).max().unwrap_or(0);
-    let remaining = terminal_width.saturating_sub(width);
-    let indent = match alignment {
-        "center" => remaining / 2,
-        "right" => remaining,
-        _ => 0,
-    };
-    if indent == 0 {
-        return output.to_string();
+        .filter(|value| matches!(*value, "center" | "right"))
+}
+
+fn write_table(
+    writer: &mut dyn Write,
+    output: &str,
+    attributes: AttributesRef<'_>,
+    terminal_width: usize,
+) -> Result<(), Error> {
+    if let Some(alignment) = table_alignment(attributes) {
+        let width = output.lines().map(visible_line_len).max().unwrap_or(0);
+        let remaining = terminal_width.saturating_sub(width);
+        let indent = if alignment == "center" {
+            remaining / 2
+        } else {
+            remaining
+        };
+        if indent > 0 && !output.is_empty() {
+            let prefix = " ".repeat(indent);
+            for line in output.lines() {
+                writeln!(writer, "{prefix}{line}")?;
+            }
+            return Ok(());
+        }
     }
-    let prefix = " ".repeat(indent);
-    output
-        .lines()
-        .map(|line| format!("{prefix}{line}"))
-        .collect::<Vec<_>>()
-        .join("\n")
+    writeln!(writer, "{output}")?;
+    Ok(())
 }
 
 #[cfg(test)]

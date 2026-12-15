@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Rendering tables with the default borders takes less time and memory.
+
 - Rendering paragraphs with a mix of plain and formatted text takes less time.
 
 ### Fixed
