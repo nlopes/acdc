@@ -412,7 +412,7 @@ pub(crate) enum BlockRow {
         header: u32,
         body: Rows,
     },
-    Delimited {
+    WithBody {
         block: u32,
         body: Rows,
     },

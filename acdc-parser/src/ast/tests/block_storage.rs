@@ -526,3 +526,27 @@ fn sparse_listing_indexes_only_what_readers_need() -> Result<(), Error> {
     }
     Ok(())
 }
+
+#[test]
+fn rich_paragraphs_and_admonitions_keep_their_authored_bodies() -> Result<(), Error> {
+    let source = ".Title\n[.role]\nA *styled* paragraph.\n\nNOTE: Don't lose _this_.\n\n[WARNING]\n====\nAn *important* warning.\n====\n";
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        let options = Options::builder().with_compatibility_mode(mode).build()?;
+        let original = parse(source, &options)?;
+        let direct = crate::parse(source, &options)?;
+        let doc = direct.document();
+        let expected = serde_json::to_value(original.document())?;
+        assert_eq!(serde_json::to_value(doc)?, expected);
+        assert_eq!(serde_json::to_value(crate::Document::from(doc))?, expected);
+        let mut blocks = doc.blocks();
+        let crate::ast::BlockKind::Admonition(note) = blocks.nth(1).ok_or("note")?.kind() else {
+            return Err("expected note".into());
+        };
+        assert_eq!(
+            note.simple_paragraph().ok_or("body")?.source_text(),
+            Some("Don't lose _this_.")
+        );
+        assert_eq!(note.blocks().count(), 1);
+    }
+    Ok(())
+}

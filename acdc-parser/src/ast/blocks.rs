@@ -17,7 +17,7 @@ use std::{
 };
 
 use crate::{
-    Block, Document, OrderedList, Paragraph, Section, UnorderedList,
+    Admonition, Block, Document, OrderedList, Paragraph, Section, UnorderedList,
     model::Delimited,
     storage::{BlockRow, BlockRows, Packed, Rows, Span, TextBlock, Tokens, Tree},
 };
@@ -167,7 +167,7 @@ impl<'doc> Iterator for Blocks<'doc> {
                             }
                         }
                     }
-                    BlockRow::Delimited { block, body } => {
+                    BlockRow::WithBody { block, body } => {
                         return Some(BlockRef::with_body(
                             store.block(block),
                             Some(PackedBlocks { store, rows: body }),
@@ -292,7 +292,7 @@ pub struct ParagraphRef<'doc> {
 
 #[derive(Clone, Copy, Debug)]
 enum ParagraphSource<'doc> {
-    Stored(&'doc Paragraph<'doc>),
+    Stored(&'doc Paragraph<'doc>, Option<PackedBlocks<'doc>>),
     Cell(crate::model::CellParagraph<'doc>),
     PackedCell(&'doc Packed<'doc>, Span, Rows),
     Packed(&'doc Packed<'doc>, Span, Rows),
@@ -304,11 +304,7 @@ node_ref!(
     crate::TableOfContents<'doc>,
     "A table-of-contents block."
 );
-node_ref!(
-    AdmonitionRef<'doc>,
-    crate::Admonition<'doc>,
-    "An admonition."
-);
+container_ref!(AdmonitionRef, Admonition, blocks, "An admonition.");
 node_ref!(
     DiscreteHeadingRef<'doc>,
     crate::DiscreteHeading<'doc>,
@@ -714,7 +710,7 @@ impl<'doc> SectionRef<'doc> {
 impl<'doc> ParagraphRef<'doc> {
     fn new(node: &'doc Paragraph<'doc>) -> Self {
         Self {
-            node: ParagraphSource::Stored(node),
+            node: ParagraphSource::Stored(node, None),
         }
     }
 
@@ -722,7 +718,7 @@ impl<'doc> ParagraphRef<'doc> {
     #[must_use]
     pub fn location(self) -> LocationRef<'doc> {
         match self.node {
-            ParagraphSource::Stored(p) => LocationRef::new(&p.location),
+            ParagraphSource::Stored(p, _) => LocationRef::new(&p.location),
             ParagraphSource::Cell(p) => LocationRef::new(p.location),
             ParagraphSource::PackedCell(store, span, _)
             | ParagraphSource::Short(store, span, _)
@@ -734,7 +730,7 @@ impl<'doc> ParagraphRef<'doc> {
     #[must_use]
     pub fn metadata(self) -> BlockMetadataRef<'doc> {
         BlockMetadataRef::new(match self.node {
-            ParagraphSource::Stored(p) => AttributesRef::block(&p.metadata, &p.title),
+            ParagraphSource::Stored(p, _) => AttributesRef::block(&p.metadata, &p.title),
             // Bare paragraphs still accept a fallback caption. A missing
             // metadata owner would make them behave like line comments.
             ParagraphSource::Cell(_)
@@ -748,7 +744,11 @@ impl<'doc> ParagraphRef<'doc> {
 
     fn model(self) -> Paragraph<'doc> {
         match self.node {
-            ParagraphSource::Stored(p) => p.clone(),
+            ParagraphSource::Stored(p, None) => p.clone(),
+            ParagraphSource::Stored(p, Some(_)) => Paragraph {
+                content: self.content().as_inlines().into_owned().into(),
+                ..p.clone()
+            },
             ParagraphSource::Cell(_)
             | ParagraphSource::PackedCell(..)
             | ParagraphSource::Short(..)
@@ -775,7 +775,8 @@ impl<'doc> ParagraphRef<'doc> {
     #[inline]
     pub fn content(self) -> ContentRef<'doc> {
         match self.node {
-            ParagraphSource::Stored(p) => ContentRef::from(&p.content),
+            ParagraphSource::Stored(p, None) => ContentRef::from(&p.content),
+            ParagraphSource::Stored(_, Some(body)) => ContentRef::packed(body.store, body.rows),
             ParagraphSource::Cell(p) => ContentRef::new(p.inlines),
             ParagraphSource::Short(store, span, tokens) => {
                 ContentRef::short(Tokens::new(store, span, tokens))
@@ -791,7 +792,7 @@ impl<'doc> ParagraphRef<'doc> {
     #[must_use]
     pub fn source_text(self) -> Option<&'doc str> {
         match self.node {
-            ParagraphSource::Stored(p) => p.source_text(),
+            ParagraphSource::Stored(p, _) => p.source_text(),
             ParagraphSource::Cell(_) | ParagraphSource::PackedCell(..) => None,
             ParagraphSource::Short(store, span, _) | ParagraphSource::Packed(store, span, _) => {
                 Some(store.text(span))
@@ -880,14 +881,18 @@ impl serde::Serialize for StoredBlock<'_> {
                     TextBlock::Comment(node) => node.serialize_body(serializer, &content),
                 }
             }
-            BlockRow::Delimited { block, body } => {
+            BlockRow::WithBody { block, body } => {
                 let header = store.block(block);
                 let children = PackedBlocks { store, rows: body };
                 #[expect(
                     clippy::wildcard_enum_match_arm,
-                    reason = "only delimited bodies use these rows, other blocks serialize directly"
+                    reason = "only blocks with detached bodies use these rows"
                 )]
                 match header {
+                    Block::Admonition(node) => node.serialize_body(serializer, Some(&children)),
+                    Block::Paragraph(node) => {
+                        node.serialize_content(serializer, &ContentRef::packed(store, body))
+                    }
                     Block::DelimitedExample(node) => node.serialize_body(serializer, &children),
                     Block::DelimitedOpen(node) => node.serialize_body(serializer, &children),
                     Block::DelimitedSidebar(node) => node.serialize_body(serializer, &children),
@@ -963,7 +968,10 @@ impl<'doc> BlockRef<'doc> {
             Block::TableOfContents(node) => {
                 BlockKind::TableOfContents(TableOfContentsRef::new(node))
             }
-            Block::Admonition(node) => BlockKind::Admonition(AdmonitionRef::new(node)),
+            Block::Admonition(node) => BlockKind::Admonition(AdmonitionRef {
+                packed,
+                ..AdmonitionRef::new(node)
+            }),
             Block::DiscreteHeading(node) => {
                 BlockKind::DiscreteHeading(DiscreteHeadingRef::new(node))
             }
@@ -980,7 +988,9 @@ impl<'doc> BlockRef<'doc> {
             }
             Block::Extension(node) => BlockKind::Extension(ExtensionRef::new(node)),
             Block::Section(node) => BlockKind::Section(SectionRef::new(node)),
-            Block::Paragraph(node) => BlockKind::Paragraph(ParagraphRef::new(node)),
+            Block::Paragraph(node) => BlockKind::Paragraph(ParagraphRef {
+                node: ParagraphSource::Stored(node, packed),
+            }),
             Block::Image(node) => BlockKind::Image(ImageRef::new(node)),
             Block::Audio(node) => BlockKind::Audio(AudioRef::new(node)),
             Block::Video(node) => BlockKind::Video(VideoRef::new(node)),
@@ -1113,7 +1123,13 @@ impl<'doc> From<BlockRef<'doc>> for Block<'doc> {
 
         match block.kind() {
             BlockKind::TableOfContents(node) => Self::TableOfContents(node.node.clone()),
-            BlockKind::Admonition(node) => Self::Admonition(node.node.clone()),
+            BlockKind::Admonition(node) => {
+                let mut model = node.node.clone();
+                if node.packed.is_some() {
+                    model.blocks = node.blocks().map(Self::from).collect();
+                }
+                Self::Admonition(model)
+            }
             BlockKind::DiscreteHeading(node) => Self::DiscreteHeading(Box::new(node.node.clone())),
             BlockKind::DocumentAttribute(node) => Self::DocumentAttribute(node.node.clone()),
             BlockKind::ThematicBreak(node) => Self::ThematicBreak(node.node.clone()),

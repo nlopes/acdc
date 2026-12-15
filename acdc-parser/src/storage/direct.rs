@@ -457,17 +457,30 @@ impl<'a> Builder<'a> {
                     self.text_blocks += 1;
                     self.current
                         .rows
-                        .push(BlockRow::Delimited { block: 0, body });
+                        .push(BlockRow::WithBody { block: 0, body });
                     self.current.pending.push(block);
                     return;
                 }
             } else if matches!(
                 block,
-                Block::DelimitedTable(_) | Block::UnorderedList(_) | Block::OrderedList(_)
-            ) || matches!(block, crate::model::compound_block!(_))
+                Block::DelimitedTable(_)
+                    | Block::UnorderedList(_)
+                    | Block::OrderedList(_)
+                    | Block::Admonition(_)
+            ) || matches!(&block, Block::Paragraph(p) if p.content.len() > 1)
+                || matches!(block, crate::model::compound_block!(_))
             {
                 self.prepare_spans();
                 self.has_candidates = true;
+            }
+            if let Block::Admonition(note) = &mut block
+                && let Some(body) = self.packed.take_simple_body(&mut note.blocks)
+            {
+                self.current
+                    .rows
+                    .push(BlockRow::WithBody { block: 0, body });
+                self.current.pending.push(block);
+                return;
             }
             if let Block::DelimitedTable(table) = &mut block
                 && let Some(grid) = self
@@ -960,9 +973,32 @@ impl<'a> Packed<'a> {
         Some(Rows { start, len: 1 })
     }
 
+    // A single resolved paragraph has no references to register. Leave
+    // potential block-macro warnings and source remapping to the full walks.
+    fn take_simple_body(&mut self, blocks: &mut Vec<Block<'a>>) -> Option<Rows> {
+        let [Block::Paragraph(p)] = blocks.as_mut_slice() else {
+            return None;
+        };
+        if self.lines.origins.is_some() || p.source_text?.contains("::") {
+            return None;
+        }
+        let span = self.paragraph_span(p)?;
+        resolved_end(index(self.inlines.len()), p.content.inlines())?;
+        let start = u32::try_from(self.blocks.len()).ok()?;
+        start.checked_add(1)?;
+        let body = self.push_inlines(mem::take(&mut p.content).into_inlines());
+        *blocks = Vec::new();
+        self.blocks.push(BlockRow::Paragraph {
+            span,
+            body,
+            pending: false,
+        });
+        Some(Rows { start, len: 1 })
+    }
+
     // Titles, attributes and source text stay with the header. When the
     // line index is absent, push_inlines keeps each node's exact location.
-    fn delimited_body(&mut self, block: &mut Block<'a>) -> Option<Rows> {
+    fn take_body(&mut self, block: &mut Block<'a>) -> Option<Rows> {
         if let crate::model::inline_body_block!(node) = block {
             if let Some(body) = self.take_verbatim(&mut node.body) {
                 return Some(body);
@@ -972,20 +1008,37 @@ impl<'a> Packed<'a> {
                 return None;
             }
             Some(self.push_inlines(mem::take(&mut node.body).into_inlines()))
-        } else if let crate::model::compound_block!(node) = block {
+        } else if let Block::Paragraph(p) = block {
+            // Keep the authored header and source when only the body can be
+            // indexed, for example on a paragraph with a role or a title.
+            let nodes = p.content.inlines();
+            // One leaf rarely offsets the cost of a new row buffer.
+            if nodes.len() < 2
+                || !nodes.iter().any(|node| self.inline_span(node).is_some())
+                || !self.fits(nodes)
+            {
+                return None;
+            }
+            Some(self.push_inlines(mem::take(&mut p.content).into_inlines()))
+        } else {
+            let children = if let crate::model::compound_block!(node) = block {
+                &mut node.body
+            } else if let Block::Admonition(node) = block {
+                &mut node.blocks
+            } else {
+                return None;
+            };
             let mut counts = Counts {
                 inlines: index(self.inlines.len()),
                 ..Counts::default()
             };
-            counts.blocks(&node.body, self)?;
+            counts.blocks(children, self)?;
             if counts.other_blocks == counts.blocks as usize {
                 return None;
             }
             u32::try_from(self.blocks.len().checked_add(counts.blocks as usize)?).ok()?;
             u32::try_from(self.nested.len().checked_add(counts.nested)?).ok()?;
-            Some(self.push_blocks(mem::take(&mut node.body)))
-        } else {
-            None
+            Some(self.push_blocks(mem::take(children)))
         }
     }
 
@@ -1148,7 +1201,7 @@ impl<'a> Packed<'a> {
         false
     }
 
-    fn push_delimited(&mut self, header: Block<'a>, body: Rows) -> BlockRow {
+    fn push_with_body(&mut self, header: Block<'a>, body: Rows) -> BlockRow {
         #[expect(
             clippy::wildcard_enum_match_arm,
             reason = "compound headers retain their block children"
@@ -1162,7 +1215,7 @@ impl<'a> Packed<'a> {
             other => {
                 let block = index(self.other_blocks.len());
                 self.other_blocks.push(other);
-                return BlockRow::Delimited { block, body };
+                return BlockRow::WithBody { block, body };
             }
         };
         let header = index(self.text_blocks.len());
@@ -1196,8 +1249,8 @@ impl<'a> Packed<'a> {
         } else {
             None
         };
-        if let Some(body) = self.delimited_body(&mut block) {
-            return self.push_delimited(block, body);
+        if let Some(body) = self.take_body(&mut block) {
+            return self.push_with_body(block, body);
         }
         let id = index(self.other_blocks.len());
         self.other_blocks.push(block);
@@ -1259,7 +1312,7 @@ impl<'a> Packed<'a> {
                         BlockRow::Other(id)
                     }
                 }
-                (BlockRow::Delimited { body, .. }, header) => self.push_delimited(header, body),
+                (BlockRow::WithBody { body, .. }, header) => self.push_with_body(header, body),
                 (BlockRow::Table { grid, .. }, table) => {
                     let block = index(self.other_blocks.len());
                     self.other_blocks.push(table);

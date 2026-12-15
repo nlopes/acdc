@@ -319,6 +319,9 @@ fn literal_attribute_inlines<'a>(
 }
 
 fn unique(values: &mut crate::TokenAssignment<'_>) {
+    if values.as_slice().len() < 2 {
+        return;
+    }
     let mut seen = std::collections::HashSet::new();
     values.retain(|value| seen.insert(value.clone()));
 }
@@ -438,6 +441,28 @@ fn merge_attribute_metadata<'input>(
     mut attribute_metadata: BlockMetadata<'input>,
     mode: CompatibilityMode,
 ) {
+    // A single attribute list usually has no prior metadata to merge with.
+    // Move its allocations intact. Keep the normal overlay for positional
+    // holes (their meaning depends on the mode) and prepared metadata.
+    if metadata.is_default()
+        && !attribute_metadata.is_default()
+        && attribute_metadata.retained_positional_attributes.is_none()
+        && attribute_metadata
+            .positional_attributes
+            .iter()
+            .all(|slot| !slot.value.is_empty())
+        && attribute_metadata.source_context.is_none()
+        && attribute_metadata.reftext.is_none()
+        && attribute_metadata.location.is_none()
+    {
+        if mode == CompatibilityMode::Draft {
+            unique(&mut attribute_metadata.roles);
+            unique(&mut attribute_metadata.options);
+        }
+        attribute_metadata.positional_attributes.shrink_to_fit();
+        *metadata = attribute_metadata;
+        return;
+    }
     metadata.overlay_positional_attributes(&attribute_metadata, mode);
     metadata.append_prefix_events(attribute_metadata.take_prefix_events());
     if mode == CompatibilityMode::Asciidoctor
@@ -801,9 +826,13 @@ pub(super) fn route_block_positions<'a>(
 }
 
 fn ensure_positional_slot(metadata: &mut BlockMetadata<'_>, slot: usize) {
-    metadata
-        .positional_attributes
-        .resize(slot, PositionalAttribute::default());
+    // The usual source block supplies just a language. Avoid keeping
+    // three extra slots (each includes a location) for that one value.
+    let slots = &mut metadata.positional_attributes;
+    if slots.is_empty() {
+        slots.reserve_exact(slot);
+    }
+    slots.resize(slot, PositionalAttribute::default());
 }
 
 fn extract_source_attributes<'a>(

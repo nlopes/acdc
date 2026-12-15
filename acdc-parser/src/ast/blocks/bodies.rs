@@ -159,20 +159,22 @@ impl<'doc> AdmonitionRef<'doc> {
     /// The body paragraph of a paragraph-form admonition.
     #[must_use]
     pub fn simple_paragraph(self) -> Option<ParagraphRef<'doc>> {
-        if matches!(
+        if !matches!(
             self.node.form,
             AdmonitionForm::Paragraph | AdmonitionForm::Indented
-        ) && let [Block::Paragraph(paragraph)] = self.node.blocks.as_slice()
-        {
-            Some(ParagraphRef::from(paragraph))
-        } else {
-            None
+        ) {
+            return None;
         }
+        let mut children = self.block_iter();
+        let super::BlockKind::Paragraph(paragraph) = children.next()?.kind() else {
+            return None;
+        };
+        children.is_empty().then_some(paragraph)
     }
 
     /// Direct child blocks in content order.
     pub fn blocks(self) -> impl Iterator<Item = BlockRef<'doc>> + Send + Sync + 'doc {
-        self.node.blocks.iter().map(BlockRef::from)
+        self.block_iter()
     }
 
     /// The admonition's category.

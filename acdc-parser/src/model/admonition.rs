@@ -60,12 +60,12 @@ impl FromStr for AdmonitionVariant {
     type Err = crate::ParseEnumError;
 
     fn from_str(variant: &str) -> Result<Self, Self::Err> {
-        match variant.to_lowercase().as_str() {
-            "note" => Ok(AdmonitionVariant::Note),
-            "tip" => Ok(AdmonitionVariant::Tip),
-            "important" => Ok(AdmonitionVariant::Important),
-            "caution" => Ok(AdmonitionVariant::Caution),
-            "warning" => Ok(AdmonitionVariant::Warning),
+        match variant {
+            s if s.eq_ignore_ascii_case("note") => Ok(AdmonitionVariant::Note),
+            s if s.eq_ignore_ascii_case("tip") => Ok(AdmonitionVariant::Tip),
+            s if s.eq_ignore_ascii_case("important") => Ok(AdmonitionVariant::Important),
+            s if s.eq_ignore_ascii_case("caution") => Ok(AdmonitionVariant::Caution),
+            s if s.eq_ignore_ascii_case("warning") => Ok(AdmonitionVariant::Warning),
             _ => Err(Self::Err::new(format!(
                 "unknown admonition variant: {variant}"
             ))),
@@ -110,10 +110,12 @@ impl<'a> Admonition<'a> {
         };
         let metadata = mem::take(&mut paragraph.metadata);
         let title = mem::take(&mut paragraph.title);
-        paragraph
-            .metadata
-            .substitutions
-            .clone_from(&metadata.substitutions);
+        if metadata.substitutions.is_some() {
+            paragraph
+                .metadata
+                .substitutions
+                .clone_from(&metadata.substitutions);
+        }
         Self {
             metadata,
             title,
@@ -127,6 +129,19 @@ impl Serialize for Admonition<'_> {
     where
         S: Serializer,
     {
+        self.serialize_body(
+            serializer,
+            (!self.blocks.is_empty()).then_some(&self.blocks),
+        )
+    }
+}
+
+impl Admonition<'_> {
+    pub(crate) fn serialize_body<S: Serializer>(
+        &self,
+        serializer: S,
+        blocks: Option<&impl Serialize>,
+    ) -> Result<S::Ok, S::Error> {
         let mut state = serializer.serialize_map(None)?;
         state.serialize_entry("name", "admonition")?;
         state.serialize_entry("type", "block")?;
@@ -146,8 +161,8 @@ impl Serialize for Admonition<'_> {
             state.serialize_entry("title", &self.title)?;
         }
 
-        if !self.blocks.is_empty() {
-            state.serialize_entry("blocks", &self.blocks)?;
+        if let Some(blocks) = blocks {
+            state.serialize_entry("blocks", blocks)?;
         }
         state.serialize_entry("location", &self.location)?;
         state.end()

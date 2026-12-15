@@ -3520,10 +3520,10 @@ peg::parser! {
             }
         }
 
-        rule admonition() -> (String, usize, usize)
+        rule admonition() -> (&'input str, usize, usize)
             = variant:$("NOTE" / "WARNING" / "TIP" / "IMPORTANT" / "CAUTION") ": "
         {
-            (variant.to_string(), span_start, span_end)
+            (variant, span_start, span_end)
         }
 
         // Lookahead rule that warns about anchor ID-like patterns containing whitespace.
