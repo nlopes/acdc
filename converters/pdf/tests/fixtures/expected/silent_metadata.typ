@@ -66,6 +66,7 @@
 #let _acdc_divider = 1.25pt + _acdc_table_color
 #let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
 #let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
+#let _acdc_cell = table.cell.with(stroke: _acdc_border)
 #let _acdc_image_callout(label, body) = pad(left: 0pt, block(width: 100%, inset: (x: 12pt, y: 4pt), grid(columns: (auto, 1fr), column-gutter: 12pt, align: (x, _) => if x == 0 { center + horizon } else { left + top }, label, grid.cell(stroke: (left: 0.75pt + rgb("#e5e7eb")), inset: (left: 12pt), body))))
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")

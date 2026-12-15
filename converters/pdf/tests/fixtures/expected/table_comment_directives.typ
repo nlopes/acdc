@@ -40,6 +40,7 @@
 #let _acdc_divider = 1.25pt + _acdc_table_color
 #let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
 #let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
+#let _acdc_cell = table.cell.with(stroke: _acdc_border)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
@@ -58,25 +59,25 @@
 
 #"T01 Plain table cell."
 
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"//// VISIBLE TABLE INCLUDE ////"
+#table(columns: (1fr), align: (left + top), stroke: none, _acdc_cell[#"//// VISIBLE TABLE INCLUDE ////"
 
 ])
 
 #"T02 Literal table cell."
 
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#raw(block: false, "////\nVISIBLE TABLE INCLUDE\n////")])
+#table(columns: (1fr), align: (left + top), stroke: none, _acdc_cell[#raw(block: false, "////\nVISIBLE TABLE INCLUDE\n////")])
 
 #"T03 AsciiDoc cell comment."
 
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"A03 Visible cell content."
+#table(columns: (1fr), align: (left + top), stroke: none, _acdc_cell[#"A03 Visible cell content."
 
 ])
 
 #"T04 Mixed cell styles."
 
-#table(columns: (1fr, 1fr, 1fr), align: (left + top, left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"M04 Plain cell. //// VISIBLE TABLE INCLUDE ////"
+#table(columns: (1fr, 1fr, 1fr), align: (left + top, left + top, left + top), stroke: none, _acdc_cell[#"M04 Plain cell. //// VISIBLE TABLE INCLUDE ////"
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#raw(block: false, "M04 Literal cell.\n////\nVISIBLE TABLE INCLUDE\n////")], table.cell(x: 2, y: 0, stroke: _acdc_border)[#"M04 AsciiDoc cell."
+], _acdc_cell[#raw(block: false, "M04 Literal cell.\n////\nVISIBLE TABLE INCLUDE\n////")], _acdc_cell[#"M04 AsciiDoc cell."
 
 #"M04 Visible content."
 
@@ -84,7 +85,7 @@
 
 #"T05 Nested table."
 
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#raw(block: false, "////\nVISIBLE TABLE INCLUDE\n////")])
+#table(columns: (1fr), align: (left + top), stroke: none, _acdc_cell[#table(columns: (1fr), align: (left + top), stroke: none, _acdc_cell[#raw(block: false, "////\nVISIBLE TABLE INCLUDE\n////")])
 
 #"N05 Visible outer cell content."
 
@@ -100,17 +101,17 @@
 
 #"T09 Included literal cell."
 
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#raw(block: false, "////\nVISIBLE TABLE INCLUDE\n////")])
+#table(columns: (1fr), align: (left + top), stroke: none, _acdc_cell[#raw(block: false, "////\nVISIBLE TABLE INCLUDE\n////")])
 
 #"T10 Included plain cell with selected lines."
 
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"//// VISIBLE TABLE INCLUDE ////"
+#table(columns: (1fr), align: (left + top), stroke: none, _acdc_cell[#"//// VISIBLE TABLE INCLUDE ////"
 
 ])
 
 #"T11 Included AsciiDoc cell comment."
 
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"A11 Visible after the included comment."
+#table(columns: (1fr), align: (left + top), stroke: none, _acdc_cell[#"A11 Visible after the included comment."
 
 ])
 
@@ -120,6 +121,6 @@
 
 #"T13 Table fences across source files."
 
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#raw(block: false, "////\nVISIBLE TABLE INCLUDE\n////")])
+#table(columns: (1fr), align: (left + top), stroke: none, _acdc_cell[#raw(block: false, "////\nVISIBLE TABLE INCLUDE\n////")])
 
 #"T13 Visible after the included table fences."

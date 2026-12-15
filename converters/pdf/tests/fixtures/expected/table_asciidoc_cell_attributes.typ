@@ -35,6 +35,7 @@
 #let _acdc_divider = 1.25pt + _acdc_table_color
 #let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
 #let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
+#let _acdc_cell = table.cell.with(stroke: _acdc_border)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
@@ -45,7 +46,7 @@
 ]
 #v(1em)
 
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Cell sees local and inherited."
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, _acdc_cell[#"Cell sees local and inherited."
 
 #heading(level: 1, outlined: false, bookmarked: false)[#"Before enabling numbers"] <id-5f6265666f72655f656e61626c696e675f6e756d62657273>
 
@@ -59,7 +60,7 @@
 
 #"Child text."
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"Sibling sees {cell-local} and inherited."
+], _acdc_cell[#"Sibling sees {cell-local} and inherited."
 
 ])
 

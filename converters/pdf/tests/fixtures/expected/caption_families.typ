@@ -59,6 +59,7 @@
 #let _acdc_divider = 1.25pt + _acdc_table_color
 #let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
 #let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
+#let _acdc_cell = table.cell.with(stroke: _acdc_border)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
@@ -103,9 +104,9 @@
 #imagecaption[#"Figure 2. "#"image after"]
 ]
 
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"A"
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, _acdc_cell[#"A"
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"B"
+], _acdc_cell[#"B"
 
 ])
 
@@ -115,45 +116,45 @@
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 1. "#"table default"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"A"
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, _acdc_cell[#"A"
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"B"
+], _acdc_cell[#"B"
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#strong[#"Table π"]#" "#emph[#"prefix"]#" "#link("https://example.org/table?a=1&b=2")[#"Link"]#" & <tag> #[x] \\\\ "#"table custom"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"A"
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, _acdc_cell[#"A"
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"B"
+], _acdc_cell[#"B"
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"*Literal* & <tag> #[x] "#"table literal"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"A"
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, _acdc_cell[#"A"
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"B"
+], _acdc_cell[#"B"
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"table empty"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"A"
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, _acdc_cell[#"A"
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"B"
+], _acdc_cell[#"B"
 
 ])
 
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"table disabled"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"A"
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, _acdc_cell[#"A"
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"B"
+], _acdc_cell[#"B"
 
 ])
 
@@ -163,9 +164,9 @@
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 2. "#"table after"]
 ]
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"A"
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, _acdc_cell[#"A"
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"B"
+], _acdc_cell[#"B"
 
 ])
 

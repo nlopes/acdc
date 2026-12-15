@@ -42,6 +42,7 @@
 #let _acdc_divider = 1.25pt + _acdc_table_color
 #let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
 #let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
+#let _acdc_cell = table.cell.with(stroke: _acdc_border)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
@@ -115,7 +116,7 @@
 #show: body => block(width: 100%, body + parbreak())
 #heading(level: 1)[#"1. "#"Nested block content"] <id-5f6e65737465645f626c6f636b5f636f6e74656e74>
 
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"First paragraph with "#strong[#"bold"]#", "#emph[#"italic"]#", "#link("https://example.com")[#"a link"]#", and inherited."
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, _acdc_cell[#"First paragraph with "#strong[#"bold"]#", "#emph[#"italic"]#", "#link("https://example.com")[#"a link"]#", and inherited."
 
 #"Second paragraph."
 
@@ -129,9 +130,9 @@
 
 #raw(block: true, "fn main() {}")
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"Plain neighbour"
+], _acdc_cell[#"Plain neighbour"
 
-], table.cell(x: 0, y: 1, stroke: _acdc_border)[#[
+], _acdc_cell[#[
 #set enum(numbering: (..numbers) => text(fill: rgb("#9ca3af"), numbering("1.", ..numbers.pos())))
   + #"Ordered item one"
   + #block(width: 100%)[#"Ordered item two"
@@ -144,42 +145,42 @@
   ]
 ]
 
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Nested A"
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, _acdc_cell[#"Nested A"
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"Nested B"
+], _acdc_cell[#"Nested B"
 
 ])
 
-], table.cell(x: 1, y: 1, stroke: _acdc_border)[#"Second plain neighbour"
+], _acdc_cell[#"Second plain neighbour"
 
 ])
 
 #heading(level: 1)[#"2. "#"Cell and column overrides"] <id-5f63656c6c5f616e645f636f6c756d6e5f6f7665727269646573>
 
-#table(columns: (1fr, 1fr, 1fr), align: (left + top, left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Column-level AsciiDoc paragraph."
+#table(columns: (1fr, 1fr, 1fr), align: (left + top, left + top, left + top), stroke: none, _acdc_cell[#"Column-level AsciiDoc paragraph."
 
   - #"Nested item"
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"Cell-level AsciiDoc paragraph."
+], _acdc_cell[#"Cell-level AsciiDoc paragraph."
 
 #callout("tip")[
 #"Nested tip."
 
 ]
 
-], table.cell(x: 2, y: 0, stroke: _acdc_border)[#"Cell-level AsciiDoc overrides literal."
+], _acdc_cell[#"Cell-level AsciiDoc overrides literal."
 
   - #"Another nested item"
 
-], table.cell(x: 0, y: 1, stroke: _acdc_border)[#"Default overrides AsciiDoc."
+], _acdc_cell[#"Default overrides AsciiDoc."
 
-], table.cell(x: 1, y: 1, stroke: _acdc_border)[#"Default remains simple."
+], _acdc_cell[#"Default remains simple."
 
-], table.cell(x: 2, y: 1, stroke: _acdc_border)[#raw(block: false, "Literal overrides AsciiDoc: *bold* {outer-value}")], table.cell(x: 0, y: 2, stroke: _acdc_border)[#raw(block: false, "Literal overrides AsciiDoc: *bold* {outer-value}")], table.cell(x: 1, y: 2, stroke: _acdc_border)[#"AsciiDoc overrides default."
+], _acdc_cell[#raw(block: false, "Literal overrides AsciiDoc: *bold* {outer-value}")], _acdc_cell[#raw(block: false, "Literal overrides AsciiDoc: *bold* {outer-value}")], _acdc_cell[#"AsciiDoc overrides default."
 
 #raw(block: true, "literal block")
 
-], table.cell(x: 2, y: 2, stroke: _acdc_border)[#"Default overrides literal."
+], _acdc_cell[#"Default overrides literal."
 
 ])
 
@@ -216,7 +217,7 @@
 
 #heading(level: 1)[#"4. "#"Nested headings and references"] <id-5f6e65737465645f68656164696e67735f616e645f7265666572656e636573>
 
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Cell sees inherited."
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, _acdc_cell[#"Cell sees inherited."
 
 #heading(level: 1, outlined: false, bookmarked: false)[#"1. "#"Same-level cell heading"] <id-63656c6c2d68656164696e67>
 
@@ -226,7 +227,7 @@
 
 #"Cell child text."
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"Sibling sees inherited."
+], _acdc_cell[#"Sibling sees inherited."
 
 ])
 

@@ -42,6 +42,7 @@
 #let _acdc_divider = 1.25pt + _acdc_table_color
 #let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
 #let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
+#let _acdc_cell = table.cell.with(stroke: _acdc_border)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
@@ -75,8 +76,8 @@
 
 #heading(level: 1)[#"G08 "#"`title`"] <id-5f6730385f7469746c65>
 
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"G09 "#"`cell`"#" ⇒"
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, _acdc_cell[#"G09 "#"`cell`"#" ⇒"
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"G10 中 日 한"
+], _acdc_cell[#"G10 中 日 한"
 
 ])

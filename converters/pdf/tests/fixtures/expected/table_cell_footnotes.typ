@@ -29,6 +29,7 @@
 #let _acdc_divider = 1.25pt + _acdc_table_color
 #let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
 #let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
+#let _acdc_cell = table.cell.with(stroke: _acdc_border)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
@@ -40,23 +41,23 @@
 
 #"Outer "#counter(footnote).update(0)#footnote[#"Outernote."]<id-666f6f746e6f74653a73616d65>#" and "#footnote(<id-666f6f746e6f74653a73616d65>)#"."
 
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"First "#counter(footnote).update(1)#footnote[#"Firstnote."]<id-666f6f746e6f74653a616364632d63656c6c2d666f6f746e6f74652d32>#" and "#footnote(<id-666f6f746e6f74653a616364632d63656c6c2d666f6f746e6f74652d32>)#"."
+#table(columns: (1fr), align: (left + top), stroke: none, _acdc_cell[#"First "#counter(footnote).update(1)#footnote[#"Firstnote."]<id-666f6f746e6f74653a616364632d63656c6c2d666f6f746e6f74652d32>#" and "#footnote(<id-666f6f746e6f74653a616364632d63656c6c2d666f6f746e6f74652d32>)#"."
 
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Nested "#counter(footnote).update(2)#footnote[#"Nestednote."]<id-666f6f746e6f74653a616364632d63656c6c2d666f6f746e6f74652d33>#" and "#footnote(<id-666f6f746e6f74653a616364632d63656c6c2d666f6f746e6f74652d33>)#"."
+#table(columns: (1fr), align: (left + top), stroke: none, _acdc_cell[#"Nested "#counter(footnote).update(2)#footnote[#"Nestednote."]<id-666f6f746e6f74653a616364632d63656c6c2d666f6f746e6f74652d33>#" and "#footnote(<id-666f6f746e6f74653a616364632d63656c6c2d666f6f746e6f74652d33>)#"."
 
 ])
 
 #"Parent again "#footnote(<id-666f6f746e6f74653a616364632d63656c6c2d666f6f746e6f74652d32>)#"."
 
-], table.cell(x: 0, y: 1, stroke: _acdc_border)[#"Second "#counter(footnote).update(3)#footnote[#"Secondnote."]<id-666f6f746e6f74653a616364632d63656c6c2d666f6f746e6f74652d34>#" and "#footnote(<id-666f6f746e6f74653a616364632d63656c6c2d666f6f746e6f74652d34>)#"."
+], _acdc_cell[#"Second "#counter(footnote).update(3)#footnote[#"Secondnote."]<id-666f6f746e6f74653a616364632d63656c6c2d666f6f746e6f74652d34>#" and "#footnote(<id-666f6f746e6f74653a616364632d63656c6c2d666f6f746e6f74652d34>)#"."
 
 ])
 
 #"Outer again "#footnote(<id-666f6f746e6f74653a73616d65>)#" and "#counter(footnote).update(4)#footnote[#"Afternote."]<id-666f6f746e6f74653a6166746572>#"."
 
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Normal "#footnote(<id-666f6f746e6f74653a73616d65>)
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, _acdc_cell[#"Normal "#footnote(<id-666f6f746e6f74653a73616d65>)
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"Normal "#counter(footnote).update(5)#footnote[#"Normalnote."]<id-666f6f746e6f74653a6e6f726d616c>
+], _acdc_cell[#"Normal "#counter(footnote).update(5)#footnote[#"Normalnote."]<id-666f6f746e6f74653a6e6f726d616c>
 
 ])
 

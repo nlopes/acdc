@@ -41,6 +41,7 @@
 #let _acdc_divider = 1.25pt + _acdc_table_color
 #let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
 #let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
+#let _acdc_cell = table.cell.with(stroke: _acdc_border)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
@@ -56,25 +57,25 @@
 
 #heading(level: 1)[#"Synopsis"] <id-5f73796e6f70736973>
 
-#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"I01 Hello World: "#strong[#"bold"]#", "#emph[#"italic"]#", "#raw("code")#". //// I01 "#link("https://example.org/table")[#"Visit"]#". ////"
+#table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, _acdc_cell[#"I01 Hello World: "#strong[#"bold"]#", "#emph[#"italic"]#", "#raw("code")#". //// I01 "#link("https://example.org/table")[#"Visit"]#". ////"
 
 #"I01 Second paragraph with "#counter(footnote).update(0)#footnote[#"Plain cell note."]#"."
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#"A02 Before."
+], _acdc_cell[#"A02 Before."
 
 #"A02 Second paragraph."
 
-], table.cell(x: 0, y: 1, stroke: _acdc_border)[#"[role=example] I03 Visible metadata-looking text. :value: cell I03 value=outer."
+], _acdc_cell[#"[role=example] I03 Visible metadata-looking text. :value: cell I03 value=outer."
 
-], table.cell(x: 1, y: 1, stroke: _acdc_border)[#"A04 Paragraph with "#link("https://example.org/nested")[#"Nested"]#"."
+], _acdc_cell[#"A04 Paragraph with "#link("https://example.org/nested")[#"Nested"]#"."
 
 #"A04 Second paragraph."
 
-], table.cell(x: 0, y: 2, stroke: _acdc_border)[#"I05 Before. "#metadata(none)<id-706c61696e2d63656c6c2d746172676574>#" I05 Target and "#metadata(none)<__indexterm-1>#"Plain cell term"#"."
+], _acdc_cell[#"I05 Before. "#metadata(none)<id-706c61696e2d63656c6c2d746172676574>#" I05 Target and "#metadata(none)<__indexterm-1>#"Plain cell term"#"."
 
 #"I05 After."
 
-], table.cell(x: 1, y: 2, stroke: _acdc_border)[#"A06 Before."
+], _acdc_cell[#"A06 Before."
 
   - #"A06 List item."
   - #"A06 Other item."

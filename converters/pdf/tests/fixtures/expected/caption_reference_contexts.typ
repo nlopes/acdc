@@ -66,6 +66,7 @@
 #let _acdc_divider = 1.25pt + _acdc_table_color
 #let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
 #let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
+#let _acdc_cell = table.cell.with(stroke: _acdc_border)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
@@ -102,7 +103,7 @@
 
 #heading(level: 1)[#"Table-cell context"] <id-5f7461626c655f63656c6c5f636f6e74657874>
 
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Cell refers forward to "#link(<id-63656c6c2d6578616d706c65>)[#"Example 2"#", “"#"Cell example"#"”"]#"."
+#table(columns: (1fr), align: (left + top), stroke: none, _acdc_cell[#"Cell refers forward to "#link(<id-63656c6c2d6578616d706c65>)[#"Example 2"#", “"#"Cell example"#"”"]#"."
 
 #metadata(none) <id-63656c6c2d6578616d706c65>
 #blocktitle[#"Example 2. "#"Cell example"]
@@ -129,7 +130,7 @@
 #block(sticky: true, above: 0pt, below: 0pt)[
 #blocktitle[#"Table 1. "#"Page table"]
 ]
-#table(columns: (1fr), align: (left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Page target"
+#table(columns: (1fr), align: (left + top), stroke: none, _acdc_cell[#"Page target"
 
 ])
 

@@ -74,6 +74,7 @@
 #let _acdc_divider = 1.25pt + _acdc_table_color
 #let _acdc_header_border = (rest: _acdc_border, bottom: _acdc_divider)
 #let _acdc_after_header = (rest: _acdc_border, top: _acdc_divider)
+#let _acdc_cell = table.cell.with(stroke: _acdc_border)
 #let _acdc_arabic_page_start = none
 #set page(numbering: "i")
 #set page(numbering: "1")
@@ -179,129 +180,129 @@
 
 ], table.cell(x: 1, y: 1, stroke: _acdc_after_header)[#"Representative table entry 01"
 
-], table.cell(x: 0, y: 2, stroke: _acdc_border)[#"02"
+], _acdc_cell[#"02"
 
-], table.cell(x: 1, y: 2, stroke: _acdc_border)[#"Representative table entry 02"
+], _acdc_cell[#"Representative table entry 02"
 
-], table.cell(x: 0, y: 3, stroke: _acdc_border)[#"03"
+], _acdc_cell[#"03"
 
-], table.cell(x: 1, y: 3, stroke: _acdc_border)[#"Representative table entry 03"
+], _acdc_cell[#"Representative table entry 03"
 
-], table.cell(x: 0, y: 4, stroke: _acdc_border)[#"04"
+], _acdc_cell[#"04"
 
-], table.cell(x: 1, y: 4, stroke: _acdc_border)[#"Representative table entry 04"
+], _acdc_cell[#"Representative table entry 04"
 
-], table.cell(x: 0, y: 5, stroke: _acdc_border)[#"05"
+], _acdc_cell[#"05"
 
-], table.cell(x: 1, y: 5, stroke: _acdc_border)[#"Representative table entry 05"
+], _acdc_cell[#"Representative table entry 05"
 
-], table.cell(x: 0, y: 6, stroke: _acdc_border)[#"06"
+], _acdc_cell[#"06"
 
-], table.cell(x: 1, y: 6, stroke: _acdc_border)[#"Representative table entry 06"
+], _acdc_cell[#"Representative table entry 06"
 
-], table.cell(x: 0, y: 7, stroke: _acdc_border)[#"07"
+], _acdc_cell[#"07"
 
-], table.cell(x: 1, y: 7, stroke: _acdc_border)[#"Representative table entry 07"
+], _acdc_cell[#"Representative table entry 07"
 
-], table.cell(x: 0, y: 8, stroke: _acdc_border)[#"08"
+], _acdc_cell[#"08"
 
-], table.cell(x: 1, y: 8, stroke: _acdc_border)[#"Representative table entry 08"
+], _acdc_cell[#"Representative table entry 08"
 
-], table.cell(x: 0, y: 9, stroke: _acdc_border)[#"09"
+], _acdc_cell[#"09"
 
-], table.cell(x: 1, y: 9, stroke: _acdc_border)[#"Representative table entry 09"
+], _acdc_cell[#"Representative table entry 09"
 
-], table.cell(x: 0, y: 10, stroke: _acdc_border)[#"10"
+], _acdc_cell[#"10"
 
-], table.cell(x: 1, y: 10, stroke: _acdc_border)[#"Representative table entry 10"
+], _acdc_cell[#"Representative table entry 10"
 
-], table.cell(x: 0, y: 11, stroke: _acdc_border)[#"11"
+], _acdc_cell[#"11"
 
-], table.cell(x: 1, y: 11, stroke: _acdc_border)[#"Representative table entry 11"
+], _acdc_cell[#"Representative table entry 11"
 
-], table.cell(x: 0, y: 12, stroke: _acdc_border)[#"12"
+], _acdc_cell[#"12"
 
-], table.cell(x: 1, y: 12, stroke: _acdc_border)[#"Representative table entry 12"
+], _acdc_cell[#"Representative table entry 12"
 
-], table.cell(x: 0, y: 13, stroke: _acdc_border)[#"13"
+], _acdc_cell[#"13"
 
-], table.cell(x: 1, y: 13, stroke: _acdc_border)[#"Representative table entry 13"
+], _acdc_cell[#"Representative table entry 13"
 
-], table.cell(x: 0, y: 14, stroke: _acdc_border)[#"14"
+], _acdc_cell[#"14"
 
-], table.cell(x: 1, y: 14, stroke: _acdc_border)[#"Representative table entry 14"
+], _acdc_cell[#"Representative table entry 14"
 
-], table.cell(x: 0, y: 15, stroke: _acdc_border)[#"15"
+], _acdc_cell[#"15"
 
-], table.cell(x: 1, y: 15, stroke: _acdc_border)[#"Representative table entry 15"
+], _acdc_cell[#"Representative table entry 15"
 
-], table.cell(x: 0, y: 16, stroke: _acdc_border)[#"16"
+], _acdc_cell[#"16"
 
-], table.cell(x: 1, y: 16, stroke: _acdc_border)[#"Representative table entry 16"
+], _acdc_cell[#"Representative table entry 16"
 
-], table.cell(x: 0, y: 17, stroke: _acdc_border)[#"17"
+], _acdc_cell[#"17"
 
-], table.cell(x: 1, y: 17, stroke: _acdc_border)[#"Representative table entry 17"
+], _acdc_cell[#"Representative table entry 17"
 
-], table.cell(x: 0, y: 18, stroke: _acdc_border)[#"18"
+], _acdc_cell[#"18"
 
-], table.cell(x: 1, y: 18, stroke: _acdc_border)[#"Representative table entry 18"
+], _acdc_cell[#"Representative table entry 18"
 
-], table.cell(x: 0, y: 19, stroke: _acdc_border)[#"19"
+], _acdc_cell[#"19"
 
-], table.cell(x: 1, y: 19, stroke: _acdc_border)[#"Representative table entry 19"
+], _acdc_cell[#"Representative table entry 19"
 
-], table.cell(x: 0, y: 20, stroke: _acdc_border)[#"20"
+], _acdc_cell[#"20"
 
-], table.cell(x: 1, y: 20, stroke: _acdc_border)[#"Representative table entry 20"
+], _acdc_cell[#"Representative table entry 20"
 
-], table.cell(x: 0, y: 21, stroke: _acdc_border)[#"21"
+], _acdc_cell[#"21"
 
-], table.cell(x: 1, y: 21, stroke: _acdc_border)[#"Representative table entry 21"
+], _acdc_cell[#"Representative table entry 21"
 
-], table.cell(x: 0, y: 22, stroke: _acdc_border)[#"22"
+], _acdc_cell[#"22"
 
-], table.cell(x: 1, y: 22, stroke: _acdc_border)[#"Representative table entry 22"
+], _acdc_cell[#"Representative table entry 22"
 
-], table.cell(x: 0, y: 23, stroke: _acdc_border)[#"23"
+], _acdc_cell[#"23"
 
-], table.cell(x: 1, y: 23, stroke: _acdc_border)[#"Representative table entry 23"
+], _acdc_cell[#"Representative table entry 23"
 
-], table.cell(x: 0, y: 24, stroke: _acdc_border)[#"24"
+], _acdc_cell[#"24"
 
-], table.cell(x: 1, y: 24, stroke: _acdc_border)[#"Representative table entry 24"
+], _acdc_cell[#"Representative table entry 24"
 
-], table.cell(x: 0, y: 25, stroke: _acdc_border)[#"25"
+], _acdc_cell[#"25"
 
-], table.cell(x: 1, y: 25, stroke: _acdc_border)[#"Representative table entry 25"
+], _acdc_cell[#"Representative table entry 25"
 
-], table.cell(x: 0, y: 26, stroke: _acdc_border)[#"26"
+], _acdc_cell[#"26"
 
-], table.cell(x: 1, y: 26, stroke: _acdc_border)[#"Representative table entry 26"
+], _acdc_cell[#"Representative table entry 26"
 
-], table.cell(x: 0, y: 27, stroke: _acdc_border)[#"27"
+], _acdc_cell[#"27"
 
-], table.cell(x: 1, y: 27, stroke: _acdc_border)[#"Representative table entry 27"
+], _acdc_cell[#"Representative table entry 27"
 
-], table.cell(x: 0, y: 28, stroke: _acdc_border)[#"28"
+], _acdc_cell[#"28"
 
-], table.cell(x: 1, y: 28, stroke: _acdc_border)[#"Representative table entry 28"
+], _acdc_cell[#"Representative table entry 28"
 
-], table.cell(x: 0, y: 29, stroke: _acdc_border)[#"29"
+], _acdc_cell[#"29"
 
-], table.cell(x: 1, y: 29, stroke: _acdc_border)[#"Representative table entry 29"
+], _acdc_cell[#"Representative table entry 29"
 
-], table.cell(x: 0, y: 30, stroke: _acdc_border)[#"30"
+], _acdc_cell[#"30"
 
-], table.cell(x: 1, y: 30, stroke: _acdc_border)[#"Representative table entry 30"
+], _acdc_cell[#"Representative table entry 30"
 
-], table.cell(x: 0, y: 31, stroke: _acdc_border)[#"31"
+], _acdc_cell[#"31"
 
-], table.cell(x: 1, y: 31, stroke: _acdc_border)[#"Representative table entry 31"
+], _acdc_cell[#"Representative table entry 31"
 
-], table.cell(x: 0, y: 32, stroke: _acdc_border)[#"32"
+], _acdc_cell[#"32"
 
-], table.cell(x: 1, y: 32, stroke: _acdc_border)[#"Representative table entry 32"
+], _acdc_cell[#"Representative table entry 32"
 
 ], table.footer(repeat: false, table.cell(x: 0, y: 33, stroke: _acdc_border, fill: rgb("#f0f0f0"))[#"Total"
 
