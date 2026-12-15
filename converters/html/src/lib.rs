@@ -1066,18 +1066,21 @@ fn write_id<W: Write + ?Sized>(writer: &mut W, id: Option<&str>) -> Result<(), s
 }
 
 /// Build an escaped HTML class value.
-fn build_class(base: &str, roles: impl IntoIterator<Item = impl AsRef<str>>) -> String {
-    let mut class = base.to_owned();
-    let mut separator = if base.is_empty() { "" } else { " " };
+fn build_class<'a>(
+    base: impl Into<Cow<'a, str>>,
+    roles: impl IntoIterator<Item = impl AsRef<str>>,
+) -> Cow<'a, str> {
+    let mut class = base.into();
+    let mut separator = if class.is_empty() { "" } else { " " };
     for role in roles {
-        class.push_str(separator);
-        class.push_str(role.as_ref());
+        let value = class.to_mut();
+        value.push_str(separator);
+        value.push_str(role.as_ref());
         separator = " ";
     }
-    if class.contains(['&', '<', '>', '"']) {
-        inlines::escape_attribute_preserving_references(&class)
-    } else {
-        class
+    match inlines::escape_attribute_preserving_references(&class) {
+        Cow::Borrowed(_) => class,
+        Cow::Owned(escaped) => Cow::Owned(escaped),
     }
 }
 
@@ -1259,9 +1262,7 @@ fn render_pre_code<'a, W: std::io::Write>(
     let (language, quoted_language) = if let Some(label) = explicit_language {
         (
             Some(label),
-            Some(Cow::Owned(inlines::escape_attribute_preserving_references(
-                label,
-            ))),
+            Some(inlines::escape_attribute_preserving_references(label)),
         )
     } else if matches!(
         attributes.and_then(|attributes| attributes.get("style")),

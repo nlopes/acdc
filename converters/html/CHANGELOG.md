@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- HTML and semantic HTML render source listings with fewer temporary allocations.
+
 - HTML conversion is faster for documents with long runs of plain ASCII text.
 
 - HTML and semantic HTML render prose faster, especially when it contains

@@ -4,7 +4,10 @@ use std::io::Write;
 
 use acdc_parser::ast::{AttributeValueRef, AttributesRef};
 
-use crate::{Error, constants::escape_ampersands, inlines::escape_attribute};
+use crate::{
+    Error,
+    inlines::{escape_attribute, escape_attribute_preserving_references},
+};
 
 /// Write width and height attributes when present.
 pub(crate) fn write_dimension_attributes<W: Write + ?Sized>(
@@ -22,10 +25,7 @@ pub(crate) fn write_dimension_attributes<W: Write + ?Sized>(
 
 /// Escape authored image text without changing existing character references.
 pub(crate) fn escape_image_text(text: &str) -> String {
-    escape_ampersands(text)
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
+    escape_attribute_preserving_references(text).into_owned()
 }
 
 pub(crate) fn attribute_scalar(value: AttributeValueRef<'_>) -> Option<&str> {

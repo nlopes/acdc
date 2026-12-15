@@ -1029,8 +1029,8 @@ impl<'a, W: Write> acdc_converters_core::visitor::DocumentVisitor<'a> for HtmlVi
             body_classes.extend(header.roles().iter().map(str::to_owned));
         }
 
-        let body_class =
-            crate::inlines::escape_attribute_preserving_references(&body_classes.join(" "));
+        let body_class = body_classes.join(" ");
+        let body_class = crate::inlines::escape_attribute_preserving_references(&body_class);
 
         if let Some(id) = doc.id() {
             let id = crate::inlines::escape_attribute(id.as_str());

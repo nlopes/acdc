@@ -36,6 +36,8 @@ use crate::{
     source::{SourceInline, SourceInlines, SourceText, TextKind},
 };
 
+pub(crate) use crate::constants::escape_attribute_preserving_references;
+
 #[cfg(test)]
 mod attribute_reads_tests;
 #[cfg(test)]
@@ -149,14 +151,6 @@ pub(crate) fn escape_pcdata(text: &str) -> String {
 /// Escape literal text for a double-quoted HTML attribute value.
 pub(crate) fn escape_attribute(text: &str) -> String {
     escape_pcdata(text).replace('"', "&quot;")
-}
-
-/// Escape a quoted HTML attribute that can already contain character references.
-pub(crate) fn escape_attribute_preserving_references(text: &str) -> String {
-    escape_ampersands(text)
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
 }
 
 fn raw_fragment_placeholder(index: usize) -> String {

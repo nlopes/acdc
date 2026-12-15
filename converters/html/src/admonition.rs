@@ -57,7 +57,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         }
 
         let class = build_class(
-            &format!("admonitionblock {}", admon.variant()),
+            format!("admonitionblock {}", admon.variant()),
             admon.metadata().roles().iter(),
         );
         write!(self.writer, "<div")?;
@@ -111,7 +111,7 @@ fn visit_admonition_semantic<'a, W: Write>(
     let mut writer = visitor.writer_mut();
     // Build class: "admonition-block {variant}" + roles
     let base_class = format!("admonition-block {}", admon.variant());
-    let class = crate::build_class(&base_class, admon.metadata().roles().iter());
+    let class = crate::build_class(base_class, admon.metadata().roles().iter());
     write!(writer, "<{tag} class=\"{class}\"")?;
     if let Some(id) = admon.metadata().id() {
         crate::write_element_id(writer, Some(id))?;

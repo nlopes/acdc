@@ -26,8 +26,8 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
             .get("align")
             .and_then(AttributeValueRef::as_str)
         {
-            class.push_str(" text-");
-            class.push_str(align);
+            class.to_mut().push_str(" text-");
+            class.to_mut().push_str(align);
         }
         if let Some(float) = video
             .metadata()
@@ -35,8 +35,8 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
             .get("float")
             .and_then(AttributeValueRef::as_str)
         {
-            class.push(' ');
-            class.push_str(float);
+            class.to_mut().push(' ');
+            class.to_mut().push_str(float);
         }
         writeln!(self.writer, " class=\"{class}\">")?;
 
