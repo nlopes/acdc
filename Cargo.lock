@@ -239,6 +239,7 @@ dependencies = [
  "fluent-uri",
  "lol_html",
  "lopdf",
+ "rayon",
  "self_cell",
  "serde",
  "serde_json",

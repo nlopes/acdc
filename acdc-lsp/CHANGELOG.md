@@ -9,7 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- PDF previews open faster after small edits. An unchanged document
+- PDF previews open faster after small edits and use less memory on
+  machines with many cores. An unchanged document
   without images or custom fonts can reuse the previous PDF. Closing the
   document or previewing a different one releases the saved state. Existing
   preview files stay available until the server shuts down.

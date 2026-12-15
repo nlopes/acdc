@@ -118,6 +118,8 @@ pub(crate) struct PreviewStore {
     files: HashMap<(Uri, PreviewFormat), PathBuf>,
     #[cfg(feature = "preview-pdf")]
     pdf: Option<(Uri, PreviewSession)>,
+    #[cfg(feature = "preview-pdf")]
+    pdf_pool: std::cell::OnceCell<Option<rayon::ThreadPool>>,
 }
 
 pub(crate) struct RenderedPreview {
@@ -177,7 +179,11 @@ impl PreviewStore {
             PreviewFormat::Pdf => {
                 let (_, active) = session
                     .get_or_insert_with(|| (input.source_uri.clone(), PreviewSession::default()));
-                render_pdf(input, active)?
+                let pool = self.pdf_pool.get_or_init(preview_pool);
+                match pool {
+                    Some(pool) => pool.install(|| render_pdf(input, active))?,
+                    None => render_pdf(input, active)?,
+                }
             }
             #[cfg(not(feature = "preview-pdf"))]
             PreviewFormat::Pdf => return Err(PDF_UNAVAILABLE.into()),
@@ -195,6 +201,31 @@ impl PreviewStore {
         }
         Ok(RenderedPreview { uri, warnings })
     }
+}
+
+#[cfg(all(test, feature = "preview-pdf"))]
+#[test]
+fn html_previews_leave_pdf_workers_idle() -> Result<(), Box<dyn std::error::Error>> {
+    let mut store = PreviewStore::default();
+    let mut input = PreviewInput {
+        compatibility_mode: acdc_parser::CompatibilityMode::default(),
+        format: PreviewFormat::Html,
+        source_uri: "untitled:formats.adoc".parse()?,
+        text: Arc::new("= Formats\n\nPreview text.\n".into()),
+        base_dir: None,
+        include_loader: IncludeLoader::Disabled,
+    };
+    store.render(&input)?;
+    input.format = PreviewFormat::SemanticHtml;
+    store.render(&input)?;
+    assert!(store.pdf_pool.get().is_none());
+    input.format = PreviewFormat::Pdf;
+    store.render(&input)?;
+    let pool = store.pdf_pool.get().ok_or("PDF worker setup was skipped")?;
+    if let Some(pool) = pool {
+        assert_eq!(pool.current_num_threads(), 2);
+    }
+    Ok(())
 }
 
 #[cfg(all(test, feature = "preview-pdf"))]
@@ -272,6 +303,27 @@ fn convert<'a, C: acdc_converters_core::Converter<'a>>(
     })?;
     warnings.extend(converter_warnings.iter().map(ToString::to_string));
     Ok((bytes, warnings))
+}
+
+#[cfg(feature = "preview-pdf")]
+fn preview_pool() -> Option<rayon::ThreadPool> {
+    // Typst lays out most of a document sequentially. One other thread
+    // can compress finished pages without spreading page buffers across
+    // all the workers in the global pool. If that pool is already small
+    // or a new one cannot be started, keep the default behavior.
+    if std::thread::available_parallelism().is_ok_and(|n| n.get() <= 2)
+        || std::env::var("RAYON_NUM_THREADS")
+            .ok()
+            .and_then(|count| count.parse::<usize>().ok())
+            .is_some_and(|count| matches!(count, 1 | 2))
+    {
+        return None;
+    }
+    rayon::ThreadPoolBuilder::new()
+        .num_threads(2)
+        .thread_name(|index| format!("acdc-preview-pdf-{index}"))
+        .build()
+        .ok()
 }
 
 #[cfg(feature = "preview-pdf")]
