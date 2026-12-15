@@ -19,14 +19,49 @@ const TYPST_RAW_SIZE_EM: f64 = 0.8;
 /// Write the whole preamble (page setup, text/heading rules, and the `#let`
 /// helpers) into `writer`.
 pub fn write(writer: &mut Writer, theme: &Theme, options: &EmitOptions) {
+    writer.write_raw_markup(&generate(theme, options, Usage::All));
+}
+
+/// Finish an acdc document with the rules its generated body uses.
+///
+/// acdc spells out its helper invocations in the markup. Looking for a
+/// literal call also covers nested tables, copied titles and generated
+/// links. A match in a string literal can only keep an extra definition.
+/// For arbitrary Typst markup with aliases or shorthand, use [`write`].
+#[must_use]
+pub fn prepend(body: Writer, theme: &Theme, options: &EmitOptions) -> String {
+    let mut source = body.into_string();
+    let preamble = generate(theme, options, Usage::Generated(&source));
+    source.insert_str(0, &preamble);
+    source
+}
+
+#[derive(Clone, Copy)]
+enum Usage<'a> {
+    All,
+    Generated(&'a str),
+}
+
+impl Usage<'_> {
+    fn needs(self, call: &str) -> bool {
+        match self {
+            Self::All => true,
+            Self::Generated(body) => body.contains(call),
+        }
+    }
+}
+
+fn generate(theme: &Theme, options: &EmitOptions, usage: Usage<'_>) -> String {
     let mut out = String::new();
     write_document(&mut out, &options.metadata);
     write_page(&mut out, theme, options);
-    write_text(&mut out, theme, options);
-    write_code(&mut out, theme, options);
-    write_helpers(&mut out, theme);
+    write_text(&mut out, theme, options, usage);
+    if usage.needs("raw(") || usage.needs("#tablemonospace[") {
+        write_code(&mut out, theme, options);
+    }
+    write_helpers(&mut out, theme, usage);
     out.push('\n');
-    writer.write_raw_markup(&out);
+    out
 }
 
 /// `#set document(...)`: metadata embedded in the PDF without rendering it.
@@ -144,7 +179,7 @@ const fn typst_paper_name(page: PageSize) -> Option<&'static str> {
 }
 
 /// Base text, paragraph, heading, and inline-span styling.
-fn write_text(out: &mut String, theme: &Theme, options: &EmitOptions) {
+fn write_text(out: &mut String, theme: &Theme, options: &EmitOptions, usage: Usage<'_>) {
     let palette = &theme.palette;
     let typography = &theme.typography;
 
@@ -169,28 +204,34 @@ fn write_text(out: &mut String, theme: &Theme, options: &EmitOptions) {
         typst_block_spacing(theme),
     );
     let _ = writeln!(out, "#set block(spacing: {}pt)", typst_block_spacing(theme));
-    // pulldown already emitted curly quotes/dashes; don't let Typst re-process.
+    // The converter has already applied text substitutions.
     out.push_str("#set smartquote(enabled: false)\n");
     // Spacing accents must not attach to the preceding letter. IBM Plex Serif
     // applies mark positioning to these glyphs as well as combining accents.
-    out.push_str("#show regex(\"[`´]\"): set text(features: (\"mark\": 0))\n");
-
-    let _ = writeln!(
-        out,
-        "#show heading: set text(font: {}, weight: {}, fill: {})",
-        font_tuple(&typography.heading_font, options.brand_fonts),
-        typography.heading_weight,
-        color(&palette.heading),
-    );
-    for (index, size) in typography.heading_pt.iter().enumerate() {
-        let level = index + 1;
+    // Check the header, footer and watermark as well as the body.
+    if out.contains(['`', '´']) || usage.needs("`") || usage.needs("´") {
+        out.push_str("#show regex(\"[`´]\"): set text(features: (\"mark\": 0))\n");
+    }
+    if usage.needs("#heading(") {
         let _ = writeln!(
             out,
-            "#show heading.where(level: {level}): set text(size: {size}pt)",
+            "#show heading: set text(font: {}, weight: {}, fill: {})",
+            font_tuple(&typography.heading_font, options.brand_fonts),
+            typography.heading_weight,
+            color(&palette.heading),
         );
+        for (index, size) in typography.heading_pt.iter().enumerate() {
+            let level = index + 1;
+            let _ = writeln!(
+                out,
+                "#show heading.where(level: {level}): set text(size: {size}pt)",
+            );
+        }
     }
-
-    let _ = writeln!(out, "#show link: set text(fill: {})", color(&palette.link));
+    // Images and footnotes can create links without a literal link call.
+    if usage.needs("link(") || usage.needs("#docimage(") || usage.needs("#footnote") {
+        let _ = writeln!(out, "#show link: set text(fill: {})", color(&palette.link));
+    }
     let _ = writeln!(
         out,
         "#show strong: set text(fill: {}, weight: {})",
@@ -360,42 +401,65 @@ fn typst_block_spacing(theme: &Theme) -> f64 {
 }
 
 /// The `#let` helpers and list/table styling.
-fn write_helpers(out: &mut String, theme: &Theme) {
+fn write_helpers(out: &mut String, theme: &Theme, usage: Usage<'_>) {
     let palette = &theme.palette;
     let typography = &theme.typography;
     let spacing = &theme.spacing;
 
-    write_block_helpers(out, theme);
-    // The label is centered against the complete body. The stroked content
-    // cell makes the divider span titles and multi-paragraph admonitions.
-    let _ = writeln!(
-        out,
-        "#let callout(kind, body) = pad(left: {indent}pt, block(width: 100%, inset: (x: {pad}pt, y: 4pt), grid(columns: (auto, 1fr), column-gutter: {pad}pt, align: (x, _) => if x == 0 {{ center + horizon }} else {{ left + top }}, text(fill: {title}, weight: {weight}, upper(kind)), grid.cell(stroke: (left: {border}pt + {rule}), inset: (left: {pad}pt), body))))",
-        indent = spacing.callout_indent_pt,
-        pad = spacing.callout_pad_x_pt,
-        title = color(&palette.callout_title),
-        weight = typography.strong_weight,
-        border = spacing.border_pt,
-        rule = color(&palette.border),
-    );
-    let _ = writeln!(
-        out,
-        "#let checkbox(checked) = box(height: 0.85em, width: 0.85em, baseline: 0.15em, radius: 2pt, stroke: 0.75pt + {counter}, fill: if checked {{ {accent} }} else {{ white }})",
-        counter = color(&palette.counter),
-        accent = color(&palette.accent),
-    );
-    let _ = writeln!(
-        out,
-        "#let hr() = block(above: 1.2em, below: 1.2em, line(length: 100%, stroke: {}pt + {}))",
-        spacing.border_pt,
-        color(&palette.border),
-    );
-    let _ = writeln!(
-        out,
-        "#let docimage(path, alt: none, width: none, ratio: none, destination: none) = block(width: 100%, radius: {}pt, clip: true, layout(size => {{\n  let resolved-width = if ratio != none {{ ratio * size.width }} else if width != none {{ calc.min(width, size.width) }} else {{ auto }}\n  let content = image(path, alt: alt, width: resolved-width)\n  if destination == none {{ content }} else {{ link(destination, content) }}\n}}))",
-        spacing.image_radius_pt,
-    );
-
+    if [
+        "#captiontext[",
+        "#blocktitle[",
+        "#imagecaption[",
+        "#admonitiontitle[",
+        "#abstract",
+        "#blockquote[",
+        "#examplebox[",
+        "#sidebarbox[",
+        "#verse[",
+        "#attribution[",
+    ]
+    .iter()
+    .any(|name| usage.needs(name))
+    {
+        write_block_helpers(out, theme);
+    }
+    if usage.needs("#callout(") {
+        // The label is centered against the complete body. The stroked content
+        // cell makes the divider span titles and multi-paragraph admonitions.
+        let _ = writeln!(
+            out,
+            "#let callout(kind, body) = pad(left: {indent}pt, block(width: 100%, inset: (x: {pad}pt, y: 4pt), grid(columns: (auto, 1fr), column-gutter: {pad}pt, align: (x, _) => if x == 0 {{ center + horizon }} else {{ left + top }}, text(fill: {title}, weight: {weight}, upper(kind)), grid.cell(stroke: (left: {border}pt + {rule}), inset: (left: {pad}pt), body))))",
+            indent = spacing.callout_indent_pt,
+            pad = spacing.callout_pad_x_pt,
+            title = color(&palette.callout_title),
+            weight = typography.strong_weight,
+            border = spacing.border_pt,
+            rule = color(&palette.border),
+        );
+    }
+    if usage.needs("#checkbox(") {
+        let _ = writeln!(
+            out,
+            "#let checkbox(checked) = box(height: 0.85em, width: 0.85em, baseline: 0.15em, radius: 2pt, stroke: 0.75pt + {counter}, fill: if checked {{ {accent} }} else {{ white }})",
+            counter = color(&palette.counter),
+            accent = color(&palette.accent),
+        );
+    }
+    if usage.needs("#hr(") {
+        let _ = writeln!(
+            out,
+            "#let hr() = block(above: 1.2em, below: 1.2em, line(length: 100%, stroke: {}pt + {}))",
+            spacing.border_pt,
+            color(&palette.border),
+        );
+    }
+    if usage.needs("#docimage(") {
+        let _ = writeln!(
+            out,
+            "#let docimage(path, alt: none, width: none, ratio: none, destination: none) = block(width: 100%, radius: {}pt, clip: true, layout(size => {{\n  let resolved-width = if ratio != none {{ ratio * size.width }} else if width != none {{ calc.min(width, size.width) }} else {{ auto }}\n  let content = image(path, alt: alt, width: resolved-width)\n  if destination == none {{ content }} else {{ link(destination, content) }}\n}}))",
+            spacing.image_radius_pt,
+        );
+    }
     // List markers are drawn as shapes (disc / hollow circle / square) so they
     // never depend on a font having bullet glyphs, and take the brand color.
     let bullet = color(&palette.bullet);
@@ -411,6 +475,9 @@ fn write_helpers(out: &mut String, theme: &Theme) {
         color(&palette.counter),
     );
 
+    if !usage.needs("#table(") {
+        return;
+    }
     // Converter-emitted tables override this rule per cell.
     let _ = writeln!(
         out,
@@ -611,6 +678,49 @@ mod tests {
     }
 
     #[test]
+    fn generated_documents_keep_rules_for_nested_and_indirect_uses() {
+        let render = |text, options: &EmitOptions| {
+            let mut body = Writer::new();
+            body.write_raw_markup(text);
+            let document = prepend(body, &Theme::default(), options);
+            assert!(document.ends_with(text));
+            document
+        };
+        let options = EmitOptions::default();
+        let plain = render("Plain text", &options);
+        for rule in [
+            "#show regex",
+            "#show heading",
+            "#show link",
+            "#show raw",
+            "#let blocktitle",
+            "#set table",
+        ] {
+            assert!(!plain.contains(rule), "{rule}");
+        }
+
+        let nested = render(
+            "#table([#heading(level: 2)[A] #raw(\"B\") #footnote[C]])",
+            &options,
+        );
+        for rule in ["#show heading", "#show raw", "#show link", "#set table"] {
+            assert!(nested.contains(rule), "{rule}");
+        }
+        let image = render("#docimage(\"logo.png\")", &options);
+        assert!(image.contains("#let docimage("));
+        assert!(image.contains("#show link"));
+        let caption = render("#imagecaption[Photo]", &options);
+        assert!(caption.contains("#let captiontext("));
+        assert!(caption.contains("#let imagecaption("));
+        assert!(render("a´", &options).contains("#show regex"));
+        let branded = EmitOptions {
+            watermark: Some("a´".into()),
+            ..options
+        };
+        assert!(render("Plain text", &branded).contains("#show regex"));
+    }
+
+    #[test]
     fn document_metadata_is_emitted_as_escaped_string_literals() {
         let metadata = DocumentMetadata {
             title: Some("A \"quoted\" title".to_owned()),
@@ -780,7 +890,7 @@ mod tests {
         theme.typography.body_weight = 500;
         let mut out = String::new();
 
-        write_text(&mut out, &theme, &EmitOptions::default());
+        write_text(&mut out, &theme, &EmitOptions::default(), Usage::All);
 
         assert!(out.contains("size: 11pt, weight: 500, fill:"));
     }
@@ -793,7 +903,7 @@ mod tests {
         theme.spacing.block_margin_bottom_pt = 12.0;
         let mut out = String::new();
 
-        write_text(&mut out, &theme, &EmitOptions::default());
+        write_text(&mut out, &theme, &EmitOptions::default(), Usage::All);
 
         assert!(out.contains("#set par(leading: 0.5em, spacing: 17pt, justify: false)"));
         assert!(out.contains("#set block(spacing: 17pt)"));
@@ -806,7 +916,7 @@ mod tests {
         theme.typography.table_header_weight = 600;
         let mut out = String::new();
 
-        write_helpers(&mut out, &theme);
+        write_helpers(&mut out, &theme, Usage::All);
 
         assert!(out.contains(concat!(
             "#let tableheader(body) = {\n",
@@ -854,7 +964,7 @@ mod tests {
         theme.spacing.border_pt = 0.5;
         let mut out = String::new();
 
-        write_helpers(&mut out, &theme);
+        write_helpers(&mut out, &theme, Usage::All);
 
         assert!(out.contains(concat!(
             "#let callout(kind, body) = pad(left: 3pt, block(width: 100%, ",

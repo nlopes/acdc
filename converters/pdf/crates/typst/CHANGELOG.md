@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Generated documents omit unused styles and helpers. Callers writing their
+  own Typst can still request the complete preamble.
+
 - Pages with just a centered page number in the footer take less work to
   lay out. Watermarks, timestamps and other page number positions keep
   their existing layout.

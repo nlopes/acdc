@@ -518,7 +518,6 @@ impl Converter {
                 visitor.register_heading_index_term(traversal, term)
             })?;
         }
-        preamble::write(&mut visitor.writer, config.theme, config.emit_options);
         if preparation.has_tables {
             write_table_strokes(&mut visitor.writer, config.theme);
         }
@@ -532,7 +531,7 @@ impl Converter {
             write_admonition_image_helper(&mut visitor.writer, config.theme);
         }
         DocumentVisitor::visit_document(&mut visitor, &mut traversal, doc)?;
-        let mut source = visitor.writer.into_string();
+        let mut source = preamble::prepend(visitor.writer, config.theme, config.emit_options);
         source.truncate(source.trim_end_matches('\n').len());
         source.push('\n');
         Ok(source)
