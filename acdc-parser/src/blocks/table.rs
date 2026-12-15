@@ -597,8 +597,11 @@ impl TableLimitViolation {
 /// A header is indicated only if the first non-empty line after the blank
 /// contains a separator. If it's a continuation line (no separator), it's content
 /// that attaches to the previous cell, not a header indicator.
-fn detect_header_after_first_row(lines: &[&str], start_idx: usize, separator: &str) -> bool {
-    for &line in lines.iter().skip(start_idx) {
+fn detect_header_after_first_row<'a>(
+    lines: impl Iterator<Item = &'a str>,
+    separator: &str,
+) -> bool {
+    for line in lines {
         let trimmed = line.trim_end();
         if !trimmed.is_empty() {
             return trimmed.contains(separator);
@@ -673,7 +676,7 @@ pub(crate) fn inferred_columns(source: &str, separator: &str) -> usize {
 pub(crate) fn implicit_header(lines: &[&str], separator: &str) -> bool {
     lines.first().is_some_and(|line| !line.trim().is_empty())
         && lines.get(1).is_some_and(|line| line.trim().is_empty())
-        && detect_header_after_first_row(lines, 1, separator)
+        && detect_header_after_first_row(lines.iter().copied().skip(2), separator)
 }
 
 /// Scan the table body into a flat stream of cells.
@@ -898,7 +901,9 @@ fn group_cells_into_rows<'a>(
     let mut placement = CellPlacement::new(ncols);
     let mut next = cells.next();
     while next.is_some() {
-        let mut row = Vec::new();
+        // Most rows have one cell per column. Bound the initial reservation
+        // for tables with a large declared width or many spanning cells.
+        let mut row = Vec::with_capacity(ncols.min(4));
         while !placement.at_row_end() {
             let Some(cell) = next.take() else {
                 break;
@@ -947,16 +952,15 @@ impl TableContent<'_> {
             return Ok(rows);
         }
 
-        let lines: Vec<&str> = text.lines().collect();
-
         // Implicit header: the first physical line is immediately followed by a
         // blank line (with a real row after it). A leading blank line means
         // there is no header. We only ever *set* the header here — an explicit
         // `options="header"` from the caller is left untouched.
-        if lines.first().is_some_and(|l| l.trim().is_empty()) {
+        let mut lines = text.lines();
+        if lines.next().is_some_and(|l| l.trim().is_empty()) {
             *has_header = false;
-        } else if lines.get(1).is_some_and(|l| l.trim().is_empty())
-            && detect_header_after_first_row(&lines, 1, separator)
+        } else if lines.next().is_some_and(|l| l.trim().is_empty())
+            && detect_header_after_first_row(lines, separator)
         {
             tracing::debug!("Detected table header via blank line after first row");
             *has_header = true;
@@ -966,7 +970,7 @@ impl TableContent<'_> {
         // model: newlines are insignificant and cells flow into rows by column
         // count. DSV (`:`), TSV (`\t`), and any custom separator are line-per-row.
         if !separator_uses_specifiers(separator) {
-            let rows = Self::parse_delimited_rows(&lines, separator, base_offset);
+            let rows = Self::parse_delimited_rows(text.lines(), separator, base_offset);
             validate_row_widths(&rows)?;
             return Ok(rows);
         }
@@ -1000,7 +1004,7 @@ impl TableContent<'_> {
     /// Each non-empty line is one row; the separator splits cells within the
     /// line. These formats do not use cell specifiers.
     fn parse_delimited_rows<'a>(
-        lines: &[&'a str],
+        lines: impl Iterator<Item = &'a str>,
         separator: &str,
         base_offset: usize,
     ) -> Vec<Vec<ParsedCell<'a>>> {

@@ -669,21 +669,25 @@ fn item_delimiter<'input>(item: &DescriptionListItem<'input>) -> Cow<'input, str
         .map_or(Cow::Borrowed(""), |term| term.delimiter.clone())
 }
 
-fn group_description_terms(items: Vec<DescriptionListItem<'_>>) -> Vec<DescriptionListItem<'_>> {
-    let mut groups: Vec<DescriptionListItem<'_>> = Vec::with_capacity(items.len());
-    for item in items {
-        if let Some(previous) = groups.last_mut()
-            && previous.definition.is_none()
-        {
-            previous.terms.extend(item.terms);
-            previous.definition = item.definition;
-            previous.location.absolute_end = item.location.absolute_end;
-            previous.location.end = item.location.end;
-        } else {
-            groups.push(item);
+fn group_description_terms(
+    mut items: Vec<DescriptionListItem<'_>>,
+) -> Vec<DescriptionListItem<'_>> {
+    // Until a definition appears, consecutive terms belong to one item.
+    // Keep the first item in place, moving only the terms that join it.
+    items.dedup_by(|next, previous| {
+        if previous.definition.is_some() {
+            return false;
         }
+        previous.terms.append(&mut next.terms);
+        previous.definition = next.definition.take();
+        previous.location.absolute_end = next.location.absolute_end;
+        previous.location.end.clone_from(&next.location.end);
+        true
+    });
+    if items.capacity() - items.len() > items.len() / 2 {
+        items.shrink_to_fit();
     }
-    groups
+    items
 }
 
 fn description_list_location(items: &[DescriptionListItem<'_>]) -> Location {
@@ -704,7 +708,8 @@ fn nest_description_list_items<'input>(
     delimiter: &Cow<'input, str>,
     ancestors: &mut Vec<Cow<'input, str>>,
 ) -> Vec<DescriptionListItem<'input>> {
-    let mut nested = Vec::new();
+    // A child level often consists of just one item.
+    let mut nested = Vec::with_capacity(1);
 
     while items
         .front()
@@ -730,6 +735,9 @@ fn nest_description_list_items<'input>(
             });
             definition.location.absolute_end = location.absolute_end;
             definition.location.end = location.end.clone();
+            if definition.blocks.is_empty() {
+                definition.blocks.reserve_exact(1);
+            }
             definition
                 .blocks
                 .push(Block::DescriptionList(DescriptionList {

@@ -230,6 +230,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Parsing tables and nested description lists uses less temporary memory.
 - Keeping a document with admonitions or styled paragraphs open uses less
   memory.
 - Parsing prose with contractions and short inline markup allocates less
