@@ -10,6 +10,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Rendering paragraphs with a mix of plain and formatted text takes less time.
+- Manpages with command-line options, tables, lists or code examples render
+  faster and allocate fewer temporary strings.
+
+### Fixed
+
+- A line starting with a period in a literal or listing stays visible after
+  non-ASCII text, matching Asciidoctor. Previously, a roff formatter could
+  interpret it as a command.
 
 ## [0.3.0] - 2026-12-12
 

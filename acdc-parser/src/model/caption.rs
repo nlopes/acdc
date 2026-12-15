@@ -306,7 +306,7 @@ pub(crate) fn renumber_captions(blocks: &mut [Block<'_>]) {
 /// parsed one that gained its title afterwards — starts past this so it cannot collide.
 pub(crate) fn highest_caption_number(
     blocks: &[Block<'_>],
-    sections: &[crate::storage::SectionRow<'_>],
+    store: Option<&crate::storage::Packed<'_>>,
     kind: CaptionKind,
 ) -> u32 {
     let mut highest = 0;
@@ -322,9 +322,20 @@ pub(crate) fn highest_caption_number(
         }
     };
     visit_captions(blocks, &mut visit);
-    // Section rows live outside the ordinary block slice.
-    for section in sections {
-        if let Some(caption) = &section.record.metadata.caption {
+    if let Some(store) = store {
+        // These headers live outside the ordinary block slice.
+        let sections = store
+            .sections
+            .iter()
+            .map(|section| &section.record.metadata);
+        let text = store
+            .text_blocks
+            .iter()
+            .map(crate::storage::TextBlock::metadata);
+        for caption in sections
+            .chain(text)
+            .filter_map(|metadata| metadata.caption.as_ref())
+        {
             visit(caption);
         }
     }

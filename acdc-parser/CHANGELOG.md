@@ -122,9 +122,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Documents with many short paragraphs, formatting spans, non-ASCII text or
-  simple list items can use less memory during parsing and while you keep the
-  result. The read API and converters work as before.
+- Documents with many short paragraphs, formatting spans, non-ASCII text,
+  list items or code listings can use less memory while you keep the result.
+  Lists with long lines can also parse faster. The read API and converters
+  work as before.
 - Parsing short paragraphs, hyphenated prose and tables with simple cells
   is faster. Documents with many headings use less memory for the table of
   contents and cross-references.

@@ -223,22 +223,13 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
             para.metadata().title(),
             para.metadata().attributes(),
         )?;
-        let content =
-            self.verbatim_content(traversal, para.content(), para.metadata().attributes())?;
-        let w = self.writer_mut();
-        writeln!(w, ".if n .RS 4")?;
-        writeln!(w, ".nf")?;
-        writeln!(w, ".fam C")?;
-
-        for line in content.lines() {
-            writeln!(w, "{line}")?;
-        }
-
-        writeln!(w, ".fam")?;
-        writeln!(w, ".fi")?;
-        writeln!(w, ".if n .RE")?;
-
-        Ok(())
+        self.render_verbatim_block(
+            traversal,
+            para.content(),
+            para.metadata().attributes(),
+            ".if n .RS 4\n.nf\n.fam C\n",
+            ".fam\n.fi\n.if n .RE\n",
+        )
     }
 
     /// Render attribution with configurable roff preamble/postamble.

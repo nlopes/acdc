@@ -2464,6 +2464,15 @@ peg::parser! {
         rule unordered_list_principal_continuation(offset: usize, current_marker: &str, parent_ordered_marker: Option<&'input str>) -> &'input str
         = eol() line:unordered_list_principal_line(offset, current_marker, parent_ordered_marker) { line }
 
+        // A principal ends at the next LF. Leave it for the continuation
+        // rules, which decide whether the next line belongs to this item.
+        rule list_line_text() -> &'input str
+        = #{|input, start| {
+            let tail = &input[start..];
+            let len = memchr::memchr(b'\n', tail.as_bytes()).unwrap_or(tail.len());
+            peg::RuleResult::Matched(start + len, &tail[..len])
+        }}
+
         rule unordered_list_principal_line(offset: usize, current_marker: &str, parent_ordered_marker: Option<&'input str>) -> &'input str
         =
           !(
@@ -2475,7 +2484,7 @@ peg::parser! {
               / at_callout_list_item()
               / check_line_is_description_list(offset)
           )
-          line:$((!eol() [_])*) { line }
+          line:list_line_text() { line }
 
         rule ordered_list_principal_continuation(offset: usize, current_marker: &str, parent_unordered_marker: Option<&'input str>) -> &'input str
         = eol() line:ordered_list_principal_line(offset, current_marker, parent_unordered_marker) { line }
@@ -2491,7 +2500,7 @@ peg::parser! {
               / at_callout_list_item()
               / check_line_is_description_list(offset)
           )
-          line:$((!eol() [_])*) { line }
+          line:list_line_text() { line }
 
         // Block metadata in column one after a blank line starts a new description list.
         // Indented metadata-like text remains part of the current item.
@@ -3001,7 +3010,7 @@ peg::parser! {
         whitespace()
         first_line_start:position!()
         // Parse first line (principal text)
-        first_line:$((!(eol()) [_])*)
+        first_line:list_line_text()
         // Parse continuation lines that are part of the same paragraph
         // Stop at list markers, explicit continuations, blank lines, or block attributes.
         continuation_lines:(
@@ -3021,13 +3030,13 @@ peg::parser! {
         = !at_callout_list_item()
           !check_line_is_description_list(offset)
           !(whitespace()* (unordered_list_marker() / ordered_list_marker() / "[" / "+" whitespace()* eol() / eol()))
-          line:$((!eol() [_])*) { line }
+          line:list_line_text() { line }
 
         rule unordered_list_head(offset: usize, metadata: &BlockParsingMetadata<'input>, marker: &'input str, item_start: usize, empty_start: usize, parent_ordered_marker: Option<&'input str>) -> ListItemHead<'input>
         = whitespace()
         checked:checklist_item()?
         first_line_start:position!()
-        first_line:$((!eol() [_])*)
+        first_line:list_line_text()
         continuation_lines:unordered_list_principal_continuation(offset, marker, parent_ordered_marker)*
         first_line_end:position!()
         principal:list_item_principal(offset, metadata, first_line_start, first_line_end, first_line, &continuation_lines)
@@ -3041,7 +3050,7 @@ peg::parser! {
         rule ordered_list_head(offset: usize, metadata: &BlockParsingMetadata<'input>, marker: &'input str, item_start: usize, empty_start: usize, parent_unordered_marker: Option<&'input str>) -> ListItemHead<'input>
         = whitespace()
         first_line_start:position!()
-        first_line:$((!eol() [_])*)
+        first_line:list_line_text()
         continuation_lines:ordered_list_principal_continuation(offset, marker, parent_unordered_marker)*
         first_line_end:position!()
         principal:list_item_principal(offset, metadata, first_line_start, first_line_end, first_line, &continuation_lines)

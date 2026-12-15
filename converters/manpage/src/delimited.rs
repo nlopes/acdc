@@ -2,7 +2,7 @@
 //!
 //! Handles listing, literal, example, sidebar, quote, and other delimited blocks.
 
-use std::{io::Write, mem::replace};
+use std::{borrow::Cow, io::Write, mem::replace};
 
 use acdc_converters_core::{InlineTextTransform, TraversalContext};
 use acdc_parser::{
@@ -26,24 +26,34 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         block: BlockRef<'a>,
     ) -> Result<(), Error> {
-        if !matches!(block.kind(), BlockKind::DelimitedPassthrough(_))
-            && block.metadata().title().is_some()
+        let kind = block.kind();
+        if !matches!(kind, BlockKind::DelimitedPassthrough(_)) && block.metadata().title().is_some()
         {
             writeln!(self.writer_mut(), ".sp")?;
             let metadata = block.metadata();
             self.render_captioned_title(traversal, metadata.title(), metadata.attributes())?;
         }
 
-        match block.kind() {
+        match kind {
             BlockKind::DelimitedListing(node) => {
                 self.collect_index_terms_from_inlines(traversal, node.content())?;
-                self.render_listing_block(traversal, node.content(), node.metadata().attributes())
+                self.render_verbatim_block(
+                    traversal,
+                    node.content(),
+                    node.metadata().attributes(),
+                    ".EX\n",
+                    ".EE\n",
+                )
             }
             BlockKind::DelimitedLiteral(node) => {
                 self.collect_index_terms_from_inlines(traversal, node.content())?;
-                let content =
-                    self.verbatim_content(traversal, node.content(), node.metadata().attributes())?;
-                self.render_literal_block(&content)
+                self.render_verbatim_block(
+                    traversal,
+                    node.content(),
+                    node.metadata().attributes(),
+                    ".nf\n",
+                    ".fi\n",
+                )
             }
             BlockKind::DelimitedExample(node) => {
                 self.render_indented_blocks(traversal, node.blocks(), 4)
@@ -122,46 +132,48 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
         Ok(())
     }
 
-    /// Render a listing (code) block.
-    fn render_listing_block(
-        &mut self,
-        traversal: &mut TraversalContext<'a>,
-        inlines: ContentRef<'_>,
-        attributes: AttributesRef<'_>,
-    ) -> Result<(), Error> {
-        let content = self.verbatim_content(traversal, inlines, attributes)?;
-        let w = self.writer_mut();
-        writeln!(w, ".EX")?;
-        for line in content.lines() {
-            writeln!(w, "{line}")?;
-        }
-        writeln!(w, ".EE")?;
-        Ok(())
-    }
-
-    /// Render a literal block.
-    fn render_literal_block(&mut self, content: &str) -> Result<(), Error> {
-        let w = self.writer_mut();
-        writeln!(w, ".nf")?;
-        for line in content.lines() {
-            writeln!(w, "{line}")?;
-        }
-        writeln!(w, ".fi")?;
-        Ok(())
-    }
-
-    pub(crate) fn verbatim_content(
+    pub(crate) fn render_verbatim_block(
         &mut self,
         traversal: &mut TraversalContext<'a>,
         nodes: ContentRef<'_>,
         attributes: AttributesRef<'_>,
-    ) -> Result<String, Error> {
+        open: &str,
+        close: &str,
+    ) -> Result<(), Error> {
+        let content = self.verbatim_content(traversal, nodes, attributes)?;
+        let w = self.writer_mut();
+        w.write_all(open.as_bytes())?;
+        write_lines(w, &content)?;
+        w.write_all(close.as_bytes())?;
+        Ok(())
+    }
+
+    fn verbatim_content<'text>(
+        &mut self,
+        traversal: &mut TraversalContext<'a>,
+        nodes: ContentRef<'text>,
+        attributes: AttributesRef<'_>,
+    ) -> Result<Cow<'text, str>, Error> {
+        // A single text node has neither callout guards nor nested markup.
+        let mut inlines = nodes.inlines();
+        if inlines.len() == 1
+            && let Some(node) = inlines.next()
+        {
+            let kind = node.kind();
+            if let InlineKind::Verbatim(text) = kind {
+                return Ok(manify(text.text(), EscapeMode::Preserve));
+            }
+            if let InlineKind::Plain(text) = kind {
+                return Ok(manify(text.text(), EscapeMode::Preserve));
+            }
+        }
+
         // Block callers already collected terms; rendering link labels must not add them again.
         let previous = replace(&mut self.index_collection, IndexCollection::Disabled);
         let result = self
             .capture(|visitor| visitor.write_verbatim_nodes(traversal, nodes, Some(attributes)));
         self.index_collection = previous;
-        result
+        result.map(Cow::Owned)
     }
 
     fn write_verbatim_nodes(
@@ -178,42 +190,44 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
         let previous_boundaries = self.text_boundaries;
         let result = (|| {
             let siblings = nodes.inlines();
-            for (index, node) in nodes.inlines().enumerate() {
+            let mut strip_xml_end = false;
+            let mut remaining = siblings.clone().enumerate();
+            while let Some((index, node)) = remaining.next() {
+                let kind = node.kind();
+                if let InlineKind::Verbatim(verbatim) = kind {
+                    let mut content = verbatim.text();
+                    if strip_xml_end {
+                        content = content.strip_prefix("-->").unwrap_or(content);
+                        strip_xml_end = false;
+                    }
+                    let mut ahead = remaining.clone();
+                    if attributes.is_some()
+                        && matches!(
+                            ahead.next().map(|(_, n)| n.kind()),
+                            Some(InlineKind::Callout(_))
+                        )
+                    {
+                        // Only remove a matched pair around this callout.
+                        if let Some(prefix) = content.strip_suffix("<!--")
+                            && matches!(ahead.next().map(|(_, n)| n.kind()),
+                                Some(InlineKind::Verbatim(next)) if next.text().starts_with("-->"))
+                        {
+                            content = prefix;
+                            strip_xml_end = true;
+                        }
+                        content = strip_callout_guard(content, comment_prefix);
+                    }
+                    self.write_verbatim_text(content)?;
+                    continue;
+                }
                 self.text_boundaries = previous_boundaries
                     .with_ordinary_replacements(false)
                     .for_inline_refs(
                         Some(node),
                         siblings.clone().take(index).rev(),
-                        siblings.clone().skip(index + 1),
+                        remaining.clone().map(|(_, n)| n),
                     );
-                if attributes.is_some()
-                    && let InlineKind::Verbatim(verbatim) = node.kind()
-                {
-                    let mut content = verbatim.text();
-                    if index
-                        .checked_sub(1)
-                        .is_some_and(|previous| is_xml_callout(nodes, previous))
-                    {
-                        content = content.strip_prefix("-->").unwrap_or(content);
-                    }
-                    if index.checked_add(1).is_some_and(|next| {
-                        matches!(
-                            nodes.inlines().nth(next).map(InlineRef::kind),
-                            Some(InlineKind::Callout(_))
-                        )
-                    }) {
-                        if index
-                            .checked_add(1)
-                            .is_some_and(|next| is_xml_callout(nodes, next))
-                        {
-                            content = content.strip_suffix("<!--").unwrap_or(content);
-                        }
-                        content = strip_callout_guard(content, comment_prefix);
-                    }
-                    self.write_verbatim_text(content)?;
-                } else {
-                    self.write_verbatim_node(traversal, node)?;
-                }
+                self.write_verbatim_node(traversal, node, kind)?;
             }
             Ok(())
         })();
@@ -226,12 +240,13 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
         Ok(())
     }
 
-    fn write_verbatim_node(
+    fn write_verbatim_node<'text>(
         &mut self,
         traversal: &mut TraversalContext<'a>,
-        node: InlineRef<'_>,
+        node: InlineRef<'text>,
+        kind: InlineKind<'text>,
     ) -> Result<(), Error> {
-        let (prefix, content, suffix) = match node.kind() {
+        let (prefix, content, suffix) = match kind {
             InlineKind::Plain(text) => return self.write_verbatim_text(text.text()),
             InlineKind::CharacterReference(reference) => {
                 return self.write_verbatim_text(&acdc_converters_core::character_reference_text(
@@ -304,7 +319,7 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
         };
         let render = |visitor: &mut Self| visitor.write_verbatim_nodes(traversal, content, None);
         if matches!(
-            node.kind(),
+            kind,
             InlineKind::Formatted(span)
                 if matches!(
                     span.kind(),
@@ -318,14 +333,19 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
     }
 }
 
-fn is_xml_callout(nodes: ContentRef<'_>, index: usize) -> bool {
-    matches!(nodes.inlines().nth(index).map(InlineRef::kind), Some(InlineKind::Callout(_)))
-        && index.checked_sub(1).is_some_and(|previous| {
-            matches!(nodes.inlines().nth(previous).map(InlineRef::kind), Some(InlineKind::Verbatim(text)) if text.text().ends_with("<!--"))
-        })
-        && index.checked_add(1).is_some_and(|next| {
-            matches!(nodes.inlines().nth(next).map(InlineRef::kind), Some(InlineKind::Verbatim(text)) if text.text().starts_with("-->"))
-        })
+/// Match `str::lines` followed by a newline per line, in one write for LF input.
+fn write_lines(w: &mut dyn Write, content: &str) -> std::io::Result<()> {
+    if content.contains('\r') {
+        for line in content.lines() {
+            writeln!(w, "{line}")?;
+        }
+    } else if !content.is_empty() {
+        w.write_all(content.as_bytes())?;
+        if !content.ends_with('\n') {
+            w.write_all(b"\n")?;
+        }
+    }
+    Ok(())
 }
 
 fn strip_callout_guard<'text>(text: &'text str, prefix: Option<&str>) -> &'text str {
@@ -345,5 +365,21 @@ fn strip_callout_guard<'text>(text: &'text str, prefix: Option<&str>) -> &'text 
             .into_iter()
             .find_map(|prefix| candidate.strip_suffix(prefix))
             .unwrap_or(text)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::write_lines;
+
+    #[test]
+    fn verbatim_lines_keep_blank_lines_and_normalize_crlf() -> std::io::Result<()> {
+        for content in ["", "\n", "a", "a\n", "a\n\n", "\na\nb", "é\r\nb\r", "a\rb"] {
+            let mut output = Vec::new();
+            write_lines(&mut output, content)?;
+            let expected: String = content.lines().flat_map(|line| [line, "\n"]).collect();
+            assert_eq!(output, expected.as_bytes(), "{content:?}");
+        }
+        Ok(())
     }
 }
