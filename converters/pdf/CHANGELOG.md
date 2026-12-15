@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Long articles use less CPU and peak memory during PDF conversion,
+  including articles without a table of contents.
+
 - PDFs with many short table of contents entries are smaller and use
   less CPU and memory to generate. The dots between titles and page
   numbers remain decorative in tagged PDFs. Entries at page breaks

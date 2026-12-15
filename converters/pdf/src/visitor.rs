@@ -24,7 +24,7 @@ use crate::{
     Error, PdfVisitor, admonition_icon_source,
     block_image::BlockImage,
     is_page_breakable_table, is_unbreakable_delimited_block, is_unbreakable_paragraph,
-    pdf_visitor::{AutomaticPreambleLeadState, ExplicitPageBreakState},
+    pdf_visitor::{AutomaticPreambleLeadState, BodyFlow, ExplicitPageBreakState},
 };
 
 fn revision_text(attributes: &TraversalContext<'_>) -> Option<String> {
@@ -77,6 +77,7 @@ impl<'a> DocumentVisitor<'a> for PdfVisitor<'a, '_, '_> {
         }
         self.render_toc(traversal, None, "auto")?;
         self.page_numbering.start_arabic(&mut self.writer);
+        self.start_body_block(BodyFlow::AfterFrontMatter);
         Ok(())
     }
 
@@ -112,6 +113,10 @@ impl<'a> DocumentVisitor<'a> for PdfVisitor<'a, '_, '_> {
         if self.page_numbering.plan.starts_before_header() {
             self.page_numbering.start_arabic(&mut self.writer);
         }
+
+        // An inline title and its vertical spacing belong to the same flow
+        // as the text that follows. A title page or a TOC ends that flow.
+        self.start_body_block(BodyFlow::WithTitle);
 
         if title_page {
             self.writer

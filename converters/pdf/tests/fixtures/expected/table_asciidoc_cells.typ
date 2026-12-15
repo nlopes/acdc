@@ -145,6 +145,7 @@
 ], 5)
 #pagebreak()
 
+#show: body => block(width: 100%, body + parbreak())
 #heading(level: 1)[#"1. "#"Nested block content"] <id-5f6e65737465645f626c6f636b5f636f6e74656e74>
 
 #table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"First paragraph with "#strong[#"bold"]#", "#emph[#"italic"]#", "#link("https://example.com")[#"a link"]#", and inherited."

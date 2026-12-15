@@ -74,6 +74,7 @@
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
+#show: body => block(width: 100%, body + parbreak())
 #raw(block: true, "first (1)\nsecond (2)")
 
 #grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },

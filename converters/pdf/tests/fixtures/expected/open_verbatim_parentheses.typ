@@ -74,6 +74,7 @@
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
+#show: body => block(width: 100%, body + parbreak())
 #metadata(none) <id-6e6f726d3a636c6d756c685f6f70>
 #block(width: 100%, above: 0pt, below: 0.5em)[
 #text(weight: "bold")[#"Operation"]

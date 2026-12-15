@@ -74,6 +74,7 @@
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
+#show: body => block(width: 100%, body + parbreak())
 #"Top: "#link((page: 1, x: 0pt, y: 0pt))[#"[^top]"]#" and "#link((page: 1, x: 0pt, y: 0pt))[#"[^top]"]#". Explicit: "#link((page: 1, x: 0pt, y: 0pt))[#"Start"]#"."
 
 #heading(level: 1)[#"Included target"] <id-696e636c756465642d746172676574>

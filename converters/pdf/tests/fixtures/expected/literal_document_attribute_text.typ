@@ -141,6 +141,7 @@
 ], 1)
 #pagebreak()
 
+#show: body => block(width: 100%, body + parbreak())
 #text(size: 1.25em)[#"See "#context link(query(<id-62697264>).first().location())[#"\"Target figure π\" 1"]#", "#context link(query(<id-7461626c65>).first().location())[#"'' 1"]#", and "#context link(query(<id-73656374696f6e>).first().location())[#"'Part π' 1"]#"."]
 
 #metadata(none) <id-62697264>

@@ -74,4 +74,5 @@
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
+#show: body => block(width: 100%, body + parbreak())
 #strong[\[ #strong[#"Save"] \]]#" "#strong[#"File"#" "#text(size: 1.15em, fill: rgb("#374151"))[›]#" "#strong[#"Open"]#" "#text(size: 1.15em, fill: rgb("#374151"))[›]#" "#emph[#"Recent"]]#" "#box(baseline: 15%, fill: rgb("#f3f4f6"), stroke: 0.5pt + rgb("#e5e7eb"), radius: 2pt, inset: (x: 2pt, y: 0.5pt))[#strong[#"Ctrl"]]#" + "#box(baseline: 15%, fill: rgb("#f3f4f6"), stroke: 0.5pt + rgb("#e5e7eb"), radius: 2pt, inset: (x: 2pt, y: 0.5pt))[#"S"]

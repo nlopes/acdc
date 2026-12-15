@@ -74,6 +74,7 @@
 #set page(numbering: "i")
 #set page(numbering: "1")
 #counter(page).update(1)
+#show: body => block(width: 100%, body + parbreak())
 #metadata(none)<__indexterm-1>#"function(argument)"
 
 #"Before "#metadata(none)<__indexterm-2>#"function(argument)"#" after."

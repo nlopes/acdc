@@ -46,11 +46,11 @@ use acdc_pdf_typst::{PageOrientation, PageSize, Writer};
 use unicode_width::UnicodeWidthChar;
 
 use crate::{
-    Converter, Error, PDF_BACKEND, PageNumberingPlan, PageSetup, TypstSourceConfig,
+    Converter, Error, PDF_BACKEND, PageNumberingPlan, PageSetup, PdfPreparation, TypstSourceConfig,
     anchors::{self, Anchors, IndexIds, SectionKey},
     block_image::{BlockImage, BlockImageCaption},
     code_wrap_columns, encode_bibliography_reference_label, encode_footnote_label, encode_label,
-    has_autofit_option,
+    has_autofit_option, has_automatic_toc,
     index::{CatalogEntry, CatalogRelationship, CatalogTerm, IndexCatalog, PageSequenceStyle},
     warn_with_advice_at,
 };
@@ -269,6 +269,7 @@ pub(crate) struct PdfVisitor<'a, 'd, 'm> {
     text_boundaries: TextBoundaries,
     document: DocumentRef<'a>,
     toc_written: bool,
+    body_flow: BodyFlow,
     pub(crate) page_numbering: PageNumberingState,
     populated_index_sections: HashSet<SectionKey<'a>>,
     index_ids: IndexIds,
@@ -287,6 +288,13 @@ pub(crate) struct PdfVisitor<'a, 'd, 'm> {
     index_catalog: IndexCatalog,
     index_columns: usize,
     index_column_gap_pt: f64,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BodyFlow {
+    Page,
+    WithTitle,
+    AfterFrontMatter,
 }
 
 pub(crate) struct PageNumberingState {
@@ -537,6 +545,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
             text_boundaries: TextBoundaries::BOTH,
             document,
             toc_written: false,
+            body_flow: BodyFlow::Page,
             page_numbering: PageNumberingState::new(config.page_numbering),
             anonymous_footnote_references: anonymous_footnote_references(document),
             cross_reference_targets: cross_reference_targets(document),
@@ -557,12 +566,48 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         }
     }
 
-    pub(crate) fn with_populated_index_sections(
+    pub(crate) fn with_preparation(
         mut self,
-        sections: HashSet<SectionKey<'a>>,
+        preparation: &PdfPreparation<'a>,
+        traversal: &TraversalContext<'a>,
     ) -> Self {
-        self.populated_index_sections = sections;
+        self.populated_index_sections
+            .clone_from(&preparation.populated_index_sections);
+        // Page commands and footnotes need the outer page flow. In particular,
+        // putting a footnote in a nested flow can change where a page breaks.
+        if self.doctype == Doctype::Book
+            || preparation.has_page_breaks
+            || !self.populated_index_sections.is_empty()
+            || self.document.footnotes().next().is_some()
+        {
+            return self;
+        }
+        // Use the effective attributes here. The document can enable a TOC
+        // even when the caller supplied no attributes to the converter.
+        let toc = TocConfig::resolve(None, traversal);
+        let placement = self.converter.toc_placement(&toc);
+        self.body_flow = if placement == "preamble" {
+            BodyFlow::Page
+        } else if self.document.header().is_none()
+            || self.page_numbering.plan.has_title_page()
+            || has_automatic_toc(self.document, placement)
+        {
+            BodyFlow::AfterFrontMatter
+        } else {
+            BodyFlow::WithTitle
+        };
         self
+    }
+
+    pub(crate) fn start_body_block(&mut self, flow: BodyFlow) {
+        // The header, footer and TOC depend on page numbers. Give Typst a
+        // breakable block it can reuse when it lays out those elements again.
+        // Use the available width directly. End with a paragraph break so
+        // a lone paragraph retains its paragraph tag in the exported PDF.
+        if self.body_flow == flow {
+            self.writer
+                .write_raw_markup("#show: body => block(width: 100%, body + parbreak())\n");
+        }
     }
 
     pub(crate) fn index_section_is_populated(&self, section: SectionRef<'_>) -> bool {
@@ -645,12 +690,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         }
 
         let config = TocConfig::resolve(toc_macro, traversal);
-        let configured_placement =
-            if config.placement() == "none" && self.converter.pdf_options().toc {
-                "auto"
-            } else {
-                config.placement()
-            };
+        let configured_placement = self.converter.toc_placement(&config);
         let should_render = placement == configured_placement
             || placement == "auto"
                 && matches!(configured_placement, "left" | "right" | "top" | "bottom");

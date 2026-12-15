@@ -138,6 +138,7 @@
 ], 3)
 #pagebreak()
 
+#show: body => block(width: 100%, body + parbreak())
 #heading(level: 1)[#"Name"] <id-5f6e616d65>
 
 #"inline-contexts - inline code link contexts"
