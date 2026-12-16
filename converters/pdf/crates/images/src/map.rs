@@ -98,7 +98,9 @@ pub struct ImageMap {
     pub(super) prepare_shared_only: Option<ImageBatch>,
     pub(super) unresolved: bool,
     pub(super) prepared: usize,
-    pub(super) layout: Option<Layout>,
+    // Only a batch needs a completion flag. Keep it out of the map so
+    // a single document carries just the optional pointer.
+    pub(super) layout: Option<Box<Layout>>,
 }
 
 impl ImageMap {
@@ -107,7 +109,7 @@ impl ImageMap {
     /// and cleanup can wait. Only the first call can defer cleanup.
     #[must_use]
     pub fn finish_layout(&self) -> bool {
-        self.layout.as_ref().is_some_and(Layout::finish)
+        self.layout.as_deref().is_some_and(Layout::finish)
     }
 
     /// Remaining memory budget for decoding figures before layout.
