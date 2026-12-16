@@ -156,12 +156,8 @@ impl DocumentState {
         self.parsed.ast()
     }
 
-    /// A queued preview must not keep an old document alive.
     #[cfg(feature = "preview-pdf")]
-    pub(super) fn pdf_snapshot(
-        &self,
-        mode: CompatibilityMode,
-    ) -> Option<std::sync::Weak<ParseResult>> {
+    fn can_share_pdf_parse(&self, mode: CompatibilityMode) -> bool {
         const TIMESTAMPS: [&str; 8] = [
             "docdate",
             "docdatetime",
@@ -173,18 +169,59 @@ impl DocumentState {
             "localyear",
         ];
         if self.pdf_mode != Some(mode) || !self.parse_diagnostics.is_empty() {
-            return None;
+            return false;
         }
         // For string inputs the parser reads the clock for both the document
         // and local timestamps. A preview may come long after the last edit.
-        if self.attribute_refs.iter().any(|(name, _)| {
+        !self.attribute_refs.iter().any(|(name, _)| {
             TIMESTAMPS
                 .iter()
                 .any(|attr| name.eq_ignore_ascii_case(attr))
-        }) {
+        })
+    }
+
+    /// A queued preview must not keep an old document alive.
+    #[cfg(feature = "preview-pdf")]
+    pub(super) fn pdf_snapshot(
+        &self,
+        mode: CompatibilityMode,
+    ) -> Option<std::sync::Weak<ParseResult>> {
+        if !self.can_share_pdf_parse(mode) {
             return None;
         }
         self.parsed.result.as_ref().map(Arc::downgrade)
+    }
+
+    /// Full synchronization can deliver the same buffer at a newer version.
+    #[cfg(feature = "preview-pdf")]
+    pub(super) fn advance_pdf_revision(
+        &mut self,
+        text: &str,
+        version: i32,
+        mode: CompatibilityMode,
+    ) -> bool {
+        if version <= self.version
+            || self.text() != text
+            || !self.includes.is_empty()
+            || !self.can_share_pdf_parse(mode)
+        {
+            return false;
+        }
+        // A preview identifies a revision by its weak reference. Move the
+        // parse to a new Arc so queued previews lose access to the old one.
+        // If a render already holds the parse, leave it alone and reparse.
+        let Some(previous) = self.parsed.result.take() else {
+            return false;
+        };
+        match Arc::try_unwrap(previous) {
+            Ok(parsed) => self.parsed.result = Some(Arc::new(parsed)),
+            Err(shared) => {
+                self.parsed.result = Some(shared);
+                return false;
+            }
+        }
+        self.version = version;
+        true
     }
 
     /// Construct a `DocumentState` representing a parse failure.

@@ -367,6 +367,100 @@ fn attributes_optional_targets_and_inactive_includes_use_parser_policy() -> Test
 
 #[test]
 #[cfg(feature = "preview-pdf")]
+fn identical_pdf_text_advances_the_revision_and_refreshes_diagnostics() -> TestResult {
+    use crate::config::{AnalysisBackend, ServerOptions};
+
+    let project = Project::new()?;
+    let workspace = Workspace::new();
+    workspace.initialize_analysis(
+        ServerOptions {
+            backend: AnalysisBackend::Pdf,
+            compatibility_mode: acdc_parser::CompatibilityMode::Asciidoctor,
+        },
+        Vec::new(),
+    );
+    let book = project.uri("book.adoc")?;
+    let other = project.uri("other.adoc")?;
+    let text = "= Book\n\n== Results\n\nimage::plot.svg[Plot]\n";
+    workspace.update_document(book.clone(), text.to_owned(), 1);
+    workspace.update_document(other.clone(), "== Results\n".into(), 1);
+    let first = workspace.preview_input(book.clone(), false)?;
+    let (missing, version) = workspace.diagnostics_for(&book);
+    assert_eq!(version, Some(1));
+    assert!(missing.iter().any(|d| d.message.contains("plot.svg")));
+
+    project.write("plot.svg", "<svg/>")?;
+    assert_eq!(
+        workspace.update_document(book.clone(), text.to_owned(), 2),
+        std::slice::from_ref(&book)
+    );
+    let next = workspace.preview_input(book.clone(), false)?;
+    assert!(Arc::ptr_eq(&first.text, &next.text));
+    assert!(
+        first
+            .pdf_parse
+            .ok_or("no previous parse")?
+            .upgrade()
+            .is_none()
+    );
+    assert!(
+        next.pdf_parse
+            .ok_or("no current parse")?
+            .upgrade()
+            .is_some()
+    );
+    assert_eq!(workspace.diagnostics_for(&book), (Vec::new(), Some(2)));
+    let targets: Vec<_> = workspace
+        .find_anchor_globally("_results")
+        .into_iter()
+        .map(|(uri, _)| uri)
+        .collect();
+    assert_eq!(targets, [other, book.clone()]);
+
+    fs::remove_file(project.0.join("plot.svg"))?;
+    workspace.update_document(book.clone(), text.to_owned(), 3);
+    assert_eq!(workspace.diagnostics_for(&book), (missing, Some(3)));
+    workspace.update_document(book.clone(), "== Revised\n".into(), 4);
+    assert!(!has_anchor(&workspace, &book, "_results"));
+    assert!(has_anchor(&workspace, &book, "_revised"));
+    Ok(())
+}
+
+#[test]
+#[cfg(feature = "preview-pdf")]
+fn identical_pdf_text_reparses_for_an_active_reader_or_timestamps() -> TestResult {
+    use crate::config::{AnalysisBackend, ServerOptions};
+
+    let workspace = Workspace::new();
+    workspace.initialize_analysis(
+        ServerOptions {
+            backend: AnalysisBackend::Pdf,
+            compatibility_mode: acdc_parser::CompatibilityMode::Draft,
+        },
+        Vec::new(),
+    );
+    let uri: Uri = "untitled:report.adoc".parse()?;
+    for text in [
+        "A reader still holds this parse.",
+        ":stamp: {localtime}\n\n{stamp}",
+    ] {
+        workspace.update_document(uri.clone(), text.to_owned(), 1);
+        let first = workspace.preview_input(uri.clone(), false)?;
+        let reader = first.pdf_parse.as_ref().and_then(std::sync::Weak::upgrade);
+        assert_eq!(reader.is_some(), !text.contains("localtime"));
+        workspace.update_document(uri.clone(), text.to_owned(), 2);
+        let next = workspace.preview_input(uri.clone(), false)?;
+        assert!(!Arc::ptr_eq(&first.text, &next.text));
+        drop(reader);
+        if let Some(snapshot) = first.pdf_parse {
+            assert!(snapshot.upgrade().is_none());
+        }
+    }
+    Ok(())
+}
+
+#[test]
+#[cfg(feature = "preview-pdf")]
 fn pdf_preview_refreshes_clock_attributes_without_an_edit() -> TestResult {
     use crate::config::{AnalysisBackend, ServerOptions};
     use acdc_parser::CompatibilityMode;
