@@ -9,6 +9,7 @@
 
 use std::{
     borrow::Cow,
+    cell::LazyCell,
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fmt::Write as _,
     fs::{File, write},
@@ -338,24 +339,30 @@ impl RenderTarget<'_> {
         }
     }
 
-    fn repeat_with_images(
-        &mut self,
-        options: &PdfOptions,
-        assets: &ImageMap,
-    ) -> Option<Cow<'_, [u8]>> {
+    fn can_refresh(&self, options: &PdfOptions) -> bool {
+        // Themes, logos and fonts can change independently of the document.
+        // A request for the generated source must always write that file.
+        matches!(self, Self::Refresh(_))
+            && options.theme.is_none()
+            && options.logo.is_none()
+            && options.font_dirs.is_empty()
+            && options.emit_typst.is_none()
+    }
+
+    fn repeat_with_images(&mut self, assets: &ImageMap, elapsed: Duration) -> Option<RenderedPdf> {
         let Self::Refresh(session) = self else {
             return None;
         };
-        // Themes, logos and fonts can change independently of the document.
-        // A request for the generated source must always write that file.
-        if options.theme.is_some()
-            || options.logo.is_some()
-            || !options.font_dirs.is_empty()
-            || options.emit_typst.is_some()
-        {
-            return None;
-        }
-        session.repeat_with_images(assets)
+        let pdf = session.repeat_with_images(assets)?;
+        Some(RenderedPdf {
+            pdf: pdf.into_owned(),
+            resolved_document_image_count: assets.images().count(),
+            timings: PdfTimings {
+                assets: elapsed,
+                emit: Duration::ZERO,
+                render: Duration::ZERO,
+            },
+        })
     }
 }
 
@@ -490,8 +497,25 @@ impl Converter {
         }
 
         let asset_start = Instant::now();
-        let preparation = collect_pdf_preparation(doc);
-        Self::report_unsupported_font_icons(&preparation.unsupported_font_icons, diagnostics);
+        // A refresh of a warning-free revision only needs the image
+        // names. Revisit the document for source locations on a failure
+        // or if a new render is needed.
+        let preparation = LazyCell::new(|| collect_pdf_preparation(doc));
+        let refresh = target.can_refresh(&self.pdf_options) && diagnostics.warnings().is_empty();
+        let previous = target
+            .session()
+            .and_then(|session| session.validated_images());
+        let urls = previous
+            .filter(|_| refresh)
+            .and_then(ValidatedImages::local_sources)
+            .unwrap_or_else(|| {
+                Self::report_unsupported_font_icons(
+                    &preparation.unsupported_font_icons,
+                    diagnostics,
+                );
+                preparation.image_urls.iter().map(AsRef::as_ref).collect()
+            });
+
         // Keep validated snapshots alive until Typst finishes reading them.
         // Documents without an image or logo need no temporary directory.
         let mut decoder = if self.pdf_options.font_dirs.is_empty() {
@@ -501,36 +525,32 @@ impl Converter {
         };
         let spool;
         let (assets, resolved_document_image_count, logo) =
-            if preparation.image_urls.is_empty() && self.pdf_options.logo.is_none() {
+            if urls.is_empty() && self.pdf_options.logo.is_none() {
                 (ImageMap::new(), 0, None)
             } else {
                 spool = tempfile::Builder::new()
                     .prefix("acdc-pdf-images-")
                     .tempdir()?;
-                let previous = target.session().and_then(|s| s.validated_images());
                 let config = self.document_images(doc, source_file, spool.path(), previous);
-                let mut assets =
-                    self.resolve_images(&preparation, &config, &mut decoder, diagnostics)?;
+                let resolved = decoder.resolve(&urls, &config);
+                if !resolved.failures.is_empty() {
+                    self.report_image_failures(&preparation, resolved.failures, diagnostics)?;
+                }
+                let mut assets = resolved.assets;
                 let count = assets.images().count();
                 let logo = self.resolve_logo(&mut assets, spool.path(), previous, diagnostics)?;
                 (assets, count, logo)
             };
+        drop(urls);
         let font_dirs = self.pdf_options.font_dirs.clone();
         let asset_duration = asset_start.elapsed();
 
-        if diagnostics.warnings().is_empty()
-            && let Some(pdf) = target.repeat_with_images(&self.pdf_options, &assets)
+        if refresh
+            && diagnostics.warnings().is_empty()
+            && let Some(pdf) = target.repeat_with_images(&assets, asset_duration)
         {
             decoder.finish();
-            return Ok(RenderedPdf {
-                pdf: pdf.into_owned(),
-                resolved_document_image_count,
-                timings: PdfTimings {
-                    assets: asset_duration,
-                    emit: Duration::ZERO,
-                    render: Duration::ZERO,
-                },
-            });
+            return Ok(pdf);
         }
 
         let emit_start = Instant::now();
@@ -844,22 +864,6 @@ impl Converter {
         } else {
             config
         }
-    }
-
-    fn resolve_images(
-        &self,
-        preparation: &PdfPreparation<'_>,
-        config: &ResolveConfig,
-        decoder: &mut ImagePreparation<'_>,
-        diagnostics: &mut Diagnostics<'_>,
-    ) -> Result<ImageMap, Error> {
-        if preparation.image_urls.is_empty() {
-            return Ok(ImageMap::new());
-        }
-        let url_refs: Vec<&str> = preparation.image_urls.iter().map(AsRef::as_ref).collect();
-        let resolved = decoder.resolve(&url_refs, config);
-        self.report_image_failures(preparation, resolved.failures, diagnostics)?;
-        Ok(resolved.assets)
     }
 
     fn report_unsupported_font_icons(
@@ -2236,6 +2240,53 @@ mod tests {
             page_label_ranges(&pdf)?,
             [(0, "r".to_owned(), 1), (3, "D".to_owned(), 1)]
         );
+        assert!(warnings.is_empty(), "{warnings:?}");
+        Ok(())
+    }
+
+    #[test]
+    fn refreshing_after_an_edit_uses_the_new_image_name_even_for_identical_files()
+    -> Result<(), Box<dyn StdError>> {
+        let dir = tempdir()?;
+        let source_file = dir.path().join("report.adoc");
+        let original = dir.path().join("original.svg");
+        let replacement = dir.path().join("replacement.svg");
+        let red = r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><path fill="red" d="M0 0h8v8Z"/></svg>"#;
+        write(&original, red)?;
+        write(&replacement, red)?;
+        let first = parse("image::original.svg[Figure]\n", &ParserOptions::default())?;
+        let second = parse(
+            "image::replacement.svg[Figure]\n",
+            &ParserOptions::default(),
+        )?;
+        let converter = Converter::new(
+            Options::builder()
+                .safe_mode(acdc_parser::SafeMode::Server)
+                .build(),
+            ParserOptions::builder(),
+        )?;
+        let source = WarningSource::new("pdf");
+        let mut warnings = Vec::new();
+        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
+        let mut session = PreviewSession::default();
+        let path = Some(source_file.as_path());
+        let initial =
+            converter.render_preview(first.document(), path, &mut diagnostics, &mut session)?;
+        let edited =
+            converter.render_preview(second.document(), path, &mut diagnostics, &mut session)?;
+        assert!(edited == initial);
+        std::fs::remove_file(original)?;
+        write(replacement, red.replace("red", "tan"))?;
+        let refreshed =
+            converter.refresh_preview(second.document(), path, &mut diagnostics, &mut session)?;
+        let fresh = converter.render_preview(
+            second.document(),
+            path,
+            &mut diagnostics,
+            &mut PreviewSession::default(),
+        )?;
+        assert!(refreshed != edited);
+        assert!(refreshed == fresh);
         assert!(warnings.is_empty(), "{warnings:?}");
         Ok(())
     }

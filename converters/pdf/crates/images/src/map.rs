@@ -53,14 +53,16 @@ impl Png {
     }
 }
 
-/// Successful image digests and formats from one render, and whether
-/// any source failed. File names, paths and encoded or decoded image
-/// bytes are released with the document.
+/// Successful image digests, formats and source positions from one
+/// render, and whether any image failed. A small set of local source
+/// names can be kept for refreshing an unchanged editor buffer.
+/// Encoded images, pixels and spool paths are never retained.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ValidatedImages {
     // Sorted by digest for validation lookups. Keep each digest's
     // position in source-name order so swapping two files is a change.
     entries: Vec<([u8; 32], &'static str, usize)>,
+    sources: Option<Arc<[Box<str>]>>,
     unresolved: bool,
 }
 
@@ -68,7 +70,18 @@ impl ValidatedImages {
     /// Storage used by the retained validation records.
     #[must_use]
     pub fn size_bytes(&self) -> usize {
+        let names = self.sources.as_deref().unwrap_or_default();
         std::mem::size_of_val(self.entries.as_slice())
+            + std::mem::size_of_val(names)
+            + names.iter().map(|name| name.len()).sum::<usize>()
+    }
+
+    /// Return the local paths from a complete resolution in source-name
+    /// order, when available. Resolve them again under the current policy
+    /// and quotas. If this returns `None`, collect the sources as usual.
+    #[must_use]
+    pub fn local_sources(&self) -> Option<Vec<&str>> {
+        Some(self.sources.as_ref()?.iter().map(AsRef::as_ref).collect())
     }
 
     /// Whether a source was requested, including images that could not be
@@ -80,10 +93,24 @@ impl ValidatedImages {
 
     /// Compare a fresh resolution of the same source names. Require at
     /// least one image and no failures in either render. The caller must
-    /// know the names are unchanged. This record retains no file names.
+    /// know the names are unchanged.
     #[must_use]
     pub fn matches_resolved(&self, images: &ImageMap) -> bool {
-        !self.entries.is_empty() && !self.unresolved && *self == images.validated_images()
+        !self.entries.is_empty()
+            && !self.unresolved
+            && !images.unresolved
+            && self.entries.len() == images.by_url.len()
+            && self.sources.as_ref().is_none_or(|names| {
+                names
+                    .iter()
+                    .map(AsRef::as_ref)
+                    .eq(images.by_url.keys().map(String::as_str))
+            })
+            && images.by_url.values().enumerate().all(|(index, image)| {
+                self.entries
+                    .binary_search(&(image.digest, image.extension, index))
+                    .is_ok()
+            })
     }
 
     pub(super) fn extension(&self, digest: &[u8; 32]) -> Option<&'static str> {
@@ -202,9 +229,32 @@ impl ImageMap {
             .collect();
         entries.sort_unstable();
         ValidatedImages {
+            sources: self.local_sources(),
             entries,
             unresolved: self.unresolved,
         }
+    }
+
+    // The converter resolves images in source-name order. A refresh
+    // can use the same list without visiting every paragraph. Keep
+    // at most 4 KiB of names. Exclude all URIs, including inline data.
+    fn local_sources(&self) -> Option<Arc<[Box<str>]>> {
+        if self.unresolved || self.by_url.is_empty() {
+            return None;
+        }
+        let mut budget = 4096_usize;
+        for url in self.by_url.keys() {
+            budget = budget.checked_sub(std::mem::size_of::<Box<str>>() + url.len())?;
+            if url.contains(':') {
+                return None;
+            }
+        }
+        Some(
+            self.by_url
+                .keys()
+                .map(|name| Box::from(name.as_str()))
+                .collect(),
+        )
     }
 
     /// Merge another map's entries into this one.

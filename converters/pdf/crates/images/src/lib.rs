@@ -486,6 +486,54 @@ mod tests {
     }
 
     #[test]
+    fn refresh_remembers_only_complete_small_sets_of_file_names()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let project = tempfile::tempdir()?;
+        let spool = spool()?;
+        let config = ResolveConfig::new(project.path(), spool.path());
+        let png = png_bytes()?;
+        for name in ["a.png", "b.png", "c.png"] {
+            std::fs::write(project.path().join(name), &png)?;
+        }
+        let addresses = ["c.png", "a.png", "c.png"];
+        let key = resolve(&addresses, &config).assets.validated_images();
+        assert_eq!(key.local_sources(), Some(vec!["a.png", "c.png"]));
+        assert!(key.matches_resolved(&resolve(&["a.png", "c.png"], &config).assets));
+        assert!(!key.matches_resolved(&resolve(&["b.png", "c.png"], &config).assets));
+        let mixed = format!("data:image/png;base64,{PNG_1X1_B64}");
+        let mixed = resolve(&["a.png", &mixed], &config);
+        assert!(mixed.failures.is_empty());
+        assert!(mixed.assets.validated_images().local_sources().is_none());
+        let missing = resolve(&["a.png", "missing.png"], &config);
+        assert_eq!(missing.failures.len(), 1);
+        assert!(missing.assets.validated_images().local_sources().is_none());
+        assert!(ImageMap::new().validated_images().local_sources().is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn refresh_drops_long_lists_of_names_without_losing_validation()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let project = tempfile::tempdir()?;
+        let spool = spool()?;
+        let config = ResolveConfig::new(project.path(), spool.path());
+        let png = png_bytes()?;
+        let names: Vec<_> = (0..48)
+            .map(|i| format!("{}-{i}.png", "x".repeat(90)))
+            .collect();
+        for name in &names {
+            std::fs::write(project.path().join(name), &png)?;
+        }
+        let urls: Vec<_> = names.iter().map(String::as_str).collect();
+        let report = resolve(&urls, &config);
+        assert!(report.failures.is_empty());
+        let key = report.assets.validated_images();
+        assert!(key.local_sources().is_none());
+        assert!(key.matches_resolved(&report.assets));
+        Ok(())
+    }
+
+    #[test]
     fn a_refresh_detects_swapped_pictures_with_the_same_set_of_digests()
     -> Result<(), Box<dyn std::error::Error>> {
         let project = tempfile::tempdir()?;

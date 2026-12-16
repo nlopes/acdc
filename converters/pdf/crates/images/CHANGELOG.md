@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `ValidatedImages::local_sources` can return a complete list of file
+  names for a fresh lookup. It keeps at most 4 KiB and excludes URLs,
+  missing files and embedded data.
+
 - `ValidatedImages::matches_resolved` checks that each picture still
   has the same contents after resolving the same sources again. It
   detects two pictures trading places and rejects missing files.
