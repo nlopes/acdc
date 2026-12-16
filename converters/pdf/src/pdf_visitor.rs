@@ -4097,7 +4097,9 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         if link.is_some() {
             self.writer.write_raw_markup("]");
         }
-        self.write_text_expr(&format!(" | {}", image.target));
+        if !crate::is_data_uri(&image.target) {
+            self.write_text_expr(&format!(" | {}", image.target));
+        }
         Ok(())
     }
 
@@ -4208,13 +4210,13 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         image: InlineImageRef<'_>,
     ) -> Result<(), Error> {
         let source = crate::image_target(crate::image_source(image.source()), traversal);
-        let alt = acdc_converters_core::media::image_alt_from_content(image.source(), image.alt());
         let link = image
             .attributes()
             .get("link")
             .and_then(AttributeValueRef::as_str)
             .filter(|target| !target.is_empty());
         if let Some(asset) = self.assets.for_layout(&source) {
+            let alt = crate::image_alt(image.source(), image.alt());
             let fit = image
                 .attributes()
                 .get("fit")
@@ -4287,8 +4289,10 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
             }
             if let Some(content) = image.alt() {
                 self.write_content(traversal, content)?;
+            } else if crate::is_data_uri(&source) {
+                self.write_text_expr("[image]");
             } else {
-                self.write_text_expr(&inline_image_fallback_text(image));
+                self.write_text_expr(&format!("[image: {}]", image.source()));
             }
             if link.is_some() {
                 self.writer.write_raw_markup("]");
@@ -5568,17 +5572,6 @@ fn ordered_list_start(attributes: Option<AttributesRef<'_>>) -> Option<i64> {
         .and_then(|attributes| attributes.get("start").and_then(AttributeValueRef::as_str))
         .and_then(|start| start.parse::<i64>().ok())
         .filter(|start| *start > 0)
-}
-
-fn inline_image_fallback_text(image: InlineImageRef<'_>) -> String {
-    image.alt().map_or_else(
-        || format!("[image: {}]", image.source()),
-        |content| {
-            InlineTextTransform::default()
-                .decode_char_refs(true)
-                .content_to_string(content)
-        },
-    )
 }
 
 pub(crate) fn builtin_icon_glyph(name: &str) -> Option<&'static str> {

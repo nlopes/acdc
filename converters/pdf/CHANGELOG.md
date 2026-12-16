@@ -92,6 +92,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- If an embedded `data:` image fails to load, the PDF keeps its
+  alternative text and the diagnostic explains why it failed. Unlike
+  Asciidoctor PDF, acdc omits the encoded data from both. Embedded
+  images without alternative text now use “image” as their label.
+
 - Section bookmarks and tagged headings now include the text of ordinary
   cross-references. For example, `== Outer <<destination>>` produces the
   bookmark “Outer Destination” when the target is titled “Destination”.

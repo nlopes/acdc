@@ -18,7 +18,7 @@ pub(crate) struct BlockImage<'i> {
     pub(crate) target: Cow<'i, str>,
     /// Explicit alternative content, written when the image is missing.
     pub(crate) alt: Option<ContentRef<'i>>,
-    /// The alternative text: `alt` as plain text, otherwise the target's filename.
+    /// Explicit alt text, the target's filename or "image" for a data URI.
     pub(crate) alt_text: String,
     /// Sizing, alignment and role values.
     pub(crate) attributes: AttributesRef<'i>,
@@ -44,10 +44,7 @@ impl<'i> BlockImage<'i> {
         Self {
             target: crate::image_source(image.source()),
             alt: image.alt(),
-            alt_text: acdc_converters_core::media::image_alt_from_content(
-                image.source(),
-                image.alt(),
-            ),
+            alt_text: crate::image_alt(image.source(), image.alt()),
             attributes,
             options: image.metadata().options(),
             link: attributes.get("link").and_then(AttributeValueRef::as_str),
@@ -75,12 +72,16 @@ impl<'i> BlockImage<'i> {
         Ok(Self {
             target: Cow::Borrowed(poster),
             alt: None,
-            alt_text: target_file_name(poster)?
-                .as_deref()
-                .and_then(|name| Path::new(name).file_stem())
-                .and_then(OsStr::to_str)
-                .unwrap_or_default()
-                .replace(['-', '_'], " "),
+            alt_text: if crate::is_data_uri(poster) {
+                "image".to_owned()
+            } else {
+                target_file_name(poster)?
+                    .as_deref()
+                    .and_then(|name| Path::new(name).file_stem())
+                    .and_then(OsStr::to_str)
+                    .unwrap_or_default()
+                    .replace(['-', '_'], " ")
+            },
             attributes: video.metadata().attributes(),
             options: video.metadata().options(),
             link: Some(link),
@@ -143,6 +144,12 @@ mod tests {
             return Err("expected a video".into());
         };
         Ok(BlockImage::poster(video, poster, "clip.mp4")?.alt_text)
+    }
+
+    #[test]
+    fn embedded_poster_has_no_filename() -> Result<(), TestError> {
+        assert_eq!(poster_alt_text("data:image/png;base64,Ynll")?, "image");
+        Ok(())
     }
 
     #[test]
