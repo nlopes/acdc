@@ -184,7 +184,7 @@ impl PreviewStore {
                     .get_or_insert_with(|| (input.source_uri.clone(), PreviewSession::default()));
                 let pool = self.pdf_pool.get_or_init(preview_pool);
                 match pool {
-                    Some(pool) => pool.install(|| render_pdf(input, active))?,
+                    Some(pool) => on_layout_worker(pool, || render_pdf(input, active))?,
                     None => render_pdf(input, active)?,
                 }
             }
@@ -377,6 +377,46 @@ fn convert<'a, C: acdc_converters_core::Converter<'a>>(
     })?;
     warnings.extend(converter_warnings.iter().map(ToString::to_string));
     Ok((bytes, warnings))
+}
+
+#[cfg(feature = "preview-pdf")]
+fn on_layout_worker<T: Send>(
+    pool: &rayon::ThreadPool,
+    render: impl FnOnce() -> Result<T, String> + Send,
+) -> Result<T, String> {
+    // install() can pick a different worker on each request. When that
+    // happens, the allocator can keep a large layout's worth of pages on
+    // both threads. Keep layout on worker zero. The other worker returns
+    // immediately and can help with compression and image processing.
+    let job = std::sync::Mutex::new(Some(render));
+    pool.broadcast(|worker| {
+        if worker.index() != 0 {
+            return None;
+        }
+        let run = job.lock().ok()?.take()?;
+        Some(run())
+    })
+    .into_iter()
+    .flatten()
+    .next()
+    .ok_or("Could not schedule PDF layout")?
+}
+
+#[cfg(all(test, feature = "preview-pdf"))]
+#[test]
+fn consecutive_previews_lay_out_on_the_same_pool_thread() -> Result<(), Box<dyn std::error::Error>>
+{
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(2).build()?;
+    let mut first = None;
+    for _ in 0..8 {
+        let worker = on_layout_worker(&pool, || {
+            assert_eq!(rayon::current_thread_index(), Some(0));
+            assert_eq!(rayon::current_num_threads(), 2);
+            Ok(std::thread::current().id())
+        })?;
+        assert_eq!(worker, *first.get_or_insert(worker));
+    }
+    Ok(())
 }
 
 #[cfg(feature = "preview-pdf")]
