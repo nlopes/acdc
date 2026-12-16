@@ -839,10 +839,6 @@ impl Converter {
             );
         }
 
-        let failures_by_url = failures
-            .iter()
-            .map(|failure| (failure.url.as_str(), &failure.error))
-            .collect::<HashMap<_, _>>();
         for failure in &failures {
             if let Some(location) = preparation
                 .ordinary_image_locations
@@ -853,12 +849,20 @@ impl Converter {
                     Some(location),
                     format!(
                         "image {} could not be embedded: {}",
-                        failure.url, failure.error
+                        asset_label(&failure.url),
+                        failure.error
                     ),
                     "The PDF will render fallback text for that image.",
                 );
             }
         }
+        if preparation.image_icons.is_empty() {
+            return Ok(());
+        }
+        let failures_by_url = failures
+            .iter()
+            .map(|failure| (failure.url.as_str(), &failure.error))
+            .collect::<HashMap<_, _>>();
         for icon in &preparation.image_icons {
             if let Some(error) = failures_by_url.get(icon.source.as_str()) {
                 warn_with_advice_at(
@@ -866,7 +870,8 @@ impl Converter {
                     Some(&icon.location),
                     format!(
                         "image icon for '{}' not found or not readable at {}: {error}",
-                        icon.target, icon.source
+                        icon.target,
+                        asset_label(&icon.source)
                     ),
                     format!("The PDF will render [{}] instead.", icon.target),
                 );
@@ -928,7 +933,7 @@ impl Converter {
         if self.pdf_options.strict_assets {
             let details = failures
                 .iter()
-                .map(|failure| format!("  {}: {}", failure.url, failure.error))
+                .map(|failure| format!("  {}: {}", asset_label(&failure.url), failure.error))
                 .collect::<Vec<_>>()
                 .join("\n");
             return Err(Error::AssetResolution(format!(
@@ -940,7 +945,8 @@ impl Converter {
             diagnostics.warn_with_advice(
                 format!(
                     "{kind} {} could not be embedded: {}",
-                    failure.url, failure.error
+                    asset_label(&failure.url),
+                    failure.error
                 ),
                 format!("The PDF will {fallback}."),
             );
@@ -1358,14 +1364,33 @@ fn image_source(source: SourceRef<'_>) -> Cow<'_, str> {
     }
 }
 
+fn is_data_uri(target: &str) -> bool {
+    target
+        .get(..5)
+        .is_some_and(|s| s.eq_ignore_ascii_case("data:"))
+}
+
+// Show the reason an embedded image failed without printing its payload.
+fn asset_label(target: &str) -> &str {
+    if is_data_uri(target) {
+        "<data URI>"
+    } else {
+        target
+    }
+}
+
+fn image_alt(source: SourceRef<'_>, alt: Option<ContentRef<'_>>) -> String {
+    // Embedded images have no filename to use as their default label.
+    if alt.is_none() && is_data_uri(&image_source(source)) {
+        return "image".to_owned();
+    }
+    acdc_converters_core::media::image_alt_from_content(source, alt)
+}
+
 fn image_target<'doc>(target: Cow<'doc, str>, traversal: &TraversalContext<'_>) -> Cow<'doc, str> {
     // An absolute data URI ignores imagesdir. Only literal spaces require
     // rewriting. Delegate all other targets to the common URI resolver.
-    if target
-        .get(..5)
-        .is_some_and(|s| s.eq_ignore_ascii_case("data:"))
-        && !target.contains(' ')
-    {
+    if is_data_uri(&target) && !target.contains(' ') {
         target
     } else {
         Cow::Owned(resolve_target(&target, traversal))
@@ -4455,6 +4480,76 @@ mod tests {
 
         assert!(matches!(result, Err(Error::AssetResolution(_))));
         assert_eq!(warnings.len(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn embedded_image_failures_do_not_print_the_payload() -> Result<(), Box<dyn StdError>> {
+        let payload = "Wm9v".repeat(2048);
+        let input = format!(
+            ":a: data:image/png;base64,{payload}\n:b: DaTa:image/png;base64,{payload}\n\n\
+             .Daily report\nimage::{{a}}[Status,link=https://example.org]\n\n\
+             image::{{b}}[]\n\nAfter the drawing.\n"
+        );
+        let parsed = parse(&input, &ParserOptions::default())?;
+        let converter = Converter::new(Options::default(), ParserOptions::builder())?;
+        let source = WarningSource::new("pdf");
+        let mut warnings = Vec::new();
+        let rendered = converter.render_document(
+            parsed.document(),
+            None,
+            &mut Diagnostics::new(&source, &mut warnings),
+        )?;
+        assert_eq!(warnings.len(), 2);
+        for warning in &warnings {
+            assert!(warning.source_location().is_some());
+            assert!(warning.message.contains("data URI"));
+            assert!(!warning.message.contains("Wm9v"));
+        }
+        let pdf = PdfDocument::load_mem(&rendered.pdf)?;
+        assert_eq!(pdf.get_pages().len(), 1);
+        let text = pdf.extract_text(&[1])?;
+        for expected in ["Daily report", "[Status]", "[image]", "After the drawing."] {
+            assert!(text.contains(expected), "{text}");
+        }
+        assert!(
+            external_link_targets(&pdf)
+                .iter()
+                .any(|url| url.starts_with("https://example.org"))
+        );
+        assert!(!text.contains("Wm9v"));
+        assert!(!text.contains(" | "));
+        Ok(())
+    }
+
+    #[test]
+    fn strict_embedded_image_errors_keep_the_reason_without_the_payload()
+    -> Result<(), Box<dyn StdError>> {
+        let parsed = parse(
+            ":diagram: data:image/png;base64,something!\n\nimage::{diagram}[Status]\n",
+            &ParserOptions::default(),
+        )?;
+        let converter = Converter::new(
+            Options::builder().safe_mode(SafeMode::Server).build(),
+            ParserOptions::builder().with_safe_mode(SafeMode::Server),
+        )?
+        .with_pdf_options(PdfOptions {
+            strict_assets: true,
+            ..PdfOptions::default()
+        });
+        let source = WarningSource::new("pdf");
+        let mut warnings = Vec::new();
+        let result = converter.render_document(
+            parsed.document(),
+            None,
+            &mut Diagnostics::new(&source, &mut warnings),
+        );
+        let Err(Error::AssetResolution(details)) = result else {
+            return Err("expected an asset resolution error".into());
+        };
+        assert!(details.contains("invalid data URI"), "{details}");
+        assert!(!details.contains("something!"));
+        assert!(warnings.is_empty(), "{warnings:?}");
         Ok(())
     }
 
