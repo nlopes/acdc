@@ -1408,6 +1408,15 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
             TableTextKind::Text if self.index_catalog.capturing_term => ("#text(", ")"),
             // A string in markup already inherits the surrounding text style.
             TableTextKind::Text => ("#", ""),
+            // A document-wide syntax theme also makes Typst highlight
+            // inline code as plain text. Keep the markup that determines
+            // the order of index terms unchanged.
+            TableTextKind::InlineVerbatim
+                if !self.index_catalog.capturing_term
+                    && self.document.attributes().contains("source-highlighter") =>
+            {
+                ("#_acdc_plain_raw(", ")")
+            }
             TableTextKind::InlineVerbatim => ("#raw(", ")"),
             TableTextKind::Literal => ("#raw(block: false, ", ")"),
         };
