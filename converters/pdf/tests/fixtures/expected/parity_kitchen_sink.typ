@@ -145,7 +145,7 @@
 ], 3)
 #pagebreak()
 
-#text(size: 1.25em)[#"This document is rendered through the converter API. It links to "#link("https://example.com/kitchen-sink")[#"the external test target"]#" and refers forward to "#context link(query(<id-7265666572656e63652d7461626c65>).first().location())[#"Table 1"#", “"#"Repeated inventory"#"”"]#", "#context link(query(<id-776f726b666c6f772d6c697374696e67>).first().location())[#"Listing 1"#", “"#"API conversion"#"”"]#", and "#context link(query(<id-636f6e636c7573696f6e>).first().location())[#"Section 3"#", “"#"Conclusion"#"”"]#"."]
+#text(size: 1.25em)[#"This document is rendered through the converter API. It links to "#link("https://example.com/kitchen-sink")[#"the external test target"]#" and refers forward to "#link(<id-7265666572656e63652d7461626c65>)[#"Table 1"#", “"#"Repeated inventory"#"”"]#", "#link(<id-776f726b666c6f772d6c697374696e67>)[#"Listing 1"#", “"#"API conversion"#"”"]#", and "#link(<id-636f6e636c7573696f6e>)[#"Section 3"#", “"#"Conclusion"#"”"]#"."]
 
 #"The first named note is defined here."#counter(footnote).update(0)#footnote[#"Shared footnote text."]<id-666f6f746e6f74653a736861726564>
 
@@ -329,7 +329,7 @@
   + #"Parse the resulting PDF and inspect its structure."
 ]
 
-#"The workflow refers back to "#context link(query(<id-7265666572656e63652d7461626c65>).first().location())[#"Table 1"#", “"#"Repeated inventory"#"”"]#" and repeats the named footnote."#footnote(<id-666f6f746e6f74653a736861726564>)
+#"The workflow refers back to "#link(<id-7265666572656e63652d7461626c65>)[#"Table 1"#", “"#"Repeated inventory"#"”"]#" and repeats the named footnote."#footnote(<id-666f6f746e6f74653a736861726564>)
 
 #metadata(none) <id-776f726b666c6f772d6578616d706c65>
 #blocktitle[#"Example 1. "#"Expected result"]
@@ -342,4 +342,4 @@
 
 #heading(level: 1)[#"3. "#"Conclusion"] <id-636f6e636c7573696f6e>
 
-#"The final section links back to "#context link(query(<id-6f76657276696577>).first().location())[#"Section 1"#", “"#"Overview"#"”"]#", "#context link(query(<id-666978747572652d696d616765>).first().location())[#"Figure 1"#", “"#"Fixture image"#"”"]#", and "#context link(query(<id-776f726b666c6f772d6578616d706c65>).first().location())[#"Example 1"#", “"#"Expected result"#"”"]#". It also keeps a "#link("https://example.com/final")[#"second external link"]#" in the generated PDF."
+#"The final section links back to "#link(<id-6f76657276696577>)[#"Section 1"#", “"#"Overview"#"”"]#", "#link(<id-666978747572652d696d616765>)[#"Figure 1"#", “"#"Fixture image"#"”"]#", and "#link(<id-776f726b666c6f772d6578616d706c65>)[#"Example 1"#", “"#"Expected result"#"”"]#". It also keeps a "#link("https://example.com/final")[#"second external link"]#" in the generated PDF."

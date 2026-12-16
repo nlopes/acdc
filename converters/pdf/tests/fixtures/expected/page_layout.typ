@@ -50,7 +50,7 @@
 
 #"FirstPageMarker."
 
-#"See "#context link(query(<id-77696465>).first().location())[#"Landscape section"]#" and "#context link(query(<id-726573746f726564>).first().location())[#"Restored portrait"]#"."
+#"See "#link(<id-77696465>)[#"Landscape section"]#" and "#link(<id-726573746f726564>)[#"Restored portrait"]#"."
 
 #pagebreak(weak: true)
 
