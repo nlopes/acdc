@@ -15,6 +15,8 @@ pub(crate) enum OwnedSource {
     Path(PathBuf),
     Url(String),
     Name(String),
+    /// A data URI has no external path. Keep its position without the payload.
+    Embedded,
 }
 
 /// Editor text and the optional parser result.

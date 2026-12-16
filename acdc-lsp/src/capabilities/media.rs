@@ -198,7 +198,20 @@ fn collect_inlines(
 }
 
 fn resolve_source(source: SourceRef<'_>, context: &TraversalContext<'_>) -> OwnedSource {
+    // The parser can represent a data URI as a path. Avoid copying the
+    // payload into the index or a missing-file diagnostic on each edit.
+    let embedded = |bytes: &[u8]| {
+        bytes
+            .get(..5)
+            .is_some_and(|s| s.eq_ignore_ascii_case(b"data:"))
+    };
     let path = match source.kind() {
+        SourceKind::Path(path) if embedded(path.as_os_str().as_encoded_bytes()) => {
+            return OwnedSource::Embedded;
+        }
+        SourceKind::Url(text) | SourceKind::Name(text) if embedded(text.as_bytes()) => {
+            return OwnedSource::Embedded;
+        }
         SourceKind::Path(path) => path,
         SourceKind::Url(url) => return OwnedSource::Url(url.to_owned()),
         SourceKind::Name(name) => return OwnedSource::Name(name.to_owned()),
@@ -228,6 +241,32 @@ fn resolve_source(source: SourceRef<'_>, context: &TraversalContext<'_>) -> Owne
 #[cfg(test)]
 mod tests {
     use super::{OwnedSource, collect_media_sources};
+
+    #[test]
+    fn embedded_images_do_not_copy_the_payload_into_the_index()
+    -> Result<(), Box<dyn std::error::Error>> {
+        for mode in [
+            acdc_parser::CompatibilityMode::Asciidoctor,
+            acdc_parser::CompatibilityMode::Draft,
+        ] {
+            let parsed = acdc_parser::parse(
+                ":a: data:image/png;base64,Zm9v\n:b: DaTa:image/png;base64,YmFy\n\n\
+                 image::{a}[A]\n\nimage::{b}[B]\n",
+                &acdc_parser::Options::builder()
+                    .with_compatibility_mode(mode)
+                    .build()?,
+            )?;
+            let sources = collect_media_sources(parsed.document());
+            assert!(
+                matches!(
+                    sources.as_slice(),
+                    [(OwnedSource::Embedded, _), (OwnedSource::Embedded, _)]
+                ),
+                "{mode:?} {sources:?}"
+            );
+        }
+        Ok(())
+    }
 
     #[test]
     fn media_index_retains_literal_quotes_in_image_directories()
