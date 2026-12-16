@@ -146,15 +146,7 @@ fn render_source(
     arabic_start: Option<NonZeroUsize>,
     cache_age: usize,
 ) -> Result<RenderedPdf, Error> {
-    let fonts = fonts::load(&config.font_dirs)?;
-    let (pdf, warnings) = engine::render(
-        source,
-        fonts,
-        assets,
-        &config.named_destinations,
-        arabic_start,
-        cache_age,
-    )?;
+    let (pdf, warnings) = engine::render(source, assets, config, arabic_start, cache_age)?;
     Ok(RenderedPdf { pdf, warnings })
 }
 
@@ -259,8 +251,8 @@ impl PreviewSession {
         } else {
             self.source.insert(Source::detached(markup)).clone()
         };
-        // Keep only entries used by this compilation. The engine itself and
-        // its file resolver never outlive a render.
+        // Keep only entries used by this compilation. The source and image
+        // resolver never enter the shared engine.
         let result = render_source(source, assets, config, arabic_start, 1);
         if result.is_err() {
             self.clear();
@@ -748,6 +740,44 @@ mod tests {
         assert!(supports_raw_language("rust"));
         assert!(supports_raw_language("rs"));
         assert!(!supports_raw_language("definitely-unknown"));
+    }
+
+    #[test]
+    fn concurrent_documents_can_only_read_their_own_images()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let spool = tempfile::tempdir()?;
+        let images = resolve(&[PNG_1X1_DATA_URI], &ResolveConfig::new(".", spool.path())).assets;
+        let image = images.get(PNG_1X1_DATA_URI).ok_or("missing snapshot")?;
+        let markup = format!("#image(\"{}\")", image.virtual_path);
+        let config = RenderConfig::default();
+        let empty = ImageMap::new();
+        let expected = render_pdf(&markup, &images, &config)?;
+        std::thread::scope(|scope| {
+            let other = scope.spawn(|| render_pdf(&markup, &empty, &config));
+            let present = render_pdf(&markup, &images, &config)?;
+            assert!(present.pdf == expected.pdf);
+            assert!(matches!(other.join(), Ok(Err(Error::Compile(_)))));
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn custom_font_directories_are_reopened_for_each_document()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let config = RenderConfig {
+            font_dirs: vec![dir.path().to_owned()],
+            ..RenderConfig::default()
+        };
+        let assets = ImageMap::new();
+        render_pdf("Test", &assets, &config)?;
+        dir.close()?;
+        assert!(matches!(
+            render_pdf("Test", &assets, &config),
+            Err(Error::FontDir { .. })
+        ));
+        render_pdf("Test", &assets, &RenderConfig::default())?;
+        Ok(())
     }
 
     #[test]

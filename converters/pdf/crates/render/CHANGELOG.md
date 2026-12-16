@@ -22,6 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Converting several short documents or previewing a small edit takes
+  less time with the bundled fonts. Custom font directories are still
+  checked on each render.
+
 - Converting similar documents in parallel takes less CPU time, including
   when several documents finish at once. Missing glyphs still produce
   warnings for each document.

@@ -7,52 +7,29 @@ use std::{
 
 use acdc_pdf_images::ImageMap;
 use typst::{
-    comemo::Track, introspection::Introspector, layout::FrameItem, model::Numbering,
-    syntax::Source, text::Font,
+    comemo::Track, introspection::Introspector, layout::FrameItem, model::Numbering, syntax::Source,
 };
-use typst_as_lib::TypstEngine;
 use typst_layout::PagedDocument;
 use typst_pdf::{PdfOptions, pdf, pdf_in_bundle};
 
 use crate::{
-    NamedDestination,
+    RenderConfig,
     error::{Error, format_diagnostics},
-    resolver::ImageFileResolver,
+    resolver,
 };
 
-/// Build a Typst engine for `source` with `fonts` and `assets` registered,
-/// compile it, and export the laid-out document to PDF bytes.
-///
-/// Images are served from disk on demand by [`ImageFileResolver`], so their
-/// bytes are read only when the compiler needs them and are not retained by
-/// this crate after ownership passes to Typst. The bundled syntax-highlight
-/// theme is small and stays in memory.
+/// Compile the source and export its pages to PDF.
 ///
 /// Compilation and missing-glyph warnings are returned alongside the document
 /// so the caller can surface them without failing the build.
 pub(crate) fn render(
     source: Source,
-    fonts: Vec<Font>,
     assets: &ImageMap,
-    named_destinations: &[NamedDestination],
+    config: &RenderConfig,
     arabic_start: Option<NonZeroUsize>,
     cache_age: usize,
 ) -> Result<(Vec<u8>, Vec<String>), Error> {
-    let engine = TypstEngine::builder()
-        .comemo_evict_max_age(None)
-        .main_file(source)
-        .fonts(fonts)
-        .with_static_file_resolver([(
-            acdc_pdf_theme::HIGHLIGHT_THEME_PATH,
-            acdc_pdf_theme::highlight_theme(),
-        )])
-        .add_file_resolver(ImageFileResolver::new(assets))
-        .build();
-
-    let result = engine.compile::<PagedDocument>();
-    // Export only needs the finished pages. For a one-off render this also
-    // releases the source and syntax tree before allocating the PDF buffers.
-    drop(engine);
+    let result = resolver::compile(source, assets, &config.font_dirs)?;
     let mut warnings = collect_warnings(&result.warnings);
     if let Ok(document) = &result.output {
         warnings.extend(missing_glyph_warnings(document));
@@ -60,7 +37,9 @@ pub(crate) fn render(
     // Keep entries available to other compilers during the glyph check.
     // Evict before export and before propagating a compilation error.
     evict(cache_age);
-    let document = result.output?;
+    let document = result
+        .output
+        .map_err(|diags| Error::Compile(format_diagnostics(&diags)))?;
     let document = match arabic_start {
         Some(start) => label_pages(document, start)?,
         None => document,
@@ -69,6 +48,7 @@ pub(crate) fn render(
         tagged: true,
         ..PdfOptions::default()
     };
+    let named_destinations = &config.named_destinations;
     let pdf = if named_destinations.is_empty() {
         pdf(&document, &pdf_options)
     } else {
