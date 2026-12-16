@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Converting several PDFs with charts at once can take less time and
+  CPU, including files with just one picture each. Peak memory can
+  increase when the files use many different charts.
+
 - Converting several PDFs at once with the same `--font-dir` can use
   less CPU time and peak memory. Each document still sees changes
   to the fonts on disk.

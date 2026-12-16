@@ -13,7 +13,8 @@ use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
 use rayon::prelude::*;
 
 use crate::{
-    DEFAULT_IMAGE_BYTES, Error, ResolveConfig, SourcePolicy,
+    DEFAULT_IMAGE_BYTES, Error, ImageBatch, ResolveConfig, SourcePolicy,
+    batch::Layout,
     detect::{self, Detected},
     fetch::Fetcher,
     path,
@@ -160,6 +161,7 @@ impl Frame {
 pub(super) struct Pending {
     pub(super) inputs: VecDeque<Result<Fetched, Error>>,
     pub(super) used: usize,
+    pub(super) layout: Option<Layout>,
 }
 
 impl Pending {
@@ -231,22 +233,21 @@ impl Pending {
                 Some((item, frame))
             })
             .collect::<Vec<_>>();
-        let defer_png = config
-            .batch
-            .as_ref()
-            .is_some_and(|batch| batch.defer_unique(jobs.len()));
         // Consider expensive streams first. Reserve their full cost before
         // starting any worker, including for unsuccessful attempts.
         jobs.sort_by_key(|(item, _)| std::cmp::Reverse(item.bytes().len()));
         jobs.retain(|(item, frame)| {
             // The renderer shares the whole encoded allocation, including spare capacity.
             let cost = item.raw.capacity().saturating_add(frame.decoded_bytes);
-            if (defer_png && frame.format == ImageFormat::Png) || cost > BUDGET - self.used {
+            if cost > BUDGET - self.used {
                 return false;
             }
             self.used += cost;
             true
         });
+        if !jobs.is_empty() {
+            self.layout = config.batch.as_ref().and_then(ImageBatch::start_layout);
+        }
         let validate = |(input, frame): (&mut Fetched, Frame)| {
             input.check(config, frame.extension, |bytes| {
                 decoder
@@ -256,7 +257,13 @@ impl Pending {
         };
         // At most four frames per document at once, with the largest
         // streams in different jobs. Leave cores free for other documents.
-        if jobs.len() < 2 || rayon::current_num_threads() == 1 {
+        if jobs.len() < 2
+            || rayon::current_num_threads() == 1
+            || config
+                .batch
+                .as_ref()
+                .is_some_and(|batch| batch.decode_in_order(jobs.len()))
+        {
             jobs.into_iter().for_each(validate);
         } else {
             const LANES: usize = 4;
@@ -426,6 +433,36 @@ mod tests {
     }
 
     #[test]
+    fn one_png_can_be_prepared_once_for_a_concurrent_batch() -> Result<(), Box<dyn StdError>> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        fs::write(root.join("chart"), sample(ImageFormat::Png)?)?;
+        let config = ResolveConfig::new(root, root.join("snapshots"));
+        let batch = ImageBatch::new(8);
+        let mut merged =
+            resolve_for_layout(&["chart"], &config, &|format, data| decode(format, &data)).assets;
+        assert!(!merged.finish_layout());
+        let calls = AtomicUsize::new(0);
+        let config = config.with_image_batch(&batch);
+        let prepare = || {
+            resolve_for_layout(&["chart"], &config, &|format, data| {
+                calls.fetch_add(1, Ordering::Relaxed);
+                decode(format, &data)
+            })
+            .assets
+        };
+        merged.extend(prepare());
+        let last = prepare();
+        assert_eq!(calls.load(Ordering::Relaxed), 1);
+        assert!(merged.get("chart").is_some());
+        assert!(merged.finish_layout());
+        assert!(!merged.finish_layout());
+        assert!(!last.finish_layout());
+        assert!(!resolve(&["chart"], &config).assets.finish_layout());
+        Ok(())
+    }
+
+    #[test]
     fn layout_charges_unsuccessful_decodes_to_the_same_budget() -> Result<(), Box<dyn StdError>> {
         let photo = sample(ImageFormat::Jpeg)?;
         let mut second = photo.clone();
@@ -434,6 +471,7 @@ mod tests {
         let mut pending = Pending {
             inputs: [Ok(Fetched::new(photo)), Ok(Fetched::new(second))].into(),
             used: BUDGET - cost,
+            ..Pending::default()
         };
         let calls = AtomicUsize::new(0);
         pending.prepare(&ResolveConfig::new(".", "."), &|_, _| {

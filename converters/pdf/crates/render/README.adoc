@@ -82,6 +82,12 @@ when the renderer decodes images. They do not limit total PDF memory.
 When several documents request the same figure at once, they can reuse
 the first completed decode. Each document still reads its own snapshot.
 Other images load on demand.
++
+When several documents are converting at once, a PDF of up to eight
+pages can leave decoded pictures in the cache while another illustrated
+document finishes layout. This can increase peak memory. Cleanup runs
+at least once per group of concurrent layouts and at least once every
+eight layouts, even if more files are waiting.
 . **Compile** the markup and **export** the resulting document to tagged PDF
   bytes. Typst maps supported headings, paragraphs, lists, tables, figures,
   links, and images into the PDF structure tree and records the document

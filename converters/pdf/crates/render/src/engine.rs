@@ -34,9 +34,18 @@ pub(crate) fn render(
     if let Ok(document) = &result.output {
         warnings.extend(missing_glyph_warnings(document));
     }
-    // Keep entries available to other compilers during the glyph check.
-    // Evict before export and before propagating a compilation error.
-    evict(cache_age);
+    // A short PDF can finish while another document is still decoding
+    // its pictures. Clearing the shared cache here would make it decode
+    // them again during layout. Large documents need the space for export.
+    let defer = assets.finish_layout()
+        && cache_age == 0
+        && result
+            .output
+            .as_ref()
+            .is_ok_and(|doc| doc.pages().len() <= 8);
+    if !defer {
+        evict(cache_age);
+    }
     let document = result
         .output
         .map_err(|diags| Error::Compile(format_diagnostics(&diags)))?;

@@ -70,12 +70,18 @@ those records.
 
 If you render several documents at once, use `ImageBatch::new(n)` with
 the number that can run concurrently. This is a hint for early decoding.
-When at least four documents can run together and a file has fewer than
-two eligible figures per concurrent document, only PNGs requested
-more than once in the batch are candidates for early decoding. This
-avoids decoding a picture twice if another document finishes and clears
-the cache before layout.
-All the pictures are still available during layout.
+The resolver can prepare local raster images during validation even
+when a document has just one picture. With at least three documents
+running together, it processes short sets of images in order so other
+workers can work on other files. Call `ImageMap::finish_layout` once
+the renderer has used the pictures. It returns `true` if cleanup can
+wait for another layout in the same batch.
+
+For a separate pass over remaining PNGs, the renderer can use
+`layout_pngs`. When at least four documents can run together and a
+file has fewer than two eligible figures per concurrent document,
+only PNGs requested more than once in the batch are candidates for
+that pass. All the pictures are still available during layout.
 
 == What it does
 
