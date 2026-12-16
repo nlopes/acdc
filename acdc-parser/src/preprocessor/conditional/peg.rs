@@ -88,7 +88,8 @@ peg::parser! {
             }
 
         rule content() -> &'input str
-            = c:$((!"]" [_])+) {
+            // The last bracket closes the directive, so content can hold others.
+            = c:$((!("]" ![_]) [_])+) {
                 c
             }
     }

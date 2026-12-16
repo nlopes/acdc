@@ -163,6 +163,14 @@ impl<'input> Conditional<'input> {
         self.content.is_some()
     }
 
+    /// The include directive held by a single-line conditional. Asciidoctor runs
+    /// no other directive there.
+    pub(super) fn inline_include(&self) -> Option<&'input str> {
+        self.content
+            .map(str::trim_end)
+            .filter(|content| super::has_include_directive_shape(content))
+    }
+
     fn attribute_condition(&self) -> Option<&AttributeCondition<'_>> {
         match &self.condition {
             Condition::Ifdef(condition) | Condition::Ifndef(condition) => Some(condition),
@@ -643,6 +651,28 @@ mod tests {
         assert!(
             matches!(conditional, Conditional { condition: Condition::Ifdef(condition), content: Some(content) } if condition.attributes == vec!["attribute"] && condition.operation.is_none() && content == "Some content here")
         );
+        Ok(())
+    }
+
+    #[test]
+    fn inline_content_ends_at_the_last_bracket() -> Result<(), Error> {
+        for (line, expected, include) in [
+            (
+                "ifdef::a[include::part.adoc[]]",
+                "include::part.adoc[]",
+                Some("include::part.adoc[]"),
+            ),
+            (
+                "ifndef::a[See https://example.org[the site].]",
+                "See https://example.org[the site].",
+                None,
+            ),
+            ("ifdef::a[[[anchor]]]", "[[anchor]]", None),
+        ] {
+            let conditional = parse_line(line, 1, 0, None)?;
+            assert_eq!(conditional.content, Some(expected), "{line}");
+            assert_eq!(conditional.inline_include(), include, "{line}");
+        }
         Ok(())
     }
 
