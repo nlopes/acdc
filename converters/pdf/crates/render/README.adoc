@@ -31,10 +31,14 @@ For a document of up to 2 MiB of Typst source, `PreviewSession` can
 update several parts of the source independently. A heading and its
 entry in the table of contents are a common example. The renderer looks
 past short insertions and deletions for runs of unchanged lines.
-It limits each revision to 64 edits because Typst updates the line index
-from each edit to the end of the document. If the remaining edits cover
-more than a third of the original source, the renderer builds a fresh
-syntax tree instead.
+Typst updates the line index from each edit to the end of the document.
+For more than 48 groups of plain text changes, it can be faster to
+build a fresh syntax tree. Adding links, formatting or paragraphs can
+change the positions of many more nodes in that tree, so the renderer
+can make up to 768 separate edits in those cases. If earlier edits
+changed the number of top-level nodes, it can also keep up to 192 groups
+of word replacements separate. It rebuilds the tree when the edits
+cover more than a third of the original source.
 
 == Preparing images
 
