@@ -3990,6 +3990,30 @@ fn single_paragraph_keeps_its_accessibility_tag() -> Result<(), Error> {
 }
 
 #[test]
+fn formatted_toc_rows_have_one_link_to_each_heading() -> Result<(), Error> {
+    let mut source = String::from("= Guide\n:toc:\n\n");
+    for i in 0..60 {
+        let title = match i % 3 {
+            0 => format!("`module-{i}`"),
+            1 => format!("Rule *{i}*"),
+            _ => format!("Section _{i}_"),
+        };
+        writeln!(source, "== {title}\n\nText.\n")?;
+    }
+    let pdf = render_input(&source)?;
+    let pages = pdf.get_pages();
+    let mut links = Vec::new();
+    for &page in pages.keys() {
+        links.extend(internal_link_pages(&pdf, page)?);
+    }
+    assert_eq!(links.len(), 60);
+    assert!(links.is_sorted());
+    assert!(links.first().is_some_and(|&page| page > 1));
+    assert_eq!(links.last(), pages.last_key_value().map(|(page, _)| page));
+    Ok(())
+}
+
+#[test]
 fn multipage_toc_links_follow_final_pagination() -> Result<(), Error> {
     const SECTIONS: u32 = 64;
     let wrapped = "A long heading with *formatted words* that wrap across several lines ".repeat(3);
