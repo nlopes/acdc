@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Converting several PDFs in one command uses less CPU when the documents
+  have the same logo or illustrations. Changes to an image still take
+  effect the next time it is read.
+
 - Converting one document to PDF uses less CPU and memory on machines with
   more than eight logical CPUs. Set `RAYON_NUM_THREADS` to choose a different
   worker count. Batches still use all available workers by default.

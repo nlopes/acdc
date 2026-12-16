@@ -10,6 +10,7 @@ use crate::error::Error;
 const MAX_DECODED_IMAGE_BYTES: u64 = 256 * 1024 * 1024;
 
 /// The detected format of some image bytes.
+#[derive(Clone, Copy, Debug)]
 pub(super) struct Detected {
     pub(super) extension: &'static str,
     pub(super) png_bytes: Option<usize>,
