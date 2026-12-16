@@ -349,7 +349,14 @@ impl PreviewSession {
         self.output = None;
         if markup.len() > Self::MAX_SOURCE_BYTES {
             self.clear();
-            return render_source(Source::detached(markup), assets, config, arabic_start, 0);
+            let result = render_source(Source::detached(markup), assets, config, arabic_start, 0);
+            // Layout releases its cache before export to keep the peak low.
+            // Export can then cache compressed images. This preview keeps
+            // no source, so closing it would skip the usual cache cleanup.
+            if assets.images().next().is_some() {
+                engine::evict(0);
+            }
+            return result;
         }
 
         let source = if let Some(source) = &mut self.source {

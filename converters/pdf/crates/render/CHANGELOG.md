@@ -36,6 +36,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Previews above the 2 MiB source limit release temporary copies of
+  compressed images after export, even if the document stays open.
+
 - PDFs with multiple PNG figures can finish sooner on machines with
   multiple cores. Converting several documents with the same figures
   can use less peak memory. Other images still load when needed.
