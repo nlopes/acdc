@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `LayoutDecoder::decode_svg` lets a renderer validate self-contained
+  drawings with a fixed size. If it declines a drawing or reports an
+  error, the resolver uses the regular SVG validator.
+
 - `resolve_for_layout` lets a renderer use the same decoded image for
   validation and layout. The renderer can handle local photographs and
   charts in parallel. File permissions, size limits and the order of

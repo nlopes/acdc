@@ -20,10 +20,9 @@ pub(super) struct Detected {
 /// extension). SVG is sniffed separately because Typst renders it natively but
 /// the `image` crate cannot decode it.
 ///
-/// Both paths validate before returning so a header-valid but broken image is
-/// reported as a per-image failure rather than aborting Typst compilation for
-/// the entire document: raster images are fully decoded, and SVGs are parsed
-/// with `usvg` — the same parser Typst uses, so anything accepted here renders.
+/// Validate the full image so a broken file with a valid header can be
+/// reported as a per-image failure. Both this resolver and Typst use usvg.
+/// Their versions differ, so Typst can still report a rendering error.
 pub(super) fn detect(bytes: &[u8]) -> Result<Detected, Error> {
     detect_with_limit(bytes, MAX_DECODED_IMAGE_BYTES)
 }
@@ -123,7 +122,7 @@ fn extension_for(format: ImageFormat) -> Option<&'static str> {
 
 /// Heuristic SVG sniff: after any BOM/whitespace, the content starts with an
 /// XML declaration or an `<svg` tag.
-fn looks_like_svg(bytes: &[u8]) -> bool {
+pub(super) fn looks_like_svg(bytes: &[u8]) -> bool {
     let head = bytes.get(..1024).unwrap_or(bytes);
     let text = String::from_utf8_lossy(head);
     let trimmed = text.trim_start_matches('\u{feff}').trim_start();

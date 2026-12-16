@@ -315,6 +315,7 @@ dependencies = [
  "mockito",
  "percent-encoding",
  "png",
+ "quick-xml 0.42.0",
  "rayon",
  "sha2",
  "tempfile",

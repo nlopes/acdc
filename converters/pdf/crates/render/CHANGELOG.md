@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `ImagePreparation::with_body_font` can speed up SVG diagrams that
+  use bundled fonts. It keeps existing warnings for unreadable images.
+
 - `ImagePreparation::resolve` can speed up PDFs that contain local
   JPEG and PNG files. The renderer still reads the snapshot before
   using a picture and reports missing or unreadable files.

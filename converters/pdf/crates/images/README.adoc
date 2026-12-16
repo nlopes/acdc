@@ -35,6 +35,14 @@ can add up to 20 MiB. Higher per-file limits use ordinary resolution.
 When a preview already has validation records, it checks the new files
 against those records first.
 
+The resolver can also offer self-contained SVGs to the renderer. It
+requires fixed, positive dimensions. The renderer must successfully
+parse each complete drawing. Files with references or style sheets and
+any failed parses go through the ordinary validator. Each candidate
+must be between 8 KiB and 1 MiB. The limit across all selected drawings
+is 2 MiB of XML and 32,000 elements. These limits are separate from the
+raster image budget.
+
 The renderer can keep an `EncodedImage` while it uses the decoded pixels.
 `ImageMap::layout_files` exposes any such copies that are still available.
 The map itself holds only a weak reference. The renderer must check each

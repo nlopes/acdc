@@ -16,6 +16,8 @@ use crate::{
     DEFAULT_IMAGE_BYTES, Error, ResolveConfig, SourcePolicy,
     detect::{self, Detected},
     fetch::Fetcher,
+    path,
+    svg::Drawings,
 };
 
 pub(super) const BUDGET: usize = 64 * 1024 * 1024;
@@ -31,6 +33,12 @@ pub trait LayoutDecoder: Sync {
     /// Fully decode a JPEG or static PNG. Return `None` if the data
     /// couldn't be decoded or to fall back to ordinary validation.
     fn decode_raster(&self, format: ImageFormat, data: EncodedImage) -> Option<Arc<DynamicImage>>;
+
+    /// Parse the entire SVG with the renderer's fonts at its virtual path.
+    /// Return `false` to use the ordinary SVG validator.
+    fn decode_svg(&self, _path: &str, _data: EncodedImage) -> bool {
+        false
+    }
 }
 
 /// The encoded contents of one image. Cloning this handle shares the
@@ -74,21 +82,30 @@ impl Fetched {
             .map_or_else(Weak::new, |bytes| Arc::downgrade(&bytes.0))
     }
 
-    fn validate(&mut self, frame: &Frame, decoder: &dyn LayoutDecoder) -> Result<Detected, Error> {
-        // Hand the renderer the same allocation that the resolver will spool.
-        let bytes = EncodedImage(Arc::new(mem::take(&mut self.raw)));
-        self.prepared = Some(bytes.clone());
-        if decoder
-            .decode_raster(frame.format, bytes)
-            .is_some_and(|image| image.as_bytes().len() == frame.pixel_bytes)
-        {
-            return Ok(Detected {
-                extension: frame.extension,
-                png_bytes: None,
-            });
-        }
-        // Keep the original per-image diagnostics for every failed attempt.
-        detect::detect(self.bytes())
+    fn check(
+        &mut self,
+        config: &ResolveConfig,
+        extension: &'static str,
+        decode: impl FnOnce(EncodedImage) -> bool,
+    ) {
+        let digest = self.digest;
+        let validate = || {
+            // Share the allocation the resolver will spool with the renderer.
+            let bytes = EncodedImage(Arc::new(mem::take(&mut self.raw)));
+            self.prepared = Some(bytes.clone());
+            if decode(bytes) {
+                return Ok(Detected {
+                    extension,
+                    png_bytes: None,
+                });
+            }
+            // Keep the original per-image diagnostics for every failed attempt.
+            detect::detect(self.bytes())
+        };
+        self.checked = Some(match &config.batch {
+            Some(batch) => batch.check(digest, validate),
+            None => validate(),
+        });
     }
 }
 
@@ -192,6 +209,7 @@ impl Pending {
 
     fn prepare(&mut self, config: &ResolveConfig, decoder: &dyn LayoutDecoder) {
         let mut hashes = HashSet::new();
+        let mut drawings = Drawings::default();
         let mut jobs = self
             .inputs
             .iter_mut()
@@ -200,7 +218,16 @@ impl Pending {
                 if !hashes.insert(item.digest) {
                     return None;
                 }
-                let frame = Frame::check(item.bytes())?;
+                let Some(frame) = Frame::check(item.bytes()) else {
+                    if drawings.select(item.bytes()) {
+                        let digest = item.digest;
+                        item.check(config, "svg", |data| {
+                            let name = path::content_name(&digest, "svg");
+                            decoder.decode_svg(&path::virtual_path(&name), data)
+                        });
+                    }
+                    return None;
+                };
                 Some((item, frame))
             })
             .collect::<Vec<_>>();
@@ -221,13 +248,11 @@ impl Pending {
             true
         });
         let validate = |(input, frame): (&mut Fetched, Frame)| {
-            let digest = input.digest;
-            let mut check = || input.validate(&frame, decoder);
-            let result = match &config.batch {
-                Some(batch) => batch.check(digest, check),
-                None => check(),
-            };
-            input.checked = Some(result);
+            input.check(config, frame.extension, |bytes| {
+                decoder
+                    .decode_raster(frame.format, bytes)
+                    .is_some_and(|image| image.as_bytes().len() == frame.pixel_bytes)
+            });
         };
         // At most four frames per document at once, with the largest
         // streams in different jobs. Leave cores free for other documents.

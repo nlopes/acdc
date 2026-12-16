@@ -12,15 +12,17 @@ use acdc_pdf_images::{
     EncodedImage, ImageMap, ImageResolutionReport, LayoutDecoder, ResolveConfig, ResolvedImage,
     resolve_for_layout,
 };
+use acdc_pdf_theme::{EMOJI_FONT_FAMILY, FontStack};
 use rayon::prelude::*;
 use typst::{
     Library, World,
+    comemo::Track,
     diag::{FileError, FileResult, SourceResult, Warned},
-    foundations::{Bytes, Datetime, Duration},
+    foundations::{Bytes, Datetime, Duration, StyleChain, Styles},
     syntax::{FileId, Source},
-    text::{Font, FontBook},
+    text::{Font, FontBook, FontFamily, FontList, TextElem, families},
     utils::LazyHash,
-    visualize::{ExchangeFormat, RasterImage},
+    visualize::{ExchangeFormat, RasterImage, SvgImage},
 };
 use typst_as_lib::{TypstEngine, TypstWorld, conversions::IntoFileId as _};
 use typst_layout::PagedDocument;
@@ -30,11 +32,23 @@ use crate::{Error, fonts};
 /// Decode eligible figures during validation so layout can reuse the pixels.
 /// If conversion fails before layout, release the cached images.
 #[derive(Default)]
-pub struct ImagePreparation {
+pub struct ImagePreparation<'a> {
     pending: AtomicBool,
+    body_font: Option<&'a FontStack>,
 }
 
-impl ImagePreparation {
+impl<'a> ImagePreparation<'a> {
+    /// Prepare self-contained SVGs using the bundled fonts and the body
+    /// font stack from the document theme. For custom font directories
+    /// use [`Self::default`] so SVG text is resolved at layout time.
+    #[must_use]
+    pub fn with_body_font(font: &'a FontStack) -> Self {
+        Self {
+            pending: AtomicBool::new(false),
+            body_font: Some(font),
+        }
+    }
+
     /// Resolve document images for an immediate render. The image resolver
     /// checks dimensions and the preparation budget before calling Typst.
     #[must_use]
@@ -48,7 +62,7 @@ impl ImagePreparation {
     }
 }
 
-impl LayoutDecoder for ImagePreparation {
+impl LayoutDecoder for ImagePreparation<'_> {
     fn decode_raster(
         &self,
         format: image::ImageFormat,
@@ -59,15 +73,55 @@ impl LayoutDecoder for ImagePreparation {
         let raster = RasterImage::plain(Bytes::new(data), format).ok()?;
         Some(Arc::clone(raster.dynamic()))
     }
+
+    fn decode_svg(&self, path: &str, data: EncodedImage) -> bool {
+        let Some(font) = self.body_font else {
+            return false;
+        };
+        let source = Source::detached("");
+        let Ok(base) = DEFAULT.world_builder(source.id()).build() else {
+            return false;
+        };
+        // There are no other images or document files in this world.
+        let world = RenderWorld {
+            base,
+            source,
+            images: HashMap::new(),
+        };
+        // Match the preamble's bundled font list. Let Typst add its own
+        // fallbacks and recheck all dependencies at the actual call site.
+        let fonts = font
+            .fallback
+            .iter()
+            .map(String::as_str)
+            .chain([EMOJI_FONT_FAMILY])
+            .map(FontFamily::new)
+            .collect();
+        let mut styles = Styles::new();
+        styles.set(TextElem::font, FontList(fonts));
+        let fonts = families(StyleChain::new(&styles))
+            .map(FontFamily::as_str)
+            .collect::<Vec<_>>();
+        self.pending.store(true, Ordering::Relaxed);
+        SvgImage::with_fonts_images(
+            Bytes::new(data),
+            (&world as &dyn World).track(),
+            &fonts,
+            Some(path.into_file_id()),
+        )
+        .is_ok()
+    }
 }
 
-impl Drop for ImagePreparation {
+impl Drop for ImagePreparation<'_> {
     fn drop(&mut self) {
         if *self.pending.get_mut() {
             crate::engine::evict(0);
         }
     }
 }
+
+static DEFAULT: LazyLock<TypstEngine> = LazyLock::new(|| build_engine(fonts::bundled().to_vec()));
 
 fn build_engine(fonts: Vec<Font>) -> TypstEngine {
     TypstEngine::builder()
@@ -86,8 +140,6 @@ pub(crate) fn compile(
     assets: &ImageMap,
     font_dirs: &[PathBuf],
 ) -> Result<Warned<SourceResult<PagedDocument>>, Error> {
-    static DEFAULT: LazyLock<TypstEngine> =
-        LazyLock::new(|| build_engine(fonts::bundled().to_vec()));
     let custom;
     let engine = if font_dirs.is_empty() {
         &*DEFAULT
@@ -364,6 +416,85 @@ mod tests {
             .get(&unused.virtual_path.as_str().into_file_id())
             .ok_or("missing file")?;
         assert!(file.bytes.get().is_none());
+        Ok(())
+    }
+
+    fn drawing(label: &str) -> String {
+        let lines = "<rect width=\"20\" height=\"12\"/>".repeat(300);
+        format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100">{lines}<text x="30" y="50">{label}</text></svg>"#
+        )
+    }
+
+    #[test]
+    fn prepared_svg_uses_the_body_fonts_and_reads_the_current_snapshot()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        let config = ResolveConfig::new(root, root.join("images"));
+        let names = ["diagram.svg"];
+        let file = root.join("diagram.svg");
+        std::fs::write(&file, drawing("North"))?;
+        let plain = resolve(&names, &config);
+        let path = &plain
+            .assets
+            .get("diagram.svg")
+            .ok_or("missing drawing")?
+            .virtual_path;
+        let markup = format!(
+            r#"#set text(font: ("IBM Plex Sans", "Noto Color Emoji"))
+#image("{path}")"#
+        );
+        let render = |assets| render_pdf(&markup, assets, &RenderConfig::default());
+        let expected = render(&plain.assets)?;
+        let mut theme = acdc_pdf_theme::Theme::default();
+        theme.typography.body_font.fallback = vec!["IBM Plex Sans".into()];
+        let mut preparation = ImagePreparation::with_body_font(&theme.typography.body_font);
+        let prepared = preparation.resolve(&names, &config);
+        assert!(prepared.failures.is_empty());
+        let (image, bytes) = prepared
+            .assets
+            .layout_files()
+            .next()
+            .ok_or("missing prepared image")?;
+        assert!(bytes.is_some());
+        let current = render(&prepared.assets)?;
+        preparation.finish();
+        assert_eq!(current.warnings, expected.warnings);
+        assert!(current.pdf == expected.pdf);
+        std::fs::write(&image.path, drawing("South"))?;
+        let updated = render(&prepared.assets)?;
+        assert!(updated.pdf != current.pdf);
+        assert!(updated.pdf == render(&plain.assets)?.pdf);
+        std::fs::remove_file(&image.path)?;
+        assert!(render(&prepared.assets).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn failed_svg_parse_keeps_the_image_warning() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        let config = ResolveConfig::new(root, root.join("images"));
+        let names = ["invalid.svg", "valid.svg"];
+        std::fs::write(root.join("invalid.svg"), drawing("&unknown;"))?;
+        std::fs::write(root.join("valid.svg"), drawing("North"))?;
+        let theme = acdc_pdf_theme::Theme::default();
+        let mut preparation = ImagePreparation::with_body_font(&theme.typography.body_font);
+        let result = preparation.resolve(&names, &config);
+        let expected = resolve(&names, &config);
+        assert_eq!(
+            result.assets.validated_images(),
+            expected.assets.validated_images()
+        );
+        let [invalid] = result.failures.as_slice() else {
+            return Err("expected one warning".into());
+        };
+        let [plain] = expected.failures.as_slice() else {
+            return Err("expected one warning".into());
+        };
+        assert_eq!(invalid.url, "invalid.svg");
+        assert_eq!(invalid.error.to_string(), plain.error.to_string());
         Ok(())
     }
 

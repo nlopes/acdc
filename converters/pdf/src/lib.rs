@@ -428,7 +428,11 @@ impl Converter {
         Self::report_unsupported_font_icons(&preparation.unsupported_font_icons, diagnostics);
         // Keep validated snapshots alive until Typst finishes reading them.
         // Documents without an image or logo need no temporary directory.
-        let mut decoder = ImagePreparation::default();
+        let mut decoder = if self.pdf_options.font_dirs.is_empty() {
+            ImagePreparation::with_body_font(&theme.typography.body_font)
+        } else {
+            ImagePreparation::default()
+        };
         let spool;
         let (assets, resolved_document_image_count, logo) =
             if preparation.image_urls.is_empty() && self.pdf_options.logo.is_none() {
@@ -787,7 +791,7 @@ impl Converter {
         &self,
         preparation: &PdfPreparation<'_>,
         config: &ResolveConfig,
-        decoder: &mut ImagePreparation,
+        decoder: &mut ImagePreparation<'_>,
         diagnostics: &mut Diagnostics<'_>,
     ) -> Result<ImageMap, Error> {
         if preparation.image_urls.is_empty() {
