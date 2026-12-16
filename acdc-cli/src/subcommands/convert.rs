@@ -451,6 +451,10 @@ fn run_with_extensions(args: &Args, available: &ExtensionCatalog) -> MietteResul
 
         #[cfg(feature = "pdf")]
         Backend::Pdf => {
+            // Stdin and --out-file both convert just one document.
+            if args.files.len() <= 1 || args.out_file.is_some() {
+                configure_single_pdf_workers();
+            }
             let pdf_options = pdf_options_from_args(args);
             run_converter::<acdc_converters_pdf::Converter, _>(
                 args,
@@ -600,6 +604,26 @@ fn open_output_files<E>(
             eprintln!("Warning: could not open {}: {error}", path.display());
         }
     }
+}
+
+#[cfg(feature = "pdf")]
+fn configure_single_pdf_workers() {
+    // Most layout runs on one thread. Keep enough workers for image-heavy
+    // exports without starting one per CPU for every small document.
+    const WORKERS: usize = 8;
+    if std::env::var_os("RAYON_NUM_THREADS").is_some()
+        || std::env::var_os("RAYON_RS_NUM_CPUS").is_some()
+        || !std::thread::available_parallelism().is_ok_and(|n| n.get() > WORKERS)
+    {
+        return;
+    }
+
+    // This CLI runs one command. Count the calling thread as a worker and
+    // leave an already initialized pool alone.
+    let _ = rayon::ThreadPoolBuilder::new()
+        .num_threads(WORKERS)
+        .use_current_thread()
+        .build_global();
 }
 
 fn selected_input_files(args: &Args) -> &[PathBuf] {
