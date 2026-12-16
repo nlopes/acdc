@@ -17,7 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to images and includes, including a new file for a previously missing
   optional include, still appear on the next preview. Closing the document
   or previewing another one releases the saved state. Preview files stay
-  available until the server shuts down.
+  available until the server shuts down. Replacing a character such as
+  `é` with `Ω` also updates the preview.
 
 - Syntax error diagnostics give the position once. Extension errors put the
   position before the processor's message.
