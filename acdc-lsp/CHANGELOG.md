@@ -25,7 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to images and includes, including a new file for a previously missing
   optional include, still appear on the next preview. Closing the document
   or previewing another one releases the saved state. Preview files stay
-  available until the server shuts down. Editing a heading updates both
+  available until the server shuts down. Replacing a word in several
+  paragraphs updates the preview faster. Editing a heading updates both
   the body and the table of contents, including when you replace a
   character such as `é` with `Ω`.
 
