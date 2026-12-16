@@ -13,7 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `file://` URLs during validation, with the same permissions and limits.
 
 - `ImageMap::finish_layout` tells renderers when another document in
-  the batch could still use the pictures in their cache.
+  the batch could still use the pictures in their cache. For a single
+  document it always returns `false`.
 
 - `LayoutDecoder::decode_svg` lets a renderer validate self-contained
   drawings with a fixed size. If it declines a drawing or reports an
