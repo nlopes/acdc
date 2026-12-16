@@ -24,9 +24,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   once, small sets of different PNGs can also finish sooner. Changes to
   an image still take effect the next time it is read.
 
-- Converting one document to PDF uses less CPU and memory on machines with
-  more than eight logical CPUs. Set `RAYON_NUM_THREADS` to choose a different
-  worker count. Batches still use all available workers by default.
+- Converting one document to PDF uses less CPU and memory. Short text
+  documents can render with one or two workers. Larger documents, books
+  and files with images or page breaks can use up to eight workers. Set
+  `RAYON_NUM_THREADS` to choose a different worker count. Batches still
+  use all available workers by default.
 
 - `acdc convert -b pdf` uses less memory on large batches by limiting the
   number of PDFs in progress to the worker count. Diagnostics stay in
