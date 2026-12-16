@@ -200,7 +200,8 @@ fn write_text(out: &mut String, theme: &Theme, options: &EmitOptions, usage: Usa
     // auto also means false, but mixing the two settings makes Typst
     // search every word for hyphenation points it will then discard.
     // Leave automatic hyphenation alone for justified paragraphs.
-    if usage.needs("#raw(\"") && !usage.needs("justify:") {
+    // Both raw and _acdc_plain_raw end with the same call syntax.
+    if usage.needs("raw(\"") && !usage.needs("justify:") {
         out.push_str(", hyphenate: false");
     }
     out.push_str(")\n");
@@ -276,6 +277,9 @@ fn write_code(out: &mut String, theme: &Theme, options: &EmitOptions, usage: Usa
         );
     } else {
         out.push_str("#set raw(theme: none)\n");
+    }
+    if usage.needs("#_acdc_plain_raw(") {
+        out.push_str("#let _acdc_plain_raw = raw.with(theme: none)\n");
     }
     let _ = writeln!(
         out,
@@ -816,6 +820,17 @@ mod tests {
         let mut standalone = Writer::new();
         write(&mut standalone, &theme, &options);
         assert!(!standalone.into_string().contains("hyphenate:"));
+    }
+
+    #[test]
+    fn highlighted_listings_can_share_a_page_with_plain_inline_code() {
+        let mut body = Writer::new();
+        body.write_raw_markup(r#"#_acdc_plain_raw("main")"#);
+        body.write_raw_markup(r#"#raw(block: true, lang: "rust", "fn main() {}")"#);
+        let document = prepend(body, &Theme::default(), &EmitOptions::default());
+        assert!(document.contains(acdc_pdf_theme::HIGHLIGHT_THEME_PATH));
+        assert!(document.contains("#let _acdc_plain_raw = raw.with(theme: none)"));
+        assert!(document.contains("hyphenate: false"));
     }
 
     #[test]

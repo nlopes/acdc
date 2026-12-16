@@ -11,6 +11,7 @@
 #show strong: set text(fill: rgb("#000000"), weight: 700)
 #show raw: set text(font: ("IBM Plex Mono", "Noto Color Emoji"))
 #set raw(theme: "/assets/highlight.tmTheme")
+#let _acdc_plain_raw = raw.with(theme: none)
 #show raw.where(block: false): set text(fill: rgb("#000000"))
 #show raw.where(block: true): it => block(width: 100%, fill: rgb("#1e1e1e"), radius: 4pt, inset: 10pt, text(fill: rgb("#d4d4d4"), it))
 
@@ -44,7 +45,7 @@
 
 #"R07 "#"→"#"→"#"⇒"#"←"#"⇐"#"."
 
-#"R08 "#raw("→ ⇒ ← ⇐")#"."
+#"R08 "#_acdc_plain_raw("→ ⇒ ← ⇐")#"."
 
 #"R09 "#"→"#" "#"⇒"#" "#"←"#" "#"⇐"#"."
 

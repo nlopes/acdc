@@ -47,7 +47,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   machines. The same image size limits and warnings apply.
 
 - Inline code and plain listings take less time and memory to turn into a
-  PDF. Listings with syntax highlighting keep the same colors.
+  PDF. Articles that enable `source-highlighter` can also render inline
+  code faster. Highlighted listings keep the same colors.
 
 - Documents that include copies of the same image under different paths
   render faster. Each path still counts toward the image limits.
