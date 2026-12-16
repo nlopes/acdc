@@ -27,7 +27,7 @@ pub(crate) fn load(font_dirs: &[impl AsRef<Path>]) -> Result<Vec<Font>, Error> {
     Ok(fonts)
 }
 
-fn bundled() -> &'static [Font] {
+pub(crate) fn bundled() -> &'static [Font] {
     BUNDLED_FONTS.get_or_init(|| {
         acdc_pdf_theme::embedded_fonts()
             .iter()

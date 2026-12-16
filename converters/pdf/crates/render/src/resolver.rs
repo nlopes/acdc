@@ -1,52 +1,108 @@
-use std::{borrow::Cow, collections::HashMap, path::PathBuf};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    sync::LazyLock,
+};
 
 use acdc_pdf_images::ImageMap;
 use typst::{
-    diag::{FileError, FileResult},
-    foundations::Bytes,
+    Library, World,
+    diag::{FileError, FileResult, SourceResult, Warned},
+    foundations::{Bytes, Datetime, Duration},
     syntax::{FileId, Source},
+    text::{Font, FontBook},
+    utils::LazyHash,
 };
-use typst_as_lib::{conversions::IntoFileId as _, file_resolver::FileResolver};
+use typst_as_lib::{TypstEngine, TypstWorld, conversions::IntoFileId as _};
+use typst_layout::PagedDocument;
 
-/// A Typst file resolver that serves embedded images from their on-disk files,
-/// reading each one only when the compiler asks for it.
-///
-/// The resolver retains paths rather than image buffers; after a read, ownership
-/// of the bytes passes to Typst. Two references whose bytes are identical share
-/// one content-hashed virtual path, so they collapse to a single entry.
-pub(crate) struct ImageFileResolver {
-    by_id: HashMap<FileId, PathBuf>,
+use crate::{Error, fonts};
+
+fn build_engine(fonts: Vec<Font>) -> TypstEngine {
+    TypstEngine::builder()
+        .fonts(fonts)
+        .with_static_file_resolver([(
+            acdc_pdf_theme::HIGHLIGHT_THEME_PATH,
+            acdc_pdf_theme::highlight_theme(),
+        )])
+        .build()
 }
 
-impl ImageFileResolver {
-    pub(crate) fn new(assets: &ImageMap) -> Self {
-        let by_id = assets
+/// Share the standard library, bundled fonts and highlight theme. A new
+/// world gives each compilation its own source, clock and image paths.
+pub(crate) fn compile(
+    source: Source,
+    assets: &ImageMap,
+    font_dirs: &[PathBuf],
+) -> Result<Warned<SourceResult<PagedDocument>>, Error> {
+    static DEFAULT: LazyLock<TypstEngine> =
+        LazyLock::new(|| build_engine(fonts::bundled().to_vec()));
+    let custom;
+    let engine = if font_dirs.is_empty() {
+        &*DEFAULT
+    } else {
+        custom = build_engine(fonts::load(font_dirs)?);
+        &custom
+    };
+    let world = RenderWorld {
+        base: engine.world_builder(source.id()).build()?,
+        source,
+        images: assets
             .images()
             .map(|image| {
                 (
                     image.virtual_path.as_str().into_file_id(),
-                    image.path.clone(),
+                    image.path.as_path(),
                 )
             })
-            .collect();
-        Self { by_id }
-    }
+            .collect(),
+    };
+    Ok(typst::compile(&world))
 }
 
-impl FileResolver for ImageFileResolver {
-    fn resolve_binary(&self, id: FileId) -> FileResult<Cow<'_, Bytes>> {
-        let path = self
-            .by_id
-            .get(&id)
-            .ok_or_else(|| FileError::NotFound(PathBuf::from(id.vpath().get_with_slash())))?;
-        let bytes = std::fs::read(path).map_err(|error| FileError::from_io(error, path))?;
-        Ok(Cow::Owned(Bytes::new(bytes)))
+struct RenderWorld<'a> {
+    base: TypstWorld<'a>,
+    source: Source,
+    images: HashMap<FileId, &'a Path>,
+}
+
+impl World for RenderWorld<'_> {
+    fn library(&self) -> &LazyHash<Library> {
+        self.base.library()
     }
 
-    fn resolve_source(&self, id: FileId) -> FileResult<Cow<'_, Source>> {
-        // Images are only ever resolved as binaries, never as source files.
-        Err(FileError::NotFound(PathBuf::from(
-            id.vpath().get_with_slash(),
-        )))
+    fn book(&self) -> &LazyHash<FontBook> {
+        self.base.book()
+    }
+
+    fn main(&self) -> FileId {
+        self.source.id()
+    }
+
+    fn source(&self, id: FileId) -> FileResult<Source> {
+        if id == self.main() {
+            Ok(self.source.clone())
+        } else {
+            self.base.source(id)
+        }
+    }
+
+    fn file(&self, id: FileId) -> FileResult<Bytes> {
+        // Only the bundled theme and this document's snapshots are visible.
+        let Some(path) = self.images.get(&id) else {
+            return self.base.file(id);
+        };
+        let bytes = std::fs::read(path).map_err(|error| FileError::from_io(error, path))?;
+        Ok(Bytes::new(bytes))
+    }
+
+    fn font(&self, index: usize) -> Option<Font> {
+        // TypstWorld indexes the font list directly.
+        self.book().info(index)?;
+        self.base.font(index)
+    }
+
+    fn today(&self, offset: Option<Duration>) -> Option<Datetime> {
+        self.base.today(offset)
     }
 }
