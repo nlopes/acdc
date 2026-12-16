@@ -34,7 +34,8 @@ embedded `data:` images. It stops at 256 sources, at any other URI scheme
 or when it can no longer reserve a full per-file allowance. It stops reading ahead at 12 MiB of file data. The last file
 can add up to 20 MiB. Higher per-file limits use ordinary resolution.
 When a preview already has validation records, it checks the new files
-against those records first.
+against those records first. For up to four sources, it offers only new
+image contents to the renderer. Longer lists use ordinary resolution.
 
 The resolver can also offer self-contained SVGs to the renderer. It
 requires fixed, positive dimensions. The renderer must successfully
