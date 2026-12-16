@@ -111,29 +111,38 @@
 #let _acdc_toc_entry(width, target, depth, body, simple: true) = link(target, {
   let indent = depth * 1.25em
   let number = counter(page).display(at: target)
-  // Reserve two half-em gutters. Keep the grid for rich, tall or wrapping titles.
+  // Measure at the width the grid gives an automatic column, after
+  // reserving the two half-em gutters. A narrow page can force both
+  // columns to shrink. Leave that case and rich titles to the grid.
   let row = if simple {
-    let title = measure(body)
+    let available = width - (indent + 1em).to-absolute()
     let page = measure(number)
-    if title.height <= page.height {
-      let space = width - title.width - (indent + 1em).to-absolute() - page.width
-      (space: space, short: title.height < page.height)
+    if available > 2 * page.width {
+      let title = measure(body, width: available)
+      let room = available - page.width
+      (title: title, page: page, room: room, space: room - title.width)
     }
   }
-  if row != none and row.space > (1em).to-absolute() {
+  if row != none and row.title.height <= row.page.height and row.space > (1em).to-absolute() {
     block(width: 100%, inset: (left: indent), breakable: false, {
       // Match the grid's top alignment for shorter titles such as inline code.
-      set box(baseline: top) if row.short
+      let short = row.title.height < row.page.height
+      set box(baseline: top) if short
       // Isolate bidirectional titles so the page number stays at the edge.
       box(body)
       h(0.5em)
       _acdc_toc_leader(row.space)
       h(0.5em)
-      if row.short { box(number) } else { number }
+      if short { box(number) } else { number }
     })
   } else {
+    // Reuse both measurements on wrapped rows. The middle column can
+    // still fit a few dots when the title breaks at a word boundary.
+    let columns = if row == none { (auto, 1fr, auto) } else {
+      (calc.min(row.title.width, row.room), 1fr, row.page.width)
+    }
     pad(left: indent, grid(
-      columns: (auto, 1fr, auto),
+      columns: columns,
       column-gutter: 0.5em,
       body, repeat[.], number,
     ))
