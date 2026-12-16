@@ -196,6 +196,13 @@ fn write_text(out: &mut String, theme: &Theme, options: &EmitOptions, usage: Usa
     if let Some(region) = &options.locale.region {
         let _ = write!(out, ", region: {}", string_literal(region));
     }
+    // Inline code sets hyphenation to false. In a ragged paragraph,
+    // auto also means false, but mixing the two settings makes Typst
+    // search every word for hyphenation points it will then discard.
+    // Leave automatic hyphenation alone for justified paragraphs.
+    if usage.needs("#raw(\"") && !usage.needs("justify:") {
+        out.push_str(", hyphenate: false");
+    }
     out.push_str(")\n");
     let _ = writeln!(
         out,
@@ -724,6 +731,31 @@ mod tests {
             ..options
         };
         assert!(render("Plain text", &branded).contains("#show regex"));
+    }
+
+    #[test]
+    fn generated_paragraphs_preserve_automatic_hyphenation_for_justified_text() {
+        let text = r#"See #link("https://example.org")[the manual] for #raw("acdc")."#;
+        let theme = Theme::default();
+        let options = EmitOptions::default();
+        let mut body = Writer::new();
+        body.write_raw_markup(text);
+        let article = prepend(body, &theme, &options);
+        assert!(article.contains("hyphenate: false"));
+
+        let mut body = Writer::new();
+        body.write_raw_markup(text);
+        body.write_raw_markup("\n#par(justify: true)[A longer paragraph.]");
+        let justified = prepend(body, &theme, &options);
+        assert!(!justified.contains("hyphenate:"));
+
+        let mut plain = Writer::new();
+        plain.write_raw_markup("Plain text");
+        assert!(!prepend(plain, &theme, &options).contains("hyphenate:"));
+
+        let mut standalone = Writer::new();
+        write(&mut standalone, &theme, &options);
+        assert!(!standalone.into_string().contains("hyphenate:"));
     }
 
     #[test]

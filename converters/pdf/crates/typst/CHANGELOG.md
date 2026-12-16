@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- PDF articles with inline code can take less CPU time to
+  convert. Paragraphs with the `text-justify` role keep automatic
+  hyphenation.
+
 - Documents with unhighlighted code use less memory and render faster.
   Listings with syntax highlighting keep the same colors.
 
