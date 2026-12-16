@@ -25,7 +25,18 @@ This is the *only* crate that depends on the Typst compiler. Everything upstream
   once per process and cheaply shared between renders; directory fonts are read
   on each render so changes on disk are observed. Entries are scanned in stable
   path order, and directory symlinks inside the tree are not followed.
-. **Register images** — a custom file resolver maps each `virtual_path` in the `ImageMap` (see `acdc-pdf-images`) to the image's file on disk and reads it only when the compiler asks for it. The renderer retains only paths; ownership of bytes passes to Typst after a read. The small bundled syntax-highlight theme is served in-memory alongside it. The markup's `#image("/images/…")` calls resolve against these.
+. **Register images** — the file resolver maps each `virtual_path` in the
+  `ImageMap` to a validated snapshot on disk. It shares the bytes for
+  repeated uses of the same snapshot within one compilation. The bundled
+  syntax highlighting theme is available in memory.
++
+When the converter requests multiple PNG figures for layout, the renderer
+can ask Typst to decode some of them in parallel before compiling the
+document. The selection covers up to 64 MiB of file data, expanded pixels
+and color profiles combined. It skips icons smaller than 256 KiB and
+frames larger than 16 MiB after expansion. These thresholds only affect
+when the renderer decodes images. They do not limit total PDF memory.
+Other images load on demand.
 . **Compile** the markup and **export** the resulting document to tagged PDF
   bytes. Typst maps supported headings, paragraphs, lists, tables, figures,
   links, and images into the PDF structure tree and records the document

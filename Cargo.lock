@@ -330,6 +330,8 @@ dependencies = [
  "acdc-pdf-images",
  "acdc-pdf-theme",
  "lopdf",
+ "png",
+ "rayon",
  "sha2",
  "tempfile",
  "thiserror",

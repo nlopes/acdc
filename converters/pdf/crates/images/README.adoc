@@ -26,6 +26,12 @@ holds one image at a time with sequential fetching. Parallel remote fetching
 holds one capped encoded response per worker in a batch. Validation and
 snapshot writes remain sequential. Typst loads the snapshots for layout.
 
+Use `ImageMap::get` to check whether an image is available. The PDF converter
+calls `ImageMap::for_layout` when it emits a block or inline image. This lets
+the renderer prepare some of those PNGs before layout. `layout_pngs` reports
+sizes only for static PNGs validated on this request. A cached validation
+from an earlier preview carries only a digest and format.
+
 == What it does
 
 `resolve(urls, config)` processes each reference and returns a `Resolved { assets, failures }`. Repeated references to the same source string are resolved once:
