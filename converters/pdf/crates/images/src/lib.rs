@@ -20,6 +20,7 @@ mod layout;
 mod map;
 mod path;
 mod spool;
+mod svg;
 
 use std::{
     collections::{HashMap, HashSet, hash_map::Entry},

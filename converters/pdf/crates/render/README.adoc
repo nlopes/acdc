@@ -50,6 +50,12 @@ photographs and charts. Layout can then reuse the pixels. It still checks
 the bytes on disk, even when an image has already been decoded.
 Images outside this group use the usual validation path.
 
+For SVGs, use `ImagePreparation::with_body_font` with the font stack
+from the same theme as the preamble. The renderer can parse a drawing
+with the bundled fonts and no other files. Typst checks the actual fonts
+and file contents again during layout. Use `ImagePreparation::default`
+if the document has extra font directories.
+
 == What it does
 
 `render_pdf(markup, assets, config)` returns a `RenderedPdf { pdf, warnings }`.

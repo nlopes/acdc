@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- PDFs with self-contained SVG diagrams can render faster and use
+  less memory. Drawings with references, style sheets or relative
+  dimensions keep the existing validation.
+
 - Converting documents with local JPEG photographs or PNG charts can
   take less CPU time. A changed image still appears in the next PDF.
 
