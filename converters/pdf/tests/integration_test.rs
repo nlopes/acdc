@@ -4014,6 +4014,33 @@ fn formatted_toc_rows_have_one_link_to_each_heading() -> Result<(), Error> {
 }
 
 #[test]
+fn estimated_contents_height_does_not_determine_page_numbers() -> Result<(), Error> {
+    let mut source = String::from("= Guide\n:toc:\n\n");
+    // The narrow letters fit on one line. The wider words need more
+    // space than the two lines reserved on the first layout pass.
+    let narrow = "ill ".repeat(28);
+    let wide = "A paragraph with several words that wrap across lines ".repeat(4);
+    for i in 1..=48 {
+        if i > 1 {
+            source.push_str("<<<\n\n");
+        }
+        let title = if i % 2 == 0 { &narrow } else { &wide };
+        writeln!(source, "[#item-{i}]\n== {title}{i}\n\nBody {i}.\n")?;
+    }
+    let pdf = render_input(&source)?;
+    let last = u32::try_from(pdf.get_pages().len())?;
+    assert!(last > 48);
+    let first = last - 47;
+    let mut links = Vec::new();
+    for page in 1..first {
+        links.extend(internal_link_pages(&pdf, page)?);
+    }
+    links.dedup();
+    assert_eq!(links, (first..=last).collect::<Vec<_>>());
+    Ok(())
+}
+
+#[test]
 fn multipage_toc_links_follow_final_pagination() -> Result<(), Error> {
     const SECTIONS: u32 = 64;
     let wrapped = "A long heading with *formatted words* that wrap across several lines ".repeat(3);
