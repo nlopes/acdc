@@ -453,7 +453,6 @@ fn run_with_extensions(args: &Args, available: &ExtensionCatalog) -> MietteResul
         Backend::Pdf => {
             // Stdin and --out-file both convert just one document.
             let batch = if args.files.len() <= 1 || args.out_file.is_some() {
-                configure_single_pdf_workers();
                 None
             } else {
                 let concurrent = args.files.len().min(rayon::current_num_threads());
@@ -615,21 +614,43 @@ fn open_output_files<E>(
 }
 
 #[cfg(feature = "pdf")]
-fn configure_single_pdf_workers() {
-    // Most layout runs on one thread. Keep enough workers for image-heavy
-    // exports without starting one per CPU for every small document.
-    const WORKERS: usize = 8;
-    if std::env::var_os("RAYON_NUM_THREADS").is_some()
-        || std::env::var_os("RAYON_RS_NUM_CPUS").is_some()
-        || !std::thread::available_parallelism().is_ok_and(|n| n.get() > WORKERS)
+fn single_pdf_workers(args: &Args, source: &str) -> usize {
+    // Export can process images and whole pages in parallel, even when
+    // the input is short. These are scheduling hints only. A match in a
+    // code example just leaves more workers available to Typst.
+    if source.len() > 128 * 1024
+        || args.logo.is_some()
+        || args.doctype == Doctype::Book
+        || ["image:", "video:", "icon:", "<<<"]
+            .iter()
+            .any(|marker| source.contains(marker))
     {
+        8
+    } else if source.len() <= 1024 {
+        1
+    } else {
+        2
+    }
+}
+
+#[cfg(feature = "pdf")]
+fn configure_single_pdf_workers(args: &Args, parsed: &ParseResult) {
+    if args.backend != BackendArg::Pdf
+        || std::env::var_os("RAYON_NUM_THREADS").is_some()
+        || std::env::var_os("RAYON_RS_NUM_CPUS").is_some()
+    {
+        return;
+    }
+    // An include can turn a short file into a book.
+    let workers = single_pdf_workers(args, parsed.preprocessed_source());
+    if !std::thread::available_parallelism().is_ok_and(|n| n.get() > workers) {
         return;
     }
 
     // This CLI runs one command. Count the calling thread as a worker and
     // leave an already initialized pool alone.
     let _ = rayon::ThreadPoolBuilder::new()
-        .num_threads(WORKERS)
+        .num_threads(workers)
         .use_current_thread()
         .build_global();
 }
@@ -685,10 +706,7 @@ where
             base_options.timings(),
         );
         let stdin = std::io::stdin();
-        let mut reader = BufReader::new(stdin.lock());
-        let result = convert_reader(&converter, &mut reader);
-        report_extension_timings(&converter, args.timings);
-        return result;
+        return convert_reader(args, &converter, BufReader::new(stdin.lock()));
     }
 
     // When --out-file is specified with multiple files, only process the first file
@@ -706,6 +724,8 @@ where
         let parse_result = parse_with_report(&converter, file, || converter.parse_file(file));
         let mut parser_warning_count = 0;
         let parse_result = parse_result.map(|mut parsed| {
+            #[cfg(feature = "pdf")]
+            configure_single_pdf_workers(args, &parsed);
             parser_warning_count = parsed
                 .take_warnings()
                 .render(WarningRenderContext::new().with_file(file));
@@ -785,6 +805,7 @@ fn parse_with_report<P: acdc_converters_core::Converter<'static>>(
 }
 
 fn convert_reader<P>(
+    args: &Args,
     converter: &Pipeline<P>,
     reader: impl std::io::Read,
 ) -> MietteResult<ConversionSummary>
@@ -792,19 +813,25 @@ where
     P: acdc_converters_core::Converter<'static>,
     P::Error: 'static,
 {
-    let parsed = parse_with_report(converter, Path::new("-"), || {
+    let result = parse_with_report(converter, Path::new("-"), || {
         converter.parse_from_reader(reader)
     })
-    .map_err(|error| error::display(&error))?;
-    let mut summary = ConversionSummary {
-        warning_count: parsed.warnings().render(WarningRenderContext::new()),
-        ..ConversionSummary::default()
-    };
-    let result = converter
-        .convert(parsed.document(), None)
-        .map_err(|error| error::display(&error))?;
-    summary.record(result, WarningRenderContext::new());
-    Ok(summary)
+    .map_err(|error| error::display(&error))
+    .and_then(|parsed| {
+        #[cfg(feature = "pdf")]
+        configure_single_pdf_workers(args, &parsed);
+        let mut summary = ConversionSummary {
+            warning_count: parsed.warnings().render(WarningRenderContext::new()),
+            ..ConversionSummary::default()
+        };
+        let result = converter
+            .convert(parsed.document(), None)
+            .map_err(|error| error::display(&error))?;
+        summary.record(result, WarningRenderContext::new());
+        Ok(summary)
+    });
+    report_extension_timings(converter, args.timings);
+    result
 }
 
 // The single-file path above has already handled --out-file.
@@ -1101,6 +1128,50 @@ mod tests {
             #[cfg(feature = "tck")]
             Commands::Tck(_) => Err(miette::miette!("test command selected tck")),
         }
+    }
+
+    #[cfg(feature = "pdf")]
+    #[test]
+    fn single_pdf_worker_limit_allows_parallel_pages_and_images() -> MietteResult<()> {
+        let mut args = parse_pdf_args(["acdc", "convert", "-b", "pdf", "--stdin"])?;
+        assert_eq!(single_pdf_workers(&args, &"a".repeat(1024)), 1);
+        assert_eq!(single_pdf_workers(&args, &"a".repeat(1025)), 2);
+        assert_eq!(single_pdf_workers(&args, &"a".repeat(128 * 1024)), 2);
+        assert_eq!(single_pdf_workers(&args, &"a".repeat(128 * 1024 + 1)), 8);
+        for source in [
+            "image::plot.png[]",
+            "An image:plot.png[].",
+            "video::clip.mp4[]",
+            "icon:edit[]",
+            "First\n\n<<<\n\nSecond",
+        ] {
+            assert_eq!(single_pdf_workers(&args, source), 8, "{source}");
+        }
+        args.doctype = Doctype::Book;
+        assert_eq!(single_pdf_workers(&args, "== Chapter"), 8);
+        args.doctype = Doctype::Article;
+        args.logo = Some("cover.png".into());
+        assert_eq!(single_pdf_workers(&args, "Title"), 8);
+        Ok(())
+    }
+
+    #[cfg(feature = "pdf")]
+    #[test]
+    fn single_pdf_worker_limit_counts_included_content() -> Result<(), Box<dyn std::error::Error>> {
+        let args = parse_pdf_args(["acdc", "convert", "-b", "pdf", "file.adoc"])
+            .map_err(|error| error.to_string())?;
+        let dir = tempfile::tempdir()?;
+        std::fs::write(
+            dir.path().join("chapter.adoc"),
+            "A paragraph.\n\n".repeat(100),
+        )?;
+        let options = ParserOptions::builder()
+            .with_safe_mode(acdc_parser::SafeMode::Safe)
+            .with_base_dir(dir.path())
+            .build()?;
+        let parsed = acdc_parser::parse("include::chapter.adoc[]\n", &options)?;
+        assert_eq!(single_pdf_workers(&args, parsed.preprocessed_source()), 2);
+        Ok(())
     }
 
     #[cfg(feature = "pdf")]
