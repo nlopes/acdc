@@ -4002,7 +4002,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
             self.writer
                 .write_raw_markup("#block(width: 100%, breakable: false)[\n");
         }
-        let source = Self::static_media_target(traversal, &image.target);
+        let source = crate::image_target(image.target.as_ref().into(), traversal);
         let alt = image.alt_text.as_str();
         let link = image.link.filter(|target| !target.is_empty());
         if let Some(asset) = self.assets.for_layout(&source) {
@@ -4207,7 +4207,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         traversal: &mut TraversalContext<'a>,
         image: InlineImageRef<'_>,
     ) -> Result<(), Error> {
-        let source = Self::static_media_target(traversal, &image.source().to_string());
+        let source = crate::image_target(crate::image_source(image.source()), traversal);
         let alt = acdc_converters_core::media::image_alt_from_content(image.source(), image.alt());
         let link = image
             .attributes()

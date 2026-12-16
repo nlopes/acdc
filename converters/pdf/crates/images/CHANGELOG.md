@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `resolve_for_layout` can also prepare embedded `data:` images and local
+  `file://` URLs during validation, with the same permissions and limits.
+
 - `ImageMap::finish_layout` tells renderers when another document in
   the batch could still use the pictures in their cache.
 

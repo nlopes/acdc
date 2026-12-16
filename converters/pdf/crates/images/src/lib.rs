@@ -23,7 +23,7 @@ mod spool;
 mod svg;
 
 use std::{
-    collections::{HashMap, HashSet, hash_map::Entry},
+    collections::{BTreeSet, HashMap, hash_map::Entry},
     path::PathBuf,
     sync::Arc,
     time::Duration,
@@ -245,7 +245,7 @@ fn resolve_inputs(
         assets: ImageMap::new(),
         failures: Vec::new(),
     };
-    let mut seen: HashSet<&str> = HashSet::new();
+    let mut seen: BTreeSet<&str> = BTreeSet::new();
     let mut snapshots = Snapshots::new();
     let mut accepted_bytes = 0;
     let mut bytes_exhausted = false;

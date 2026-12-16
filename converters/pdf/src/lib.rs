@@ -9,7 +9,7 @@
 
 use std::{
     borrow::Cow,
-    collections::{BTreeSet, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fmt::Write as _,
     fs::{File, write},
     io::Read,
@@ -33,7 +33,8 @@ use acdc_parser::{
     ast::{
         AdmonitionRef, AttributeValueRef, AttributesRef, BlockKind, BlockRef, CaptionRef,
         ContentRef, ContentRole, DocumentAttributesRef, DocumentRef, IndexTermRef,
-        IndexTermRelationshipRef, InlineKind, InlineRef, LocationRef, ParagraphRef, TableRowRef,
+        IndexTermRelationshipRef, InlineKind, InlineRef, LocationRef, ParagraphRef, SourceKind,
+        SourceRef, TableRowRef,
     },
 };
 use acdc_pdf_images::{
@@ -797,7 +798,7 @@ impl Converter {
         if preparation.image_urls.is_empty() {
             return Ok(ImageMap::new());
         }
-        let url_refs: Vec<&str> = preparation.image_urls.iter().map(String::as_str).collect();
+        let url_refs: Vec<&str> = preparation.image_urls.iter().map(AsRef::as_ref).collect();
         let resolved = decoder.resolve(&url_refs, config);
         self.report_image_failures(preparation, resolved.failures, diagnostics)?;
         Ok(resolved.assets)
@@ -843,7 +844,10 @@ impl Converter {
             .map(|failure| (failure.url.as_str(), &failure.error))
             .collect::<HashMap<_, _>>();
         for failure in &failures {
-            if let Some(location) = preparation.ordinary_image_locations.get(&failure.url) {
+            if let Some(location) = preparation
+                .ordinary_image_locations
+                .get(failure.url.as_str())
+            {
                 warn_with_advice_at(
                     diagnostics,
                     Some(location),
@@ -1319,8 +1323,8 @@ fn collect_pdf_preparation(doc: DocumentRef<'_>) -> PdfPreparation<'_> {
     reason = "Independent document features select emitted helpers"
 )]
 struct PdfPreparation<'doc> {
-    image_urls: BTreeSet<String>,
-    ordinary_image_locations: HashMap<String, Location>,
+    image_urls: BTreeSet<Cow<'doc, str>>,
+    ordinary_image_locations: BTreeMap<Cow<'doc, str>, Location>,
     image_icons: Vec<ImageIconReference>,
     unsupported_font_icons: Vec<UnsupportedFontIcon>,
     has_index_terms: bool,
@@ -1344,8 +1348,32 @@ struct UnsupportedFontIcon {
     location: Location,
 }
 
-impl PdfPreparation<'_> {
-    fn insert_image(&mut self, source: String, location: LocationRef<'_>) {
+// A data URI can contain megabytes of base64. Use the spelling already
+// present in the document for both the preparation pass and the emitter.
+fn image_source(source: SourceRef<'_>) -> Cow<'_, str> {
+    match source.kind() {
+        SourceKind::Path(path) => path.to_string_lossy(),
+        SourceKind::Name(text) | SourceKind::Url(text) => Cow::Borrowed(text),
+        _ => Cow::Owned(source.to_string()),
+    }
+}
+
+fn image_target<'doc>(target: Cow<'doc, str>, traversal: &TraversalContext<'_>) -> Cow<'doc, str> {
+    // An absolute data URI ignores imagesdir. Only literal spaces require
+    // rewriting. Delegate all other targets to the common URI resolver.
+    if target
+        .get(..5)
+        .is_some_and(|s| s.eq_ignore_ascii_case("data:"))
+        && !target.contains(' ')
+    {
+        target
+    } else {
+        Cow::Owned(resolve_target(&target, traversal))
+    }
+}
+
+impl<'doc> PdfPreparation<'doc> {
+    fn insert_image(&mut self, source: Cow<'doc, str>, location: LocationRef<'_>) {
         self.image_urls.insert(source.clone());
         self.ordinary_image_locations
             .entry(source)
@@ -1367,7 +1395,7 @@ impl PdfPreparation<'_> {
         target: String,
         location: LocationRef<'_>,
     ) {
-        self.image_urls.insert(source.clone());
+        self.image_urls.insert(Cow::Owned(source.clone()));
         self.image_icons.push(ImageIconReference {
             source,
             target,
@@ -1434,7 +1462,7 @@ impl<'doc> BlockVisitor<'doc> for PreparationVisitor<'doc> {
                 collect_optional_preparation(image.metadata().title(), traversal, preparation);
                 collect_optional_preparation(image.alt(), traversal, preparation);
                 preparation.insert_image(
-                    resolve_target(&image.source().to_string(), traversal),
+                    image_target(image_source(image.source()), traversal),
                     image.location(),
                 );
             }
@@ -1448,7 +1476,10 @@ impl<'doc> BlockVisitor<'doc> for PreparationVisitor<'doc> {
                     && !poster.is_empty()
                     && !matches!(poster, "youtube" | "vimeo")
                 {
-                    preparation.insert_image(resolve_target(poster, traversal), video.location());
+                    preparation.insert_image(
+                        Cow::Owned(resolve_target(poster, traversal)),
+                        video.location(),
+                    );
                 }
             }
             BlockKind::DelimitedExample(_)
@@ -1633,10 +1664,10 @@ fn is_plain_text(node: InlineRef<'_>) -> bool {
     )
 }
 
-fn collect_admonition_preparation(
-    admonition: AdmonitionRef<'_>,
+fn collect_admonition_preparation<'doc>(
+    admonition: AdmonitionRef<'doc>,
     attributes: &TraversalContext<'_>,
-    preparation: &mut PdfPreparation<'_>,
+    preparation: &mut PdfPreparation<'doc>,
 ) {
     preparation.has_unbreakable_blocks |= admonition.metadata().options().contains("unbreakable");
     preparation.needs_admonition_label_helper |= matches!(
@@ -1695,10 +1726,10 @@ fn has_autofit_option<'a>(
     options.any(|option| option == "autofit") || attributes.get("autofit-option").is_some()
 }
 
-fn collect_metadata_preparation(
-    metadata: AttributesRef<'_>,
+fn collect_metadata_preparation<'doc>(
+    metadata: AttributesRef<'doc>,
     attributes: &TraversalContext<'_>,
-    preparation: &mut PdfPreparation<'_>,
+    preparation: &mut PdfPreparation<'doc>,
 ) {
     for name in ["caption", "attribution", "citetitle"] {
         if let Some(AttributeValueRef::Content(content)) = metadata.get(name) {
@@ -1707,20 +1738,20 @@ fn collect_metadata_preparation(
     }
 }
 
-fn collect_optional_preparation(
-    content: Option<ContentRef<'_>>,
+fn collect_optional_preparation<'doc>(
+    content: Option<ContentRef<'doc>>,
     attributes: &TraversalContext<'_>,
-    preparation: &mut PdfPreparation<'_>,
+    preparation: &mut PdfPreparation<'doc>,
 ) {
     if let Some(content) = content {
         collect_inline_preparation(content, attributes, preparation);
     }
 }
 
-fn collect_inline_preparation(
-    content: ContentRef<'_>,
+fn collect_inline_preparation<'doc>(
+    content: ContentRef<'doc>,
     attributes: &TraversalContext<'_>,
-    preparation: &mut PdfPreparation<'_>,
+    preparation: &mut PdfPreparation<'doc>,
 ) {
     for node in content.inlines() {
         // Prepare display attributes before macro bodies to retain warning order.
@@ -1739,7 +1770,7 @@ fn collect_inline_preparation(
         }
         match node.kind() {
             InlineKind::Image(image) => preparation.insert_image(
-                resolve_target(&image.source().to_string(), attributes),
+                image_target(image_source(image.source()), attributes),
                 image.location(),
             ),
             InlineKind::Icon(icon) => match IconMode::from_attributes(attributes) {
@@ -1808,10 +1839,10 @@ fn collect_inline_preparation(
     }
 }
 
-fn collect_index_term_preparation(
-    term: IndexTermRef<'_>,
+fn collect_index_term_preparation<'doc>(
+    term: IndexTermRef<'doc>,
     attributes: &TraversalContext<'_>,
-    preparation: &mut PdfPreparation<'_>,
+    preparation: &mut PdfPreparation<'doc>,
 ) {
     preparation.has_index_terms = true;
     collect_inline_preparation(term.term(), attributes, preparation);
@@ -4443,7 +4474,7 @@ mod tests {
         let urls = preparation
             .image_urls
             .iter()
-            .map(String::as_str)
+            .map(AsRef::as_ref)
             .collect::<Vec<_>>();
         let config = ResolveConfig::new(root.path(), root.path().join("spool")).with_max_sources(1);
         let resolved = resolve(&urls, &config);
@@ -4485,6 +4516,37 @@ mod tests {
             Err(Error::AssetResolution(message)) if message.contains("document image source limit of 1 reached")
         ));
         assert_eq!(warnings.len(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn embedded_image_targets_share_the_original_uri() -> Result<(), Box<dyn StdError>> {
+        let data = "data:image/png;base64,Ynll";
+        let input =
+            format!("= Title\n:imagesdir: elsewhere\n:chart: {data}\n\nimage::{{chart}}[Figure]\n");
+        let parsed = parse(&input, &ParserOptions::default())?;
+        let preparation = collect_pdf_preparation(parsed.document());
+        let Some(Cow::Borrowed(uri)) = preparation.image_urls.first() else {
+            return Err("expected a borrowed data URI".into());
+        };
+        assert_eq!(*uri, data);
+        assert!(preparation.ordinary_image_locations.contains_key(data));
+
+        let traversal = TraversalContext::new(parsed.document().attributes());
+        for target in [
+            "DATA:image/svg+xml,%3Csvg%2F%3E",
+            "Data:text/plain,a b",
+            "archive/data:sample.png",
+            "photo with spaces.png",
+            "file:///tmp/plot.png",
+            "d",
+            "图例",
+        ] {
+            assert_eq!(
+                image_target(target.into(), &traversal),
+                resolve_target(target, &traversal)
+            );
+        }
         Ok(())
     }
 

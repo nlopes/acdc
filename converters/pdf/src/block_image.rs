@@ -42,7 +42,7 @@ impl<'i> BlockImage<'i> {
     pub(crate) fn from_image(image: ImageRef<'i>) -> Self {
         let attributes = image.metadata().attributes();
         Self {
-            target: Cow::Owned(image.source().to_string()),
+            target: crate::image_source(image.source()),
             alt: image.alt(),
             alt_text: acdc_converters_core::media::image_alt_from_content(
                 image.source(),
