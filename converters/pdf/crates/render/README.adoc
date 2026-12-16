@@ -27,6 +27,15 @@ It returns `None` if the renderer produced warnings or the document
 requested an image, even if that image was missing.
 In that case, resolve the images again and use `render_generated`.
 
+For a document of up to 2 MiB of Typst source, `PreviewSession` can
+update several parts of the source independently. A heading and its
+entry in the table of contents are a common example. The renderer looks
+past short insertions and deletions for runs of unchanged lines.
+It limits each revision to 64 edits because Typst updates the line index
+from each edit to the end of the document. If the remaining edits cover
+more than a third of the original source, the renderer builds a fresh
+syntax tree instead.
+
 == What it does
 
 `render_pdf(markup, assets, config)` returns a `Rendered { pdf, warnings }`:

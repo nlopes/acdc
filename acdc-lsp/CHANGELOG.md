@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- PDF previews can update faster and use less memory when you replace
+  a word throughout a document or add and remove paragraphs in several
+  places at once.
+
 - Large PDF previews release extra copies of embedded images as soon
   as the PDF is ready.
 
