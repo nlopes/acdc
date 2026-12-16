@@ -33,7 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - PDFs with multiple PNG figures can finish sooner on machines with
-  multiple cores. Other images still load when needed.
+  multiple cores. Converting several documents with the same figures
+  can use less peak memory. Other images still load when needed.
 
 - PDFs with repeated images use less memory and CPU time to render.
   Each new preview still sees changes to the images.
