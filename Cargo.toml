@@ -68,6 +68,7 @@ libghostty-vt = { git = "https://github.com/Uzaaft/libghostty-rs", rev = "5988a0
 lopdf = "0.48"
 mockito = "1"
 petgraph = { version = "0.8", default-features = false, features = ["std"] }
+png = "0.18.1"
 pretty_assertions = "1.4"
 rayon = "1.11"
 relative-path = "2.0.1"
