@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   you edit a heading that also appears in the table of contents. Replacing
   `é` with `Ω` produces the same PDF as a fresh render.
 
+- Unchanged generated documents above the 2 MiB limit for Typst source
+  can reuse a previous PDF and its warnings within the 8 MiB output budget.
+  Editing a document above that limit still triggers a full render.
+
 ### Changed
 
 - Converting several short documents or previewing a small edit takes
