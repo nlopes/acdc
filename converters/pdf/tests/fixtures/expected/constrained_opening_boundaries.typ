@@ -16,7 +16,7 @@
 #show heading.where(level: 6): set text(size: 10pt)
 #show strong: set text(fill: rgb("#000000"), weight: 700)
 #show raw: set text(font: ("IBM Plex Mono", "Noto Color Emoji"))
-#set raw(theme: "/assets/highlight.tmTheme")
+#set raw(theme: none)
 #show raw.where(block: false): set text(fill: rgb("#000000"))
 #let tablemonospace(body) = text(font: ("IBM Plex Mono", "Noto Color Emoji"), fill: rgb("#000000"), body)
 #show raw.where(block: true): it => block(width: 100%, fill: rgb("#1e1e1e"), radius: 4pt, inset: 10pt, text(fill: rgb("#d4d4d4"), it))

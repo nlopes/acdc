@@ -57,7 +57,7 @@ fn generate(theme: &Theme, options: &EmitOptions, usage: Usage<'_>) -> String {
     write_page(&mut out, theme, options);
     write_text(&mut out, theme, options, usage);
     if usage.needs("raw(") || usage.needs("#tablemonospace[") {
-        write_code(&mut out, theme, options);
+        write_code(&mut out, theme, options, usage);
     }
     write_helpers(&mut out, theme, usage);
     out.push('\n');
@@ -240,8 +240,8 @@ fn write_text(out: &mut String, theme: &Theme, options: &EmitOptions, usage: Usa
     );
 }
 
-/// Code styling: monospace on a dark card, syntax-highlighted.
-fn write_code(out: &mut String, theme: &Theme, options: &EmitOptions) {
+/// Style inline code and listings, with highlighting for language-tagged code.
+fn write_code(out: &mut String, theme: &Theme, options: &EmitOptions, usage: Usage<'_>) {
     let palette = &theme.palette;
     let typography = &theme.typography;
     let spacing = &theme.spacing;
@@ -251,11 +251,17 @@ fn write_code(out: &mut String, theme: &Theme, options: &EmitOptions) {
         "#show raw: set text(font: {})",
         font_tuple(&typography.mono_font, options.brand_fonts),
     );
-    let _ = writeln!(
-        out,
-        "#set raw(theme: \"{}\")",
-        acdc_pdf_theme::HIGHLIGHT_THEME_PATH
-    );
+    // Typst otherwise loads its syntax definitions even for plain text.
+    // Both listings and the autofit helper pass the language by name.
+    if usage.needs(", lang:") {
+        let _ = writeln!(
+            out,
+            "#set raw(theme: \"{}\")",
+            acdc_pdf_theme::HIGHLIGHT_THEME_PATH
+        );
+    } else {
+        out.push_str("#set raw(theme: none)\n");
+    }
     let _ = writeln!(
         out,
         "#show raw.where(block: false): set text(fill: {})",
@@ -721,6 +727,33 @@ mod tests {
     }
 
     #[test]
+    fn generated_code_loads_highlighting_only_when_a_language_is_used() {
+        for (markup, highlight) in [
+            ("#raw(\"command\")", false),
+            ("#raw(block: true, \"plain\")", false),
+            ("#raw(block: true, lang: \"rust\", \"fn main() {}\")", true),
+            (
+                "#let show-line(line, language) = raw(line, lang: language)",
+                true,
+            ),
+        ] {
+            let mut body = Writer::new();
+            body.write_raw_markup(markup);
+            let document = prepend(body, &Theme::default(), &EmitOptions::default());
+            assert_eq!(
+                document.contains(acdc_pdf_theme::HIGHLIGHT_THEME_PATH),
+                highlight,
+                "{markup}"
+            );
+            assert_eq!(
+                document.contains("#set raw(theme: none)"),
+                !highlight,
+                "{markup}"
+            );
+        }
+    }
+
+    #[test]
     fn document_metadata_is_emitted_as_escaped_string_literals() {
         let metadata = DocumentMetadata {
             title: Some("A \"quoted\" title".to_owned()),
@@ -934,7 +967,7 @@ mod tests {
         theme.palette.heading = "#123456".to_owned();
         let mut out = String::new();
 
-        write_code(&mut out, &theme, &EmitOptions::default());
+        write_code(&mut out, &theme, &EmitOptions::default(), Usage::All);
 
         assert!(out.contains(concat!(
             "#let tablemonospace(body) = text(font: (\"Test Mono\", ",
@@ -948,7 +981,7 @@ mod tests {
         theme.typography.code_size_em = 0.9;
         let mut out = String::new();
 
-        write_code(&mut out, &theme, &EmitOptions::default());
+        write_code(&mut out, &theme, &EmitOptions::default(), Usage::All);
 
         assert!(out.contains("text(size: 1.125em, fill:"), "{out}");
     }
