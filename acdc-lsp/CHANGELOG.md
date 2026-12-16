@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Large PDF previews release extra copies of embedded images as soon
+  as the PDF is ready.
+
 - Reopening an unchanged PDF is faster for documents without images,
   includes, timestamps or warnings. The editor still checks for missing
   or changed images on every request.
