@@ -1394,6 +1394,36 @@ mod tests {
     }
 
     #[test]
+    fn embedded_media_does_not_generate_missing_file_warnings() -> Result<(), Box<dyn Error>> {
+        let workspace = Workspace::new();
+        let uri =
+            Uri::from_file_path(temp_dir().join("acdc-lsp-embedded.adoc")).ok_or("bad path")?;
+        let source = "= Document\n:imagesdir: pictures\n\
+                      :chart: data:image/svg+xml,%3Csvg%20width=%221%22%20height=%221%22/%3E\n\n\
+                      image::{chart}[First]\n\n\
+                      image::{chart}[Second]\n\n\
+                      image::data-missing.png[Local]\n";
+        workspace.update_document(uri.clone(), source.to_owned(), 1);
+        let (diagnostics, _) = workspace.diagnostics_for(&uri);
+        let missing: Vec<_> = diagnostics
+            .iter()
+            .filter(|d| d.message.contains("File not found"))
+            .collect();
+        assert_eq!(missing.len(), 1, "{diagnostics:?}");
+        assert!(
+            missing
+                .first()
+                .is_some_and(|d| d.message.contains("data-missing.png"))
+        );
+        assert!(
+            diagnostics
+                .iter()
+                .all(|d| !d.message.contains("data:image"))
+        );
+        Ok(())
+    }
+
+    #[test]
     fn test_missing_image_diagnostic() -> Result<(), Box<dyn Error>> {
         let tmp = temp_dir().join("acdc_lsp_test_img_diag");
         let _ = remove_dir_all(&tmp);

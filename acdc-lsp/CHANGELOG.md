@@ -47,6 +47,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Syntax error diagnostics give the position once. Extension errors put the
   position before the processor's message.
 
+### Fixed
+
+- Images embedded as `data:` URLs no longer produce a “File not found”
+  warning containing the entire image. This saves memory and reduces
+  the amount of data sent to the editor on each edit.
+
 ## [0.4.4] - 2026-12-12
 
 ### Changed
