@@ -43,6 +43,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Concurrent renders with the same `RenderConfig::font_dirs` can use
+  less CPU time and memory. Each render still reads every font file
+  and respects the order of the directories.
+
 - Previews can use less CPU time and peak memory after a document-wide
   replacement. Editing several paragraphs or lists at once can also
   make the next PDF available sooner.
