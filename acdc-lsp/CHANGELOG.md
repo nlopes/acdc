@@ -9,40 +9,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- PDF previews can update faster and use less memory when you replace
-  a word throughout a document or add and remove paragraphs in several
-  places at once.
+- PDF previews open faster after small edits and can use less memory
+  when you replace words throughout a document or add and remove
+  paragraphs in several places. Editing a heading updates both the
+  body and the table of contents, including when you replace a
+  character such as `é` with `Ω`.
 
-- Large PDF previews release extra copies of embedded images as soon
-  as the PDF is ready.
+- Reopening an unchanged PDF is faster, even if you open an HTML
+  preview of the same document in between. The editor checks every
+  image again. New, changed and missing images appear on the next
+  preview. For large PDFs, the server verifies the last file it wrote
+  before reusing it.
 
-- Reopening an unchanged PDF is faster for documents without images,
-  includes, timestamps or warnings. The editor still checks for missing
-  or changed images on every request.
+- PDF previews use less memory on machines with many cores and release
+  extra copies of embedded images as soon as the PDF is ready. Linux
+  users may see lower peak memory on repeated edits to large documents.
+  An edit still triggers a full render if the generated Typst document
+  exceeds 2 MiB.
 
 - When many files are open, edits and previews are faster in documents
-  without includes. An include still reads unsaved edits from the editor.
-
-- Reopening a large PDF preview can be faster even when the generated
-  Typst document exceeds 2 MiB. At that size an edit still triggers a
-  full render. Repeated edits to large documents can use less peak memory
-  on Linux. For PDFs too large to keep in memory, the server verifies the
-  last file it wrote before reusing it. Opening an HTML preview of
-  the same document no longer forces the next PDF preview to render
-  the file again.
-
-- PDF previews open faster after small edits and use less memory on
-  machines with many cores. The preview can use the editor's analysis
-  of the current revision when there are no includes, parser warnings
-  or references to date and time attributes such as `{localtime}`.
-  An unchanged document can reuse the previous PDF. Changes
-  to images and includes, including a new file for a previously missing
-  optional include, still appear on the next preview. Closing the document
-  or previewing another one releases the saved state. Preview files stay
-  available until the server shuts down. Replacing a word in several
-  paragraphs updates the preview faster. Editing a heading updates both
-  the body and the table of contents, including when you replace a
-  character such as `é` with `Ω`.
+  without includes. PDF previews can reuse the editor's analysis of a
+  revision without includes, parser warnings or date and time attributes
+  such as `{localtime}`. The next preview still picks up unsaved changes
+  to included files and optional includes that just appeared on disk.
+  Closing the document or previewing a different one releases the saved
+  state. Preview files stay available until the server shuts down.
 
 - Syntax error diagnostics give the position once. Extension errors put the
   position before the processor's message.

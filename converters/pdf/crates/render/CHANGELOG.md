@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `PreviewSession::repeat_with_images` can reopen an illustrated
+  preview after all the same sources resolve successfully with
+  unchanged contents. The editor must check the document revision,
+  settings and other inputs first.
+
 - `ImagePreparation::with_body_font` can speed up SVG diagrams that
   use bundled fonts. It keeps existing warnings for unreadable images.
 

@@ -58,7 +58,9 @@ impl Png {
 /// bytes are released with the document.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ValidatedImages {
-    entries: Vec<([u8; 32], &'static str)>,
+    // Sorted by digest for validation lookups. Keep each digest's
+    // position in source-name order so swapping two files is a change.
+    entries: Vec<([u8; 32], &'static str, usize)>,
     unresolved: bool,
 }
 
@@ -74,6 +76,14 @@ impl ValidatedImages {
     #[must_use]
     pub fn has_sources(&self) -> bool {
         self.unresolved || !self.entries.is_empty()
+    }
+
+    /// Compare a fresh resolution of the same source names. Require at
+    /// least one image and no failures in either render. The caller must
+    /// know the names are unchanged. This record retains no file names.
+    #[must_use]
+    pub fn matches_resolved(&self, images: &ImageMap) -> bool {
+        !self.entries.is_empty() && !self.unresolved && *self == images.validated_images()
     }
 
     pub(super) fn extension(&self, digest: &[u8; 32]) -> Option<&'static str> {
@@ -187,7 +197,8 @@ impl ImageMap {
         let mut entries: Vec<_> = self
             .by_url
             .values()
-            .map(|s| (s.digest, s.extension))
+            .enumerate()
+            .map(|(position, s)| (s.digest, s.extension, position))
             .collect();
         entries.sort_unstable();
         ValidatedImages {

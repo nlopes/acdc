@@ -120,12 +120,18 @@ struct ActivePdf {
 
 #[cfg(feature = "preview-pdf")]
 impl ActivePdf {
+    fn same_revision(&self, input: &PreviewInput) -> bool {
+        self.revision
+            .as_ref()
+            .zip(input.pdf_parse.as_ref())
+            .is_some_and(|(previous, current)| previous.ptr_eq(current))
+    }
+
     fn repeat(&mut self, input: &PreviewInput) -> Option<Cow<'_, [u8]>> {
         // The workspace offers a snapshot only for a matching PDF configuration
         // without includes, timestamps or parse diagnostics. An edit replaces
         // the allocation. A queued request must not keep an old revision alive.
-        let current = input.pdf_parse.as_ref()?;
-        if !current.ptr_eq(self.revision.as_ref()?) || current.upgrade().is_none() {
+        if !self.same_revision(input) || input.pdf_parse.as_ref()?.upgrade().is_none() {
             return None;
         }
         self.session.repeat_without_images()
@@ -215,10 +221,8 @@ impl PreviewStore {
                 } else {
                     let pool = self.pdf_pool.get_or_init(preview_pool);
                     let (bytes, warnings) = match pool {
-                        Some(pool) => {
-                            on_layout_worker(pool, || render_pdf(input, &mut active.session))?
-                        }
-                        None => render_pdf(input, &mut active.session)?,
+                        Some(pool) => on_layout_worker(pool, || render_pdf(input, active))?,
+                        None => render_pdf(input, active)?,
                     };
                     active.revision = if warnings.is_empty() {
                         input.pdf_parse.clone()
@@ -291,11 +295,11 @@ fn pdf_preview_shares_only_the_matching_editor_revision() -> Result<(), Box<dyn 
             ));
             assert!(!shared.document().attributes().contains("allow-uri-read"));
         }
-        let expected = render_pdf(&input, &mut PreviewSession::default())?;
+        let expected = render_pdf(&input, &mut ActivePdf::default())?;
         workspace.update_document(uri.clone(), "Changed.".to_owned(), 2);
         assert!(snapshot.upgrade().is_none());
         // A queued request still has its original text if the index has moved on.
-        let fresh = render_pdf(&input, &mut PreviewSession::default())?;
+        let fresh = render_pdf(&input, &mut ActivePdf::default())?;
         assert_eq!(expected.1, fresh.1);
         assert!(
             expected.0 == fresh.0,
@@ -304,7 +308,7 @@ fn pdf_preview_shares_only_the_matching_editor_revision() -> Result<(), Box<dyn 
         workspace.update_document(uri.clone(), "= Title\n\n=== Skipped Level\n".to_owned(), 3);
         let warned = workspace.preview_input(uri.clone(), false)?;
         assert!(warned.pdf_parse.is_none());
-        let (_, warnings) = render_pdf(&warned, &mut PreviewSession::default())?;
+        let (_, warnings) = render_pdf(&warned, &mut ActivePdf::default())?;
         assert!(
             warnings
                 .iter()
@@ -338,6 +342,65 @@ fn html_previews_leave_pdf_workers_idle() -> Result<(), Box<dyn std::error::Erro
     if let Some(pool) = pool {
         assert_eq!(pool.current_num_threads(), 2);
     }
+    Ok(())
+}
+
+#[cfg(all(test, feature = "preview-pdf"))]
+#[test]
+fn same_editor_revision_still_tracks_swapped_missing_and_restored_images()
+-> Result<(), Box<dyn std::error::Error>> {
+    use crate::{config::ServerOptions, state::Workspace};
+
+    let dir = tempfile::tempdir()?;
+    let root = dir.path().canonicalize()?;
+    let uri = file_path_to_uri(&root.join("report.adoc")).ok_or("invalid path")?;
+    let a = root.join("a.svg");
+    let b = root.join("b.svg");
+    let red = r#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="red"/></svg>"#;
+    let tan = red.replace("red", "tan");
+    std::fs::write(&a, red)?;
+    std::fs::write(&b, &tan)?;
+    let workspace = Workspace::new();
+    workspace.initialize_analysis(
+        ServerOptions {
+            backend: AnalysisBackend::Pdf,
+            compatibility_mode: acdc_parser::CompatibilityMode::default(),
+        },
+        Vec::new(),
+    );
+    let text = "= Preview\n\nimage::a.svg[A]\n\nimage::b.svg[B]\n";
+    workspace.update_document(uri.clone(), text.to_owned(), 1);
+    let input = workspace.preview_input(uri, false)?;
+    let mut store = PreviewStore::default();
+    let first = store.render(&input)?;
+    assert!(first.warnings.is_empty(), "{:?}", first.warnings);
+    let path = first.uri.to_file_path().ok_or("missing output file")?;
+    let original = std::fs::read(&path)?;
+    let (_, active) = store.pdf.as_ref().ok_or("lost PDF session")?;
+    assert!(active.same_revision(&input));
+    store.render(&input)?;
+    assert!(std::fs::read(&path)? == original);
+    std::fs::write(&a, tan)?;
+    std::fs::write(&b, red)?;
+    let changed = store.render(&input)?;
+    let swapped = std::fs::read(&path)?;
+    assert!(swapped != original);
+    assert_eq!(changed.warnings, Vec::<String>::new());
+    assert!(swapped == render_pdf(&input, &mut ActivePdf::default())?.0);
+
+    std::fs::remove_file(&b)?;
+    let missing = store.render(&input)?;
+    assert!(
+        missing
+            .warnings
+            .iter()
+            .any(|message| message.contains("b.svg"))
+    );
+    let (_, active) = store.pdf.as_ref().ok_or("lost PDF session")?;
+    assert!(!active.same_revision(&input));
+    std::fs::write(&b, red)?;
+    assert_eq!(store.render(&input)?.warnings, Vec::<String>::new());
+    assert!(std::fs::read(&path)? == swapped);
     Ok(())
 }
 
@@ -574,7 +637,7 @@ fn preview_pool() -> Option<rayon::ThreadPool> {
 #[cfg(feature = "preview-pdf")]
 fn render_pdf(
     input: &PreviewInput,
-    session: &mut PreviewSession,
+    active: &mut ActivePdf,
 ) -> Result<(Vec<u8>, Vec<String>), String> {
     // Untitled buffers have no directory to confine image reads to.
     let safe_mode = if input.base_dir.is_some() {
@@ -593,7 +656,21 @@ fn render_pdf(
         .and_then(|_| input.source_uri.to_file_path());
     let indexed = input.pdf_parse.as_ref().and_then(std::sync::Weak::upgrade);
     convert(input, &converter, indexed.as_deref(), |doc, diagnostics| {
-        converter.render_preview(doc, source_file.as_deref(), diagnostics, session)
+        if indexed.is_some() && active.same_revision(input) {
+            converter.refresh_preview(
+                doc,
+                source_file.as_deref(),
+                diagnostics,
+                &mut active.session,
+            )
+        } else {
+            converter.render_preview(
+                doc,
+                source_file.as_deref(),
+                diagnostics,
+                &mut active.session,
+            )
+        }
     })
 }
 

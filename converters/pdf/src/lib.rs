@@ -324,6 +324,41 @@ impl PageSetup {
     }
 }
 
+enum RenderTarget<'a> {
+    File,
+    Preview(&'a mut PreviewSession),
+    Refresh(&'a mut PreviewSession),
+}
+
+impl RenderTarget<'_> {
+    fn session(&mut self) -> Option<&mut PreviewSession> {
+        match self {
+            Self::File => None,
+            Self::Preview(session) | Self::Refresh(session) => Some(session),
+        }
+    }
+
+    fn repeat_with_images(
+        &mut self,
+        options: &PdfOptions,
+        assets: &ImageMap,
+    ) -> Option<Cow<'_, [u8]>> {
+        let Self::Refresh(session) = self else {
+            return None;
+        };
+        // Themes, logos and fonts can change independently of the document.
+        // A request for the generated source must always write that file.
+        if options.theme.is_some()
+            || options.logo.is_some()
+            || !options.font_dirs.is_empty()
+            || options.emit_typst.is_some()
+        {
+            return None;
+        }
+        session.repeat_with_images(assets)
+    }
+}
+
 /// A converter from `AsciiDoc` to PDF output.
 #[derive(Clone, Debug)]
 pub struct Converter {
@@ -393,8 +428,38 @@ impl Converter {
         diagnostics: &mut Diagnostics<'_>,
         session: &mut PreviewSession,
     ) -> Result<Vec<u8>, Error> {
-        self.render_document_with_session(doc, source_file, diagnostics, Some(session))
-            .map(|rendered| rendered.pdf)
+        self.render_document_with_session(
+            doc,
+            source_file,
+            diagnostics,
+            RenderTarget::Preview(session),
+        )
+        .map(|rendered| rendered.pdf)
+    }
+
+    /// Refresh the last warning-free preview of the same editor revision.
+    ///
+    /// Use this only when the document, includes, settings, source path and
+    /// clock-dependent attributes are unchanged. Image files may have
+    /// changed. They are always resolved again. For a different revision
+    /// or if any of the other inputs might have changed, use [`Self::render_preview`].
+    ///
+    /// # Errors
+    /// Returns the same errors as [`Self::render_preview`].
+    pub fn refresh_preview(
+        &self,
+        doc: DocumentRef<'_>,
+        source_file: Option<&Path>,
+        diagnostics: &mut Diagnostics<'_>,
+        session: &mut PreviewSession,
+    ) -> Result<Vec<u8>, Error> {
+        self.render_document_with_session(
+            doc,
+            source_file,
+            diagnostics,
+            RenderTarget::Refresh(session),
+        )
+        .map(|rendered| rendered.pdf)
     }
 
     fn render_document(
@@ -403,7 +468,7 @@ impl Converter {
         source_file: Option<&Path>,
         diagnostics: &mut Diagnostics<'_>,
     ) -> Result<RenderedPdf, Error> {
-        self.render_document_with_session(doc, source_file, diagnostics, None)
+        self.render_document_with_session(doc, source_file, diagnostics, RenderTarget::File)
     }
 
     fn render_document_with_session(
@@ -411,7 +476,7 @@ impl Converter {
         doc: DocumentRef<'_>,
         source_file: Option<&Path>,
         diagnostics: &mut Diagnostics<'_>,
-        session: Option<&mut PreviewSession>,
+        mut target: RenderTarget<'_>,
     ) -> Result<RenderedPdf, Error> {
         let prepared = acdc_converters_core::display::prepare(doc)?;
         let doc = prepared.document();
@@ -442,9 +507,7 @@ impl Converter {
                 spool = tempfile::Builder::new()
                     .prefix("acdc-pdf-images-")
                     .tempdir()?;
-                let previous = session
-                    .as_deref()
-                    .and_then(PreviewSession::validated_images);
+                let previous = target.session().and_then(|s| s.validated_images());
                 let config = self.document_images(doc, source_file, spool.path(), previous);
                 let mut assets =
                     self.resolve_images(&preparation, &config, &mut decoder, diagnostics)?;
@@ -454,6 +517,21 @@ impl Converter {
             };
         let font_dirs = self.pdf_options.font_dirs.clone();
         let asset_duration = asset_start.elapsed();
+
+        if diagnostics.warnings().is_empty()
+            && let Some(pdf) = target.repeat_with_images(&self.pdf_options, &assets)
+        {
+            decoder.finish();
+            return Ok(RenderedPdf {
+                pdf: pdf.into_owned(),
+                resolved_document_image_count,
+                timings: PdfTimings {
+                    assets: asset_duration,
+                    emit: Duration::ZERO,
+                    render: Duration::ZERO,
+                },
+            });
+        }
 
         let emit_start = Instant::now();
         let emit_options = self.emit_options(doc, logo, &font_dirs, &loaded, diagnostics);
@@ -469,44 +547,24 @@ impl Converter {
         let emit_duration = emit_start.elapsed();
 
         let render_start = Instant::now();
-        // Public PDF names use AsciiDoc IDs, not the encoded labels used by Typst.
-        // The renderer omits catalog entries whose labels were not actually emitted.
-        // Caller-built document titles may have an ID without a reference catalog entry.
-        let document = doc;
-        let header_id = document
-            .header()
-            .and_then(acdc_parser::ast::HeaderRef::primary_anchor)
-            .map(acdc_parser::ast::AnchorRef::id);
-        let mut ids = document
-            .references()
-            .iter()
-            .map(|(id, _)| id)
-            .chain(header_id)
-            .collect::<Vec<_>>();
-        ids.sort_unstable();
-        ids.dedup();
-        let named_destinations = ids
-            .into_iter()
-            .map(|id| NamedDestination::new(encode_label(id), id))
-            .collect();
         let config = RenderConfig {
             font_dirs,
-            named_destinations,
+            named_destinations: named_destinations(doc),
         };
         let rendered = render_generated_pdf(
             typst,
             &assets,
             &config,
             page_numbering.conditional_arabic_start(),
-            session,
+            target.session(),
         )
-        .map_err(|error| error::with_source_labels(error, document.references(), source_file))?;
+        .map_err(|error| error::with_source_labels(error, doc.references(), source_file))?;
         decoder.finish();
         let render_duration = render_start.elapsed();
         for warning in rendered.warnings {
             diagnostics.warn(format!(
                 "Typst warning: {}",
-                error::source_labels(&warning, document.references(), source_file)
+                error::source_labels(&warning, doc.references(), source_file)
             ));
         }
 
@@ -1303,6 +1361,27 @@ fn metadata_attribute(attributes: DocumentAttributesRef<'_>, name: &str) -> Opti
 fn has_automatic_toc(doc: DocumentRef<'_>, placement: &str) -> bool {
     doc.toc_entries().next().is_some()
         && matches!(placement, "auto" | "left" | "right" | "top" | "bottom")
+}
+
+fn named_destinations(document: DocumentRef<'_>) -> Vec<NamedDestination> {
+    // Public PDF names use AsciiDoc IDs, not the encoded labels used by Typst.
+    // The renderer omits catalog entries whose labels were not actually emitted.
+    // Caller-built document titles may have an ID without a reference catalog entry.
+    let header_id = document
+        .header()
+        .and_then(acdc_parser::ast::HeaderRef::primary_anchor)
+        .map(acdc_parser::ast::AnchorRef::id);
+    let mut ids = document
+        .references()
+        .iter()
+        .map(|(id, _)| id)
+        .chain(header_id)
+        .collect::<Vec<_>>();
+    ids.sort_unstable();
+    ids.dedup();
+    ids.into_iter()
+        .map(|id| NamedDestination::new(encode_label(id), id))
+        .collect()
 }
 
 fn collect_pdf_preparation(doc: DocumentRef<'_>) -> PdfPreparation<'_> {
@@ -2158,6 +2237,51 @@ mod tests {
             [(0, "r".to_owned(), 1), (3, "D".to_owned(), 1)]
         );
         assert!(warnings.is_empty(), "{warnings:?}");
+        Ok(())
+    }
+
+    #[test]
+    fn refreshing_images_still_writes_requested_typst_source() -> Result<(), Box<dyn StdError>> {
+        let dir = tempdir()?;
+        let source_file = dir.path().join("report.adoc");
+        let typst = dir.path().join("report.typ");
+        write(
+            dir.path().join("picture.svg"),
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><circle cx="4" cy="4" r="3"/></svg>"#,
+        )?;
+        let parsed = parse("image::picture.svg[Spot]\n", &ParserOptions::default())?;
+        let converter = Converter::new(
+            Options::builder()
+                .safe_mode(acdc_parser::SafeMode::Server)
+                .build(),
+            ParserOptions::builder(),
+        )?
+        .with_pdf_options(PdfOptions {
+            emit_typst: Some(typst.clone()),
+            ..PdfOptions::default()
+        });
+        let source = WarningSource::new("pdf");
+        let mut warnings = Vec::new();
+        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
+        let mut session = PreviewSession::default();
+        let first = converter.render_preview(
+            parsed.document(),
+            Some(&source_file),
+            &mut diagnostics,
+            &mut session,
+        )?;
+        let expected = std::fs::read_to_string(&typst)?;
+        assert!(expected.contains("#docimage("));
+        write(&typst, "replaced")?;
+        let repeat = converter.refresh_preview(
+            parsed.document(),
+            Some(&source_file),
+            &mut diagnostics,
+            &mut session,
+        )?;
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(std::fs::read_to_string(&typst)?, expected);
+        assert!(repeat == first);
         Ok(())
     }
 

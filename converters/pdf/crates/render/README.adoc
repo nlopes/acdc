@@ -25,7 +25,11 @@ The method returns borrowed bytes for a PDF held in memory.
 For a larger PDF it verifies the last file the caller published.
 It returns `None` if the renderer produced warnings or the document
 requested an image, even if that image was missing.
-In that case, resolve the images again and use `render_generated`.
+For an illustrated document, resolve the same sources again and pass
+the new map to `PreviewSession::repeat_with_images`. Each file must
+still be available under the current permissions and limits, and its
+bytes must match the previous render. If the method returns `None`,
+regenerate the markup and use `render_generated`.
 
 For a document of up to 2 MiB of Typst source, `PreviewSession` can
 update several parts of the source independently. A heading and its

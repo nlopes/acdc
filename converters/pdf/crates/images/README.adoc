@@ -54,7 +54,11 @@ Use `ImageMap::get` to check whether an image is available. The PDF converter
 calls `ImageMap::for_layout` when it emits a block or inline image. This lets
 the renderer prepare some of those PNGs before layout. `layout_pngs` reports
 sizes only for static PNGs validated in this render or batch. A cached
-validation from an earlier preview carries only a digest and format.
+validation from an earlier preview keeps the digest, format and position
+of each image in source-name order. If the names are unchanged, call
+`ValidatedImages::matches_resolved` with a freshly resolved map. It
+returns `false` if a source failed or two files exchanged their contents.
+The validation records keep neither the names nor the image bytes.
 `ValidatedImages::has_sources` reports whether the document requested
 any images, including ones that could not be resolved.
 An empty list of digests alone cannot distinguish a document without

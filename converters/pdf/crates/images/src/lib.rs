@@ -486,6 +486,42 @@ mod tests {
     }
 
     #[test]
+    fn a_refresh_detects_swapped_pictures_with_the_same_set_of_digests()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let project = tempfile::tempdir()?;
+        let first = project.path().join("first.svg");
+        let second = project.path().join("second.svg");
+        let red = r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><path fill="red" d="M0 0h8v8Z"/></svg>"#;
+        let tan = red.replace("red", "tan");
+        std::fs::write(&first, red)?;
+        std::fs::write(&second, &tan)?;
+        let spool = spool()?;
+        let config = ResolveConfig::new(project.path(), spool.path());
+        let urls = ["first.svg", "second.svg"];
+        let key = resolve(&urls, &config).assets.validated_images();
+        let config = config.with_validated_images(&key);
+        let fresh = resolve(&["second.svg", "first.svg"], &config);
+        assert!(key.matches_resolved(&fresh.assets));
+        std::fs::write(&first, tan)?;
+        std::fs::write(&second, red)?;
+        let swapped = resolve(&urls, &config);
+        assert!(swapped.failures.is_empty());
+        assert!(!key.matches_resolved(&swapped.assets));
+
+        let missing = resolve(&["missing.svg", "second.svg"], &config);
+        assert!(
+            !missing
+                .assets
+                .validated_images()
+                .matches_resolved(&missing.assets)
+        );
+        assert!(!key.matches_resolved(&missing.assets));
+        let empty = ImageMap::new();
+        assert!(!empty.validated_images().matches_resolved(&empty));
+        Ok(())
+    }
+
+    #[test]
     fn snapshot_fingerprint_tracks_the_bytes_across_resolutions()
     -> Result<(), Box<dyn std::error::Error>> {
         let project = tempfile::tempdir()?;
