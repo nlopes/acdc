@@ -40,6 +40,11 @@ changed the number of top-level nodes, it can also keep up to 192 groups
 of word replacements separate. It rebuilds the tree when the edits
 cover more than a third of the original source.
 
+When Typst renumbers the tree, the next layout can replace most of the
+previous one. For text-only documents with bundled fonts, the renderer
+can release that memory before laying out the new version. Documents
+with images keep the decoded pictures available for the next layout.
+
 == Preparing images
 
 To render a document immediately, create an `ImagePreparation` and call
