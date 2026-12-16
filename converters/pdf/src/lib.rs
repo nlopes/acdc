@@ -40,7 +40,7 @@ use acdc_pdf_images::{
     Error as ImageError, ImageMap, ResolveConfig, ResolveFailure, SourcePolicy, ValidatedImages,
     resolve,
 };
-use acdc_pdf_render::{NamedDestination, RenderConfig, render_generated_pdf};
+use acdc_pdf_render::{ImagePreparation, NamedDestination, RenderConfig, render_generated_pdf};
 use acdc_pdf_theme::{PageNumberingStart, PageOrientation as ThemePageOrientation, Theme};
 use acdc_pdf_typst::{
     DocumentLocale, DocumentMetadata, EmitOptions, Error as TypstError, Writer, preamble,
@@ -428,6 +428,7 @@ impl Converter {
         Self::report_unsupported_font_icons(&preparation.unsupported_font_icons, diagnostics);
         // Keep validated snapshots alive until Typst finishes reading them.
         // Documents without an image or logo need no temporary directory.
+        let mut decoder = ImagePreparation::default();
         let spool;
         let (assets, resolved_document_image_count, logo) =
             if preparation.image_urls.is_empty() && self.pdf_options.logo.is_none() {
@@ -439,14 +440,9 @@ impl Converter {
                 let previous = session
                     .as_deref()
                     .and_then(PreviewSession::validated_images);
-                let mut assets = self.resolve_images(
-                    doc,
-                    &preparation,
-                    source_file,
-                    spool.path(),
-                    previous,
-                    diagnostics,
-                )?;
+                let config = self.document_images(doc, source_file, spool.path(), previous);
+                let mut assets =
+                    self.resolve_images(&preparation, &config, &mut decoder, diagnostics)?;
                 let count = assets.images().count();
                 let logo = self.resolve_logo(&mut assets, spool.path(), previous, diagnostics)?;
                 (assets, count, logo)
@@ -500,6 +496,7 @@ impl Converter {
             session,
         )
         .map_err(|error| error::with_source_labels(error, document.references(), source_file))?;
+        decoder.finish();
         let render_duration = render_start.elapsed();
         for warning in rendered.warnings {
             diagnostics.warn(format!(
@@ -765,18 +762,13 @@ impl Converter {
         config
     }
 
-    fn resolve_images(
+    fn document_images(
         &self,
         doc: DocumentRef<'_>,
-        preparation: &PdfPreparation<'_>,
         source_file: Option<&Path>,
         spool_dir: &Path,
         previous: Option<&ValidatedImages>,
-        diagnostics: &mut Diagnostics<'_>,
-    ) -> Result<ImageMap, Error> {
-        if preparation.image_urls.is_empty() {
-            return Ok(ImageMap::new());
-        }
+    ) -> ResolveConfig {
         let base_dir = base_dir_for_source(source_file);
         let source_policy = image_source_policy(
             self.options.safe_mode(),
@@ -784,13 +776,25 @@ impl Converter {
         );
         let config = ResolveConfig::new(base_dir, spool_dir).with_source_policy(source_policy);
         let config = self.image_validation(config, previous);
-        let config = if let Some(count) = self.pdf_options.remote_image_concurrency {
+        if let Some(count) = self.pdf_options.remote_image_concurrency {
             config.with_remote_concurrency(count)
         } else {
             config
-        };
+        }
+    }
+
+    fn resolve_images(
+        &self,
+        preparation: &PdfPreparation<'_>,
+        config: &ResolveConfig,
+        decoder: &mut ImagePreparation,
+        diagnostics: &mut Diagnostics<'_>,
+    ) -> Result<ImageMap, Error> {
+        if preparation.image_urls.is_empty() {
+            return Ok(ImageMap::new());
+        }
         let url_refs: Vec<&str> = preparation.image_urls.iter().map(String::as_str).collect();
-        let resolved = resolve(&url_refs, &config);
+        let resolved = decoder.resolve(&url_refs, config);
         self.report_image_failures(preparation, resolved.failures, diagnostics)?;
         Ok(resolved.assets)
     }

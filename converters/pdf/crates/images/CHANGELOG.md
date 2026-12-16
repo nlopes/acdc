@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `resolve_for_layout` lets a renderer use the same decoded image for
+  validation and layout. The renderer can handle local photographs and
+  charts in parallel. File permissions, size limits and the order of
+  warnings are unchanged.
+
 - `ResolveConfig::with_image_batch` lets documents in a batch share
   validation of identical image data. A changed or inaccessible file
   still gets checked on every read. Use `ImageBatch::new(n)` to tell the
