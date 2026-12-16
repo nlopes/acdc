@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Converting one document to PDF uses less CPU and memory on machines with
+  more than eight logical CPUs. Set `RAYON_NUM_THREADS` to choose a different
+  worker count. Batches still use all available workers by default.
+
 - `acdc convert -b pdf` uses less memory on large batches by limiting the
   number of PDFs in progress to the worker count. Diagnostics stay in
   command-line order.

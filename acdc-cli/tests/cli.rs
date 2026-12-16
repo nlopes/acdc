@@ -2455,6 +2455,41 @@ fn inspect_include_access_is_controlled_by_safe_mode() -> Result<(), Box<dyn Err
 
 #[cfg(feature = "pdf")]
 #[test]
+fn pdf_worker_settings_preserve_single_file_output() -> Result<(), Box<dyn Error>> {
+    let directory = tempdir()?;
+    let path = directory.path().join("guide.adoc");
+    fs::write(
+        &path,
+        "= Guide\n:toc:\n\n== Part one\n\nSee <<last>>.\n\n[#last]\n== Last\n\nDone.\n",
+    )?;
+    let render = |workers: Option<&str>| -> Result<Vec<u8>, Box<dyn Error>> {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_acdc"));
+        command
+            .env_remove("ACDC_LOG")
+            .env_remove("RAYON_NUM_THREADS")
+            .env_remove("RAYON_RS_NUM_CPUS")
+            .args(["convert", "-b", "pdf", "-o", "-"])
+            .arg(&path);
+        if let Some(count) = workers {
+            command.env("RAYON_NUM_THREADS", count);
+        }
+        let output = command.output()?;
+        assert!(output.status.success(), "{}", output_text(&output.stderr));
+        assert!(output.stdout.starts_with(b"%PDF-"));
+        Ok(output.stdout)
+    };
+    let automatic = render(None)?;
+    for count in ["1", "16"] {
+        assert!(
+            automatic == render(Some(count))?,
+            "PDF changed for {count} workers"
+        );
+    }
+    Ok(())
+}
+
+#[cfg(feature = "pdf")]
+#[test]
 fn asciidoctor_theme_valid_code_minimum_succeeds_with_fail_on_warnings()
 -> Result<(), Box<dyn Error>> {
     let directory = tempdir()?;
