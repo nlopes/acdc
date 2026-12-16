@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Documents with unhighlighted code use less memory and render faster.
+  Listings with syntax highlighting keep the same colors.
+
 - Generating Typst source for long runs of ordinary text takes less time.
   Control characters are still escaped in string literals.
 
