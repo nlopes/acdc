@@ -55,7 +55,7 @@ use crate::{
     code_wrap_columns, encode_bibliography_reference_label, encode_footnote_label, encode_label,
     has_autofit_option, has_automatic_toc,
     index::{CatalogEntry, CatalogRelationship, CatalogTerm, IndexCatalog, PageSequenceStyle},
-    warn_with_advice_at,
+    is_plain_text, warn_with_advice_at,
 };
 
 #[derive(Default)]
@@ -598,7 +598,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         preparation: &PdfPreparation<'a>,
         traversal: &TraversalContext<'a>,
     ) -> Self {
-        self.anchors.may_repeat = preparation.has_table_headers;
+        self.anchors.may_repeat = preparation.has_repeatable_labels;
         self.populated_index_sections
             .clone_from(&preparation.populated_index_sections);
         // Page commands and footnotes need the outer page flow. In particular,
@@ -824,17 +824,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         self.write_title_copy(traversal, title)?;
         // Only measure plain titles. Rich content can carry links, notes,
         // and other elements that need the full grid layout.
-        let simple = title.is_some_and(|title| {
-            title.inlines().all(|node| {
-                matches!(
-                    node.kind(),
-                    InlineKind::Plain(_)
-                        | InlineKind::Symbol(_)
-                        | InlineKind::CharacterReference(_)
-                        | InlineKind::StandaloneCurvedApostrophe(_)
-                )
-            })
-        });
+        let simple = title.is_some_and(|title| title.inlines().all(is_plain_text));
         self.writer.write_raw_markup(if simple {
             "])\n"
         } else {

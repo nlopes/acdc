@@ -28,7 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Lists, links, cross-references and tables take less time and memory to
   render. The source saved by `--emit-typst` omits unused styling rules and
-  uses direct links for ordinary cross-references.
+  uses direct links for ordinary cross-references, including in documents
+  with plain table headers. Links to an anchor in a repeated header still
+  go to its first occurrence.
 
 - PDFs without images or a logo no longer need a writable temporary
   directory. Generating Typst source takes less time on long documents

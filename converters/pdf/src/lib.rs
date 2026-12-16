@@ -33,7 +33,7 @@ use acdc_parser::{
     ast::{
         AdmonitionRef, AttributeValueRef, AttributesRef, BlockKind, BlockRef, CaptionRef,
         ContentRef, ContentRole, DocumentAttributesRef, DocumentRef, IndexTermRef,
-        IndexTermRelationshipRef, InlineKind, LocationRef, ParagraphRef,
+        IndexTermRelationshipRef, InlineKind, InlineRef, LocationRef, ParagraphRef, TableRowRef,
     },
 };
 use acdc_pdf_images::{
@@ -1298,7 +1298,7 @@ struct PdfPreparation<'doc> {
     has_index_terms: bool,
     has_page_breaks: bool,
     has_tables: bool,
-    has_table_headers: bool,
+    has_repeatable_labels: bool,
     has_unbreakable_blocks: bool,
     has_autofit_blocks: bool,
     needs_admonition_label_helper: bool,
@@ -1507,7 +1507,8 @@ impl<'doc> BlockVisitor<'doc> for PreparationVisitor<'doc> {
             BlockKind::Admonition(block) => traversal.visit_blocks(self, block.blocks())?,
             BlockKind::DelimitedTable(table) => {
                 self.preparation.has_tables = true;
-                self.preparation.has_table_headers |= table.header().is_some();
+                self.preparation.has_repeatable_labels |=
+                    table.header().is_some_and(header_may_have_labels);
                 for row in table
                     .header()
                     .into_iter()
@@ -1575,6 +1576,33 @@ impl<'doc> BlockVisitor<'doc> for PreparationVisitor<'doc> {
         }
         Ok(())
     }
+}
+
+// Typst repeats header cells when a table crosses a page boundary. An
+// ordinary text header cannot duplicate a label, so it needn't change
+// how cross-references in the rest of the document are resolved.
+fn header_may_have_labels(row: TableRowRef<'_>) -> bool {
+    row.cells().any(|cell| {
+        cell.blocks().any(|block| {
+            let BlockKind::Paragraph(paragraph) = block.kind() else {
+                return true;
+            };
+            let metadata = block.metadata();
+            !metadata.attributes().is_empty()
+                || metadata.anchors().next().is_some()
+                || !paragraph.content().inlines().all(is_plain_text)
+        })
+    })
+}
+
+fn is_plain_text(node: InlineRef<'_>) -> bool {
+    matches!(
+        node.kind(),
+        InlineKind::Plain(_)
+            | InlineKind::Symbol(_)
+            | InlineKind::CharacterReference(_)
+            | InlineKind::StandaloneCurvedApostrophe(_)
+    )
 }
 
 fn collect_admonition_preparation(
@@ -2895,6 +2923,35 @@ mod tests {
         let rendered = render_pdf(&typst, &ImageMap::new(), &RenderConfig::default())?;
         assert!(rendered.pdf.starts_with(b"%PDF-"));
         assert!(warnings.is_empty(), "{warnings:?}");
+        Ok(())
+    }
+
+    #[test]
+    fn only_headers_that_may_contain_labels_need_a_first_match_query()
+    -> Result<(), Box<dyn StdError>> {
+        let converter = Converter::new(Options::default(), ParserOptions::builder())?;
+        let source = WarningSource::new("pdf");
+        for (header, destination, query) in [
+            ("Description", "start", false),
+            ("[[here]]Description", "here", true),
+            ("[#here]#Description#", "here", true),
+        ] {
+            let input = format!(
+                "= Guide\n\n[#start]\n== Start\n\nSee <<{destination}>>.\n\n[options=header]\n|===\n|{header}\n|Body\n|===\n"
+            );
+            let parsed = parse(&input, &ParserOptions::default())?;
+            let mut warnings = Vec::new();
+            let mut diagnostics = Diagnostics::new(&source, &mut warnings);
+            let typst = converter.convert_to_typst_source(parsed.document(), &mut diagnostics)?;
+            let label = encode_label(destination);
+            let expected = if query {
+                format!("#context link(query(<{label}>).first().location())")
+            } else {
+                format!("#link(<{label}>)")
+            };
+            assert!(typst.contains(&expected), "{typst}");
+            assert!(warnings.is_empty(), "{warnings:?}");
+        }
         Ok(())
     }
 
