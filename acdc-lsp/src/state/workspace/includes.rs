@@ -28,6 +28,15 @@ impl Workspace {
 
     pub(super) fn index_with_includes(&self, uri: Uri, text: String, version: i32) -> Vec<Uri> {
         let settings = self.settings_for(&uri);
+        #[cfg(feature = "preview-pdf")]
+        if settings.backend == AnalysisBackend::Pdf
+            && let Some((_, state)) = self.documents.remove_if_mut(&uri, |_, state| {
+                state.advance_pdf_revision(&text, version, settings.compatibility_mode)
+            })
+        {
+            // Keep the usual anchor order and refresh workspace diagnostics.
+            return self.index_document(uri, state);
+        }
         let options = self.parser_profiles.get(settings);
         self.include_dependencies.remove(&uri);
         let text = Arc::new(text);
