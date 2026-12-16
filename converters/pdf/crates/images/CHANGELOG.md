@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `ImageMap::for_layout` lets a converter request early decoding of PNGs
+  used in the document. `layout_pngs` lists the candidates and their sizes.
+
 - `ResolveConfig::with_validated_images` lets preview clients reuse checks
   for unchanged images. Source permissions and size limits still apply
   to each request.

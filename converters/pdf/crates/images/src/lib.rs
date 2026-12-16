@@ -3,8 +3,8 @@
 //! (identical bytes share one path).
 //!
 //! Each distinct image is validated and spooled once per resolution to the
-//! caller-owned directory. The renderer reads each snapshot on
-//! demand. Sequential resolution holds one image at a time. Parallel remote
+//! caller-owned directory. The renderer can prepare a bounded set of PNGs
+//! before layout. Sequential resolution holds one image at a time. Parallel remote
 //! fetching holds one capped encoded response per worker in the batch;
 //! validation and snapshot writing remain sequential.
 //!
@@ -345,9 +345,15 @@ fn finish_image(
         Entry::Occupied(entry) => return Ok((Arc::clone(entry.get()), raw.len() as u64)),
         Entry::Vacant(entry) => entry,
     };
-    let extension = match config.validated.extension(&digest) {
-        Some(extension) => extension,
-        None => detect::detect(&raw)?.extension,
+    let detect::Detected {
+        extension,
+        png_bytes,
+    } = match config.validated.extension(&digest) {
+        Some(extension) => detect::Detected {
+            extension,
+            png_bytes: None,
+        },
+        None => detect::detect(&raw)?,
     };
     let name = path::content_name(&digest, extension);
     let virtual_path = path::virtual_path(&name);
@@ -357,6 +363,7 @@ fn finish_image(
         image,
         digest,
         extension,
+        png: png_bytes.map(|size| map::Png::new(raw.len(), size)),
     }));
     Ok((Arc::clone(snapshot), raw.len() as u64))
 }
@@ -451,6 +458,30 @@ mod tests {
         let blocked = resolve(&[&data], &denied);
         assert!(assets_are_empty(&blocked.assets));
         assert_eq!(blocked.failures.len(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn only_referenced_fresh_pngs_are_candidates_for_early_layout()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let url = format!("data:image/png;base64,{PNG_1X1_B64}");
+        let first = spool()?;
+        let images = resolve(&[&url], &spooled_config(&first)).assets;
+        let validated = images.validated_images();
+        let png = images.get(&url).ok_or("missing snapshot")?;
+        assert_eq!(images.layout_pngs().count(), 0);
+        assert!(images.for_layout("unknown").is_none());
+        assert!(images.for_layout(&url).is_some());
+        let (figure, encoded, decoded) = images.layout_pngs().next().ok_or("missing figure")?;
+        assert!(std::ptr::eq(png, figure));
+        assert_eq!((encoded, decoded), (png_bytes()?.len(), 3));
+        assert_eq!(images.validated_images(), validated);
+
+        let second = spool()?;
+        let config = spooled_config(&second).with_validated_images(&validated);
+        let next = resolve(&[&url], &config).assets;
+        assert!(next.for_layout(&url).is_some());
+        assert_eq!(next.layout_pngs().count(), 0);
         Ok(())
     }
 

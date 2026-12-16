@@ -12,6 +12,7 @@ const MAX_DECODED_IMAGE_BYTES: u64 = 256 * 1024 * 1024;
 /// The detected format of some image bytes.
 pub(super) struct Detected {
     pub(super) extension: &'static str,
+    pub(super) png_bytes: Option<usize>,
 }
 
 /// Detect an image's format from its bytes (magic bytes, not any URL
@@ -40,17 +41,24 @@ fn detect_with_limit(bytes: &[u8], max_decoded_bytes: u64) -> Result<Detected, E
         };
         usvg::Tree::from_data(bytes, &usvg::Options::default(), &resolvers)
             .map_err(|error| Error::Svg(error.to_string()))?;
-        return Ok(Detected { extension: "svg" });
+        return Ok(Detected {
+            extension: "svg",
+            png_bytes: None,
+        });
     }
 
     let format = image::guess_format(bytes).map_err(|_| Error::UnknownFormat)?;
     let extension = extension_for(format).ok_or(Error::UnknownFormat)?;
-    if format == ImageFormat::Png {
-        validate_png(bytes, max_decoded_bytes)?;
+    let png_bytes = if format == ImageFormat::Png {
+        validate_png(bytes, max_decoded_bytes)?
     } else {
         validate_raster(bytes, format, max_decoded_bytes)?;
-    }
-    Ok(Detected { extension })
+        None
+    };
+    Ok(Detected {
+        extension,
+        png_bytes,
+    })
 }
 
 fn validate_raster(bytes: &[u8], format: ImageFormat, max_decoded_bytes: u64) -> Result<(), Error> {
@@ -68,7 +76,7 @@ fn validate_raster(bytes: &[u8], format: ImageFormat, max_decoded_bytes: u64) ->
 /// limits of the PNG decoder in `image`, including the size of the full
 /// frame Typst will need later. Reading through `None` checks the end of
 /// the image data, including the checksum on the last chunk.
-fn validate_png(bytes: &[u8], max_bytes: u64) -> Result<(), Error> {
+fn validate_png(bytes: &[u8], max_bytes: u64) -> Result<Option<usize>, Error> {
     let limit = usize::try_from(max_bytes).unwrap_or(usize::MAX);
     let mut decoder =
         png::Decoder::new_with_limits(Cursor::new(bytes), png::Limits { bytes: limit });
@@ -76,13 +84,17 @@ fn validate_png(bytes: &[u8], max_bytes: u64) -> Result<(), Error> {
     let mut reader = decoder.read_info().map_err(png_error)?;
     if reader.info().animation_control.is_some() {
         drop(reader);
-        return validate_raster(bytes, ImageFormat::Png, max_bytes);
+        validate_raster(bytes, ImageFormat::Png, max_bytes)?;
+        return Ok(None);
     }
-    if reader.output_buffer_size().is_none_or(|size| size > limit) {
-        return Err(png_error(png::DecodingError::LimitsExceeded));
-    }
+    let size = reader
+        .output_buffer_size()
+        .filter(|&n| n <= limit)
+        .ok_or_else(|| png_error(png::DecodingError::LimitsExceeded))?;
     while reader.next_row().map_err(png_error)?.is_some() {}
-    Ok(())
+    // Typst retains the expanded color profile with the pixels.
+    let profile = reader.info().icc_profile.as_deref().map_or(0, <[u8]>::len);
+    Ok(size.checked_add(profile))
 }
 
 // Keep the same per-image diagnostics as ImageReader without decoding a

@@ -1,10 +1,12 @@
 use std::{
+    cmp::Reverse,
     collections::HashMap,
     path::{Path, PathBuf},
     sync::{LazyLock, OnceLock},
 };
 
-use acdc_pdf_images::ImageMap;
+use acdc_pdf_images::{ImageMap, ResolvedImage};
+use rayon::prelude::*;
 use typst::{
     Library, World,
     diag::{FileError, FileResult, SourceResult, Warned},
@@ -12,6 +14,7 @@ use typst::{
     syntax::{FileId, Source},
     text::{Font, FontBook},
     utils::LazyHash,
+    visualize::{ExchangeFormat, RasterImage},
 };
 use typst_as_lib::{TypstEngine, TypstWorld, conversions::IntoFileId as _};
 use typst_layout::PagedDocument;
@@ -57,7 +60,50 @@ pub(crate) fn compile(
             })
             .collect(),
     };
+    if world.images.len() > 1 {
+        prepare_pngs(assets, &world.images);
+    }
     Ok(typst::compile(&world))
+}
+
+// Typst decodes figures one at a time during layout. Run the same
+// memoized operation on a bounded set of figures while the workers
+// are available. The file resolver and Typst still report any errors
+// at the original call sites, even if a cached entry has been evicted.
+fn prepare_pngs(assets: &ImageMap, images: &HashMap<FileId, ImageFile<'_>>) {
+    let figures = select_pngs(assets.layout_pngs());
+    if figures.len() < 2 || rayon::current_num_threads() < 2 {
+        return;
+    }
+    figures.par_iter().for_each(|(image, _, _)| {
+        if let Some(file) = images.get(&image.virtual_path.as_str().into_file_id())
+            && let Ok(bytes) = file.read()
+        {
+            let _ = RasterImage::plain(bytes, ExchangeFormat::Png);
+        }
+    });
+}
+
+// Keep small icons and very large frames on the ordinary path. Among
+// the rest, spend the budget on the largest compressed streams first.
+// The budget covers encoded data, pixels and expanded color profiles.
+fn select_pngs<'a>(
+    candidates: impl Iterator<Item = (&'a ResolvedImage, usize, usize)>,
+) -> Vec<(&'a ResolvedImage, usize, usize)> {
+    let mut figures = candidates.collect::<Vec<_>>();
+    figures.sort_unstable_by_key(|(image, encoded, _)| (Reverse(*encoded), &image.virtual_path));
+    figures.dedup_by_key(|(image, _, _)| &image.virtual_path);
+    let mut remaining = 64 * 1024 * 1024;
+    figures.retain(|&(_, encoded, decoded)| {
+        if !(256 * 1024..=16 * 1024 * 1024).contains(&decoded)
+            || encoded.saturating_add(decoded) > remaining
+        {
+            return false;
+        }
+        remaining -= encoded + decoded;
+        true
+    });
+    figures
 }
 
 struct RenderWorld<'a> {
@@ -134,7 +180,86 @@ impl World for RenderWorld<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::ImageFile;
+    use std::{collections::HashMap, fs::File};
+
+    use acdc_pdf_images::{ResolveConfig, resolve};
+    use typst_as_lib::conversions::IntoFileId as _;
+
+    use super::{ImageFile, ResolvedImage, prepare_pngs, select_pngs};
+
+    #[test]
+    fn png_selection_counts_each_snapshot_once_and_bounds_both_sizes() {
+        const MIB: usize = 1024 * 1024;
+        let image = |name: &str| ResolvedImage {
+            virtual_path: name.to_owned(),
+            path: name.into(),
+        };
+        let [first, second, third, over, exact, large, icon] =
+            ["a", "b", "c", "d", "e", "f", "g"].map(image);
+        let selected = select_pngs(
+            [
+                (&third, 2 * MIB, 16 * MIB),
+                (&second, 3 * MIB, 16 * MIB),
+                (&first, 4 * MIB, 16 * MIB),
+                (&first, 4 * MIB, 16 * MIB),
+                (&over, MIB, 7 * MIB),
+                (&exact, MIB, 6 * MIB),
+                (&large, 4 * MIB, 16 * MIB + 1),
+                (&icon, 128, 1024),
+            ]
+            .into_iter(),
+        );
+        let names = selected
+            .iter()
+            .map(|(image, _, _)| image.virtual_path.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(names, ["a", "b", "c", "e"]);
+    }
+
+    #[test]
+    fn png_preparation_reads_only_distinct_requested_snapshots()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let source = tempfile::tempdir()?;
+        let spool = tempfile::tempdir()?;
+        let names = ["first.png", "copy.png", "second.png", "unused.png"];
+        for (name, value) in names.into_iter().zip([10, 10, 20, 30]) {
+            let file = File::create(source.path().join(name))?;
+            let mut writer = png::Encoder::new(file, 512, 512).write_header()?;
+            writer.write_image_data(&vec![value; 512 * 512])?;
+            writer.finish()?;
+        }
+        let assets = resolve(&names, &ResolveConfig::new(source.path(), spool.path())).assets;
+        let files = assets
+            .images()
+            .map(|img| {
+                (
+                    img.virtual_path.as_str().into_file_id(),
+                    ImageFile::new(&img.path),
+                )
+            })
+            .collect::<HashMap<_, _>>();
+        let loaded = || files.values().filter(|f| f.bytes.get().is_some()).count();
+        let workers = rayon::ThreadPoolBuilder::new().num_threads(2).build()?;
+        let prepare = || prepare_pngs(&assets, &files);
+        assert!(assets.for_layout("first.png").is_some());
+        assert!(assets.for_layout("copy.png").is_some());
+        workers.install(prepare);
+        assert_eq!(loaded(), 0);
+        assert!(assets.for_layout("second.png").is_some());
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(1)
+            .build()?
+            .install(prepare);
+        assert_eq!(loaded(), 0);
+        workers.install(prepare);
+        assert_eq!(loaded(), 2);
+        let unused = assets.get("unused.png").ok_or("missing unused image")?;
+        let file = files
+            .get(&unused.virtual_path.as_str().into_file_id())
+            .ok_or("missing file")?;
+        assert!(file.bytes.get().is_none());
+        Ok(())
+    }
 
     #[test]
     fn repeated_figures_share_bytes_only_for_one_compilation()

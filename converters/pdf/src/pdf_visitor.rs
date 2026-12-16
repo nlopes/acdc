@@ -4005,7 +4005,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         let source = Self::static_media_target(traversal, &image.target);
         let alt = image.alt_text.as_str();
         let link = image.link.filter(|target| !target.is_empty());
-        if let Some(asset) = self.assets.get(&source) {
+        if let Some(asset) = self.assets.for_layout(&source) {
             let width = image_width(image.attributes, true);
             let alignment = block_image_alignment(Some(image.attributes));
             let align_to_page = image.options.contains("align-to-page");
@@ -4214,7 +4214,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
             .get("link")
             .and_then(AttributeValueRef::as_str)
             .filter(|target| !target.is_empty());
-        if let Some(asset) = self.assets.get(&source) {
+        if let Some(asset) = self.assets.for_layout(&source) {
             let fit = image
                 .attributes()
                 .get("fit")

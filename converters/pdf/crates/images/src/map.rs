@@ -1,13 +1,18 @@
-use std::{collections::HashMap, path::PathBuf, sync::Arc};
+use std::{
+    collections::HashMap,
+    path::PathBuf,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
 /// A resolved image, ready to embed: the on-disk file its bytes live in plus the
 /// stable virtual path both the emitter (which references it) and the renderer
 /// (which serves the bytes) agree on.
 ///
-/// The bytes are deliberately **not** held here. The renderer reads [`path`]
-/// on demand, so a document with many large images does not pin every image's
-/// bytes in memory — the Typst compiler becomes the sole holder once it loads
-/// one.
+/// The renderer reads [`path`] when it needs the image. Only the path and
+/// metadata are kept here, even when the renderer prepares a PNG early.
 ///
 /// [`path`]: ResolvedImage::path
 #[derive(Debug)]
@@ -25,6 +30,24 @@ pub(super) struct Snapshot {
     pub(super) image: ResolvedImage,
     pub(super) digest: [u8; 32],
     pub(super) extension: &'static str,
+    pub(super) png: Option<Png>,
+}
+
+#[derive(Debug)]
+pub(super) struct Png {
+    encoded: usize,
+    decoded: usize,
+    referenced: AtomicBool,
+}
+
+impl Png {
+    pub(super) const fn new(encoded: usize, decoded: usize) -> Self {
+        Self {
+            encoded,
+            decoded,
+            referenced: AtomicBool::new(false),
+        }
+    }
 }
 
 /// Successful image validations from one render. Only the full SHA-256
@@ -67,6 +90,33 @@ impl ImageMap {
     #[must_use]
     pub fn get(&self, url: &str) -> Option<&ResolvedImage> {
         self.by_url.get(url).map(|snapshot| &snapshot.image)
+    }
+
+    /// Look up an image for a figure being emitted. This tells the renderer
+    /// it may start decoding the image before layout. Use [`Self::get`] to
+    /// check availability without requesting a decode.
+    #[must_use]
+    pub fn for_layout(&self, url: &str) -> Option<&ResolvedImage> {
+        let snapshot = self.by_url.get(url)?;
+        if let Some(png) = &snapshot.png {
+            // A hint on this immutable snapshot. The renderer can always
+            // fall back to reading the file on demand.
+            png.referenced.store(true, Ordering::Relaxed);
+        }
+        Some(&snapshot.image)
+    }
+
+    /// Freshly decoded static PNGs requested for layout, with their encoded
+    /// and expanded sizes in bytes. Aliases can refer to the same snapshot.
+    pub fn layout_pngs(&self) -> impl Iterator<Item = (&ResolvedImage, usize, usize)> {
+        self.by_url.values().filter_map(|snapshot| {
+            let png = snapshot.png.as_ref()?;
+            png.referenced.load(Ordering::Relaxed).then_some((
+                &snapshot.image,
+                png.encoded,
+                png.decoded,
+            ))
+        })
     }
 
     /// Every resolved image, for registration with the renderer's file resolver.
