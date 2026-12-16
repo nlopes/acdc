@@ -822,9 +822,22 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
             self.write_text_expr(number);
         }
         self.write_title_copy(traversal, title)?;
-        // Only measure plain titles. Rich content can carry links, notes,
-        // and other elements that need the full grid layout.
-        let simple = title.is_some_and(|title| title.inlines().all(is_plain_text));
+        // A single level of formatting around text is safe to measure.
+        // Keep links, notes, anchors and nested spans in the full grid.
+        let simple = title.is_some_and(|title| {
+            title.inlines().all(|node| {
+                let InlineKind::Formatted(span) = node.kind() else {
+                    return is_plain_text(node);
+                };
+                matches!(
+                    span.kind(),
+                    FormatKind::Bold | FormatKind::Italic | FormatKind::Monospace
+                ) && span.attributes().is_empty()
+                    && span.content().inlines().all(|child| {
+                        is_plain_text(child) || matches!(child.kind(), InlineKind::Verbatim(_))
+                    })
+            })
+        });
         self.writer.write_raw_markup(if simple {
             "])\n"
         } else {

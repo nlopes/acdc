@@ -39,8 +39,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Long articles and books with chapters that start on a new page take
   less CPU and peak memory to convert, with or without a table of contents.
 
-- PDFs with many short table of contents entries are smaller and use
-  less CPU and memory to generate. The dots between titles and page
+- PDFs with many short table of contents entries, including headings
+  with bold, italic or inline code, are smaller and use less CPU and
+  memory to generate. The dots between titles and page
   numbers remain decorative in tagged PDFs. Entries at page breaks
   no longer create extra links with an empty click area.
 

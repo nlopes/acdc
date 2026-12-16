@@ -95,21 +95,24 @@
   let indent = depth * 1.25em
   let number = counter(page).display(at: target)
   // Reserve two half-em gutters. Keep the grid for rich, tall or wrapping titles.
-  let space = if simple {
+  let row = if simple {
     let title = measure(body)
     let page = measure(number)
-    if title.height == page.height {
-      width - title.width - (indent + 1em).to-absolute() - page.width
+    if title.height <= page.height {
+      let space = width - title.width - (indent + 1em).to-absolute() - page.width
+      (space: space, short: title.height < page.height)
     }
   }
-  if space != none and space > (1em).to-absolute() {
+  if row != none and row.space > (1em).to-absolute() {
     block(width: 100%, inset: (left: indent), breakable: false, {
+      // Match the grid's top alignment for shorter titles such as inline code.
+      set box(baseline: top) if row.short
       // Isolate bidirectional titles so the page number stays at the edge.
       box(body)
       h(0.5em)
-      _acdc_toc_leader(space)
+      _acdc_toc_leader(row.space)
       h(0.5em)
-      number
+      if row.short { box(number) } else { number }
     })
   } else {
     pad(left: indent, grid(
