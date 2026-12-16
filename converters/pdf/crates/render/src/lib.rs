@@ -191,6 +191,8 @@ fn render_source(
 #[derive(Default)]
 pub struct PreviewSession {
     source: Option<Source>,
+    // Size of the root at the last full parse, before any incremental edits.
+    original_children: usize,
     output: Option<PreviewOutput>,
 }
 
@@ -361,10 +363,12 @@ impl PreviewSession {
         }
 
         let source = if let Some(source) = &mut self.source {
-            update_source(source, markup);
+            update_source(source, markup, &mut self.original_children);
             source.clone()
         } else {
-            self.source.insert(Source::detached(markup)).clone()
+            let source = self.source.insert(Source::detached(markup));
+            self.original_children = source.root().children().len();
+            source.clone()
         };
         // Keep only entries used by this compilation. The source and image
         // resolver never enter the shared engine.
@@ -389,12 +393,18 @@ impl Drop for PreviewSession {
 }
 
 // Typst rebuilds the line index from each edit to the end of the source.
-// Bound the number of passes even on a document-wide replacement.
-const MAX_SOURCE_EDITS: usize = 64;
+// Replacing words often preserves the shape of the syntax tree even on a
+// fresh parse. Inserting markup can move the spans of every node after it,
+// so it's worth keeping the unchanged parts for more edits in that case.
+const MAX_TEXT_EDITS: usize = 48;
+// After a structural change, subsequent word replacements also benefit
+// from keeping spans. For very dispersed edits the line index dominates.
+const MAX_FOLLOW_UP_EDITS: usize = 192;
+const MAX_SOURCE_EDITS: usize = 768;
 
 // An edit to a heading also updates the table of contents. Replacing the
 // whole interval invalidates the unchanged layout rules between them.
-fn update_source(source: &mut Source, text: impl Into<String>) {
+fn update_source(source: &mut Source, text: impl Into<String>, original_children: &mut usize) {
     let text = text.into();
     let previous = source.text();
     let (mut range, mut replacement) = changed_text(previous, &text, 0);
@@ -403,13 +413,24 @@ fn update_source(source: &mut Source, text: impl Into<String>) {
     }
     let mut changes = Vec::new();
     let mut touched = 0;
+    let mut look_for_pages = true;
     // A small group of changes at the start of a long document can
     // cost more to split than it saves in reused layout.
     while changes.len() + 1 < MAX_SOURCE_EDITS
         && range.len() >= previous.len() / MAX_SOURCE_EDITS
         && let Some(changed) = previous.get(range.clone())
-        && let Some((old_at, new_at)) = edit_boundary(changed, replacement)
     {
+        // Once either suffix runs out of page breaks, no later edit can
+        // contain a matching pair. Avoid scanning the same text each time.
+        let page = if look_for_pages {
+            page_boundary(changed, replacement)
+        } else {
+            None
+        };
+        look_for_pages = page.is_some();
+        let Some((old_at, new_at)) = page.or_else(|| edit_boundary(changed, replacement)) else {
+            break;
+        };
         let (old_front, old_back) = changed.split_at(old_at);
         let (new_front, new_back) = replacement.split_at(new_at);
         let front = changed_text(old_front, new_front, range.start);
@@ -417,24 +438,59 @@ fn update_source(source: &mut Source, text: impl Into<String>) {
         changes.push(front);
         (range, replacement) = changed_text(old_back, new_back, range.start + old_at);
     }
-    // Rebuilding is cheaper for a large replacement because Typst can
-    // assign fresh spans without tracking the ones that survive.
-    if touched + range.len() > previous.len() / 3 {
+    let replaced = touched + range.len();
+    let last = (range, replacement);
+    // A changed number of top-level nodes suggests that a fresh parse
+    // would renumber even the paragraphs we didn't touch. This is only
+    // a cost estimate. Both paths apply all the changes.
+    let shifted = source.root().children().len() != *original_children;
+    let limit = if shifted {
+        MAX_FOLLOW_UP_EDITS
+    } else {
+        MAX_TEXT_EDITS
+    };
+    let keep_spans = || {
+        changes.len() < limit
+            || changes.iter().chain([&last]).any(|(span, with)| {
+                // A change from #strong to #emph keeps its leading #.
+                (shifted && previous.get(..span.start).is_some_and(|s| s.ends_with('#')))
+                    || previous
+                        .get(span.clone())
+                        .is_some_and(|old| changes_markup(old, with))
+            })
+    };
+    if replaced > previous.len() / 3 || !keep_spans() {
         *source = Source::detached(text);
+        *original_children = source.root().children().len();
         return;
     }
     // Work from the end so all ranges use the original offsets.
-    source.edit(range, replacement);
+    source.edit(last.0, last.1);
     for (range, replacement) in changes.into_iter().rev() {
         source.edit(range, replacement);
     }
 }
 
-fn edit_boundary(old: &str, new: &str) -> Option<(usize, usize)> {
+// Ignore unchanged delimiters around several replacements grouped into one edit.
+fn changes_markup(before: &str, after: &str) -> bool {
+    let marker = |&b: &u8| {
+        matches!(
+            b,
+            b'#' | b'[' | b']' | b'{' | b'}' | b'\n' | b'`' | b'*' | b'_'
+        )
+    };
+    !before
+        .bytes()
+        .filter(marker)
+        .eq(after.bytes().filter(marker))
+}
+
+fn page_boundary(old: &str, new: &str) -> Option<(usize, usize)> {
     const BREAK: &str = "\n#pagebreak()\n";
-    if let Some(indices) = old.find(BREAK).zip(new.find(BREAK)) {
-        return Some(indices);
-    }
+    Some((old.find(BREAK)?, new.find(BREAK)?))
+}
+
+fn edit_boundary(old: &str, new: &str) -> Option<(usize, usize)> {
     // Skip adjacent changes until the two versions share enough complete
     // lines to make another incremental reparse worthwhile.
     let minimum = (old.len().min(new.len()) / MAX_SOURCE_EDITS).max(64);
@@ -868,10 +924,11 @@ mod tests {
     fn separated_edits_match_a_fresh_syntax_tree() {
         let middle = "A paragraph that stays between two unrelated changes.\n\n".repeat(4);
         let mut source = Source::detached(format!("Before\n{middle}One."));
+        let mut original_children = source.root().children().len();
         for (start, end) in [("Ω", "Second"), ("é", "Third"), ("", "Fourth"), ("é", "Ω")] {
             let text = format!("{start}\n{middle}{end}.");
             assert!(edit_boundary(source.text(), &text).is_some());
-            update_source(&mut source, &text);
+            update_source(&mut source, &text, &mut original_children);
             assert_eq!(source.text(), text);
             assert!(source.root().spanless_eq(Source::detached(text).root()));
         }
@@ -884,6 +941,7 @@ mod tests {
         let padding = "A paragraph that stays the same.\n\n".repeat(8);
         let gap = format!("\n\n{padding}#show strong: set text(fill: red)\n\n{padding}");
         let mut source = Source::detached(["Before"; 6].join(&gap));
+        let mut original_children = source.root().children().len();
         let rules = |source: &Source| {
             source
                 .root()
@@ -896,7 +954,7 @@ mod tests {
         assert_eq!(original.len(), 5);
         for word in ["é", "Ω", "A longer word"] {
             let text = [word; 6].join(&gap);
-            update_source(&mut source, &text);
+            update_source(&mut source, &text, &mut original_children);
             assert_eq!(source.text(), text);
             assert_eq!(rules(&source), original);
         }
@@ -920,11 +978,12 @@ mod tests {
             format!("{group}{padding}#show strong: set text(fill: red){padding}{group}")
         };
         let mut source = Source::detached(document("Before"));
+        let mut original_children = source.root().children().len();
         let original = show_rule(&source);
         assert!(original.is_some());
         for word in ["é", "Ω", "*Several words*"] {
             let text = document(word);
-            update_source(&mut source, &text);
+            update_source(&mut source, &text, &mut original_children);
             assert_eq!(source.text(), text);
             assert_eq!(show_rule(&source), original);
             assert!(source.root().spanless_eq(Source::detached(text).root()));
@@ -940,6 +999,7 @@ mod tests {
             )
         };
         let mut source = Source::detached(document("First", "", "Last"));
+        let mut original_children = source.root().children().len();
         let original = show_rule(&source);
         assert!(original.is_some());
         for text in [
@@ -948,9 +1008,91 @@ mod tests {
             document("First", "- One\n- Two\n\n", "Last"),
             document("é", "New\n\n", "Ω"),
         ] {
-            update_source(&mut source, &text);
+            update_source(&mut source, &text, &mut original_children);
             assert_eq!(source.text(), text);
             assert_eq!(show_rule(&source), original);
+            assert!(source.root().spanless_eq(Source::detached(text).root()));
+        }
+    }
+
+    #[test]
+    fn formatting_edits_preserve_a_rule_between_many_paragraphs() {
+        let gap = "\n\nA paragraph that stays between two unrelated changes.\n\n".repeat(4);
+        let document = |words: &str| {
+            let group = [words; 48].join(&gap);
+            format!("{group}{gap}#show strong: set text(fill: red){gap}{group}")
+        };
+        let mut source = Source::detached(document("plain"));
+        let mut original_children = source.root().children().len();
+        let original = show_rule(&source);
+        assert!(original.is_some());
+        for words in [
+            r#"#strong[#"one"]"#,
+            r#"#strong[#"two"]"#,
+            "é",
+            "a\n\nnew paragraph",
+            "Ω",
+        ] {
+            let text = document(words);
+            update_source(&mut source, &text, &mut original_children);
+            assert_eq!(source.text(), text);
+            assert_eq!(show_rule(&source), original);
+            assert!(source.root().spanless_eq(Source::detached(text).root()));
+        }
+    }
+
+    #[test]
+    fn scattered_formatting_edits_match_a_fresh_render() -> Result<(), Box<dyn std::error::Error>> {
+        let assets = ImageMap::new();
+        let config = RenderConfig::default();
+        let mut session = PreviewSession::default();
+        let gap =
+            "\n\nAn unchanged paragraph of text between the edited words in this document.\n\n";
+        for word in ["a", "#strong[é]", "#emph[é]", "the", "Ω"] {
+            let text = [word; 97].join(gap);
+            let preview = session.render_generated(text.clone(), &assets, &config)?;
+            let fresh = render_pdf(&text, &assets, &config)?;
+            assert_eq!(preview.warnings, fresh.warnings);
+            assert!(preview.pdf == fresh.pdf, "{word:?}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn repeated_replacements_reset_the_baseline_after_a_full_parse() {
+        let gap = "\n\nA paragraph between edits that should be left intact.\n\n".repeat(4);
+        let document = |word: &str| [word; MAX_FOLLOW_UP_EDITS + 10].join(&gap);
+        let mut source = Source::detached(document("plain"));
+        let start = source.root().children().len();
+        let mut original_children = start;
+        let formatted = document("#strong[one]");
+        update_source(&mut source, &formatted, &mut original_children);
+        assert_eq!(source.text(), formatted);
+        assert_eq!(original_children, start);
+        assert_ne!(source.root().children().len(), start);
+
+        let replacement = document("#strong[two]");
+        update_source(&mut source, &replacement, &mut original_children);
+        assert_eq!(source.text(), replacement);
+        assert_eq!(original_children, source.root().children().len());
+        assert_ne!(original_children, start);
+        assert!(
+            source
+                .root()
+                .spanless_eq(Source::detached(replacement).root())
+        );
+    }
+
+    #[test]
+    fn dispersed_edits_past_the_markup_limit_match_a_fresh_source() {
+        let gap = "\n\nAnother paragraph keeps unrelated changes apart.\n\n".repeat(3);
+        let document = |word: &str| vec![word; MAX_SOURCE_EDITS * 2].join(&gap);
+        let mut source = Source::detached(document("one"));
+        let mut original_children = source.root().children().len();
+        for word in ["two", "#link(\"https://example.org\")[é]", "three"] {
+            let text = document(word);
+            update_source(&mut source, &text, &mut original_children);
+            assert_eq!(source.text(), text);
             assert!(source.root().spanless_eq(Source::detached(text).root()));
         }
     }
@@ -959,9 +1101,10 @@ mod tests {
     fn edits_past_the_limit_match_a_fresh_source() {
         let gap = "\n#pagebreak()\nA paragraph that stays between two unrelated changes.\n\n";
         let mut source = Source::detached(["Before"; 81].join(gap));
+        let mut original_children = source.root().children().len();
         for word in ["é", "Ω", "", "More\n\ntext.", "短い", ""] {
             let text = [word; 81].join(gap);
-            update_source(&mut source, &text);
+            update_source(&mut source, &text, &mut original_children);
             assert_eq!(source.text(), text);
             assert!(source.root().spanless_eq(Source::detached(text).root()));
         }
