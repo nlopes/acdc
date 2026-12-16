@@ -3,7 +3,7 @@ use std::{
     collections::HashMap,
     path::{Path, PathBuf},
     sync::{
-        Arc, LazyLock, Mutex, OnceLock, PoisonError,
+        Arc, LazyLock, Mutex, OnceLock, PoisonError, Weak,
         atomic::{AtomicBool, Ordering},
     },
 };
@@ -133,6 +133,31 @@ fn build_engine(fonts: Vec<Font>) -> TypstEngine {
         .build()
 }
 
+/// Share a font book only while a compilation with the very same faces
+/// in the same order is alive. Each world still has its own files and clock.
+struct CustomEngine {
+    files: fonts::DirectoryFonts,
+    engine: TypstEngine,
+}
+
+impl CustomEngine {
+    fn load(dirs: &[PathBuf]) -> Result<Arc<Self>, Error> {
+        static LAST: Mutex<Weak<CustomEngine>> = Mutex::new(Weak::new());
+
+        let files = fonts::DirectoryFonts::load(dirs)?;
+        let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(active) = last.upgrade().filter(|e| files.same_files(&e.files)) {
+            return Ok(active);
+        }
+        let custom = Arc::new(Self {
+            engine: build_engine(files.faces()),
+            files,
+        });
+        *last = Arc::downgrade(&custom);
+        Ok(custom)
+    }
+}
+
 /// Share the standard library, bundled fonts and highlight theme. A new
 /// world gives each compilation its own source, clock and image paths.
 pub(crate) fn compile(
@@ -144,8 +169,8 @@ pub(crate) fn compile(
     let engine = if font_dirs.is_empty() {
         &*DEFAULT
     } else {
-        custom = build_engine(fonts::load(font_dirs)?);
-        &custom
+        custom = CustomEngine::load(font_dirs)?;
+        &custom.engine
     };
     let world = RenderWorld {
         base: engine.world_builder(source.id()).build()?,

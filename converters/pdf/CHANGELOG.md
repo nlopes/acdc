@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Converting several PDFs at once with the same `--font-dir` can use
+  less CPU time and peak memory. Each document still sees changes
+  to the fonts on disk.
+
 - PDFs with self-contained SVG diagrams can render faster and use
   less memory. Drawings with references, style sheets or relative
   dimensions keep the existing validation.

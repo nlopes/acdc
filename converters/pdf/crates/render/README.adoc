@@ -63,9 +63,11 @@ if the document has extra font directories.
 . **Load fonts** — the fonts bundled in `acdc-pdf-theme` plus any extra
   directories in `RenderConfig::font_dirs`, so a brand family supplied at
   runtime is available wherever the markup names it. Bundled faces are parsed
-  once per process and cheaply shared between renders; directory fonts are read
-  on each render so changes on disk are observed. Entries are scanned in stable
-  path order, and directory symlinks inside the tree are not followed.
+  once per process. Each render reads the directory fonts in stable path order
+  and skips directory symlinks inside the tree. Concurrent renders can share
+  a parsed font if every byte matches. They can also share the font book if
+  all the faces match in the same order. The last of those compilations
+  releases the book.
 . **Register images** — the file resolver maps each `virtual_path` in the
   `ImageMap` to a validated snapshot on disk. It shares the bytes for
   repeated uses of the same snapshot within one compilation. The bundled
