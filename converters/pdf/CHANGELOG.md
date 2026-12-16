@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Use `Converter::refresh_preview` to reopen a warning-free PDF of
   the same editor revision with the same settings. It checks every
   image again and can return the PDF sooner if none have changed.
+  A short list of local paths lets it skip searching the entire
+  document for those images.
   Use `render_preview` for edits.
 
 - Pass the same `ImageBatch` to `Converter::with_image_batch` to speed up
