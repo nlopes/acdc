@@ -12,6 +12,7 @@
 //! map. The tree walk that collects those URLs lives in the consuming converter.
 #![forbid(unsafe_code)]
 
+mod batch;
 mod detect;
 mod error;
 mod fetch;
@@ -28,6 +29,7 @@ use std::{
 
 use sha2::{Digest, Sha256};
 
+pub use batch::ImageBatch;
 pub use error::Error;
 pub use map::{ImageMap, ResolvedImage, ValidatedImages};
 
@@ -79,6 +81,7 @@ pub struct ResolveConfig {
     source_policy: SourcePolicy,
     remote_concurrency: usize,
     validated: ValidatedImages,
+    batch: Option<ImageBatch>,
 }
 
 impl ResolveConfig {
@@ -96,6 +99,7 @@ impl ResolveConfig {
             source_policy: SourcePolicy::Unrestricted,
             remote_concurrency: 2,
             validated: ValidatedImages::default(),
+            batch: None,
         }
     }
 
@@ -105,6 +109,14 @@ impl ResolveConfig {
     #[must_use]
     pub fn with_validated_images(mut self, previous: &ValidatedImages) -> Self {
         self.validated.clone_from(previous);
+        self
+    }
+
+    /// Share successful validation of identical bytes across a batch.
+    /// The caller still supplies a separate spool directory per document.
+    #[must_use]
+    pub fn with_image_batch(mut self, batch: &ImageBatch) -> Self {
+        self.batch = Some(batch.clone());
         self
     }
 
@@ -353,7 +365,10 @@ fn finish_image(
             extension,
             png_bytes: None,
         },
-        None => detect::detect(&raw)?,
+        None => match &config.batch {
+            Some(batch) => batch.check(digest, || detect::detect(&raw))?,
+            None => detect::detect(&raw)?,
+        },
     };
     let name = path::content_name(&digest, extension);
     let virtual_path = path::virtual_path(&name);
@@ -429,6 +444,54 @@ mod tests {
         let broken = resolve(&["plot.svg"], &new);
         assert!(assets_are_empty(&broken.assets));
         assert_eq!(broken.failures.len(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn batch_validation_rechecks_permissions_quotas_and_file_contents()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let project = tempfile::tempdir()?;
+        let file = project.path().join("plot.svg");
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="red"/></svg>"#;
+        std::fs::write(&file, svg)?;
+        let batch = ImageBatch::default();
+        let first = spool()?;
+        let second = spool()?;
+        let config = |dir: &tempfile::TempDir| {
+            ResolveConfig::new(project.path(), dir.path()).with_image_batch(&batch)
+        };
+        let original = resolve(&["plot.svg"], &config(&first));
+        let copy = resolve(&["plot.svg"], &config(&second));
+        let original = original.assets.get("plot.svg").ok_or("missing original")?;
+        let copy = copy.assets.get("plot.svg").ok_or("missing copy")?;
+        assert_eq!(original.virtual_path, copy.virtual_path);
+        assert_ne!(original.path, copy.path);
+        let restricted = config(&second).with_source_policy(SourcePolicy::DenyAll);
+        assert!(matches!(
+            resolve(&["plot.svg"], &restricted).failures.as_slice(),
+            [ResolveFailure {
+                error: Error::AccessDenied(_),
+                ..
+            }]
+        ));
+        let small = config(&second).with_max_total_bytes(10);
+        assert!(matches!(
+            resolve(&["plot.svg"], &small).failures.as_slice(),
+            [ResolveFailure {
+                error: Error::TotalBytesLimit { .. },
+                ..
+            }]
+        ));
+
+        std::fs::write(&file, svg.replace("red", "tan"))?;
+        let revised = resolve(&["plot.svg"], &config(&second));
+        let revised = revised.assets.get("plot.svg").ok_or("missing revision")?;
+        assert_ne!(original.virtual_path, revised.virtual_path);
+        assert_eq!(std::fs::read_to_string(&original.path)?, svg);
+        std::fs::remove_file(file)?;
+        let missing = resolve(&["plot.svg"], &config(&second));
+        assert!(assets_are_empty(&missing.assets));
+        assert_eq!(missing.failures.len(), 1);
         Ok(())
     }
 

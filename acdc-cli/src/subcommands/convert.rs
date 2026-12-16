@@ -452,9 +452,12 @@ fn run_with_extensions(args: &Args, available: &ExtensionCatalog) -> MietteResul
         #[cfg(feature = "pdf")]
         Backend::Pdf => {
             // Stdin and --out-file both convert just one document.
-            if args.files.len() <= 1 || args.out_file.is_some() {
+            let batch = if args.files.len() <= 1 || args.out_file.is_some() {
                 configure_single_pdf_workers();
-            }
+                None
+            } else {
+                Some(acdc_converters_pdf::ImageBatch::default())
+            };
             let pdf_options = pdf_options_from_args(args);
             run_converter::<acdc_converters_pdf::Converter, _>(
                 args,
@@ -462,8 +465,12 @@ fn run_with_extensions(args: &Args, available: &ExtensionCatalog) -> MietteResul
                 document_attributes,
                 extensions.as_ref(),
                 move |opts, attrs| {
-                    acdc_converters_pdf::Converter::new(opts, attrs)
-                        .map(|converter| converter.with_pdf_options(pdf_options.clone()))
+                    let mut converter = acdc_converters_pdf::Converter::new(opts, attrs)?
+                        .with_pdf_options(pdf_options.clone());
+                    if let Some(batch) = &batch {
+                        converter = converter.with_image_batch(batch);
+                    }
+                    Ok(converter)
                 },
             )
         }

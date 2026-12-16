@@ -106,8 +106,9 @@ impl ImageMap {
         Some(&snapshot.image)
     }
 
-    /// Freshly decoded static PNGs requested for layout, with their encoded
-    /// and expanded sizes in bytes. Aliases can refer to the same snapshot.
+    /// Static PNGs requested for layout and validated in this render or batch,
+    /// with their encoded and expanded sizes in bytes. Aliases can refer to
+    /// the same snapshot.
     pub fn layout_pngs(&self) -> impl Iterator<Item = (&ResolvedImage, usize, usize)> {
         self.by_url.values().filter_map(|snapshot| {
             let png = snapshot.png.as_ref()?;

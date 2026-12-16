@@ -55,6 +55,7 @@ mod pdf_visitor;
 mod theme_config;
 mod visitor;
 
+pub use acdc_pdf_images::ImageBatch;
 pub use acdc_pdf_render::PreviewSession;
 pub use acdc_pdf_typst::{
     PageDimensions, PageGeometryError, PageMargins, PageOrientation, PageSize,
@@ -328,6 +329,7 @@ pub struct Converter {
     options: Options,
     parser_options: ParserOptions,
     pdf_options: PdfOptions,
+    image_batch: Option<ImageBatch>,
 }
 
 impl Converter {
@@ -335,6 +337,14 @@ impl Converter {
     #[must_use]
     pub fn with_pdf_options(mut self, pdf_options: PdfOptions) -> Self {
         self.pdf_options = pdf_options;
+        self
+    }
+
+    /// Share successful image checks among converters in the same batch.
+    /// Each document still reads its own sources under its own permissions.
+    #[must_use]
+    pub fn with_image_batch(mut self, batch: &ImageBatch) -> Self {
+        self.image_batch = Some(batch.clone());
         self
     }
 
@@ -741,6 +751,20 @@ impl Converter {
         }
     }
 
+    fn image_validation(
+        &self,
+        mut config: ResolveConfig,
+        previous: Option<&ValidatedImages>,
+    ) -> ResolveConfig {
+        if let Some(validated) = previous {
+            config = config.with_validated_images(validated);
+        }
+        if let Some(batch) = &self.image_batch {
+            config = config.with_image_batch(batch);
+        }
+        config
+    }
+
     fn resolve_images(
         &self,
         doc: DocumentRef<'_>,
@@ -758,10 +782,8 @@ impl Converter {
             self.options.safe_mode(),
             doc.attributes().contains("allow-uri-read"),
         );
-        let mut config = ResolveConfig::new(base_dir, spool_dir).with_source_policy(source_policy);
-        if let Some(validated) = previous {
-            config = config.with_validated_images(validated);
-        }
+        let config = ResolveConfig::new(base_dir, spool_dir).with_source_policy(source_policy);
+        let config = self.image_validation(config, previous);
         let config = if let Some(count) = self.pdf_options.remote_image_concurrency {
             config.with_remote_concurrency(count)
         } else {
@@ -854,13 +876,11 @@ impl Converter {
         let url = logo_path.to_string_lossy();
         // The logo is an explicit converter option rather than a document
         // reference, so safe mode does not block it.
-        let mut config = ResolveConfig::new(
+        let config = ResolveConfig::new(
             std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
             spool_dir,
         );
-        if let Some(validated) = previous {
-            config = config.with_validated_images(validated);
-        }
+        let config = self.image_validation(config, previous);
         let mut resolved = resolve(&[url.as_ref()], &config);
         if let Some(image) = resolved.assets.get(url.as_ref()) {
             let virtual_path = image.virtual_path.clone();

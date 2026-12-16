@@ -29,8 +29,16 @@ snapshot writes remain sequential. Typst loads the snapshots for layout.
 Use `ImageMap::get` to check whether an image is available. The PDF converter
 calls `ImageMap::for_layout` when it emits a block or inline image. This lets
 the renderer prepare some of those PNGs before layout. `layout_pngs` reports
-sizes only for static PNGs validated on this request. A cached validation
-from an earlier preview carries only a digest and format.
+sizes only for static PNGs validated in this render or batch. A cached
+validation from an earlier preview carries only a digest and format.
+
+For several documents, create one `ImageBatch::default()` and pass it to
+each `ResolveConfig::with_image_batch`. Each document still reads its own
+sources and writes its own snapshots. Files with the same bytes can share
+a successful format and decode check, even when their paths differ.
+The batch tracks up to 1,024 digests. It keeps no image data, paths or
+errors. Further images still load when that table fills up.
+Drop the batch and its configurations to release those records.
 
 == What it does
 

@@ -12,6 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Store the PDF `Converter` without a lifetime parameter. It owns its parser
   options.
 
+### Added
+
+- Pass the same `ImageBatch` to `Converter::with_image_batch` to speed up
+  conversions that share a logo or illustrations. Each document still
+  applies its own image permissions and limits.
+
 ### Changed
 
 - Documents with several PNG figures can finish sooner on multicore

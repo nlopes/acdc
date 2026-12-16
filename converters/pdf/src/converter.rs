@@ -23,6 +23,7 @@ impl acdc_converters_core::Converter<'_> for Converter {
             options,
             parser_options,
             pdf_options: PdfOptions::default(),
+            image_batch: None,
         })
     }
 
