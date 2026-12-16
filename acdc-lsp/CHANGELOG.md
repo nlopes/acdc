@@ -18,8 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reopening an unchanged PDF is faster, even if you open an HTML
   preview of the same document in between. The editor checks every
   image again. New, changed and missing images appear on the next
-  preview. For large PDFs, the server verifies the last file it wrote
-  before reusing it.
+  preview. For a large PDF without images, the server can check and
+  reopen its previous output without holding a second full copy in
+  memory.
 
 - PDF previews use less memory on machines with many cores and release
   extra copies of embedded images as soon as the PDF is ready. Linux

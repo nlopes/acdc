@@ -13,6 +13,7 @@ image.workspace = true
 rayon.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+tempfile.workspace = true
 thiserror.workspace = true
 typst.workspace = true
 typst-pdf.workspace = true
@@ -22,7 +23,6 @@ typst-as-lib.workspace = true
 [dev-dependencies]
 lopdf.workspace = true
 png.workspace = true
-tempfile.workspace = true
 
 [lints]
 workspace = true

@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `PreviewSession::copy_published_without_images` lets clients reopen
+  a large PDF without keeping a second copy in memory. It returns a
+  temporary file only if the previous output still matches.
+
 - `PreviewSession::repeat_with_images` can reopen an illustrated
   preview after all the same sources resolve successfully with
   unchanged contents. The editor must check the document revision,

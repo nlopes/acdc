@@ -25,6 +25,12 @@ The method returns borrowed bytes for a PDF held in memory.
 For a larger PDF it verifies the last file the caller published.
 It returns `None` if the renderer produced warnings or the document
 requested an image, even if that image was missing.
+For a large PDF you can first call
+`PreviewSession::copy_published_without_images` with the private preview
+directory. This checks the published file while copying it into a new
+temporary file, using a buffer of up to 256 KiB. Only a complete match
+can be published. If you get `None`, try `repeat_without_images`.
+
 For an illustrated document, resolve the same sources again and pass
 the new map to `PreviewSession::repeat_with_images`. Each file must
 still be available under the current permissions and limits, and its

@@ -14,15 +14,16 @@ use std::{
     borrow::Cow,
     collections::HashSet,
     fs::File,
-    io::{Read, Seek},
+    io::{self, Read, Seek, Write},
     num::NonZeroUsize,
     ops::Range,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::LazyLock,
 };
 
 use acdc_pdf_images::{ImageMap, ValidatedImages};
 use sha2::{Digest, Sha256};
+use tempfile::NamedTempFile;
 use typst::syntax::Source;
 
 pub use error::Error;
@@ -223,24 +224,29 @@ impl SavedPdf {
         }
     }
 
-    fn read(&mut self) -> Option<Cow<'_, [u8]>> {
-        match self {
-            Self::Bytes(bytes) => Some(Cow::Borrowed(bytes)),
-            Self::Published { len, digest, file } => {
-                // Use the handle from publication, never reopen the path.
-                // A viewer can modify the file. Bound the read by the size of
-                // our original PDF and verify the bytes before returning them.
-                let mut file = file.take()?;
-                let metadata = file.metadata().ok()?;
-                if !metadata.is_file() || metadata.len() != *len as u64 {
-                    return None;
-                }
-                file.rewind().ok()?;
-                let mut bytes = vec![0; *len];
-                file.read_exact(&mut bytes).ok()?;
-                (<[u8; 32]>::from(Sha256::digest(&bytes)) == *digest).then_some(Cow::Owned(bytes))
-            }
+    // Use the handle from publication. Never reopen the path. A viewer
+    // can modify the file, so both readers must still check its digest.
+    fn take_published(&mut self) -> Option<(File, usize, [u8; 32])> {
+        let Self::Published { len, digest, file } = self else {
+            return None;
+        };
+        let mut file = file.take()?;
+        let metadata = file.metadata().ok()?;
+        if !metadata.is_file() || metadata.len() != *len as u64 {
+            return None;
         }
+        file.rewind().ok()?;
+        Some((file, *len, *digest))
+    }
+
+    fn read(&mut self) -> Option<Cow<'_, [u8]>> {
+        if let Self::Bytes(bytes) = self {
+            return Some(Cow::Borrowed(bytes));
+        }
+        let (mut file, len, digest) = self.take_published()?;
+        let mut bytes = vec![0; len];
+        file.read_exact(&mut bytes).ok()?;
+        (<[u8; 32]>::from(Sha256::digest(&bytes)) == digest).then_some(Cow::Owned(bytes))
     }
 }
 
@@ -287,11 +293,51 @@ impl PreviewSession {
     /// As with a regular preview, publish the result and offer the new file
     /// to [`Self::record_published_pdf`] before repeating it again.
     pub fn repeat_without_images(&mut self) -> Option<Cow<'_, [u8]>> {
+        self.unillustrated_pdf()?.read()
+    }
+
+    fn unillustrated_pdf(&mut self) -> Option<&mut SavedPdf> {
         let output = self.output.as_mut()?;
         if output.images.has_sources() || !output.warnings.is_empty() {
             return None;
         }
-        output.pdf.read()
+        Some(&mut output.pdf)
+    }
+
+    /// Copy an unchanged, file-backed preview into a new temporary file.
+    ///
+    /// The caller must check the same inputs as for [`Self::repeat_without_images`].
+    /// Use a private directory on the same filesystem as the output. Publish
+    /// the returned file and pass its handle to [`Self::record_published_pdf`].
+    /// If this returns `None`, try [`Self::repeat_without_images`] for a PDF
+    /// held in memory or render again.
+    ///
+    /// # Errors
+    /// Returns an error if creating or writing the temporary file fails.
+    pub fn copy_published_without_images(
+        &mut self,
+        directory: &Path,
+    ) -> io::Result<Option<NamedTempFile>> {
+        let Some((mut file, len, digest)) =
+            self.unillustrated_pdf().and_then(SavedPdf::take_published)
+        else {
+            return Ok(None);
+        };
+        // Discard the private copy on a short read or a digest mismatch.
+        let mut temp = NamedTempFile::new_in(directory)?;
+        let mut sum = Sha256::new();
+        let mut remaining = len;
+        let mut buffer = vec![0; len.min(256 * 1024)];
+        while remaining > 0 {
+            buffer.truncate(remaining);
+            if file.read_exact(&mut buffer).is_err() {
+                return Ok(None);
+            }
+            sum.update(&buffer);
+            temp.write_all(&buffer)?;
+            remaining -= buffer.len();
+        }
+        Ok((<[u8; 32]>::from(sum.finalize()) == digest).then_some(temp))
     }
 
     /// Repeat a warning-free preview after resolving all its images again.
@@ -838,10 +884,41 @@ mod tests {
     }
 
     #[test]
+    fn publishing_a_large_preview_checks_every_chunk_before_returning_a_file()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let mut session = PreviewSession::default();
+        let settings = RenderConfig::default();
+        session.render_generated("Publication".into(), &ImageMap::new(), &settings)?;
+        // An in-memory preview needs no extra file.
+        assert!(session.copy_published_without_images(dir.path())?.is_none());
+        let original = vec![0x47; 1_048_617];
+        for change in [None, Some(0), Some(262_144), Some(1_048_616)] {
+            let output = session.output.as_mut().ok_or("no saved preview")?;
+            output.pdf = SavedPdf::published(&original);
+            let mut input = tempfile::tempfile()?;
+            let mut bytes = original.clone();
+            if let Some(position) = change {
+                *bytes.get_mut(position).ok_or("offset outside test PDF")? = 0x48;
+            }
+            input.write_all(&bytes)?;
+            session.record_published_pdf(input);
+            let copy = session.copy_published_without_images(dir.path())?;
+            if change.is_some() {
+                assert!(copy.is_none());
+            } else {
+                let file = copy.ok_or("matching file discarded")?;
+                assert!(std::fs::read(file.path())? == original);
+            }
+            assert!(session.copy_published_without_images(dir.path())?.is_none());
+            assert!(std::fs::read_dir(dir.path())?.next().is_none());
+        }
+        Ok(())
+    }
+
+    #[test]
     fn published_previews_consume_the_handle_and_check_the_actual_bytes()
     -> Result<(), Box<dyn std::error::Error>> {
-        use std::io::Write;
-
         let assets = ImageMap::new();
         let config = RenderConfig::default();
         let mut session = PreviewSession::default();
