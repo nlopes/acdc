@@ -14,8 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Reopening a large PDF preview can be faster even when the generated
   Typst document exceeds 2 MiB. At that size an edit still triggers a
-  full render. For PDFs too large to keep in memory, the server verifies
-  the last file it wrote before reusing it.
+  full render. Repeated edits to large documents can use less peak memory
+  on Linux. For PDFs too large to keep in memory, the server verifies the
+  last file it wrote before reusing it.
 
 - PDF previews open faster after small edits and use less memory on
   machines with many cores. The preview can use the editor's analysis
