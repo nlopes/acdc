@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- When many files are open, edits and previews are faster in documents
+  without includes. An include still reads unsaved edits from the editor.
+
 - Reopening a large PDF preview can be faster even when the generated
   Typst document exceeds 2 MiB. An edit still triggers a full render at
   that size.
