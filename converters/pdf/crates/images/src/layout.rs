@@ -3,7 +3,7 @@
 //! on an already fetched set of local images can run in parallel.
 
 use std::{
-    collections::{HashSet, VecDeque},
+    collections::{BTreeSet, HashSet, VecDeque},
     io::Cursor,
     mem,
     sync::{Arc, Weak},
@@ -16,7 +16,7 @@ use crate::{
     DEFAULT_IMAGE_BYTES, Error, ImageBatch, ResolveConfig, SourcePolicy,
     batch::Layout,
     detect::{self, Detected},
-    fetch::Fetcher,
+    fetch::{self, Fetcher},
     path,
     svg::Drawings,
 };
@@ -184,7 +184,7 @@ impl Pending {
         // Even a long list of missing files or tiny icons must not cause
         // unbounded read-ahead. At most this many frames fit the budget.
         let limit = config.max_sources.min(BUDGET / MIN_FRAME);
-        let mut seen = HashSet::new();
+        let mut seen = BTreeSet::new();
         let mut buffered = 0;
         for &url in urls {
             if !seen.insert(url) {
@@ -193,7 +193,7 @@ impl Pending {
             if seen.len() > limit
                 || buffered >= MAX_BUFFERED
                 || config.max_total_bytes - buffered < config.max_bytes
-                || url.contains(':')
+                || !fetch::can_prepare_locally(url)
             {
                 break;
             }
@@ -292,6 +292,7 @@ mod tests {
         },
     };
 
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
     use image::{DynamicImage, ImageFormat};
 
     use super::{BUDGET, EncodedImage, Fetched, Frame, LayoutDecoder, Pending};
@@ -484,7 +485,69 @@ mod tests {
     }
 
     #[test]
-    fn layout_stops_reading_ahead_at_a_uri_and_keeps_each_source_in_order()
+    fn local_uris_are_prepared_with_the_same_access_and_size_limits()
+    -> Result<(), Box<dyn StdError>> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        let data = format!(
+            "DaTa:image/png;base64,{}",
+            STANDARD.encode(sample(ImageFormat::Png)?)
+        );
+        let path = root.join("a photo.jpg");
+        fs::write(&path, sample(ImageFormat::Jpeg)?)?;
+        let url = url::Url::from_file_path(path).map_err(|()| "invalid test path")?;
+        let file = url.as_str().replacen("file:", "FILE:", 1);
+        let names = [data.as_str(), file.as_str()];
+        let calls = AtomicUsize::new(0);
+        let prepare = |config: &ResolveConfig| {
+            resolve_for_layout(&names, config, &|format, data| {
+                calls.fetch_add(1, Ordering::Relaxed);
+                decode(format, &data)
+            })
+        };
+        let config = || ResolveConfig::new(root, root.join("snapshots"));
+        let images = prepare(&config());
+        assert_eq!(images.assets.images().count(), 2);
+        assert_eq!(calls.load(Ordering::Relaxed), 2);
+        assert_eq!(
+            images.assets.validated_images(),
+            resolve(&names, &config()).assets.validated_images()
+        );
+        for blocked in [
+            config().with_source_policy(SourcePolicy::DenyAll),
+            config().with_max_bytes(8),
+            config().with_max_total_bytes(8),
+        ] {
+            let result = prepare(&blocked);
+            assert_eq!(result.assets.images().count(), 0);
+            let messages = |failures: Vec<crate::ResolveFailure>| {
+                failures
+                    .into_iter()
+                    .map(|f| (f.url, f.error.to_string()))
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(
+                messages(result.failures),
+                messages(resolve(&names, &blocked).failures)
+            );
+        }
+        assert_eq!(calls.load(Ordering::Relaxed), 2);
+        let other = tempfile::tempdir()?;
+        let confined = ResolveConfig::new(other.path(), root.join("snapshots")).with_source_policy(
+            SourcePolicy::Confined {
+                allow_network: false,
+            },
+        );
+        let result = prepare(&confined);
+        assert!(result.assets.get(&data).is_some());
+        assert!(result.assets.get(&file).is_none());
+        assert_eq!(result.failures.len(), 1);
+        assert_eq!(calls.load(Ordering::Relaxed), 3);
+        Ok(())
+    }
+
+    #[test]
+    fn layout_stops_reading_ahead_at_a_remote_uri_and_keeps_each_source_in_order()
     -> Result<(), Box<dyn StdError>> {
         let dir = tempfile::tempdir()?;
         let root = dir.path();

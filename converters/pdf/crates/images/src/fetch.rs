@@ -172,6 +172,12 @@ fn classify_network_error(error: ureq::Error, limit: u64) -> Error {
     }
 }
 
+/// Only read ahead through sources handled entirely by the local
+/// branches of `Fetcher::fetch`. Preserve the remote request order.
+pub(super) fn can_prepare_locally(url: &str) -> bool {
+    !url.contains(':') || starts_with_ci(url, "data:") || starts_with_ci(url, "file://")
+}
+
 /// Case-insensitive scheme-prefix test that never panics on a short or
 /// non-char-boundary input.
 fn starts_with_ci(url: &str, prefix: &str) -> bool {

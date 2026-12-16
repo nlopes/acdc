@@ -28,9 +28,10 @@ Remote images are validated in source order. Both methods always write
 snapshots and report errors in source order.
 
 With `resolve_for_layout`, a renderer that implements `LayoutDecoder` can
-decode local JPEGs and static PNGs during validation. It reads a group of local files at the start of the
-list, stopping at 256 sources, at a URI or when it can no longer reserve
-a full per-file allowance. It stops reading ahead at 12 MiB of file data. The last file
+decode local JPEGs and static PNGs during validation. It reads a group
+of local sources at the start of the list, including `file://` URLs and
+embedded `data:` images. It stops at 256 sources, at any other URI scheme
+or when it can no longer reserve a full per-file allowance. It stops reading ahead at 12 MiB of file data. The last file
 can add up to 20 MiB. Higher per-file limits use ordinary resolution.
 When a preview already has validation records, it checks the new files
 against those records first.

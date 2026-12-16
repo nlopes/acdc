@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap,
+    collections::BTreeMap,
     path::PathBuf,
     sync::{
         Arc, Weak,
@@ -92,7 +92,9 @@ impl ValidatedImages {
 /// drift apart.
 #[derive(Debug, Default)]
 pub struct ImageMap {
-    by_url: HashMap<String, Arc<Snapshot>>,
+    // Comparing a few keys can avoid hashing megabytes of base64 every
+    // time we insert or look up an embedded image.
+    by_url: BTreeMap<String, Arc<Snapshot>>,
     pub(super) prepare_shared_only: Option<ImageBatch>,
     pub(super) unresolved: bool,
     pub(super) prepared: usize,
