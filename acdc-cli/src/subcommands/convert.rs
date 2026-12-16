@@ -456,7 +456,8 @@ fn run_with_extensions(args: &Args, available: &ExtensionCatalog) -> MietteResul
                 configure_single_pdf_workers();
                 None
             } else {
-                Some(acdc_converters_pdf::ImageBatch::default())
+                let concurrent = args.files.len().min(rayon::current_num_threads());
+                Some(acdc_converters_pdf::ImageBatch::new(concurrent))
             };
             let pdf_options = pdf_options_from_args(args);
             run_converter::<acdc_converters_pdf::Converter, _>(

@@ -286,6 +286,11 @@ pub fn resolve(urls: &[&str], config: &ResolveConfig) -> ImageResolutionReport {
             &mut bytes_exhausted,
         );
     }
+    if let Some(batch) = &config.batch
+        && batch.defer_unique(snapshots.values().filter(|s| s.png.is_some()).count())
+    {
+        resolved.assets.prepare_shared_only = Some(batch.clone());
+    }
     resolved
 }
 
@@ -521,6 +526,38 @@ mod tests {
         let blocked = resolve(&[&data], &denied);
         assert!(assets_are_empty(&blocked.assets));
         assert_eq!(blocked.failures.len(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn busy_batches_wait_for_a_second_request_before_preparing_small_sets()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let url = format!("data:image/png;base64,{PNG_1X1_B64}");
+        let alias = format!("data:image/png;base64, {PNG_1X1_B64}");
+        let batch = ImageBatch::new(4);
+        let first = spool()?;
+        let second = spool()?;
+        let images = resolve(
+            &[&url, &alias],
+            &spooled_config(&first).with_image_batch(&batch),
+        )
+        .assets;
+        assert!(images.for_layout(&url).is_some());
+        assert_eq!(images.layout_pngs().count(), 0);
+
+        let other = resolve(&[&alias], &spooled_config(&second).with_image_batch(&batch)).assets;
+        assert!(other.for_layout(&alias).is_some());
+        assert_eq!(other.layout_pngs().count(), 1);
+        assert_eq!(images.layout_pngs().count(), 2);
+        assert_ne!(
+            images.get(&url).ok_or("missing first")?.path,
+            other.get(&alias).ok_or("missing second")?.path
+        );
+
+        let small = ImageBatch::new(2);
+        let images = resolve(&[&url], &spooled_config(&second).with_image_batch(&small)).assets;
+        assert!(images.for_layout(&url).is_some());
+        assert_eq!(images.layout_pngs().count(), 1);
         Ok(())
     }
 
