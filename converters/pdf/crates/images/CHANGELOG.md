@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Checking PNGs for PDF output uses less memory. The 256 MiB limit on
+  decoded image size still applies, including transparency and expanded
+  palette colors.
+
 - Resolving different sources with identical image data takes less time.
   Each source still counts toward the source and byte limits.
 

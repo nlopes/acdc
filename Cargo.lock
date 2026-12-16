@@ -314,6 +314,7 @@ dependencies = [
  "image",
  "mockito",
  "percent-encoding",
+ "png",
  "sha2",
  "tempfile",
  "thiserror",
