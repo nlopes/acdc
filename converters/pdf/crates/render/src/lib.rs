@@ -367,22 +367,28 @@ impl Drop for PreviewSession {
 
 // An edit to a heading also updates the table of contents. Replacing the
 // whole interval invalidates the unchanged layout rules between them. Split
-// at a page break, or at a matching line boundary for two distant text edits.
+// at a page break or at matching lines between edits in separate paragraphs.
 fn update_source(source: &mut Source, text: &str) {
-    let old = source.text();
-    let (range, replacement) = changed_text(old, text, 0);
+    // Bound the number of incremental reparses even for a global replacement.
+    const MAX_SPLITS: u8 = 7;
+    let (range, replacement) = changed_text(source.text(), text, 0);
+    apply_change(source, range, replacement, MAX_SPLITS);
+}
+
+fn apply_change(source: &mut Source, range: Range<usize>, replacement: &str, splits_left: u8) {
     if range.is_empty() && replacement.is_empty() {
         return;
     }
-    if let Some(changed) = old.get(range.clone())
+    if splits_left > 0
+        && let Some(changed) = source.text().get(range.clone())
         && let Some((old_at, new_at)) = edit_boundary(changed, replacement)
     {
         let (old_front, old_back) = changed.split_at(old_at);
         let (new_front, new_back) = replacement.split_at(new_at);
         let (front, first) = changed_text(old_front, new_front, range.start);
         let (back, last) = changed_text(old_back, new_back, range.start + old_at);
-        // Apply the later edit first so both ranges use the old offsets.
-        source.edit(back, last);
+        // Work from the end so all ranges use the original offsets.
+        apply_change(source, back, last, splits_left - 1);
         source.edit(front, first);
     } else {
         source.edit(range, replacement);
@@ -397,7 +403,7 @@ fn edit_boundary(old: &str, new: &str) -> Option<(usize, usize)> {
     }
     let (left, after) = old.split_once('\n')?;
     let (right, next) = new.split_once('\n')?;
-    // Only make a second edit when it saves a run of unchanged text.
+    // Only make another edit when it saves a run of unchanged text.
     let same =
         after.as_bytes().first_chunk::<MIN_GAP>()? == next.as_bytes().first_chunk::<MIN_GAP>()?;
     same.then_some((left.len(), right.len()))
@@ -763,6 +769,58 @@ mod tests {
             assert_eq!(source.text(), text);
             assert!(source.root().spanless_eq(Source::detached(text).root()));
         }
+    }
+
+    #[test]
+    fn replacing_several_words_preserves_each_intervening_layout_rule() {
+        use typst::syntax::SyntaxKind;
+
+        let padding = "A paragraph that stays the same.\n\n".repeat(8);
+        let gap = format!("\n\n{padding}#show strong: set text(fill: red)\n\n{padding}");
+        let mut source = Source::detached(["Before"; 6].join(&gap));
+        let rules = |source: &Source| {
+            source
+                .root()
+                .children()
+                .filter(|node| node.kind() == SyntaxKind::ShowRule)
+                .map(typst::syntax::SyntaxNode::span)
+                .collect::<Vec<_>>()
+        };
+        let original = rules(&source);
+        assert_eq!(original.len(), 5);
+        for word in ["é", "Ω", "A longer word"] {
+            let text = [word; 6].join(&gap);
+            update_source(&mut source, &text);
+            assert_eq!(source.text(), text);
+            assert_eq!(rules(&source), original);
+        }
+    }
+
+    #[test]
+    fn many_separated_changes_match_a_fresh_render() -> Result<(), Box<dyn std::error::Error>> {
+        let assets = ImageMap::new();
+        let config = RenderConfig::default();
+        let mut session = PreviewSession::default();
+        let gap = "\n\nA paragraph that stays between two unrelated changes.\n\n".repeat(2);
+        // Include more edits than the limit, insertions and deletions.
+        for (front, body, end) in [
+            ("é", "First", "Last"),
+            ("Ω", "A longer word", ""),
+            ("", "é", "Ω"),
+            ("New", "", "Again"),
+            ("é", "First", "Last"),
+        ] {
+            let paragraphs = [body; 9].join(&gap);
+            let text = format!("{front}\n#pagebreak()\n{paragraphs}{gap}{end}");
+            let preview = session.render_generated(text.clone(), &assets, &config)?;
+            let source = session.source.as_ref().ok_or("missing source")?;
+            assert_eq!(source.text(), text);
+            assert!(source.root().spanless_eq(Source::detached(&text).root()));
+            let fresh = render_pdf(&text, &assets, &config)?;
+            assert_eq!(preview.warnings, fresh.warnings);
+            assert!(preview.pdf == fresh.pdf, "{body:?}");
+        }
+        Ok(())
     }
 
     #[test]

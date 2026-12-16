@@ -20,8 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   markup, named destinations and freshly resolved images match. Custom
   fonts always trigger a new render. Use `render` for arbitrary Typst
   documents, including ones that read the clock. Previews update faster when
-  you edit a heading that also appears in the table of contents. Replacing
-  `é` with `Ω` produces the same PDF as a fresh render.
+  you edit a heading that also appears in the table of contents or replace
+  a word in several paragraphs. Replacing `é` with `Ω` produces the same
+  PDF as a fresh render.
 
 - Unchanged generated documents above the 2 MiB limit for Typst source
   can reuse a previous PDF and its warnings. Call
