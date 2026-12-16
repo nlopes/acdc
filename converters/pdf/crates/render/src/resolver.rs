@@ -53,6 +53,10 @@ impl<'a> ImagePreparation<'a> {
     /// checks dimensions and the preparation budget before calling Typst.
     #[must_use]
     pub fn resolve(&mut self, urls: &[&str], config: &ResolveConfig) -> ImageResolutionReport {
+        // Another document may have left its cache for this one to use.
+        // On early return we must clean it up even if every image was
+        // checked by another worker and our own decoder never ran.
+        *self.pending.get_mut() = true;
         resolve_for_layout(urls, config, self)
     }
 

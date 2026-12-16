@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `ImageMap::finish_layout` tells renderers when another document in
+  the batch could still use the pictures in their cache.
+
 - `LayoutDecoder::decode_svg` lets a renderer validate self-contained
   drawings with a fixed size. If it declines a drawing or reports an
   error, the resolver uses the regular SVG validator.

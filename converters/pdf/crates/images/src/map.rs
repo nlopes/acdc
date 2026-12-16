@@ -7,7 +7,7 @@ use std::{
     },
 };
 
-use crate::{EncodedImage, ImageBatch};
+use crate::{EncodedImage, ImageBatch, batch::Layout};
 
 /// A resolved image, ready to embed: the on-disk file its bytes live in plus the
 /// stable virtual path both the emitter (which references it) and the renderer
@@ -96,9 +96,18 @@ pub struct ImageMap {
     pub(super) prepare_shared_only: Option<ImageBatch>,
     pub(super) unresolved: bool,
     pub(super) prepared: usize,
+    pub(super) layout: Option<Layout>,
 }
 
 impl ImageMap {
+    /// Mark these images as consumed by layout. Returns `true` if
+    /// another layout in the batch may still need the renderer's cache
+    /// and cleanup can wait. Only the first call can defer cleanup.
+    #[must_use]
+    pub fn finish_layout(&self) -> bool {
+        self.layout.as_ref().is_some_and(Layout::finish)
+    }
+
     /// Remaining memory budget for decoding figures before layout.
     #[must_use]
     pub fn remaining_preparation_bytes(&self) -> usize {
@@ -186,6 +195,9 @@ impl ImageMap {
     /// Merge another map's entries into this one.
     pub fn extend(&mut self, other: ImageMap) {
         self.prepared = self.prepared.saturating_add(other.prepared);
+        if self.layout.is_none() {
+            self.layout = other.layout;
+        }
         self.unresolved |= other.unresolved;
         self.by_url.extend(other.by_url);
     }

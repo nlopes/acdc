@@ -326,6 +326,7 @@ fn resolve_inputs(
         resolved.assets.prepare_shared_only = Some(batch.clone());
     }
     resolved.assets.prepared = pending.used;
+    resolved.assets.layout = pending.layout;
     resolved.assets.unresolved = !resolved.failures.is_empty();
     resolved
 }
