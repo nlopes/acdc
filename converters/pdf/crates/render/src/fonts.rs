@@ -1,6 +1,10 @@
 use std::{path::Path, sync::OnceLock};
 
-use typst::{foundations::Bytes, text::Font};
+use typst::{
+    foundations::Bytes,
+    layout::Abs,
+    text::{Font, FontVariant, FontVariations, FontWeight},
+};
 
 use crate::error::Error;
 
@@ -34,6 +38,37 @@ pub(crate) fn bundled() -> &'static [Font] {
             .flat_map(|bytes| Font::iter(Bytes::new(*bytes)))
             .collect()
     })
+}
+
+/// Estimate the width of one run of body text in points from the bundled
+/// font's horizontal advances. This is a layout hint, without shaping or
+/// kerning. Return no estimate if the text requires font fallback.
+#[must_use]
+pub fn estimated_body_width(text: &str, typography: &acdc_pdf_theme::Typography) -> Option<f64> {
+    let family = typography.body_font.fallback.first()?;
+    let variant = FontVariant {
+        weight: FontWeight::from_number(typography.body_weight),
+        ..FontVariant::default()
+    };
+    let font = bundled().iter().find(|font| {
+        font.info().variant == variant && font.info().family.eq_ignore_ascii_case(family)
+    })?;
+    let instance = font.clone().instantiate(
+        variant,
+        Abs::pt(typography.body_size_pt),
+        &FontVariations::default(),
+    );
+    let face = instance.ttf();
+    let units = f64::from(face.units_per_em());
+    let mut width = 0.0;
+    for (i, ch) in text.chars().enumerate() {
+        let advance = face.glyph_hor_advance(face.glyph_index(ch)?)?;
+        if i > 0 {
+            width += typography.tracking_em;
+        }
+        width += f64::from(advance) / units;
+    }
+    Some(width * typography.body_size_pt)
 }
 
 fn collect_dir(dir: &Path, fonts: &mut Vec<Font>) -> Result<(), Error> {
@@ -88,6 +123,22 @@ mod tests {
             .get(index)
             .copied()
             .ok_or_else(|| std::io::Error::other(format!("missing embedded font {index}")))
+    }
+
+    #[test]
+    fn body_width_estimate_respects_the_face_and_missing_glyphs()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let mut typography = acdc_pdf_theme::Theme::default().typography;
+        let narrow = estimated_body_width("ill", &typography).ok_or("missing regular face")?;
+        let wide = estimated_body_width("WWW", &typography).ok_or("missing regular face")?;
+        assert!(wide > narrow);
+        assert!(estimated_body_width("🙂", &typography).is_none());
+        typography.tracking_em = 0.1;
+        let spaced = estimated_body_width("WWW", &typography).ok_or("missing regular face")?;
+        assert!((spaced - wide - 0.2 * typography.body_size_pt).abs() < 1e-8);
+        typography.body_font.fallback = vec!["Missing face".into()];
+        assert!(estimated_body_width("Title", &typography).is_none());
+        Ok(())
     }
 
     #[test]

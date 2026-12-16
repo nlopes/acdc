@@ -105,15 +105,16 @@
     ))
   }
 })
-#let _acdc_toc(rows, count) = layout(region => {
+#let _acdc_toc(rows, count, wrapped: 0) = layout(region => {
   // On the first pass there are no destinations for page numbers yet.
-  // Reserve one line per entry for long lists so the following pages
-  // start close to their final positions. With the default article theme
-  // the 24th row starts a second page.
+  // Reserve one line per entry and a second line for long titles so the
+  // following pages start close to their final positions. With the
+  // default article theme the 24th row starts a second page.
   if query(here()).len() > 0 {
     rows(region.width)
   } else if count >= 24 {
-    block[0] * count
+    block[0] * (count - wrapped)
+    if wrapped > 0 { block[0 #linebreak() 0] * wrapped }
   }
 })
 #_acdc_toc(width => [

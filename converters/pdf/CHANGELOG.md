@@ -44,7 +44,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   memory to generate. The dots between titles and page
   numbers remain decorative in tagged PDFs. Entries at page breaks
   no longer create extra links with an empty click area. Tables of
-  contents with many wrapped titles also take less time and memory.
+  contents with many wrapped titles also take less time and memory,
+  especially with the bundled fonts.
 
 - Large tables take less CPU and memory to render. For regular grids,
   `--emit-typst` leaves cell positions and borders implicit where possible.

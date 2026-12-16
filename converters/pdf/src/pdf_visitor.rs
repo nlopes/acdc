@@ -755,6 +755,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         let mut root = TocRoot::None;
         let mut hidden_article_abstract_level = None;
         let mut visible_entries = 0;
+        let mut wrapped = 0;
         // The TOC is written once. Consume its parallel catalogs so we do not
         // copy every label and section ID while rendering the titles.
         for (((entry, number), label), section) in document
@@ -795,10 +796,18 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
                 }
                 level => level,
             };
-            self.write_toc_entry(traversal, &label, depth, number.as_deref(), entry.title())?;
+            let title = entry.title();
+            if title.is_some_and(|title| self.long_toc_title(title)) {
+                wrapped += 1;
+            }
+            self.write_toc_entry(traversal, &label, depth, number.as_deref(), title)?;
             visible_entries += 1;
         }
-        let _ = writeln!(self.writer, "], {visible_entries})");
+        let _ = write!(self.writer, "], {visible_entries}");
+        if wrapped > 0 {
+            let _ = write!(self.writer, ", wrapped: {wrapped}");
+        }
+        self.writer.write_raw_markup(")\n");
         self.writer.write_raw_markup("#pagebreak()\n\n");
         if page_opened {
             self.writer.write_raw_markup("]\n\n");
@@ -807,6 +816,26 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
             self.page_numbering.start_arabic(&mut self.writer);
         }
         Ok(())
+    }
+
+    // Reserve a second line only for a run wider than the full page,
+    // including margins. Skip the font lookup for short runs and custom
+    // fonts. Typst measures the real rows after the first layout pass.
+    fn long_toc_title(&self, title: ContentRef<'_>) -> bool {
+        if self.config.emit_options.brand_fonts {
+            return false;
+        }
+        let typography = &self.config.theme.typography;
+        title.inlines().any(|node| {
+            let InlineKind::Plain(plain) = node.kind() else {
+                return false;
+            };
+            let text = plain.text();
+            u32::try_from(text.len())
+                .is_ok_and(|len| f64::from(len) * typography.body_size_pt > self.page_width_pt)
+                && acdc_pdf_render::estimated_body_width(text, typography)
+                    .is_some_and(|width| width > self.page_width_pt)
+        })
     }
 
     fn write_toc_entry(

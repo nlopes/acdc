@@ -25,6 +25,7 @@ use sha2::{Digest, Sha256};
 use typst::syntax::Source;
 
 pub use error::Error;
+pub use fonts::estimated_body_width;
 
 static RAW_LANGUAGES: LazyLock<HashSet<String>> = LazyLock::new(|| {
     typst::text::RawElem::languages()
