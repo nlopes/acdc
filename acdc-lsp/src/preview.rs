@@ -127,14 +127,24 @@ impl ActivePdf {
             .is_some_and(|(previous, current)| previous.ptr_eq(current))
     }
 
-    fn repeat(&mut self, input: &PreviewInput) -> Option<Cow<'_, [u8]>> {
+    fn can_repeat(&self, input: &PreviewInput) -> bool {
         // The workspace offers a snapshot only for a matching PDF configuration
         // without includes, timestamps or parse diagnostics. An edit replaces
         // the allocation. A queued request must not keep an old revision alive.
-        if !self.same_revision(input) || input.pdf_parse.as_ref()?.upgrade().is_none() {
-            return None;
+        self.same_revision(input)
+            && input
+                .pdf_parse
+                .as_ref()
+                .and_then(std::sync::Weak::upgrade)
+                .is_some()
+    }
+
+    fn repeat(&mut self, input: &PreviewInput) -> Option<Cow<'_, [u8]>> {
+        if self.can_repeat(input) {
+            self.session.repeat_without_images()
+        } else {
+            None
         }
-        self.session.repeat_without_images()
     }
 }
 
@@ -202,7 +212,13 @@ impl PreviewStore {
             ))
         });
         let uri = file_path_to_uri(&path).ok_or("Could not create preview file URI")?;
-        let (bytes, warnings): (Cow<'_, [u8]>, _) = match input.format {
+        let snapshot = |bytes: &[u8]| -> Result<NamedTempFile, String> {
+            let mut file =
+                NamedTempFile::new_in(directory.path()).map_err(|error| error.to_string())?;
+            file.write_all(bytes).map_err(|error| error.to_string())?;
+            Ok(file)
+        };
+        let (file, warnings) = match input.format {
             PreviewFormat::Html | PreviewFormat::SemanticHtml => {
                 let variant = if input.format == PreviewFormat::Html {
                     HtmlVariant::Standard
@@ -210,14 +226,21 @@ impl PreviewStore {
                     HtmlVariant::Semantic
                 };
                 let (bytes, warnings) = render_html(input, &uri, variant)?;
-                (Cow::Owned(bytes), warnings)
+                (snapshot(&bytes)?, warnings)
             }
             #[cfg(feature = "preview-pdf")]
             PreviewFormat::Pdf => {
                 let (_, active) =
                     session.get_or_insert_with(|| (input.source_uri.clone(), ActivePdf::default()));
-                if let Some(bytes) = active.repeat(input) {
-                    (bytes, Vec::new())
+                if active.can_repeat(input)
+                    && let Some(file) = active
+                        .session
+                        .copy_published_without_images(directory.path())
+                        .map_err(|error| error.to_string())?
+                {
+                    (file, Vec::new())
+                } else if let Some(bytes) = active.repeat(input) {
+                    (snapshot(&bytes)?, Vec::new())
                 } else {
                     let pool = self.pdf_pool.get_or_init(preview_pool);
                     let (bytes, warnings) = match pool {
@@ -229,7 +252,7 @@ impl PreviewStore {
                     } else {
                         None
                     };
-                    (Cow::Owned(bytes), warnings)
+                    (snapshot(&bytes)?, warnings)
                 }
             }
             #[cfg(not(feature = "preview-pdf"))]
@@ -237,9 +260,6 @@ impl PreviewStore {
         };
 
         // Replace the previous snapshot only after conversion and writing succeed.
-        let mut file =
-            NamedTempFile::new_in(directory.path()).map_err(|error| error.to_string())?;
-        file.write_all(&bytes).map_err(|error| error.to_string())?;
         let published = file.persist(&path).map_err(|error| error.to_string())?;
         #[cfg(feature = "preview-pdf")]
         if input.format == PreviewFormat::Pdf
