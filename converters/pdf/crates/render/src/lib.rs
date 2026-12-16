@@ -10,7 +10,7 @@ mod error;
 mod fonts;
 mod resolver;
 
-use std::{collections::HashSet, num::NonZeroUsize, path::PathBuf, sync::LazyLock};
+use std::{collections::HashSet, num::NonZeroUsize, ops::Range, path::PathBuf, sync::LazyLock};
 
 use acdc_pdf_images::{ImageMap, ValidatedImages};
 use typst::syntax::Source;
@@ -281,20 +281,53 @@ impl Drop for PreviewSession {
     }
 }
 
+// An edit to a heading also updates the table of contents. Replacing the
+// whole interval invalidates the unchanged layout rules between them. Split
+// at a page break, or at a matching line boundary for two distant text edits.
+fn update_source(source: &mut Source, text: &str) {
+    let old = source.text();
+    let (range, replacement) = changed_text(old, text, 0);
+    if range.is_empty() && replacement.is_empty() {
+        return;
+    }
+    if let Some(changed) = old.get(range.clone())
+        && let Some((old_at, new_at)) = edit_boundary(changed, replacement)
+    {
+        let (old_front, old_back) = changed.split_at(old_at);
+        let (new_front, new_back) = replacement.split_at(new_at);
+        let (front, first) = changed_text(old_front, new_front, range.start);
+        let (back, last) = changed_text(old_back, new_back, range.start + old_at);
+        // Apply the later edit first so both ranges use the old offsets.
+        source.edit(back, last);
+        source.edit(front, first);
+    } else {
+        source.edit(range, replacement);
+    }
+}
+
+fn edit_boundary(old: &str, new: &str) -> Option<(usize, usize)> {
+    const BREAK: &str = "\n#pagebreak()\n";
+    const MIN_GAP: usize = 64;
+    if let Some(indices) = old.find(BREAK).zip(new.find(BREAK)) {
+        return Some(indices);
+    }
+    let (left, after) = old.split_once('\n')?;
+    let (right, next) = new.split_once('\n')?;
+    // Only make a second edit when it saves a run of unchanged text.
+    let same =
+        after.as_bytes().first_chunk::<MIN_GAP>()? == next.as_bytes().first_chunk::<MIN_GAP>()?;
+    same.then_some((left.len(), right.len()))
+}
+
 // Typst 0.15.1's Source::replace can extend a common suffix into a changed
 // character. For example, é and Ω share their last byte. Keep only complete
 // characters at both ends so the whole changed character gets reparsed.
-fn update_source(source: &mut Source, new: &str) {
-    let old = source.text();
+fn changed_text<'a>(old: &str, new: &'a str, offset: usize) -> (Range<usize>, &'a str) {
     let shared = old
         .bytes()
         .zip(new.bytes())
         .take_while(|(a, b)| a == b)
         .count();
-    if shared == old.len() && shared == new.len() {
-        return;
-    }
-
     let start = old.floor_char_boundary(shared);
     let (_, old_tail) = old.split_at(start);
     let (_, new_tail) = new.split_at(start);
@@ -306,7 +339,7 @@ fn update_source(source: &mut Source, new: &str) {
         .count();
     let end = old.ceil_char_boundary(old.len() - suffix);
     let (replacement, _) = new_tail.split_at(new_tail.ceil_char_boundary(new_tail.len() - suffix));
-    source.edit(start..end, replacement);
+    (offset + start..offset + end, replacement)
 }
 
 #[cfg(test)]
@@ -589,6 +622,50 @@ mod tests {
             let fresh = render_pdf(&text, &assets, &config)?;
             assert_eq!(preview.warnings, fresh.warnings);
             assert!(preview.pdf == fresh.pdf, "{word:?}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn separated_edits_match_a_fresh_syntax_tree() {
+        let middle = "A paragraph that stays between two unrelated changes.\n\n".repeat(4);
+        let mut source = Source::detached(format!("Before\n{middle}One."));
+        for (start, end) in [("Ω", "Second"), ("é", "Third"), ("", "Fourth"), ("é", "Ω")] {
+            let text = format!("{start}\n{middle}{end}.");
+            assert!(edit_boundary(source.text(), &text).is_some());
+            update_source(&mut source, &text);
+            assert_eq!(source.text(), text);
+            assert!(source.root().spanless_eq(Source::detached(text).root()));
+        }
+    }
+
+    #[test]
+    fn updating_contents_and_body_preserves_the_rule_between_them()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use typst::syntax::SyntaxKind;
+        let mut session = PreviewSession::default();
+        let assets = ImageMap::new();
+        let config = RenderConfig::default();
+        let mut first_span = None;
+        for title in ["é", "Ω", "A longer section", "α", "é"] {
+            let text = format!(
+                "#let row(title) = [#title]\n#row(\"{title}\")\n#row(\"Last\")\n\
+                 #pagebreak()\n\n#show: body => block(width: 100%, body + parbreak())\n\
+                 #heading(level: 1)[First]\n\nFirst paragraph.\n\n\
+                 #heading(level: 2)[#\"{title}\"]\n\nSecond paragraph."
+            );
+            let preview = session.render_generated(text.clone(), &assets, &config)?;
+            let source = session.source.as_ref().ok_or("missing source")?;
+            assert_eq!(source.text(), text);
+            let rule = source
+                .root()
+                .children()
+                .find(|node| node.kind() == SyntaxKind::ShowRule)
+                .ok_or("missing layout rule")?;
+            assert_eq!(rule.span(), *first_span.get_or_insert(rule.span()));
+            let fresh = render_pdf(&text, &assets, &config)?;
+            assert_eq!(preview.warnings, fresh.warnings);
+            assert!(preview.pdf == fresh.pdf, "{title:?}");
         }
         Ok(())
     }
