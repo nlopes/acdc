@@ -11,6 +11,7 @@ mod fonts;
 mod resolver;
 
 use std::{
+    borrow::Cow,
     collections::HashSet,
     fs::File,
     io::{Read, Seek},
@@ -144,7 +145,7 @@ pub fn render_generated_pdf(
         && let Some(pdf) = previous.pdf.read()
     {
         return Ok(RenderedPdf {
-            pdf,
+            pdf: pdf.into_owned(),
             warnings: previous.warnings.clone(),
         });
     }
@@ -219,9 +220,9 @@ impl SavedPdf {
         }
     }
 
-    fn read(&mut self) -> Option<Vec<u8>> {
+    fn read(&mut self) -> Option<Cow<'_, [u8]>> {
         match self {
-            Self::Bytes(bytes) => Some(bytes.clone()),
+            Self::Bytes(bytes) => Some(Cow::Borrowed(bytes)),
             Self::Published { len, digest, file } => {
                 // Use the handle from publication, never reopen the path.
                 // A viewer can modify the file. Bound the read by the size of
@@ -234,7 +235,7 @@ impl SavedPdf {
                 file.rewind().ok()?;
                 let mut bytes = vec![0; *len];
                 file.read_exact(&mut bytes).ok()?;
-                (<[u8; 32]>::from(Sha256::digest(&bytes)) == *digest).then_some(bytes)
+                (<[u8; 32]>::from(Sha256::digest(&bytes)) == *digest).then_some(Cow::Owned(bytes))
             }
         }
     }
@@ -273,6 +274,21 @@ impl PreviewSession {
     // Compilation state can be much larger than its source. Account for
     // expanded includes here, even when the editor buffer itself is small.
     const MAX_SOURCE_BYTES: usize = 2 * 1024 * 1024;
+
+    /// Repeat a warning-free generated preview without rebuilding its markup.
+    ///
+    /// The caller must know that the document, settings and all inputs to
+    /// generation are unchanged. Any image request, even one that failed,
+    /// requires fresh resolution and a call to [`Self::render_generated`].
+    /// As with a regular preview, publish the result and offer the new file
+    /// to [`Self::record_published_pdf`] before repeating it again.
+    pub fn repeat_without_images(&mut self) -> Option<Cow<'_, [u8]>> {
+        let output = self.output.as_mut()?;
+        if output.images.has_sources() || !output.warnings.is_empty() {
+            return None;
+        }
+        output.pdf.read()
+    }
 
     /// Offer the file just published for the latest generated preview.
     /// Only PDFs too large for the in-memory cache need a file. The next
@@ -565,6 +581,32 @@ mod tests {
         );
         session.render("Changed".into(), &assets, &config)?;
         assert!(session.output.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn repeating_a_preview_without_regenerating_markup_requires_no_image_requests()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let mut session = PreviewSession::default();
+        let config = RenderConfig::default();
+        let dir = tempfile::tempdir()?;
+        let lookup = ResolveConfig::new(dir.path(), dir.path());
+        let markup = String::from("Title");
+        assert!(session.repeat_without_images().is_none());
+        let pdf = session.render_generated(markup.clone(), &ImageMap::new(), &config)?;
+        assert!(
+            matches!(session.repeat_without_images(), Some(Cow::Borrowed(bytes)) if bytes == pdf.pdf)
+        );
+
+        // Use identical markup throughout. A failed image request leaves
+        // no digest but still needs to be retried on the next preview.
+        for url in ["missing.png", PNG_1X1_DATA_URI] {
+            let assets = resolve(&[url], &lookup).assets;
+            session.render_generated(markup.clone(), &assets, &config)?;
+            assert!(session.repeat_without_images().is_none());
+        }
+        session.render_generated(markup, &ImageMap::new(), &config)?;
+        assert!(session.repeat_without_images().is_some());
         Ok(())
     }
 

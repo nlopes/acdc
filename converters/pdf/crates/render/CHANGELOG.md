@@ -24,6 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a word in several paragraphs. Replacing `é` with `Ω` produces the same
   PDF as a fresh render.
 
+- `PreviewSession::repeat_without_images` lets clients reopen the same
+  warning-free PDF when they know all inputs are unchanged. A missing
+  image still requires a new lookup.
+
 - Unchanged generated documents above the 2 MiB limit for Typst source
   can reuse a previous PDF and its warnings. Call
   `PreviewSession::record_published_pdf` with the file you just saved to

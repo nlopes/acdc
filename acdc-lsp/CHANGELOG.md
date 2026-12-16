@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Reopening an unchanged PDF is faster for documents without images,
+  includes, timestamps or warnings. The editor still checks for missing
+  or changed images on every request.
+
 - When many files are open, edits and previews are faster in documents
   without includes. An include still reads unsaved edits from the editor.
 

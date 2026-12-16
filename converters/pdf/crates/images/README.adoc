@@ -31,6 +31,10 @@ calls `ImageMap::for_layout` when it emits a block or inline image. This lets
 the renderer prepare some of those PNGs before layout. `layout_pngs` reports
 sizes only for static PNGs validated in this render or batch. A cached
 validation from an earlier preview carries only a digest and format.
+`ValidatedImages::has_sources` reports whether the document requested
+any images, including ones that could not be resolved.
+An empty list of digests alone cannot distinguish a document without
+images from one in which every image is missing.
 
 For several documents, create one `ImageBatch::default()` and pass it to
 each `ResolveConfig::with_image_batch`. Each document still reads its own

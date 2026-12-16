@@ -20,7 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `ResolveConfig::with_validated_images` lets preview clients reuse checks
   for unchanged images. Source permissions and size limits still apply
-  to each request.
+  to each request. `ValidatedImages::has_sources` includes failed
+  requests, so a client can tell when to retry a missing file.
 
 ### Changed
 

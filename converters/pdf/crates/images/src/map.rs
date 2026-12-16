@@ -52,22 +52,35 @@ impl Png {
     }
 }
 
-/// Successful image validations from one render. Only the full SHA-256
-/// digests and detected formats are kept. File names, paths and encoded
-/// or decoded image bytes are released with the document.
+/// Successful image digests and formats from one render, and whether
+/// any source failed. File names, paths and encoded or decoded image
+/// bytes are released with the document.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ValidatedImages(Vec<([u8; 32], &'static str)>);
+pub struct ValidatedImages {
+    entries: Vec<([u8; 32], &'static str)>,
+    unresolved: bool,
+}
 
 impl ValidatedImages {
     /// Storage used by the retained validation records.
     #[must_use]
     pub fn size_bytes(&self) -> usize {
-        std::mem::size_of_val(self.0.as_slice())
+        std::mem::size_of_val(self.entries.as_slice())
+    }
+
+    /// Whether a source was requested, including images that could not be
+    /// resolved. A missing file can appear between previews.
+    #[must_use]
+    pub fn has_sources(&self) -> bool {
+        self.unresolved || !self.entries.is_empty()
     }
 
     pub(super) fn extension(&self, digest: &[u8; 32]) -> Option<&'static str> {
-        let index = self.0.binary_search_by_key(digest, |entry| entry.0).ok()?;
-        self.0.get(index).map(|entry| entry.1)
+        let index = self
+            .entries
+            .binary_search_by_key(digest, |entry| entry.0)
+            .ok()?;
+        self.entries.get(index).map(|entry| entry.1)
     }
 }
 
@@ -80,6 +93,7 @@ impl ValidatedImages {
 pub struct ImageMap {
     by_url: HashMap<String, Arc<Snapshot>>,
     pub(super) prepare_shared_only: Option<ImageBatch>,
+    pub(super) unresolved: bool,
 }
 
 impl ImageMap {
@@ -143,11 +157,15 @@ impl ImageMap {
             .map(|s| (s.digest, s.extension))
             .collect();
         entries.sort_unstable();
-        ValidatedImages(entries)
+        ValidatedImages {
+            entries,
+            unresolved: self.unresolved,
+        }
     }
 
     /// Merge another map's entries into this one.
     pub fn extend(&mut self, other: ImageMap) {
+        self.unresolved |= other.unresolved;
         self.by_url.extend(other.by_url);
     }
 
