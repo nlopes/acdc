@@ -89,6 +89,7 @@ impl LayoutDecoder for ImagePreparation<'_> {
         // There are no other images or document files in this world.
         let world = RenderWorld {
             base,
+            fonts: &DEFAULT_FONTS,
             source,
             images: HashMap::new(),
         };
@@ -125,28 +126,29 @@ impl Drop for ImagePreparation<'_> {
     }
 }
 
-static DEFAULT: LazyLock<TypstEngine> = LazyLock::new(|| build_engine(fonts::bundled().to_vec()));
+static DEFAULT_FONTS: LazyLock<fonts::Fonts> = LazyLock::new(|| fonts::Fonts::new(Vec::new()));
 
-fn build_engine(fonts: Vec<Font>) -> TypstEngine {
+// Each world supplies its own font book, so custom font directories can
+// use the same Typst library and highlighting theme as the default world.
+static DEFAULT: LazyLock<TypstEngine> = LazyLock::new(|| {
     TypstEngine::builder()
-        .fonts(fonts)
         .with_static_file_resolver([(
             acdc_pdf_theme::HIGHLIGHT_THEME_PATH,
             acdc_pdf_theme::highlight_theme(),
         )])
         .build()
-}
+});
 
 /// Share a font book only while a compilation with the very same faces
 /// in the same order is alive. Each world still has its own files and clock.
-struct CustomEngine {
+struct CustomFonts {
     files: fonts::DirectoryFonts,
-    engine: TypstEngine,
+    fonts: fonts::Fonts,
 }
 
-impl CustomEngine {
+impl CustomFonts {
     fn load(dirs: &[PathBuf]) -> Result<Arc<Self>, Error> {
-        static LAST: Mutex<Weak<CustomEngine>> = Mutex::new(Weak::new());
+        static LAST: Mutex<Weak<CustomFonts>> = Mutex::new(Weak::new());
 
         let files = fonts::DirectoryFonts::load(dirs)?;
         let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
@@ -154,7 +156,7 @@ impl CustomEngine {
             return Ok(active);
         }
         let custom = Arc::new(Self {
-            engine: build_engine(files.faces()),
+            fonts: fonts::Fonts::new(files.faces()),
             files,
         });
         *last = Arc::downgrade(&custom);
@@ -170,14 +172,15 @@ pub(crate) fn compile(
     font_dirs: &[PathBuf],
 ) -> Result<Warned<SourceResult<PagedDocument>>, Error> {
     let custom;
-    let engine = if font_dirs.is_empty() {
-        &*DEFAULT
+    let fonts = if font_dirs.is_empty() {
+        &*DEFAULT_FONTS
     } else {
-        custom = CustomEngine::load(font_dirs)?;
-        &custom.engine
+        custom = CustomFonts::load(font_dirs)?;
+        &custom.fonts
     };
     let world = RenderWorld {
-        base: engine.world_builder(source.id()).build()?,
+        base: DEFAULT.world_builder(source.id()).build()?,
+        fonts,
         source,
         images: assets
             .layout_files()
@@ -249,6 +252,7 @@ fn select_pngs<'a>(
 
 struct RenderWorld<'a> {
     base: TypstWorld<'a>,
+    fonts: &'a fonts::Fonts,
     source: Source,
     images: HashMap<FileId, ImageFile<'a>>,
 }
@@ -294,7 +298,7 @@ impl World for RenderWorld<'_> {
     }
 
     fn book(&self) -> &LazyHash<FontBook> {
-        self.base.book()
+        &self.fonts.book
     }
 
     fn main(&self) -> FileId {
@@ -318,9 +322,7 @@ impl World for RenderWorld<'_> {
     }
 
     fn font(&self, index: usize) -> Option<Font> {
-        // TypstWorld indexes the font list directly.
-        self.book().info(index)?;
-        self.base.font(index)
+        self.fonts.get(index)
     }
 
     fn today(&self, offset: Option<Duration>) -> Option<Datetime> {

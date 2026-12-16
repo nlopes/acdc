@@ -3,13 +3,14 @@ use std::{
     hash::{DefaultHasher, Hash, Hasher},
     io::{self, Read},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, OnceLock, PoisonError, Weak},
+    sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError, Weak},
 };
 
 use typst::{
     foundations::Bytes,
     layout::Abs,
-    text::{Font, FontVariant, FontVariations, FontWeight},
+    text::{Font, FontBook, FontInfo, FontVariant, FontVariations, FontWeight},
+    utils::LazyHash,
 };
 
 use crate::error::Error;
@@ -17,10 +18,79 @@ use crate::error::Error;
 /// Font file extensions Typst can read (sfnt-based; woff2 is not supported).
 const FONT_EXTENSIONS: &[&str] = &["ttf", "otf", "ttc", "otc"];
 
-/// Parsed bundled fonts are process-wide. `Font` clones share their parsed
-/// representation and `Bytes::new` can directly retain a static asset slice, so
-/// subsequent renders neither copy nor reparse the bundle.
-static BUNDLED_FONTS: OnceLock<Vec<Font>> = OnceLock::new();
+// Typst selects faces by metadata. The catalog lets it decide which of
+// the bundled files to open without parsing every font on the first PDF.
+type Catalog = Vec<(usize, u32, FontInfo)>;
+
+struct BundledFace {
+    info: FontInfo,
+    bytes: &'static [u8],
+    index: u32,
+    font: OnceLock<Option<Font>>,
+}
+
+impl BundledFace {
+    fn get(&self) -> Option<&Font> {
+        self.font
+            .get_or_init(|| Font::new(Bytes::new(self.bytes), self.index))
+            .as_ref()
+    }
+}
+
+fn read_catalog() -> Catalog {
+    acdc_pdf_theme::embedded_fonts()
+        .iter()
+        .enumerate()
+        .flat_map(|(file, bytes)| {
+            Font::iter(Bytes::new(*bytes))
+                .map(move |font| (file, font.index(), font.info().clone()))
+        })
+        .collect()
+}
+
+static BUNDLED: LazyLock<Vec<BundledFace>> = LazyLock::new(|| {
+    let catalog: Catalog = serde_json::from_slice(include_bytes!("bundled-fonts.json"))
+        .unwrap_or_else(|_| read_catalog());
+    let files = acdc_pdf_theme::embedded_fonts();
+    catalog
+        .into_iter()
+        .filter_map(|(file, index, info)| {
+            Some(BundledFace {
+                info,
+                bytes: files.get(file)?,
+                index,
+                font: OnceLock::new(),
+            })
+        })
+        .collect()
+});
+
+/// Caller-supplied fonts take priority. All compilations share the same
+/// bundled faces, including those that use different font directories.
+pub(crate) struct Fonts {
+    pub(crate) book: LazyHash<FontBook>,
+    supplied: Vec<Font>,
+}
+
+impl Fonts {
+    pub(crate) fn new(supplied: Vec<Font>) -> Self {
+        let infos = supplied
+            .iter()
+            .map(Font::info)
+            .chain(BUNDLED.iter().map(|face| &face.info));
+        Self {
+            book: LazyHash::new(FontBook::from_infos(infos.cloned())),
+            supplied,
+        }
+    }
+
+    pub(crate) fn get(&self, index: usize) -> Option<Font> {
+        if let Some(font) = self.supplied.get(index) {
+            return Some(font.clone());
+        }
+        BUNDLED.get(index - self.supplied.len())?.get().cloned()
+    }
+}
 
 /// Keep the files alive only while compiling. Order, including any repeated
 /// face, matters when two directories supply the same family.
@@ -40,14 +110,12 @@ impl DirectoryFonts {
         self.0.len() == other.0.len() && self.0.iter().zip(&other.0).all(|(a, b)| Arc::ptr_eq(a, b))
     }
 
-    /// Register the caller's fonts before the bundled fallbacks.
     pub(crate) fn faces(&self) -> Vec<Font> {
-        let mut fonts = Vec::new();
-        for file in &self.0 {
-            fonts.extend_from_slice(file.faces());
-        }
-        fonts.extend_from_slice(bundled());
-        fonts
+        self.0
+            .iter()
+            .flat_map(|file| file.faces())
+            .cloned()
+            .collect()
     }
 
     fn add(&mut self, path: &Path) -> Result<(), Error> {
@@ -181,15 +249,6 @@ fn changed_bytes(path: &Path, expected: &[u8]) -> io::Result<Option<Vec<u8>>> {
     }
 }
 
-pub(crate) fn bundled() -> &'static [Font] {
-    BUNDLED_FONTS.get_or_init(|| {
-        acdc_pdf_theme::embedded_fonts()
-            .iter()
-            .flat_map(|bytes| Font::iter(Bytes::new(*bytes)))
-            .collect()
-    })
-}
-
 /// Estimate the width of one run of body text in points from the bundled
 /// font's horizontal advances. This is a layout hint, without shaping or
 /// kerning. Return no estimate if the text requires font fallback.
@@ -200,9 +259,10 @@ pub fn estimated_body_width(text: &str, typography: &acdc_pdf_theme::Typography)
         weight: FontWeight::from_number(typography.body_weight),
         ..FontVariant::default()
     };
-    let font = bundled().iter().find(|font| {
-        font.info().variant == variant && font.info().family.eq_ignore_ascii_case(family)
-    })?;
+    let font = BUNDLED
+        .iter()
+        .find(|face| face.info.variant == variant && face.info.family.eq_ignore_ascii_case(family))?
+        .get()?;
     let instance = font.clone().instantiate(
         variant,
         Abs::pt(typography.body_size_pt),
@@ -268,7 +328,44 @@ mod tests {
     use super::*;
 
     fn load(dirs: &[impl AsRef<Path>]) -> Result<Vec<Font>, Error> {
-        Ok(DirectoryFonts::load(dirs)?.faces())
+        let fonts = Fonts::new(DirectoryFonts::load(dirs)?.faces());
+        Ok((0..).map_while(|index| fonts.get(index)).collect())
+    }
+
+    #[test]
+    fn font_catalog_matches_every_bundled_face() -> Result<(), Box<dyn std::error::Error>> {
+        let catalog: Catalog = serde_json::from_slice(include_bytes!("bundled-fonts.json"))?;
+        assert_eq!(
+            catalog,
+            read_catalog(),
+            "refresh the catalog with cargo run -p acdc-pdf-render --example generate_font_catalog"
+        );
+
+        let fonts = Fonts::new(Vec::new());
+        for (i, (file, index, info)) in catalog.iter().enumerate() {
+            let font = fonts.get(i).ok_or("missing bundled face")?;
+            assert_eq!(font.index(), *index);
+            assert_eq!(font.data().as_slice(), embedded_font(*file)?);
+            assert_eq!(font.info(), info);
+            assert_eq!(fonts.book.info(i), Some(info));
+        }
+        assert!(fonts.get(catalog.len()).is_none());
+        assert!(fonts.book.info(catalog.len()).is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn supplied_faces_precede_the_lazy_fallbacks() -> Result<(), Box<dyn std::error::Error>> {
+        let supplied = Font::new(Bytes::new(embedded_font(5)?), 0).ok_or("missing serif")?;
+        let fonts = Fonts::new(vec![supplied.clone(), supplied.clone()]);
+        assert_eq!(fonts.get(0).as_ref(), Some(&supplied));
+        assert_eq!(fonts.get(1).as_ref(), Some(&supplied));
+        assert_eq!(fonts.book.info(1), Some(supplied.info()));
+        let first = fonts.get(2).ok_or("missing first fallback")?;
+        assert_eq!(first.data().as_slice(), embedded_font(0)?);
+        assert_eq!(fonts.book.info(2), Some(first.info()));
+        assert!(fonts.get(usize::MAX).is_none());
+        Ok(())
     }
 
     #[test]

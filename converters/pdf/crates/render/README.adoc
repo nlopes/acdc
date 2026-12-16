@@ -71,8 +71,9 @@ if the document has extra font directories.
 
 . **Load fonts** — the fonts bundled in `acdc-pdf-theme` plus any extra
   directories in `RenderConfig::font_dirs`, so a brand family supplied at
-  runtime is available wherever the markup names it. Bundled faces are parsed
-  once per process. Each render reads the directory fonts in stable path order
+  runtime is available wherever the markup names it. Typst can select from
+  all the bundled fonts. The first request for a face parses it and shares
+  it with later renders. Each render reads the directory fonts in stable path order
   and skips directory symlinks inside the tree. Concurrent renders can share
   a parsed font if every byte matches. They can also share the font book if
   all the faces match in the same order. The last of those compilations
@@ -129,3 +130,15 @@ custom fonts in deterministic order without following directory symlink cycles,
 exercise a resolved image through Typst's real file resolver, load the syntax
 theme through Typst's raw-code consumer, and check that malformed markup
 surfaces an `Error::Compile`.
+
+== Updating the bundled fonts
+
+If you change a font in `acdc-pdf-theme` or update Typst, regenerate the
+catalog from the font files. The renderer uses it to select a face before
+loading the file. The tests compare the catalog with the family, style,
+weight, flags and full character coverage reported by Typst.
+
+[source,console]
+----
+cargo run -p acdc-pdf-render --all-features --example generate_font_catalog
+----
