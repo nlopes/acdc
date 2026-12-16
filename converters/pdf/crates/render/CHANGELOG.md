@@ -28,6 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- PDFs with repeated images use less memory and CPU time to render.
+  Each new preview still sees changes to the images.
+
 - Converting several short documents or previewing a small edit takes
   less time with the bundled fonts. Custom font directories are still
   checked on each render.

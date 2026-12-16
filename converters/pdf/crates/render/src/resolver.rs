@@ -1,7 +1,7 @@
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
-    sync::LazyLock,
+    sync::{LazyLock, OnceLock},
 };
 
 use acdc_pdf_images::ImageMap;
@@ -52,7 +52,7 @@ pub(crate) fn compile(
             .map(|image| {
                 (
                     image.virtual_path.as_str().into_file_id(),
-                    image.path.as_path(),
+                    ImageFile::new(&image.path),
                 )
             })
             .collect(),
@@ -63,7 +63,33 @@ pub(crate) fn compile(
 struct RenderWorld<'a> {
     base: TypstWorld<'a>,
     source: Source,
-    images: HashMap<FileId, &'a Path>,
+    images: HashMap<FileId, ImageFile<'a>>,
+}
+
+// Each immutable snapshot belongs to one compilation. Repeated figures
+// and Typst's dependency checks can share its bytes and their lazy hash.
+struct ImageFile<'a> {
+    path: &'a Path,
+    bytes: OnceLock<FileResult<Bytes>>,
+}
+
+impl<'a> ImageFile<'a> {
+    fn new(path: &'a Path) -> Self {
+        Self {
+            path,
+            bytes: OnceLock::new(),
+        }
+    }
+
+    fn read(&self) -> FileResult<Bytes> {
+        self.bytes
+            .get_or_init(|| {
+                std::fs::read(self.path)
+                    .map(Bytes::new)
+                    .map_err(|error| FileError::from_io(error, self.path))
+            })
+            .clone()
+    }
 }
 
 impl World for RenderWorld<'_> {
@@ -89,11 +115,10 @@ impl World for RenderWorld<'_> {
 
     fn file(&self, id: FileId) -> FileResult<Bytes> {
         // Only the bundled theme and this document's snapshots are visible.
-        let Some(path) = self.images.get(&id) else {
+        let Some(image) = self.images.get(&id) else {
             return self.base.file(id);
         };
-        let bytes = std::fs::read(path).map_err(|error| FileError::from_io(error, path))?;
-        Ok(Bytes::new(bytes))
+        image.read()
     }
 
     fn font(&self, index: usize) -> Option<Font> {
@@ -104,5 +129,27 @@ impl World for RenderWorld<'_> {
 
     fn today(&self, offset: Option<Duration>) -> Option<Datetime> {
         self.base.today(offset)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ImageFile;
+
+    #[test]
+    fn repeated_figures_share_bytes_only_for_one_compilation()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let path = root.path().join("chart.svg");
+        let image = ImageFile::new(&path);
+        std::fs::write(&path, "first")?;
+        let first = image.read()?;
+        let second = image.read()?;
+        assert_eq!(first.as_ptr(), second.as_ptr());
+        std::fs::write(&path, "later")?;
+        assert_eq!(ImageFile::new(&path).read()?.as_slice(), b"later");
+        std::fs::remove_file(&path)?;
+        assert!(ImageFile::new(&path).read().is_err());
+        Ok(())
     }
 }
