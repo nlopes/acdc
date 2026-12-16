@@ -36,9 +36,23 @@ from each edit to the end of the document. If the remaining edits cover
 more than a third of the original source, the renderer builds a fresh
 syntax tree instead.
 
+== Preparing images
+
+To render a document immediately, create an `ImagePreparation` and call
+`resolve` to get the image map. Pass it to the renderer, then call
+`finish` on the preparation after a successful render. Dropping the
+preparation without rendering releases any early decodes, for example
+when `strict_assets` rejects a missing image.
+
+The resolver checks the frame size and budget before calling Typst.
+The renderer can use up to four workers per document to validate local
+photographs and charts. Layout can then reuse the pixels. It still checks
+the bytes on disk, even when an image has already been decoded.
+Images outside this group use the usual validation path.
+
 == What it does
 
-`render_pdf(markup, assets, config)` returns a `Rendered { pdf, warnings }`:
+`render_pdf(markup, assets, config)` returns a `RenderedPdf { pdf, warnings }`.
 
 . **Load fonts** — the fonts bundled in `acdc-pdf-theme` plus any extra
   directories in `RenderConfig::font_dirs`, so a brand family supplied at

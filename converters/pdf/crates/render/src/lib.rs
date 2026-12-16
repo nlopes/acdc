@@ -27,6 +27,7 @@ use typst::syntax::Source;
 
 pub use error::Error;
 pub use fonts::estimated_body_width;
+pub use resolver::ImagePreparation;
 
 static RAW_LANGUAGES: LazyLock<HashSet<String>> = LazyLock::new(|| {
     typst::text::RawElem::languages()

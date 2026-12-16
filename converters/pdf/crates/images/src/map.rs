@@ -2,12 +2,12 @@ use std::{
     collections::HashMap,
     path::PathBuf,
     sync::{
-        Arc,
+        Arc, Weak,
         atomic::{AtomicBool, Ordering},
     },
 };
 
-use crate::ImageBatch;
+use crate::{EncodedImage, ImageBatch};
 
 /// A resolved image, ready to embed: the on-disk file its bytes live in plus the
 /// stable virtual path both the emitter (which references it) and the renderer
@@ -33,6 +33,7 @@ pub(super) struct Snapshot {
     pub(super) digest: [u8; 32],
     pub(super) extension: &'static str,
     pub(super) png: Option<Png>,
+    pub(super) prepared: Weak<Vec<u8>>,
 }
 
 #[derive(Debug)]
@@ -94,9 +95,28 @@ pub struct ImageMap {
     by_url: HashMap<String, Arc<Snapshot>>,
     pub(super) prepare_shared_only: Option<ImageBatch>,
     pub(super) unresolved: bool,
+    pub(super) prepared: usize,
 }
 
 impl ImageMap {
+    /// Remaining memory budget for decoding figures before layout.
+    #[must_use]
+    pub fn remaining_preparation_bytes(&self) -> usize {
+        crate::layout::BUDGET.saturating_sub(self.prepared)
+    }
+
+    /// Snapshots for layout, with any bytes still owned by the renderer.
+    /// Always read the current snapshot before reusing its allocation.
+    /// The map itself keeps no image data alive.
+    pub fn layout_files(&self) -> impl Iterator<Item = (&ResolvedImage, Option<EncodedImage>)> {
+        self.by_url.values().map(|snapshot| {
+            (
+                &snapshot.image,
+                snapshot.prepared.upgrade().map(EncodedImage),
+            )
+        })
+    }
+
     /// An empty map (no images resolved).
     #[must_use]
     pub fn new() -> Self {
@@ -165,6 +185,7 @@ impl ImageMap {
 
     /// Merge another map's entries into this one.
     pub fn extend(&mut self, other: ImageMap) {
+        self.prepared = self.prepared.saturating_add(other.prepared);
         self.unresolved |= other.unresolved;
         self.by_url.extend(other.by_url);
     }

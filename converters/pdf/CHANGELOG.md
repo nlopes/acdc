@@ -20,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Converting documents with local JPEG photographs or PNG charts can
+  take less CPU time. A changed image still appears in the next PDF.
+
 - Documents with several PNG figures can finish sooner on multicore
   machines. The same image size limits and warnings apply.
 

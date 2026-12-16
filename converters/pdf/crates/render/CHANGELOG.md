@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `ImagePreparation::resolve` can speed up PDFs that contain local
+  JPEG and PNG files. The renderer still reads the snapshot before
+  using a picture and reports missing or unreadable files.
+
 - `estimated_body_width` estimates the width of text in a bundled body
   font. It returns no estimate when the text needs a fallback font.
 

@@ -315,6 +315,7 @@ dependencies = [
  "mockito",
  "percent-encoding",
  "png",
+ "rayon",
  "sha2",
  "tempfile",
  "thiserror",
@@ -329,6 +330,7 @@ version = "0.1.0"
 dependencies = [
  "acdc-pdf-images",
  "acdc-pdf-theme",
+ "image",
  "lopdf",
  "png",
  "rayon",

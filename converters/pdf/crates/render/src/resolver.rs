@@ -2,10 +2,16 @@ use std::{
     cmp::Reverse,
     collections::HashMap,
     path::{Path, PathBuf},
-    sync::{LazyLock, Mutex, OnceLock, PoisonError},
+    sync::{
+        Arc, LazyLock, Mutex, OnceLock, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
-use acdc_pdf_images::{ImageMap, ResolvedImage};
+use acdc_pdf_images::{
+    EncodedImage, ImageMap, ImageResolutionReport, LayoutDecoder, ResolveConfig, ResolvedImage,
+    resolve_for_layout,
+};
 use rayon::prelude::*;
 use typst::{
     Library, World,
@@ -20,6 +26,48 @@ use typst_as_lib::{TypstEngine, TypstWorld, conversions::IntoFileId as _};
 use typst_layout::PagedDocument;
 
 use crate::{Error, fonts};
+
+/// Decode eligible figures during validation so layout can reuse the pixels.
+/// If conversion fails before layout, release the cached images.
+#[derive(Default)]
+pub struct ImagePreparation {
+    pending: AtomicBool,
+}
+
+impl ImagePreparation {
+    /// Resolve document images for an immediate render. The image resolver
+    /// checks dimensions and the preparation budget before calling Typst.
+    #[must_use]
+    pub fn resolve(&mut self, urls: &[&str], config: &ResolveConfig) -> ImageResolutionReport {
+        resolve_for_layout(urls, config, self)
+    }
+
+    /// The completed render handled cache eviction for these images.
+    pub fn finish(mut self) {
+        *self.pending.get_mut() = false;
+    }
+}
+
+impl LayoutDecoder for ImagePreparation {
+    fn decode_raster(
+        &self,
+        format: image::ImageFormat,
+        data: EncodedImage,
+    ) -> Option<Arc<image::DynamicImage>> {
+        let format = ExchangeFormat::try_from(format).ok()?;
+        self.pending.store(true, Ordering::Relaxed);
+        let raster = RasterImage::plain(Bytes::new(data), format).ok()?;
+        Some(Arc::clone(raster.dynamic()))
+    }
+}
+
+impl Drop for ImagePreparation {
+    fn drop(&mut self) {
+        if *self.pending.get_mut() {
+            crate::engine::evict(0);
+        }
+    }
+}
 
 fn build_engine(fonts: Vec<Font>) -> TypstEngine {
     TypstEngine::builder()
@@ -51,12 +99,13 @@ pub(crate) fn compile(
         base: engine.world_builder(source.id()).build()?,
         source,
         images: assets
-            .images()
-            .map(|image| {
-                (
-                    image.virtual_path.as_str().into_file_id(),
-                    ImageFile::new(&image.path),
-                )
+            .layout_files()
+            .map(|(image, prepared)| {
+                let file = ImageFile {
+                    prepared,
+                    ..ImageFile::new(&image.path)
+                };
+                (image.virtual_path.as_str().into_file_id(), file)
             })
             .collect(),
     };
@@ -77,7 +126,7 @@ fn prepare_pngs(assets: &ImageMap, images: &HashMap<FileId, ImageFile<'_>>) {
     // The fixed table holds no image data. A collision only delays a decode.
     static DECODES: [Mutex<()>; 256] = [const { Mutex::new(()) }; 256];
 
-    let figures = select_pngs(assets.layout_pngs());
+    let figures = select_pngs(assets.layout_pngs(), assets.remaining_preparation_bytes());
     if figures.len() < 2 || rayon::current_num_threads() < 2 {
         return;
     }
@@ -100,11 +149,11 @@ fn prepare_pngs(assets: &ImageMap, images: &HashMap<FileId, ImageFile<'_>>) {
 // The budget covers encoded data, pixels and expanded color profiles.
 fn select_pngs<'a>(
     candidates: impl Iterator<Item = (&'a ResolvedImage, usize, usize)>,
+    mut remaining: usize,
 ) -> Vec<(&'a ResolvedImage, usize, usize)> {
     let mut figures = candidates.collect::<Vec<_>>();
     figures.sort_unstable_by_key(|(image, encoded, _)| (Reverse(*encoded), &image.virtual_path));
     figures.dedup_by_key(|(image, _, _)| &image.virtual_path);
-    let mut remaining = 64 * 1024 * 1024;
     figures.retain(|&(_, encoded, decoded)| {
         if !(256 * 1024..=16 * 1024 * 1024).contains(&decoded)
             || encoded.saturating_add(decoded) > remaining
@@ -128,6 +177,7 @@ struct RenderWorld<'a> {
 struct ImageFile<'a> {
     path: &'a Path,
     bytes: OnceLock<FileResult<Bytes>>,
+    prepared: Option<EncodedImage>,
 }
 
 impl<'a> ImageFile<'a> {
@@ -135,15 +185,23 @@ impl<'a> ImageFile<'a> {
         Self {
             path,
             bytes: OnceLock::new(),
+            prepared: None,
         }
     }
 
     fn read(&self) -> FileResult<Bytes> {
         self.bytes
             .get_or_init(|| {
-                std::fs::read(self.path)
-                    .map(Bytes::new)
-                    .map_err(|error| FileError::from_io(error, self.path))
+                let bytes = std::fs::read(self.path)
+                    .map_err(|error| FileError::from_io(error, self.path))?;
+                // Recheck the file even when the renderer already holds
+                // the same bytes. Snapshots can change or disappear.
+                if let Some(prepared) = &self.prepared
+                    && prepared.as_ref() == bytes.as_slice()
+                {
+                    return Ok(Bytes::new(prepared.clone()));
+                }
+                Ok(Bytes::new(bytes))
             })
             .clone()
     }
@@ -193,10 +251,10 @@ impl World for RenderWorld<'_> {
 mod tests {
     use std::{collections::HashMap, fmt::Write as _, fs::File};
 
-    use acdc_pdf_images::{ResolveConfig, resolve};
+    use acdc_pdf_images::{ImageMap, ResolveConfig, resolve};
     use typst_as_lib::conversions::IntoFileId as _;
 
-    use super::{ImageFile, ResolvedImage, prepare_pngs, select_pngs};
+    use super::{ImageFile, ImagePreparation, ResolvedImage, prepare_pngs, select_pngs};
     use crate::{RenderConfig, render_pdf};
 
     #[test]
@@ -255,6 +313,7 @@ mod tests {
                 (&icon, 128, 1024),
             ]
             .into_iter(),
+            ImageMap::new().remaining_preparation_bytes(),
         );
         let names = selected
             .iter()
@@ -305,6 +364,92 @@ mod tests {
             .get(&unused.virtual_path.as_str().into_file_id())
             .ok_or("missing file")?;
         assert!(file.bytes.get().is_none());
+        Ok(())
+    }
+
+    fn sample_photos(folder: &std::path::Path) -> image::ImageResult<()> {
+        let photo = image::DynamicImage::new_rgb8(384, 256);
+        photo.save(folder.join("photo.jpg"))?;
+        photo.save(folder.join("chart.png"))
+    }
+
+    #[test]
+    fn layout_reuses_the_original_allocation_only_for_an_unchanged_snapshot()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        sample_photos(dir.path())?;
+        let config = ResolveConfig::new(dir.path(), dir.path().join("snapshots"));
+        let mut preparation = ImagePreparation::default();
+        let report = preparation.resolve(&["photo.jpg"], &config);
+        assert!(report.failures.is_empty());
+        let (image, prepared) = report.assets.layout_files().next().ok_or("missing photo")?;
+        let data = prepared.ok_or("no cached photo")?;
+        let read = || {
+            ImageFile {
+                prepared: Some(data.clone()),
+                ..ImageFile::new(&image.path)
+            }
+            .read()
+        };
+        assert_eq!(read()?.as_ptr(), data.as_ref().as_ptr());
+        let mut changed = data.as_ref().to_vec();
+        *changed.last_mut().ok_or("empty JPEG")? ^= 1;
+        std::fs::write(&image.path, &changed)?;
+        assert_eq!(read()?.as_slice(), changed);
+        std::fs::remove_file(&image.path)?;
+        assert!(read().is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn stopping_before_layout_releases_prepared_images() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        sample_photos(dir.path())?;
+        let config = ResolveConfig::new(dir.path(), dir.path().join("snapshots"));
+        let mut preparation = ImagePreparation::default();
+        let report = preparation.resolve(&["photo.jpg", "missing.png", "chart.png"], &config);
+        assert_eq!(report.failures.len(), 1);
+        assert_eq!(
+            report
+                .assets
+                .layout_files()
+                .filter(|(_, bytes)| bytes.is_some())
+                .count(),
+            2
+        );
+        // A strict conversion can stop at the missing file without rendering.
+        drop(preparation);
+        assert!(
+            report
+                .assets
+                .layout_files()
+                .all(|(_, bytes)| bytes.is_none())
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn prepared_photos_and_charts_render_like_ordinary_snapshots()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        sample_photos(dir.path())?;
+        let config = ResolveConfig::new(dir.path(), dir.path().join("snapshots"));
+        let names = ["chart.png", "photo.jpg"];
+        let plain = resolve(&names, &config);
+        let mut markup = String::new();
+        for name in names {
+            let image = plain.assets.get(name).ok_or("missing image")?;
+            writeln!(markup, "#image(\"{}\", width: 40pt)", image.virtual_path)?;
+        }
+        let options = RenderConfig::default();
+        let expected = render_pdf(&markup, &plain.assets, &options)?;
+        let mut preparation = ImagePreparation::default();
+        let prepared = preparation.resolve(&names, &config);
+        assert!(prepared.failures.is_empty());
+        let result = render_pdf(&markup, &prepared.assets, &options)?;
+        preparation.finish();
+        assert_eq!(result.warnings, expected.warnings);
+        assert!(result.pdf == expected.pdf);
         Ok(())
     }
 

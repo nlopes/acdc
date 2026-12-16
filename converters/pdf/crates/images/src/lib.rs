@@ -3,10 +3,10 @@
 //! (identical bytes share one path).
 //!
 //! Each distinct image is validated and spooled once per resolution to the
-//! caller-owned directory. The renderer can prepare a bounded set of PNGs
-//! before layout. Sequential resolution holds one image at a time. Parallel remote
-//! fetching holds one capped encoded response per worker in the batch;
-//! validation and snapshot writing remain sequential.
+//! caller-owned directory. [`resolve`] holds one local image at a time.
+//! [`resolve_for_layout`] can validate a bounded group of local images in
+//! parallel. Both methods write snapshots in source order. Parallel remote
+//! fetching holds one capped response per worker in the batch.
 //!
 //! This crate is IR-agnostic: it takes a slice of URL strings and returns a
 //! map. The tree walk that collects those URLs lives in the consuming converter.
@@ -16,6 +16,7 @@ mod batch;
 mod detect;
 mod error;
 mod fetch;
+mod layout;
 mod map;
 mod path;
 mod spool;
@@ -27,11 +28,14 @@ use std::{
     time::Duration,
 };
 
-use sha2::{Digest, Sha256};
+use layout::{Fetched, Pending};
 
 pub use batch::ImageBatch;
 pub use error::Error;
+pub use layout::{EncodedImage, LayoutDecoder};
 pub use map::{ImageMap, ResolvedImage, ValidatedImages};
+
+const DEFAULT_IMAGE_BYTES: u64 = 20 * 1024 * 1024;
 
 /// Which image sources the resolver may access.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -93,7 +97,7 @@ impl ResolveConfig {
             base_dir: base_dir.into(),
             spool_dir: spool_dir.into(),
             timeout: Duration::from_secs(30),
-            max_bytes: 20 * 1024 * 1024,
+            max_bytes: DEFAULT_IMAGE_BYTES,
             max_sources: 1024,
             max_total_bytes: 100 * 1024 * 1024,
             source_policy: SourcePolicy::Unrestricted,
@@ -210,7 +214,32 @@ type Snapshots = HashMap<[u8; 32], Arc<map::Snapshot>>;
 /// snapshot writes, and failure reporting retain source-input order.
 #[must_use]
 pub fn resolve(urls: &[&str], config: &ResolveConfig) -> ImageResolutionReport {
+    resolve_inputs(urls, config, None)
+}
+
+/// Resolve images for a renderer that can reuse its own decoded pixels.
+///
+/// Only local images within the preparation budget go to the renderer.
+/// Snapshot writes and diagnostics stay in source order. The same source
+/// policies and quotas apply as in [`resolve`].
+#[must_use]
+pub fn resolve_for_layout(
+    urls: &[&str],
+    config: &ResolveConfig,
+    decoder: &dyn LayoutDecoder,
+) -> ImageResolutionReport {
+    resolve_inputs(urls, config, Some(decoder))
+}
+
+fn resolve_inputs(
+    urls: &[&str],
+    config: &ResolveConfig,
+    decoder: Option<&dyn LayoutDecoder>,
+) -> ImageResolutionReport {
     let fetcher = fetch::Fetcher::new(config);
+    let mut pending = decoder.map_or_else(Pending::default, |decode| {
+        Pending::new(urls, &fetcher, config, decode)
+    });
     let mut resolved = ImageResolutionReport {
         assets: ImageMap::new(),
         failures: Vec::new(),
@@ -258,7 +287,7 @@ pub fn resolve(urls: &[&str], config: &ResolveConfig) -> ImageResolutionReport {
                     let responses = fetcher.fetch_parallel(&batch, config.max_bytes);
                     for (url, raw) in batch.into_iter().zip(responses) {
                         let result = finish_image(
-                            raw,
+                            raw.map(Fetched::new),
                             config,
                             config.max_total_bytes - accepted_bytes,
                             &mut snapshots,
@@ -275,7 +304,11 @@ pub fn resolve(urls: &[&str], config: &ResolveConfig) -> ImageResolutionReport {
                 }
             }
             let remaining = config.max_total_bytes - accepted_bytes;
-            let raw = fetcher.fetch(url, config.max_bytes.min(remaining));
+            let raw = pending.inputs.pop_front().unwrap_or_else(|| {
+                fetcher
+                    .fetch(url, config.max_bytes.min(remaining))
+                    .map(Fetched::new)
+            });
             finish_image(raw, config, remaining, &mut snapshots)
         };
         record_image(
@@ -291,6 +324,7 @@ pub fn resolve(urls: &[&str], config: &ResolveConfig) -> ImageResolutionReport {
     {
         resolved.assets.prepare_shared_only = Some(batch.clone());
     }
+    resolved.assets.prepared = pending.used;
     resolved.assets.unresolved = !resolved.failures.is_empty();
     resolved
 }
@@ -341,12 +375,12 @@ fn record_image(
 }
 
 fn finish_image(
-    raw: Result<Vec<u8>, Error>,
+    raw: Result<Fetched, Error>,
     config: &ResolveConfig,
     remaining_bytes: u64,
     snapshots: &mut Snapshots,
 ) -> Result<(Arc<map::Snapshot>, u64), Error> {
-    let raw = raw.map_err(|error| {
+    let mut input = raw.map_err(|error| {
         if remaining_bytes < config.max_bytes && matches!(error, Error::TooLarge { .. }) {
             Error::TotalBytesLimit {
                 limit: config.max_total_bytes,
@@ -355,7 +389,9 @@ fn finish_image(
             error
         }
     })?;
-    let digest = Sha256::digest(&raw).into();
+    let checked = input.checked.take();
+    let digest = input.digest;
+    let raw = input.bytes();
     // Every distinct source is fetched under the active policy and charged
     // to the byte quota. Only successful snapshots from this call can be
     // reused without writing a fresh file in the caller's spool directory.
@@ -366,25 +402,29 @@ fn finish_image(
     let detect::Detected {
         extension,
         png_bytes,
-    } = match config.validated.extension(&digest) {
-        Some(extension) => detect::Detected {
+    } = if let Some(checked) = checked {
+        checked?
+    } else if let Some(extension) = config.validated.extension(&digest) {
+        detect::Detected {
             extension,
             png_bytes: None,
-        },
-        None => match &config.batch {
-            Some(batch) => batch.check(digest, || detect::detect(&raw))?,
-            None => detect::detect(&raw)?,
-        },
+        }
+    } else {
+        match &config.batch {
+            Some(batch) => batch.check(digest, || detect::detect(raw))?,
+            None => detect::detect(raw)?,
+        }
     };
     let name = path::content_name(&digest, extension);
     let virtual_path = path::virtual_path(&name);
-    let path = spool::write(&config.spool_dir, &name, &raw)?;
+    let path = spool::write(&config.spool_dir, &name, raw)?;
     let image = ResolvedImage { virtual_path, path };
     let snapshot = entry.insert(Arc::new(map::Snapshot {
         image,
         digest,
         extension,
         png: png_bytes.map(|size| map::Png::new(raw.len(), size)),
+        prepared: input.prepared_bytes(),
     }));
     Ok((Arc::clone(snapshot), raw.len() as u64))
 }
