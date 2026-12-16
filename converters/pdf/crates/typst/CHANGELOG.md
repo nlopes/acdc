@@ -19,7 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Generating Typst source for long runs of ordinary text takes less time.
   Control characters are still escaped in string literals.
 
-- Generated documents omit unused styles and helpers. Callers writing their
+- Generated documents omit unused styles and helpers, including rules
+  for absent heading levels, list markers and listings. Callers writing their
   own Typst can still request the complete preamble.
 
 - Pages with just a centered page number in the footer take less work to

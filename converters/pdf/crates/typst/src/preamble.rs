@@ -229,6 +229,11 @@ fn write_text(out: &mut String, theme: &Theme, options: &EmitOptions, usage: Usa
         );
         for (index, size) in typography.heading_pt.iter().enumerate() {
             let level = index + 1;
+            // The document title can rely on Typst's default level 1.
+            // Every other generated heading spells out its level.
+            if level > 1 && !usage.needs(&format!("#heading(level: {level}")) {
+                continue;
+            }
             let _ = writeln!(
                 out,
                 "#show heading.where(level: {level}): set text(size: {size}pt)",
@@ -239,12 +244,15 @@ fn write_text(out: &mut String, theme: &Theme, options: &EmitOptions, usage: Usa
     if usage.needs("link(") || usage.needs("#docimage(") || usage.needs("#footnote") {
         let _ = writeln!(out, "#show link: set text(fill: {})", color(&palette.link));
     }
-    let _ = writeln!(
-        out,
-        "#show strong: set text(fill: {}, weight: {})",
-        color(&palette.heading),
-        typography.strong_weight,
-    );
+    // A syntax theme can mark a token as strong.
+    if usage.needs("#strong[") || usage.needs(", lang:") {
+        let _ = writeln!(
+            out,
+            "#show strong: set text(fill: {}, weight: {})",
+            color(&palette.heading),
+            typography.strong_weight,
+        );
+    }
 }
 
 /// Style inline code and listings, with highlighting for language-tagged code.
@@ -274,12 +282,17 @@ fn write_code(out: &mut String, theme: &Theme, options: &EmitOptions, usage: Usa
         "#show raw.where(block: false): set text(fill: {})",
         color(&palette.heading),
     );
-    let _ = writeln!(
-        out,
-        "#let tablemonospace(body) = text(font: {}, fill: {}, body)",
-        font_tuple(&typography.mono_font, options.brand_fonts),
-        color(&palette.heading),
-    );
+    if usage.needs("#tablemonospace[") {
+        let _ = writeln!(
+            out,
+            "#let tablemonospace(body) = text(font: {}, fill: {}, body)",
+            font_tuple(&typography.mono_font, options.brand_fonts),
+            color(&palette.heading),
+        );
+    }
+    if !usage.needs("raw(block: true") {
+        return;
+    }
     if (typography.code_size_em - TYPST_RAW_SIZE_EM).abs() < f64::EPSILON {
         let _ = writeln!(
             out,
@@ -473,20 +486,26 @@ fn write_helpers(out: &mut String, theme: &Theme, usage: Usage<'_>) {
             spacing.image_radius_pt,
         );
     }
-    // List markers are drawn as shapes (disc / hollow circle / square) so they
-    // never depend on a font having bullet glyphs, and take the brand color.
-    let bullet = color(&palette.bullet);
-    // Negative baselines lift the markers up to sit against the top of the
-    // first line (a positive shift would drop them toward the baseline).
-    let _ = writeln!(
-        out,
-        "#set list(marker: (box(baseline: -0.2em, circle(radius: 0.14em, fill: {bullet})), box(baseline: -0.2em, circle(radius: 0.13em, stroke: 0.6pt + {bullet})), box(baseline: -0.2em, rect(width: 0.24em, height: 0.24em, fill: {bullet}))))",
-    );
-    let _ = writeln!(
-        out,
-        "#set enum(numbering: (..n) => text(fill: {})[#numbering(\"1.\", ..n.pos())])",
-        color(&palette.counter),
-    );
+    // acdc indents even the outermost list by two spaces. Include the
+    // indent so “body + parbreak()” doesn't look like a list item.
+    if usage.needs("  - ") {
+        // List markers are drawn as shapes (disc / hollow circle / square) so they
+        // never depend on a font having bullet glyphs, and take the brand color.
+        let bullet = color(&palette.bullet);
+        // Negative baselines lift the markers up to sit against the top of the
+        // first line (a positive shift would drop them toward the baseline).
+        let _ = writeln!(
+            out,
+            "#set list(marker: (box(baseline: -0.2em, circle(radius: 0.14em, fill: {bullet})), box(baseline: -0.2em, circle(radius: 0.13em, stroke: 0.6pt + {bullet})), box(baseline: -0.2em, rect(width: 0.24em, height: 0.24em, fill: {bullet}))))",
+        );
+    }
+    if usage.needs("  + ") {
+        let _ = writeln!(
+            out,
+            "#set enum(numbering: (..n) => text(fill: {})[#numbering(\"1.\", ..n.pos())])",
+            color(&palette.counter),
+        );
+    }
 
     if !usage.needs("#table(") {
         return;
@@ -688,6 +707,47 @@ mod tests {
             brand: brand.map(str::to_owned),
             fallback: fallback.iter().map(|s| (*s).to_owned()).collect(),
         }
+    }
+
+    #[test]
+    fn generated_styles_follow_heading_levels_lists_and_code() {
+        let render = |markup| {
+            let mut body = Writer::new();
+            body.write_raw_markup(markup);
+            prepend(body, &Theme::default(), &EmitOptions::default())
+        };
+        let inline = render(
+            r#"#show: body => block(body + parbreak())
+#heading(outlined: false)[Title] #raw("code")"#,
+        );
+        assert!(inline.contains("heading.where(level: 1)"));
+        for unused in [
+            "heading.where(level: 2)",
+            "#show strong:",
+            "#set list(",
+            "#set enum(",
+            "raw.where(block: true)",
+            "#let tablemonospace(",
+        ] {
+            assert!(!inline.contains(unused), "{unused}");
+        }
+        let nested = render(
+            "#heading(level: 4)[Section]\n  - #strong[Parent]\n    + Child\n#tablemonospace[Code]",
+        );
+        for rule in [
+            "heading.where(level: 4)",
+            "#show strong:",
+            "#set list(",
+            "#set enum(",
+            "#let tablemonospace(",
+        ] {
+            assert!(nested.contains(rule), "{rule}");
+        }
+        assert!(!nested.contains("heading.where(level: 3)"));
+        assert!(render(r#"#raw(block: true, "listing")"#).contains("raw.where(block: true)"));
+        assert!(
+            render(r#"#raw(block: true, lang: "rust", "let x = 1;")"#).contains("#show strong:")
+        );
     }
 
     #[test]
