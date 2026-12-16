@@ -22,6 +22,7 @@ use crate::{
 };
 
 pub(super) const BUDGET: usize = 64 * 1024 * 1024;
+const LANES: usize = 4;
 const MIN_FRAME: usize = 256 * 1024;
 const MAX_FRAME: usize = 16 * 1024 * 1024;
 // Stop fetching at 12 MiB. The last file can add up to one more per-file
@@ -172,8 +173,10 @@ impl Pending {
         decoder: &dyn LayoutDecoder,
     ) -> Self {
         let mut pending = Self::default();
+        // On a repeat, limit read-ahead to one group of workers. A long
+        // list may require buffering many unchanged files for a single edit.
         if config.source_policy == SourcePolicy::DenyAll
-            || config.validated.has_sources()
+            || (config.validated.has_sources() && urls.len() > LANES)
             || config.max_bytes == 0
             || config.max_bytes > DEFAULT_IMAGE_BYTES
         {
@@ -217,7 +220,8 @@ impl Pending {
             .iter_mut()
             .filter_map(|input| {
                 let item = input.as_mut().ok()?;
-                if !hashes.insert(item.digest) {
+                if config.validated.extension(&item.digest).is_some() || !hashes.insert(item.digest)
+                {
                     return None;
                 }
                 let Some(frame) = Frame::check(item.bytes()) else {
@@ -266,7 +270,6 @@ impl Pending {
         {
             jobs.into_iter().for_each(validate);
         } else {
-            const LANES: usize = 4;
             let mut lanes: [Vec<_>; LANES] = std::array::from_fn(|_| Vec::new());
             for (index, job) in jobs.into_iter().enumerate() {
                 if let Some(lane) = lanes.get_mut(index % LANES) {
@@ -390,6 +393,74 @@ mod tests {
             prepared.assets.validated_images(),
             plain.assets.validated_images()
         );
+        Ok(())
+    }
+
+    #[test]
+    fn layout_prepares_only_changed_images_on_a_repeat() -> Result<(), Box<dyn StdError>> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        let config = ResolveConfig::new(root, root.join("snapshots"));
+        let names = ["photo", "chart", "alias"];
+        let photo = sample(ImageFormat::Jpeg)?;
+        let chart = sample(ImageFormat::Png)?;
+        fs::write(root.join("photo"), &photo)?;
+        fs::write(root.join("chart"), &chart)?;
+        fs::write(root.join("alias"), &photo)?;
+        let first = resolve(&names, &config);
+        assert!(first.failures.is_empty());
+        let known = first.assets.validated_images();
+        let config = config.with_validated_images(&known);
+        let attempts = AtomicUsize::new(0);
+        let renderer = |format, data| {
+            attempts.fetch_add(1, Ordering::Relaxed);
+            decode(format, &data)
+        };
+        let same = resolve_for_layout(&names, &config, &renderer);
+        assert!(known.matches_resolved(&same.assets));
+
+        fs::write(root.join("photo"), &chart)?;
+        fs::write(root.join("chart"), &photo)?;
+        let swapped = resolve_for_layout(&names, &config, &renderer);
+        assert!(swapped.failures.is_empty());
+        assert!(!known.matches_resolved(&swapped.assets));
+        assert_eq!(attempts.load(Ordering::Relaxed), 0);
+
+        // Both files now contain a new photograph. Validate it once.
+        let mut next = Cursor::new(Vec::new());
+        DynamicImage::new_rgb8(400, 256).write_to(&mut next, ImageFormat::Jpeg)?;
+        fs::write(root.join("photo"), next.get_ref())?;
+        fs::write(root.join("alias"), next.get_ref())?;
+        let changed = resolve_for_layout(&names, &config, &renderer);
+        assert!(changed.failures.is_empty());
+        assert!(!known.matches_resolved(&changed.assets));
+        assert_eq!(attempts.load(Ordering::Relaxed), 1);
+
+        // A longer list still resolves every source without reading ahead.
+        fs::write(root.join("copy"), &photo)?;
+        fs::write(root.join("second"), &chart)?;
+        let longer = ["photo", "chart", "alias", "copy", "second"];
+        let all = resolve_for_layout(&longer, &config, &renderer);
+        assert!(all.failures.is_empty());
+        assert_eq!(all.assets.images().count(), longer.len());
+        assert_eq!(attempts.load(Ordering::Relaxed), 1);
+
+        // A smaller allowance also applies to files that already matched.
+        let limited = ResolveConfig::new(root, root.join("limited"))
+            .with_validated_images(&known)
+            .with_max_bytes(u64::try_from(photo.len())?)
+            .with_max_total_bytes(u64::try_from(photo.len())?);
+        let report = resolve_for_layout(&["chart", "photo"], &limited, &renderer);
+        assert!(report.assets.get("chart").is_some());
+        assert!(matches!(
+            report.failures.first().map(|f| &f.error),
+            Some(Error::TotalBytesLimit { .. })
+        ));
+
+        let denied = config.with_source_policy(SourcePolicy::DenyAll);
+        let blocked = resolve_for_layout(&names, &denied, &renderer);
+        assert_eq!(blocked.failures.len(), names.len());
+        assert_eq!(attempts.load(Ordering::Relaxed), 1);
         Ok(())
     }
 
