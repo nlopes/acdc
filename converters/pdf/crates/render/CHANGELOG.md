@@ -36,6 +36,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Previews can use less CPU time and peak memory after a document-wide
+  replacement. Editing several paragraphs or lists at once can also
+  make the next PDF available sooner.
+
 - Previews above the 2 MiB source limit release temporary copies of
   compressed images after export, even if the document stays open.
 

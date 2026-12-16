@@ -360,8 +360,7 @@ impl PreviewSession {
         }
 
         let source = if let Some(source) = &mut self.source {
-            update_source(source, &markup);
-            drop(markup);
+            update_source(source, markup);
             source.clone()
         } else {
             self.source.insert(Source::detached(markup)).clone()
@@ -388,48 +387,105 @@ impl Drop for PreviewSession {
     }
 }
 
-// An edit to a heading also updates the table of contents. Replacing the
-// whole interval invalidates the unchanged layout rules between them. Split
-// at a page break or at matching lines between edits in separate paragraphs.
-fn update_source(source: &mut Source, text: &str) {
-    // Bound the number of incremental reparses even for a global replacement.
-    const MAX_SPLITS: u8 = 7;
-    let (range, replacement) = changed_text(source.text(), text, 0);
-    apply_change(source, range, replacement, MAX_SPLITS);
-}
+// Typst rebuilds the line index from each edit to the end of the source.
+// Bound the number of passes even on a document-wide replacement.
+const MAX_SOURCE_EDITS: usize = 64;
 
-fn apply_change(source: &mut Source, range: Range<usize>, replacement: &str, splits_left: u8) {
+// An edit to a heading also updates the table of contents. Replacing the
+// whole interval invalidates the unchanged layout rules between them.
+fn update_source(source: &mut Source, text: impl Into<String>) {
+    let text = text.into();
+    let previous = source.text();
+    let (mut range, mut replacement) = changed_text(previous, &text, 0);
     if range.is_empty() && replacement.is_empty() {
         return;
     }
-    if splits_left > 0
-        && let Some(changed) = source.text().get(range.clone())
+    let mut changes = Vec::new();
+    let mut touched = 0;
+    // A small group of changes at the start of a long document can
+    // cost more to split than it saves in reused layout.
+    while changes.len() + 1 < MAX_SOURCE_EDITS
+        && range.len() >= previous.len() / MAX_SOURCE_EDITS
+        && let Some(changed) = previous.get(range.clone())
         && let Some((old_at, new_at)) = edit_boundary(changed, replacement)
     {
         let (old_front, old_back) = changed.split_at(old_at);
         let (new_front, new_back) = replacement.split_at(new_at);
-        let (front, first) = changed_text(old_front, new_front, range.start);
-        let (back, last) = changed_text(old_back, new_back, range.start + old_at);
-        // Work from the end so all ranges use the original offsets.
-        apply_change(source, back, last, splits_left - 1);
-        source.edit(front, first);
-    } else {
+        let front = changed_text(old_front, new_front, range.start);
+        touched += front.0.len();
+        changes.push(front);
+        (range, replacement) = changed_text(old_back, new_back, range.start + old_at);
+    }
+    // Rebuilding is cheaper for a large replacement because Typst can
+    // assign fresh spans without tracking the ones that survive.
+    if touched + range.len() > previous.len() / 3 {
+        *source = Source::detached(text);
+        return;
+    }
+    // Work from the end so all ranges use the original offsets.
+    source.edit(range, replacement);
+    for (range, replacement) in changes.into_iter().rev() {
         source.edit(range, replacement);
     }
 }
 
 fn edit_boundary(old: &str, new: &str) -> Option<(usize, usize)> {
     const BREAK: &str = "\n#pagebreak()\n";
-    const MIN_GAP: usize = 64;
     if let Some(indices) = old.find(BREAK).zip(new.find(BREAK)) {
         return Some(indices);
     }
-    let (left, after) = old.split_once('\n')?;
-    let (right, next) = new.split_once('\n')?;
-    // Only make another edit when it saves a run of unchanged text.
-    let same =
-        after.as_bytes().first_chunk::<MIN_GAP>()? == next.as_bytes().first_chunk::<MIN_GAP>()?;
-    same.then_some((left.len(), right.len()))
+    // Skip adjacent changes until the two versions share enough complete
+    // lines to make another incremental reparse worthwhile.
+    let minimum = (old.len().min(new.len()) / MAX_SOURCE_EDITS).max(64);
+    let (mut before, mut after, mut same) = (0, 0, 0);
+    let mut left = old.split_inclusive('\n');
+    let mut right = new.split_inclusive('\n');
+    while let (Some(a), Some(b)) = (left.next(), right.next()) {
+        if a == b {
+            same += a.len();
+        } else {
+            before += same;
+            after += same;
+            same = 0;
+            if a.len() != b.len()
+                && let Some(skipped) = skip_to(a, &mut right)
+            {
+                after += b.len() + skipped;
+                same = a.len();
+            } else if a.len() != b.len()
+                && let Some(skipped) = skip_to(b, &mut left)
+            {
+                before += a.len() + skipped;
+                same = b.len();
+            } else {
+                before += a.len();
+                after += b.len();
+            }
+        }
+        if same >= minimum {
+            return Some((before, after));
+        }
+    }
+    None
+}
+
+// Look past a short insertion or deletion. Anchor on a substantial line
+// so blank lines and short snippets of markup don't throw off the scan.
+fn skip_to(anchor: &str, lines: &mut std::str::SplitInclusive<'_, char>) -> Option<usize> {
+    if anchor.len() < 16 {
+        return None;
+    }
+    let mut scan = lines.clone();
+    let mut skipped = 0;
+    for _ in 0..8 {
+        let line = scan.next()?;
+        if line == anchor {
+            *lines = scan;
+            return Some(skipped);
+        }
+        skipped += line.len();
+    }
+    None
 }
 
 // Typst 0.15.1's Source::replace can extend a common suffix into a changed
@@ -845,13 +901,96 @@ mod tests {
         }
     }
 
+    fn show_rule(source: &Source) -> Option<typst::syntax::Span> {
+        use typst::syntax::SyntaxKind;
+
+        source
+            .root()
+            .children()
+            .find(|node| node.kind() == SyntaxKind::ShowRule)
+            .map(typst::syntax::SyntaxNode::span)
+    }
+
+    #[test]
+    fn clustered_edits_keep_the_layout_rule_between_them() {
+        let padding = "\n\nA paragraph that stays the same.\n\n".repeat(12);
+        let document = |words: &str| {
+            let group = [words; 4].join("\n\n");
+            format!("{group}{padding}#show strong: set text(fill: red){padding}{group}")
+        };
+        let mut source = Source::detached(document("Before"));
+        let original = show_rule(&source);
+        assert!(original.is_some());
+        for word in ["é", "Ω", "*Several words*"] {
+            let text = document(word);
+            update_source(&mut source, &text);
+            assert_eq!(source.text(), text);
+            assert_eq!(show_rule(&source), original);
+            assert!(source.root().spanless_eq(Source::detached(text).root()));
+        }
+    }
+
+    #[test]
+    fn inserted_and_removed_lines_keep_the_middle_rule() {
+        let padding = "This paragraph stays between two edits.\n\n".repeat(12);
+        let document = |first: &str, inserted: &str, last: &str| {
+            format!(
+                "{first}\n\n{inserted}{padding}#show emph: set text(fill: red)\n\n{padding}{last}"
+            )
+        };
+        let mut source = Source::detached(document("First", "", "Last"));
+        let original = show_rule(&source);
+        assert!(original.is_some());
+        for text in [
+            document("é", "An extra paragraph.\n\n", "One"),
+            document("Ω", "", "Two"),
+            document("First", "- One\n- Two\n\n", "Last"),
+            document("é", "New\n\n", "Ω"),
+        ] {
+            update_source(&mut source, &text);
+            assert_eq!(source.text(), text);
+            assert_eq!(show_rule(&source), original);
+            assert!(source.root().spanless_eq(Source::detached(text).root()));
+        }
+    }
+
+    #[test]
+    fn edits_past_the_limit_match_a_fresh_source() {
+        let gap = "\n#pagebreak()\nA paragraph that stays between two unrelated changes.\n\n";
+        let mut source = Source::detached(["Before"; 81].join(gap));
+        for word in ["é", "Ω", "", "More\n\ntext.", "短い", ""] {
+            let text = [word; 81].join(gap);
+            update_source(&mut source, &text);
+            assert_eq!(source.text(), text);
+            assert!(source.root().spanless_eq(Source::detached(text).root()));
+        }
+    }
+
+    #[test]
+    fn dense_revisions_match_a_fresh_render() -> Result<(), Box<dyn std::error::Error>> {
+        let assets = ImageMap::new();
+        let config = RenderConfig::default();
+        let mut session = PreviewSession::default();
+        for word in ["A word", "*Bold*", "Ω", "é", "A word"] {
+            let text = format!(
+                "= Heading\n\n{}\n\nLast paragraph.",
+                [word; 90].join("\n\n")
+            );
+            let preview = session.render_generated(text.clone(), &assets, &config)?;
+            let fresh = render_pdf(&text, &assets, &config)?;
+            assert_eq!(preview.warnings, fresh.warnings);
+            assert!(preview.pdf == fresh.pdf, "{word:?}");
+        }
+        Ok(())
+    }
+
     #[test]
     fn many_separated_changes_match_a_fresh_render() -> Result<(), Box<dyn std::error::Error>> {
         let assets = ImageMap::new();
         let config = RenderConfig::default();
         let mut session = PreviewSession::default();
         let gap = "\n\nA paragraph that stays between two unrelated changes.\n\n".repeat(2);
-        // Include more edits than the limit, insertions and deletions.
+        // Edit the heading and several paragraphs, including insertions and deletions.
         for (front, body, end) in [
             ("é", "First", "Last"),
             ("Ω", "A longer word", ""),
