@@ -21,8 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `é` with `Ω` produces the same PDF as a fresh render.
 
 - Unchanged generated documents above the 2 MiB limit for Typst source
-  can reuse a previous PDF and its warnings within the 8 MiB output budget.
-  Editing a document above that limit still triggers a full render.
+  can reuse a previous PDF and its warnings. Call
+  `PreviewSession::record_published_pdf` with the file you just saved to
+  let the next preview reuse a PDF that exceeds the 8 MiB memory budget.
+  Editing a document above the source limit still triggers a full render.
 
 ### Changed
 

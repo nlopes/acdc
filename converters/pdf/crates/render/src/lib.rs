@@ -10,7 +10,15 @@ mod error;
 mod fonts;
 mod resolver;
 
-use std::{collections::HashSet, num::NonZeroUsize, ops::Range, path::PathBuf, sync::LazyLock};
+use std::{
+    collections::HashSet,
+    fs::File,
+    io::{Read, Seek},
+    num::NonZeroUsize,
+    ops::Range,
+    path::PathBuf,
+    sync::LazyLock,
+};
 
 use acdc_pdf_images::{ImageMap, ValidatedImages};
 use sha2::{Digest, Sha256};
@@ -120,11 +128,11 @@ pub fn render_generated_pdf(
         return session.compile(markup, assets, config, arabic_start);
     }
     // Above the source limit we discard the syntax tree after compilation.
-    // A digest still lets an unchanged document reuse a small enough PDF.
+    // A digest still lets an unchanged document reuse the previous PDF.
     let large_source = (markup.len() > PreviewSession::MAX_SOURCE_BYTES)
         .then(|| <[u8; 32]>::from(Sha256::digest(markup.as_bytes())));
     let images = assets.validated_images();
-    if let Some(previous) = &session.output
+    if let Some(previous) = &mut session.output
         && previous.arabic_start == arabic_start
         && previous.images == images
         && match large_source {
@@ -132,19 +140,32 @@ pub fn render_generated_pdf(
             None => session.source.as_ref().is_some_and(|s| s.text() == markup),
         }
         && previous.destinations == config.named_destinations
+        && let Some(pdf) = previous.pdf.read()
     {
-        return Ok(previous.rendered.clone());
-    }
-    let result = session.compile(markup, assets, config, arabic_start)?;
-    if PreviewOutput::fits(&result, &config.named_destinations, &images) {
-        session.output = Some(PreviewOutput {
-            large_source,
-            arabic_start,
-            destinations: config.named_destinations.clone(),
-            images,
-            rendered: result.clone(),
+        return Ok(RenderedPdf {
+            pdf,
+            warnings: previous.warnings.clone(),
         });
     }
+    let result = session.compile(markup, assets, config, arabic_start)?;
+    let destinations = &config.named_destinations;
+    let pdf = if PreviewOutput::fits(&result, destinations, &images) {
+        SavedPdf::Bytes(result.pdf.clone())
+    } else if PreviewOutput::metadata_bytes(&result, destinations, &images)
+        <= PreviewOutput::MAX_BYTES
+    {
+        SavedPdf::published(&result.pdf)
+    } else {
+        return Ok(result);
+    };
+    session.output = Some(PreviewOutput {
+        large_source,
+        arabic_start,
+        destinations: destinations.clone(),
+        images,
+        pdf,
+        warnings: result.warnings.clone(),
+    });
     Ok(result)
 }
 
@@ -175,7 +196,47 @@ struct PreviewOutput {
     arabic_start: Option<NonZeroUsize>,
     destinations: Vec<NamedDestination>,
     images: ValidatedImages,
-    rendered: RenderedPdf,
+    pdf: SavedPdf,
+    warnings: Vec<String>,
+}
+
+enum SavedPdf {
+    Bytes(Vec<u8>),
+    Published {
+        len: usize,
+        digest: [u8; 32],
+        file: Option<File>,
+    },
+}
+
+impl SavedPdf {
+    fn published(bytes: &[u8]) -> Self {
+        Self::Published {
+            len: bytes.len(),
+            digest: Sha256::digest(bytes).into(),
+            file: None,
+        }
+    }
+
+    fn read(&mut self) -> Option<Vec<u8>> {
+        match self {
+            Self::Bytes(bytes) => Some(bytes.clone()),
+            Self::Published { len, digest, file } => {
+                // Use the handle from publication, never reopen the path.
+                // A viewer can modify the file. Bound the read by the size of
+                // our original PDF and verify the bytes before returning them.
+                let mut file = file.take()?;
+                let metadata = file.metadata().ok()?;
+                if !metadata.is_file() || metadata.len() != *len as u64 {
+                    return None;
+                }
+                file.rewind().ok()?;
+                let mut bytes = vec![0; *len];
+                file.read_exact(&mut bytes).ok()?;
+                (<[u8; 32]>::from(Sha256::digest(&bytes)) == *digest).then_some(bytes)
+            }
+        }
+    }
 }
 
 impl PreviewOutput {
@@ -188,16 +249,22 @@ impl PreviewOutput {
         destinations: &[NamedDestination],
         images: &ValidatedImages,
     ) -> bool {
-        let size = rendered.pdf.len()
-            + images.size_bytes()
+        rendered.pdf.len() + Self::metadata_bytes(rendered, destinations, images) <= Self::MAX_BYTES
+    }
+
+    fn metadata_bytes(
+        rendered: &RenderedPdf,
+        destinations: &[NamedDestination],
+        images: &ValidatedImages,
+    ) -> usize {
+        images.size_bytes()
             + std::mem::size_of_val(destinations)
             + std::mem::size_of_val(rendered.warnings.as_slice())
             + destinations
                 .iter()
                 .map(|d| d.label.len() + d.name.len())
                 .sum::<usize>()
-            + rendered.warnings.iter().map(String::len).sum::<usize>();
-        size <= Self::MAX_BYTES
+            + rendered.warnings.iter().map(String::len).sum::<usize>()
     }
 }
 
@@ -205,6 +272,20 @@ impl PreviewSession {
     // Compilation state can be much larger than its source. Account for
     // expanded includes here, even when the editor buffer itself is small.
     const MAX_SOURCE_BYTES: usize = 2 * 1024 * 1024;
+
+    /// Offer the file just published for the latest generated preview.
+    /// Only PDFs too large for the in-memory cache need a file. The next
+    /// render consumes the handle, checking its contents before reuse.
+    /// An absent, unreadable or modified file simply triggers a fresh render.
+    pub fn record_published_pdf(&mut self, published: File) {
+        if let Some(PreviewOutput {
+            pdf: SavedPdf::Published { file, .. },
+            ..
+        }) = &mut self.output
+        {
+            *file = Some(published);
+        }
+    }
 
     /// Validations from the previous successful render of this document.
     #[must_use]
@@ -522,6 +603,48 @@ mod tests {
         );
         assert!(session.output.is_none());
         assert!(session.source.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn published_previews_consume_the_handle_and_check_the_actual_bytes()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use std::io::Write;
+
+        let assets = ImageMap::new();
+        let config = RenderConfig::default();
+        let mut session = PreviewSession::default();
+        let first = session.render_generated("Photo 中".into(), &assets, &config)?;
+        assert_eq!(first.warnings.len(), 1);
+        // Exercise the file path without having to render an 8 MiB test PDF.
+        for kind in ["matching", "shorter", "longer", "modified", "absent"] {
+            let saved = session.output.as_mut().ok_or("missing saved preview")?;
+            saved.pdf = SavedPdf::published(&first.pdf);
+            if kind != "absent" {
+                let mut file = tempfile::tempfile()?;
+                file.write_all(&first.pdf)?;
+                match kind {
+                    "shorter" => file.set_len(3)?,
+                    "longer" => file.write_all(b"extra")?,
+                    "modified" => {
+                        file.rewind()?;
+                        file.write_all(b"fake")?;
+                    }
+                    _ => {}
+                }
+                session.record_published_pdf(file);
+            }
+            let current = session.render_generated("Photo 中".into(), &assets, &config)?;
+            assert_eq!(current.pdf, first.pdf);
+            assert_eq!(current.warnings, first.warnings);
+            let saved = session.output.as_ref().ok_or("missing saved preview")?;
+            // A mismatch rendered the small example again, so its replacement
+            // fits in memory. A hit only consumed the published handle.
+            assert_eq!(
+                matches!(saved.pdf, SavedPdf::Published { file: None, .. }),
+                kind == "matching"
+            );
+        }
         Ok(())
     }
 
