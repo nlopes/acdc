@@ -13,6 +13,7 @@ mod resolver;
 use std::{collections::HashSet, num::NonZeroUsize, ops::Range, path::PathBuf, sync::LazyLock};
 
 use acdc_pdf_images::{ImageMap, ValidatedImages};
+use sha2::{Digest, Sha256};
 use typst::syntax::Source;
 
 pub use error::Error;
@@ -115,14 +116,21 @@ pub fn render_generated_pdf(
     let Some(session) = session else {
         return render_source(Source::detached(markup), assets, config, arabic_start, 0);
     };
-    if !config.font_dirs.is_empty() || markup.len() > PreviewSession::MAX_SOURCE_BYTES {
+    if !config.font_dirs.is_empty() {
         return session.compile(markup, assets, config, arabic_start);
     }
+    // Above the source limit we discard the syntax tree after compilation.
+    // A digest still lets an unchanged document reuse a small enough PDF.
+    let large_source = (markup.len() > PreviewSession::MAX_SOURCE_BYTES)
+        .then(|| <[u8; 32]>::from(Sha256::digest(markup.as_bytes())));
     let images = assets.validated_images();
     if let Some(previous) = &session.output
         && previous.arabic_start == arabic_start
         && previous.images == images
-        && session.source.as_ref().is_some_and(|s| s.text() == markup)
+        && match large_source {
+            Some(digest) => previous.large_source == Some(digest),
+            None => session.source.as_ref().is_some_and(|s| s.text() == markup),
+        }
         && previous.destinations == config.named_destinations
     {
         return Ok(previous.rendered.clone());
@@ -130,6 +138,7 @@ pub fn render_generated_pdf(
     let result = session.compile(markup, assets, config, arabic_start)?;
     if PreviewOutput::fits(&result, &config.named_destinations, &images) {
         session.output = Some(PreviewOutput {
+            large_source,
             arabic_start,
             destinations: config.named_destinations.clone(),
             images,
@@ -162,6 +171,7 @@ pub struct PreviewSession {
 }
 
 struct PreviewOutput {
+    large_source: Option<[u8; 32]>,
     arabic_start: Option<NonZeroUsize>,
     destinations: Vec<NamedDestination>,
     images: ValidatedImages,
@@ -659,6 +669,43 @@ mod tests {
             assert_eq!(preview.warnings, fresh.warnings);
             assert!(preview.pdf == fresh.pdf, "{title:?}");
         }
+        Ok(())
+    }
+
+    #[test]
+    fn large_generated_previews_reuse_only_matching_outputs()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let assets = ImageMap::new();
+        let config = RenderConfig::default();
+        let mut session = PreviewSession::default();
+        let padding = "x".repeat(PreviewSession::MAX_SOURCE_BYTES);
+        let original = format!("//{padding}\nFirst");
+        let revised = format!("//{padding}\nOther");
+        let first = session.render_generated(original.clone(), &assets, &config)?;
+        assert!(session.source.is_none());
+        let saved = session.output.as_ref().ok_or("missing saved preview")?;
+        assert!(saved.large_source.is_some());
+        let repeat = session.render_generated(original, &assets, &config)?;
+        assert!(first.pdf == repeat.pdf);
+        assert_eq!(first.warnings, repeat.warnings);
+        let changed = session.render_generated(revised.clone(), &assets, &config)?;
+        assert!(session.source.is_none());
+        assert!(changed.pdf != first.pdf);
+        assert!(changed.pdf == render_pdf(&revised, &assets, &config)?.pdf);
+        let short = session.render_generated("Short".into(), &assets, &config)?;
+        assert_eq!(session.source.as_ref().map(Source::text), Some("Short"));
+        assert!(short.pdf == render_pdf("Short", &assets, &config)?.pdf);
+        let dir = tempfile::tempdir()?;
+        let images = resolve(&[PNG_1X1_DATA_URI], &ResolveConfig::new(".", dir.path())).assets;
+        let image = images.get(PNG_1X1_DATA_URI).ok_or("missing snapshot")?;
+        let picture = format!("//{padding}\n#image(\"{}\")", image.virtual_path);
+        session.render_generated(picture.clone(), &images, &config)?;
+        assert!(session.output.is_some());
+        assert!(session.render_generated(picture, &assets, &config).is_err());
+        assert!(session.output.is_none());
+        session.render_generated(revised.clone(), &assets, &config)?;
+        session.render(revised, &assets, &config)?;
+        assert!(session.source.is_none() && session.output.is_none());
         Ok(())
     }
 

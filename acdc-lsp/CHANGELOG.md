@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Reopening a large PDF preview can be faster even when the generated
+  Typst document exceeds 2 MiB. An edit still triggers a full render at
+  that size.
+
 - PDF previews open faster after small edits and use less memory on
   machines with many cores. The preview can use the editor's analysis
   of the current revision when there are no includes, parser warnings
