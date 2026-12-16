@@ -80,9 +80,9 @@ P06 Example\-looking text.
 \&.\|.\|.\&.
 P06 Literal\-looking text.
 \&.\|.\|.\&.
-\fI__\fR
+\fI\fI_
 P06 Quote\-looking text.
-\fI__\fR \(em P06 Open\-looking text. \(em P06 End.
+\fI_\fR \(em P06 Open\-looking text. \(em P06 End.
 T}
 T{
 P07 Before.
@@ -119,9 +119,9 @@ M11 Inside.
 M11 After.\fR
 T}:T{
 H12 Before.
-\fI__\fR
+\fI\fI_
 H12 Inside.
-\fI__\fR
+\fI_\fR
 H12 After.
 T}
 .TE

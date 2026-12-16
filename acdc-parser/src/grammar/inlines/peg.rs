@@ -29,7 +29,7 @@ use crate::{
                 formatting_link_prefix, formatting_text_end, has_at_sign_ahead,
                 has_inline_line_break_prefix, index_content_present, link_label_opening_ahead,
                 macro_token_allowed, plain_text_end, plain_text_start, record_url_boundary,
-                structural_token_allowed, url_opening_allowed,
+                structural_token_allowed, unconstrained_pair_end, url_opening_allowed,
             },
             text::{
                 parse_bracket_label, parse_footnote_content, parse_shorthand_label,
@@ -1648,7 +1648,21 @@ peg::parser! {
         rule constrained_formatting_content(marker: char)
         = empty_quote_content() &constrained_formatting_close(marker)
         / start:position!() constrained_formatting_edge(start) (formatting_link_match() / [_])
-          (constrained_formatting_text(marker) / formatting_link_match() / !constrained_formatting_close(marker) [_])*
+          (constrained_formatting_text(marker) / formatting_link_match() / unconstrained_pair_match(marker)
+            / !constrained_formatting_close(marker) [_])*
+
+        // Doubled markers pair up before single ones, so neither half of a
+        // complete pair can close the span around it.
+        rule unconstrained_pair_match(marker: char)
+        = open:position!() end:unconstrained_pair(marker) check_quote_markers((open, 2), (end - 2, 2))
+
+        rule unconstrained_pair(marker: char) -> usize
+        = #{|input, start| {
+            match unconstrained_pair_end(input, start, marker) {
+                Some(end) => peg::RuleResult::Matched(end, end),
+                None => peg::RuleResult::Failed,
+            }
+        }}
 
         rule constrained_formatting_text(marker: char)
         = #{|input, start| {

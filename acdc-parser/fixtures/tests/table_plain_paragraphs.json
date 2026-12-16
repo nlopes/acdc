@@ -457,61 +457,46 @@
                             "form": "constrained",
                             "inlines": [
                               {
-                                "name": "text",
-                                "type": "string",
-                                "value": "__",
+                                "name": "span",
+                                "type": "inline",
+                                "variant": "emphasis",
+                                "form": "unconstrained",
+                                "inlines": [
+                                  {
+                                    "name": "text",
+                                    "type": "string",
+                                    "value": "_\nP06 Quote-looking text.\n",
+                                    "location": [
+                                      {
+                                        "line": 49,
+                                        "col": 4
+                                      },
+                                      {
+                                        "line": 50,
+                                        "col": 24
+                                      }
+                                    ]
+                                  }
+                                ],
                                 "location": [
                                   {
                                     "line": 49,
                                     "col": 2
                                   },
                                   {
-                                    "line": 49,
-                                    "col": 3
+                                    "line": 51,
+                                    "col": 2
                                   }
                                 ]
-                              }
-                            ],
-                            "location": [
-                              {
-                                "line": 49,
-                                "col": 1
                               },
-                              {
-                                "line": 49,
-                                "col": 4
-                              }
-                            ]
-                          },
-                          {
-                            "name": "text",
-                            "type": "string",
-                            "value": "\nP06 Quote-looking text.\n",
-                            "location": [
-                              {
-                                "line": 49,
-                                "col": 5
-                              },
-                              {
-                                "line": 50,
-                                "col": 24
-                              }
-                            ]
-                          },
-                          {
-                            "name": "span",
-                            "type": "inline",
-                            "variant": "emphasis",
-                            "form": "constrained",
-                            "inlines": [
                               {
                                 "name": "text",
                                 "type": "string",
-                                "value": "__",
+                                "value": "_",
                                 "location": [
                                   {
                                     "line": 51,
-                                    "col": 2
+                                    "col": 3
                                   },
                                   {
                                     "line": 51,
@@ -522,7 +507,7 @@
                             ],
                             "location": [
                               {
-                                "line": 51,
+                                "line": 49,
                                 "col": 1
                               },
                               {
@@ -982,61 +967,46 @@
                             "form": "constrained",
                             "inlines": [
                               {
-                                "name": "text",
-                                "type": "string",
-                                "value": "__",
+                                "name": "span",
+                                "type": "inline",
+                                "variant": "emphasis",
+                                "form": "unconstrained",
+                                "inlines": [
+                                  {
+                                    "name": "text",
+                                    "type": "string",
+                                    "value": "_\nH12 Inside.\n",
+                                    "location": [
+                                      {
+                                        "line": 86,
+                                        "col": 4
+                                      },
+                                      {
+                                        "line": 87,
+                                        "col": 12
+                                      }
+                                    ]
+                                  }
+                                ],
                                 "location": [
                                   {
                                     "line": 86,
                                     "col": 2
                                   },
                                   {
-                                    "line": 86,
-                                    "col": 3
+                                    "line": 88,
+                                    "col": 2
                                   }
                                 ]
-                              }
-                            ],
-                            "location": [
-                              {
-                                "line": 86,
-                                "col": 1
                               },
-                              {
-                                "line": 86,
-                                "col": 4
-                              }
-                            ]
-                          },
-                          {
-                            "name": "text",
-                            "type": "string",
-                            "value": "\nH12 Inside.\n",
-                            "location": [
-                              {
-                                "line": 86,
-                                "col": 5
-                              },
-                              {
-                                "line": 87,
-                                "col": 12
-                              }
-                            ]
-                          },
-                          {
-                            "name": "span",
-                            "type": "inline",
-                            "variant": "emphasis",
-                            "form": "constrained",
-                            "inlines": [
                               {
                                 "name": "text",
                                 "type": "string",
-                                "value": "__",
+                                "value": "_",
                                 "location": [
                                   {
                                     "line": 88,
-                                    "col": 2
+                                    "col": 3
                                   },
                                   {
                                     "line": 88,
@@ -1047,7 +1017,7 @@
                             ],
                             "location": [
                               {
-                                "line": 88,
+                                "line": 86,
                                 "col": 1
                               },
                               {

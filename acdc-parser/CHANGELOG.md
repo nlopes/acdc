@@ -362,6 +362,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The content of a single-line `ifdef` or `ifndef` can contain square brackets,
   as in `ifdef::foo[See https://example.org[the site].]`. An `include::`
   directive there is now processed, as in Asciidoctor.
+- Formatting with doubled markers now works inside the same formatting with
+  single markers, as in `*a **b** c*`. Text such as ``` ``npm```'s ``install`` ```
+  no longer starts a code span at the apostrophe.
 
 ## [0.11.0] - 2026-10-10
 
