@@ -282,12 +282,27 @@ impl PreviewSession {
     ///
     /// The caller must know that the document, settings and all inputs to
     /// generation are unchanged. Any image request, even one that failed,
-    /// requires fresh resolution and a call to [`Self::render_generated`].
+    /// requires fresh resolution before [`Self::repeat_with_images`]
+    /// or [`Self::render_generated`].
     /// As with a regular preview, publish the result and offer the new file
     /// to [`Self::record_published_pdf`] before repeating it again.
     pub fn repeat_without_images(&mut self) -> Option<Cow<'_, [u8]>> {
         let output = self.output.as_mut()?;
         if output.images.has_sources() || !output.warnings.is_empty() {
+            return None;
+        }
+        output.pdf.read()
+    }
+
+    /// Repeat a warning-free preview after resolving all its images again.
+    ///
+    /// The caller must know that the document, image source names, settings
+    /// and other inputs to generation are unchanged. Resolve the same names
+    /// under the current permissions and quotas before calling this method.
+    /// If any image changed or failed to resolve, regenerate the markup.
+    pub fn repeat_with_images(&mut self, images: &ImageMap) -> Option<Cow<'_, [u8]>> {
+        let output = self.output.as_mut()?;
+        if !output.warnings.is_empty() || !output.images.matches_resolved(images) {
             return None;
         }
         output.pdf.read()
@@ -737,6 +752,43 @@ mod tests {
         }
         session.render_generated(markup, &ImageMap::new(), &config)?;
         assert!(session.repeat_without_images().is_some());
+        Ok(())
+    }
+
+    #[test]
+    fn a_repeated_image_preview_requires_fresh_successes_and_no_warnings()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let config = ResolveConfig::new(".", dir.path());
+        let images = resolve(&[PNG_1X1_DATA_URI], &config).assets;
+        let image = images.get(PNG_1X1_DATA_URI).ok_or("missing snapshot")?;
+        let markup = format!("#image(\"{}\")", image.virtual_path);
+        let options = RenderConfig::default();
+        let mut session = PreviewSession::default();
+        let pdf = session.render_generated(markup.clone(), &images, &options)?;
+
+        let spool = tempfile::tempdir()?;
+        let fresh =
+            ResolveConfig::new(".", spool.path()).with_validated_images(&images.validated_images());
+        let current = resolve(&[PNG_1X1_DATA_URI], &fresh).assets;
+        assert!(
+            matches!(session.repeat_with_images(&current), Some(Cow::Borrowed(bytes)) if bytes == pdf.pdf)
+        );
+        let denied = fresh.with_source_policy(acdc_pdf_images::SourcePolicy::DenyAll);
+        let blocked = resolve(&[PNG_1X1_DATA_URI], &denied);
+        assert_eq!(blocked.failures.len(), 1);
+        assert!(session.repeat_with_images(&blocked.assets).is_none());
+        assert!(session.repeat_with_images(&ImageMap::new()).is_none());
+
+        let warned = format!("#set text(font: \"Unknown preview font\")\n{markup}");
+        let result = session.render_generated(warned, &current, &options)?;
+        assert!(
+            result
+                .warnings
+                .iter()
+                .any(|warning| warning.contains("font"))
+        );
+        assert!(session.repeat_with_images(&current).is_none());
         Ok(())
     }
 
