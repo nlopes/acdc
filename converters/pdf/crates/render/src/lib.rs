@@ -253,7 +253,7 @@ impl PreviewSession {
         }
 
         let source = if let Some(source) = &mut self.source {
-            source.replace(&markup);
+            update_source(source, &markup);
             drop(markup);
             source.clone()
         } else {
@@ -279,6 +279,34 @@ impl Drop for PreviewSession {
     fn drop(&mut self) {
         self.clear();
     }
+}
+
+// Typst 0.15.1's Source::replace can extend a common suffix into a changed
+// character. For example, é and Ω share their last byte. Keep only complete
+// characters at both ends so the whole changed character gets reparsed.
+fn update_source(source: &mut Source, new: &str) {
+    let old = source.text();
+    let shared = old
+        .bytes()
+        .zip(new.bytes())
+        .take_while(|(a, b)| a == b)
+        .count();
+    if shared == old.len() && shared == new.len() {
+        return;
+    }
+
+    let start = old.floor_char_boundary(shared);
+    let (_, old_tail) = old.split_at(start);
+    let (_, new_tail) = new.split_at(start);
+    let suffix = old_tail
+        .bytes()
+        .rev()
+        .zip(new_tail.bytes().rev())
+        .take_while(|(a, b)| a == b)
+        .count();
+    let end = old.ceil_char_boundary(old.len() - suffix);
+    let (replacement, _) = new_tail.split_at(new_tail.ceil_char_boundary(new_tail.len() - suffix));
+    source.edit(start..end, replacement);
 }
 
 #[cfg(test)]
@@ -540,6 +568,28 @@ mod tests {
                 .extract_text(&[1])?
                 .contains("Fixed")
         );
+        Ok(())
+    }
+
+    #[test]
+    fn preview_replaces_whole_characters_when_utf8_bytes_match()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let assets = ImageMap::new();
+        let config = RenderConfig::default();
+        let mut session = PreviewSession::default();
+        for word in [
+            "é", "Ω", "ĩ", "å", "à", "€", "\u{800}", "Ā", "😀", "", "é", "é",
+        ] {
+            let text = format!("= Test\n\nFirst {word} last.");
+            let preview = session.render_generated(text.clone(), &assets, &config)?;
+            assert_eq!(
+                session.source.as_ref().map(Source::text),
+                Some(text.as_str())
+            );
+            let fresh = render_pdf(&text, &assets, &config)?;
+            assert_eq!(preview.warnings, fresh.warnings);
+            assert!(preview.pdf == fresh.pdf, "{word:?}");
+        }
         Ok(())
     }
 

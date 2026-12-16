@@ -16,7 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `render_generated` can reuse the last PDF and its warnings when acdc
   markup, named destinations and freshly resolved images match. Custom
   fonts always trigger a new render. Use `render` for arbitrary Typst
-  documents, including ones that read the clock.
+  documents, including ones that read the clock. Editing a character such as
+  `é` to `Ω` produces the same PDF as a fresh render.
 
 ### Changed
 
