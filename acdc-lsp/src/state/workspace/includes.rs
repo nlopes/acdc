@@ -75,6 +75,19 @@ impl Workspace {
     fn include_provider(&self, uri: &Uri, text: Arc<String>) -> Option<Arc<EditorIncludeProvider>> {
         let path = file_path(uri)?;
         let directory = path.parent()?;
+        Some(Arc::new(EditorIncludeProvider {
+            directory: directory.to_path_buf(),
+            buffers: self.include_buffers(&path, text),
+            dependencies: Mutex::new(HashSet::new()),
+        }))
+    }
+
+    fn include_buffers(&self, path: &Path, text: Arc<String>) -> HashMap<PathBuf, Arc<String>> {
+        // The preprocessor matches this literal before substituting the
+        // target. Without it, no include can reach another editor buffer.
+        if !text.contains("include::") {
+            return HashMap::new();
+        }
 
         // Snapshot text before parsing. The provider must not keep workspace
         // locks while the parser reads nested includes.
@@ -86,14 +99,10 @@ impl Workspace {
                 Some((resolve_path(&path).ok()?, entry.parsed.text_snapshot()))
             })
             .collect();
-        if let Ok(path) = resolve_path(&path) {
+        if let Ok(path) = resolve_path(path) {
             buffers.insert(path, text);
         }
-        Some(Arc::new(EditorIncludeProvider {
-            directory: directory.to_path_buf(),
-            buffers,
-            dependencies: Mutex::new(HashSet::new()),
-        }))
+        buffers
     }
 
     #[cfg(feature = "preview")]

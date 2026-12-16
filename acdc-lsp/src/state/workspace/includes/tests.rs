@@ -3,7 +3,10 @@ use std::{
     fs,
     io::Write,
     path::PathBuf,
-    sync::atomic::{AtomicU64, Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 use tower_lsp_server::ls_types::{DiagnosticSeverity, Uri};
@@ -93,6 +96,33 @@ fn include_paths_reject_non_file_relative_and_remote_uris() -> TestResult {
     ] {
         assert!(super::file_path(&uri.parse()?).is_none(), "{uri}");
     }
+    Ok(())
+}
+
+#[test]
+fn include_buffers_are_only_needed_for_possible_directives() -> TestResult {
+    let project = Project::new()?;
+    let workspace = Workspace::new();
+    workspace.update_document(project.uri("child.adoc")?, "== Unsaved\n".into(), 1);
+    let book = project.uri("book.adoc")?;
+    let plain = workspace
+        .include_provider(&book, Arc::new("= Report\n\nHello.\n".into()))
+        .ok_or("missing provider")?;
+    assert!(plain.buffers.is_empty());
+    assert_eq!(plain.directory, project.0);
+    let with_include = workspace
+        .include_provider(
+            &book,
+            Arc::new(":part: child\n\nifdef::part[include::{part}.adoc[]]\n".into()),
+        )
+        .ok_or("missing provider")?;
+    assert_eq!(
+        with_include
+            .buffers
+            .get(&project.0.join("child.adoc"))
+            .map(|s| s.as_str()),
+        Some("== Unsaved\n")
+    );
     Ok(())
 }
 
