@@ -114,10 +114,11 @@ fn code_action(uri: &Uri, command: &str, title: &str) -> CodeAction {
 /// Keeps preview URLs valid until shutdown, including after a buffer is closed.
 #[derive(Default)]
 pub(crate) struct PreviewStore {
-    directory: Option<TempDir>,
-    files: HashMap<(Uri, PreviewFormat), PathBuf>,
+    // Close the active PDF handle before removing its directory.
     #[cfg(feature = "preview-pdf")]
     pdf: Option<(Uri, PreviewSession)>,
+    directory: Option<TempDir>,
+    files: HashMap<(Uri, PreviewFormat), PathBuf>,
     #[cfg(feature = "preview-pdf")]
     pdf_pool: std::cell::OnceCell<Option<rayon::ThreadPool>>,
 }
@@ -195,7 +196,13 @@ impl PreviewStore {
         let mut file =
             NamedTempFile::new_in(directory.path()).map_err(|error| error.to_string())?;
         file.write_all(&bytes).map_err(|error| error.to_string())?;
-        file.persist(&path).map_err(|error| error.to_string())?;
+        let published = file.persist(&path).map_err(|error| error.to_string())?;
+        #[cfg(feature = "preview-pdf")]
+        if let Some((_, active)) = &mut session {
+            active.record_published_pdf(published);
+        }
+        #[cfg(not(feature = "preview-pdf"))]
+        drop(published);
         self.files.insert(key, path);
         #[cfg(feature = "preview-pdf")]
         {
