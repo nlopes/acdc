@@ -198,7 +198,9 @@ impl PreviewStore {
         file.write_all(&bytes).map_err(|error| error.to_string())?;
         let published = file.persist(&path).map_err(|error| error.to_string())?;
         #[cfg(feature = "preview-pdf")]
-        if let Some((_, active)) = &mut session {
+        if input.format == PreviewFormat::Pdf
+            && let Some((_, active)) = &mut session
+        {
             active.record_published_pdf(published);
         }
         #[cfg(not(feature = "preview-pdf"))]
@@ -296,6 +298,49 @@ fn html_previews_leave_pdf_workers_idle() -> Result<(), Box<dyn std::error::Erro
     if let Some(pool) = pool {
         assert_eq!(pool.current_num_threads(), 2);
     }
+    Ok(())
+}
+
+#[cfg(all(test, feature = "preview-pdf"))]
+#[test]
+fn html_preview_preserves_the_published_pdf_handle() -> Result<(), Box<dyn std::error::Error>> {
+    use std::io::Seek;
+
+    // Fill the PDF metadata without laying out a large document. Escaping
+    // ampersands in the XML title takes the PDF past the in-memory limit.
+    let markup = String::from(
+        r#"#set document(title: "&" * 1800000)
+Preview"#,
+    );
+    let mut session = PreviewSession::default();
+    let (assets, config) = Default::default();
+    let first = session.render_generated(markup.clone(), &assets, &config)?;
+    assert!(first.pdf.len() > 8 * 1024 * 1024);
+    let mut file = tempfile::tempfile()?;
+    file.write_all(&first.pdf)?;
+    file.rewind()?;
+    // Both handles share a cursor. Reading the original PDF moves it to EOF.
+    session.record_published_pdf(file.try_clone()?);
+    let mut input = PreviewInput {
+        pdf_parse: None,
+        compatibility_mode: acdc_parser::CompatibilityMode::default(),
+        format: PreviewFormat::Html,
+        source_uri: "untitled:formats.adoc".parse()?,
+        text: Arc::new("= Formats\n\nPreview text.\n".into()),
+        base_dir: None,
+        include_loader: IncludeLoader::Disabled,
+    };
+    let mut store = PreviewStore {
+        pdf: Some((input.source_uri.clone(), session)),
+        ..PreviewStore::default()
+    };
+    store.render(&input)?;
+    input.format = PreviewFormat::SemanticHtml;
+    store.render(&input)?;
+    let (_, active) = store.pdf.as_mut().ok_or("lost PDF session")?;
+    let repeat = active.render_generated(markup, &assets, &config)?;
+    assert!(repeat.pdf == first.pdf);
+    assert_eq!(file.stream_position()?, file.metadata()?.len());
     Ok(())
 }
 
