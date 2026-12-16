@@ -36,6 +36,8 @@ document. The selection covers up to 64 MiB of file data, expanded pixels
 and color profiles combined. It skips icons smaller than 256 KiB and
 frames larger than 16 MiB after expansion. These thresholds only affect
 when the renderer decodes images. They do not limit total PDF memory.
+When several documents request the same figure at once, they can reuse
+the first completed decode. Each document still reads its own snapshot.
 Other images load on demand.
 . **Compile** the markup and **export** the resulting document to tagged PDF
   bytes. Typst maps supported headings, paragraphs, lists, tables, figures,

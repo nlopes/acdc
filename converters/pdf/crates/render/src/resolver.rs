@@ -2,7 +2,7 @@ use std::{
     cmp::Reverse,
     collections::HashMap,
     path::{Path, PathBuf},
-    sync::{LazyLock, OnceLock},
+    sync::{LazyLock, Mutex, OnceLock, PoisonError},
 };
 
 use acdc_pdf_images::{ImageMap, ResolvedImage};
@@ -71,14 +71,25 @@ pub(crate) fn compile(
 // are available. The file resolver and Typst still report any errors
 // at the original call sites, even if a cached entry has been evicted.
 fn prepare_pngs(assets: &ImageMap, images: &HashMap<FileId, ImageFile<'_>>) {
+    // Typst caches completed decodes. Two documents can both miss that
+    // cache while the first decode is still running. Serialize preparation
+    // by Typst file ID so the second request can use the completed result.
+    // The fixed table holds no image data. A collision only delays a decode.
+    static DECODES: [Mutex<()>; 256] = [const { Mutex::new(()) }; 256];
+
     let figures = select_pngs(assets.layout_pngs());
     if figures.len() < 2 || rayon::current_num_threads() < 2 {
         return;
     }
     figures.par_iter().for_each(|(image, _, _)| {
-        if let Some(file) = images.get(&image.virtual_path.as_str().into_file_id())
+        let id = image.virtual_path.as_str().into_file_id();
+        if let Some(file) = images.get(&id)
             && let Ok(bytes) = file.read()
         {
+            let slot = usize::from(id.into_raw().get()) % DECODES.len();
+            let _guard = DECODES
+                .get(slot)
+                .map(|lock| lock.lock().unwrap_or_else(PoisonError::into_inner));
             let _ = RasterImage::plain(bytes, ExchangeFormat::Png);
         }
     });
@@ -180,12 +191,48 @@ impl World for RenderWorld<'_> {
 
 #[cfg(test)]
 mod tests {
-    use std::{collections::HashMap, fs::File};
+    use std::{collections::HashMap, fmt::Write as _, fs::File};
 
     use acdc_pdf_images::{ResolveConfig, resolve};
     use typst_as_lib::conversions::IntoFileId as _;
 
     use super::{ImageFile, ResolvedImage, prepare_pngs, select_pngs};
+    use crate::{RenderConfig, render_pdf};
+
+    #[test]
+    fn concurrent_png_preparation_matches_loading_each_figure_on_demand()
+    -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        let source = tempfile::tempdir()?;
+        let names = ["left.png", "right.png"];
+        for (name, value) in names.into_iter().zip([10, 20]) {
+            let file = File::create(source.path().join(name))?;
+            let mut writer = png::Encoder::new(file, 512, 512).write_header()?;
+            writer.write_image_data(&vec![value; 512 * 512])?;
+            writer.finish()?;
+        }
+        let render = |prepare: bool| -> Result<_, Box<dyn std::error::Error + Send + Sync>> {
+            let spool = tempfile::tempdir()?;
+            let assets = resolve(&names, &ResolveConfig::new(source.path(), spool.path())).assets;
+            let mut markup = String::new();
+            for name in names {
+                let image = if prepare {
+                    assets.for_layout(name)
+                } else {
+                    assets.get(name)
+                }
+                .ok_or("missing snapshot")?;
+                writeln!(markup, "#image(\"{}\", width: 40pt)", image.virtual_path)?;
+            }
+            Ok(render_pdf(&markup, &assets, &RenderConfig::default())?.pdf)
+        };
+        let expected = render(false)?;
+        let pool = rayon::ThreadPoolBuilder::new().num_threads(4).build()?;
+        let (left, right) = pool.install(|| rayon::join(|| render(true), || render(true)));
+        for pdf in [left, right] {
+            assert!(pdf? == expected);
+        }
+        Ok(())
+    }
 
     #[test]
     fn png_selection_counts_each_snapshot_once_and_bounds_both_sizes() {
