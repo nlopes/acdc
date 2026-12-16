@@ -30,6 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   you edit a heading that also appears in the table of contents, replace
   words in several paragraphs or add links and formatting throughout a
   document. Replacing `é` with `Ω` produces the same PDF as a fresh render.
+  Rewriting large sections of a text-only document with bundled fonts
+  can use less memory.
 
 - `PreviewSession::repeat_without_images` lets clients reopen the same
   warning-free PDF when they know all inputs are unchanged. A missing

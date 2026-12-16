@@ -363,7 +363,17 @@ impl PreviewSession {
         }
 
         let source = if let Some(source) = &mut self.source {
+            let previous_root = source.root().span();
             update_source(source, markup, &mut self.original_children);
+            // A new root span means Typst renumbered the tree. Drop the
+            // old layout before building its replacement. The cache also
+            // holds decoded images, which can still be useful after a rewrite.
+            if source.root().span() != previous_root
+                && assets.images().next().is_none()
+                && config.font_dirs.is_empty()
+            {
+                engine::evict(0);
+            }
             source.clone()
         } else {
             let source = self.source.insert(Source::detached(markup));
@@ -1039,6 +1049,44 @@ mod tests {
             assert_eq!(show_rule(&source), original);
             assert!(source.root().spanless_eq(Source::detached(text).root()));
         }
+    }
+
+    #[test]
+    fn rewritten_previews_match_fresh_pdfs_and_warnings() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let config = RenderConfig::default();
+        let assets = ImageMap::new();
+        let mut session = PreviewSession::default();
+        let original = "A short paragraph with plain text.\n\n".repeat(24);
+        let replacement = "#strong[Different] 中.\n\n".repeat(32);
+        let fresh_original = render_pdf(&original, &assets, &config)?;
+        let fresh_replacement = render_pdf(&replacement, &assets, &config)?;
+        assert_eq!(fresh_original.warnings, Vec::<String>::new());
+        assert!(
+            fresh_replacement
+                .warnings
+                .iter()
+                .any(|warning| warning.contains("U+4E2D"))
+        );
+        let mut previous_root = None;
+        for (text, fresh) in [
+            (&original, &fresh_original),
+            (&replacement, &fresh_replacement),
+            (&original, &fresh_original),
+        ] {
+            let preview = session.render_generated(text.clone(), &assets, &config)?;
+            let root = session
+                .source
+                .as_ref()
+                .ok_or("missing source")?
+                .root()
+                .span();
+            assert_ne!(previous_root, Some(root));
+            previous_root = Some(root);
+            assert_eq!(preview.warnings, fresh.warnings);
+            assert!(preview.pdf == fresh.pdf);
+        }
+        Ok(())
     }
 
     #[test]
