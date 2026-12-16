@@ -291,6 +291,7 @@ pub fn resolve(urls: &[&str], config: &ResolveConfig) -> ImageResolutionReport {
     {
         resolved.assets.prepare_shared_only = Some(batch.clone());
     }
+    resolved.assets.unresolved = !resolved.failures.is_empty();
     resolved
 }
 
@@ -420,6 +421,26 @@ mod tests {
 
     fn assets_are_empty(assets: &ImageMap) -> bool {
         assets.images().next().is_none()
+    }
+
+    #[test]
+    fn failed_image_requests_still_make_a_preview_depend_on_its_sources()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let project = tempfile::tempdir()?;
+        let output = spool()?;
+        let config = ResolveConfig::new(project.path(), output.path());
+        let mut assets = resolve(&[], &config).assets;
+        assert!(!assets.validated_images().has_sources());
+        let missing = resolve(&["plot.png"], &config);
+        assert!(assets_are_empty(&missing.assets));
+        assert_eq!(missing.failures.len(), 1);
+        assets.extend(missing.assets);
+        assert!(assets.validated_images().has_sources());
+        std::fs::write(project.path().join("plot.png"), png_bytes()?)?;
+        let available = resolve(&["plot.png"], &config);
+        assert!(available.failures.is_empty());
+        assert!(available.assets.validated_images().has_sources());
+        Ok(())
     }
 
     #[test]

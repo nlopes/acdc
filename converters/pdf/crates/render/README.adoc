@@ -15,6 +15,18 @@ converters/pdf  ──▶  acdc-pdf-render  ──▶  Typst compiler
 
 This is the *only* crate that depends on the Typst compiler. Everything upstream produces a plain `String` of Typst markup, so the heavy Typst dependency stays isolated behind a `&str` boundary and never leaks into the converter or the parser.
 
+== Reopening a preview
+
+Call `PreviewSession::repeat_without_images` only if you know the original
+document revision and every input to generation are unchanged.
+An editor must account for includes, attributes that read the clock and
+changes to its settings.
+The method returns borrowed bytes for a PDF held in memory.
+For a larger PDF it verifies the last file the caller published.
+It returns `None` if the renderer produced warnings or the document
+requested an image, even if that image was missing.
+In that case, resolve the images again and use `render_generated`.
+
 == What it does
 
 `render_pdf(markup, assets, config)` returns a `Rendered { pdf, warnings }`:

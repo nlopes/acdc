@@ -111,12 +111,33 @@ fn code_action(uri: &Uri, command: &str, title: &str) -> CodeAction {
     }
 }
 
+#[cfg(feature = "preview-pdf")]
+#[derive(Default)]
+struct ActivePdf {
+    session: PreviewSession,
+    revision: Option<std::sync::Weak<acdc_parser::ParseResult>>,
+}
+
+#[cfg(feature = "preview-pdf")]
+impl ActivePdf {
+    fn repeat(&mut self, input: &PreviewInput) -> Option<Cow<'_, [u8]>> {
+        // The workspace offers a snapshot only for a matching PDF configuration
+        // without includes, timestamps or parse diagnostics. An edit replaces
+        // the allocation. A queued request must not keep an old revision alive.
+        let current = input.pdf_parse.as_ref()?;
+        if !current.ptr_eq(self.revision.as_ref()?) || current.upgrade().is_none() {
+            return None;
+        }
+        self.session.repeat_without_images()
+    }
+}
+
 /// Keeps preview URLs valid until shutdown, including after a buffer is closed.
 #[derive(Default)]
 pub(crate) struct PreviewStore {
     // Close the active PDF handle before removing its directory.
     #[cfg(feature = "preview-pdf")]
-    pdf: Option<(Uri, PreviewSession)>,
+    pdf: Option<(Uri, ActivePdf)>,
     directory: Option<TempDir>,
     files: HashMap<(Uri, PreviewFormat), PathBuf>,
     #[cfg(feature = "preview-pdf")]
@@ -175,17 +196,36 @@ impl PreviewStore {
             ))
         });
         let uri = file_path_to_uri(&path).ok_or("Could not create preview file URI")?;
-        let (bytes, warnings) = match input.format {
-            PreviewFormat::Html => render_html(input, &uri, HtmlVariant::Standard)?,
-            PreviewFormat::SemanticHtml => render_html(input, &uri, HtmlVariant::Semantic)?,
+        let (bytes, warnings): (Cow<'_, [u8]>, _) = match input.format {
+            PreviewFormat::Html | PreviewFormat::SemanticHtml => {
+                let variant = if input.format == PreviewFormat::Html {
+                    HtmlVariant::Standard
+                } else {
+                    HtmlVariant::Semantic
+                };
+                let (bytes, warnings) = render_html(input, &uri, variant)?;
+                (Cow::Owned(bytes), warnings)
+            }
             #[cfg(feature = "preview-pdf")]
             PreviewFormat::Pdf => {
-                let (_, active) = session
-                    .get_or_insert_with(|| (input.source_uri.clone(), PreviewSession::default()));
-                let pool = self.pdf_pool.get_or_init(preview_pool);
-                match pool {
-                    Some(pool) => on_layout_worker(pool, || render_pdf(input, active))?,
-                    None => render_pdf(input, active)?,
+                let (_, active) =
+                    session.get_or_insert_with(|| (input.source_uri.clone(), ActivePdf::default()));
+                if let Some(bytes) = active.repeat(input) {
+                    (bytes, Vec::new())
+                } else {
+                    let pool = self.pdf_pool.get_or_init(preview_pool);
+                    let (bytes, warnings) = match pool {
+                        Some(pool) => {
+                            on_layout_worker(pool, || render_pdf(input, &mut active.session))?
+                        }
+                        None => render_pdf(input, &mut active.session)?,
+                    };
+                    active.revision = if warnings.is_empty() {
+                        input.pdf_parse.clone()
+                    } else {
+                        None
+                    };
+                    (Cow::Owned(bytes), warnings)
                 }
             }
             #[cfg(not(feature = "preview-pdf"))]
@@ -201,7 +241,7 @@ impl PreviewStore {
         if input.format == PreviewFormat::Pdf
             && let Some((_, active)) = &mut session
         {
-            active.record_published_pdf(published);
+            active.session.record_published_pdf(published);
         }
         #[cfg(not(feature = "preview-pdf"))]
         drop(published);
@@ -303,6 +343,46 @@ fn html_previews_leave_pdf_workers_idle() -> Result<(), Box<dyn std::error::Erro
 
 #[cfg(all(test, feature = "preview-pdf"))]
 #[test]
+fn repeated_pdf_needs_the_same_live_editor_revision() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::{config::ServerOptions, state::Workspace};
+
+    let workspace = Workspace::new();
+    workspace.initialize_analysis(
+        ServerOptions {
+            backend: AnalysisBackend::Pdf,
+            compatibility_mode: acdc_parser::CompatibilityMode::default(),
+        },
+        Vec::new(),
+    );
+    let uri: Uri = "untitled:repeat.adoc".parse()?;
+    let text = "= Preview\n\nHello.\n";
+    workspace.update_document(uri.clone(), text.to_owned(), 1);
+    let mut store = PreviewStore::default();
+    let first = workspace.preview_input(uri.clone(), false)?;
+    let published = store.render(&first)?.uri;
+    let path = published.to_file_path().ok_or("missing output file")?;
+    let original = std::fs::read(&path)?;
+    std::fs::write(&path, "replaced")?;
+    store.render(&workspace.preview_input(uri.clone(), true)?)?;
+    let repeated = workspace.preview_input(uri.clone(), false)?;
+    let (_, active) = store.pdf.as_mut().ok_or("lost PDF session")?;
+    assert!(matches!(active.repeat(&repeated), Some(Cow::Borrowed(_))));
+    assert_eq!(store.render(&repeated)?.uri, published);
+    assert!(std::fs::read(&path)? == original);
+
+    workspace.update_document(uri.clone(), text.to_owned(), 2);
+    let next = workspace.preview_input(uri.clone(), false)?;
+    let (_, active) = store.pdf.as_mut().ok_or("lost PDF session")?;
+    assert!(active.repeat(&first).is_none());
+    assert!(active.repeat(&next).is_none());
+    workspace.update_document(uri.clone(), "Changed.".to_owned(), 3);
+    store.render(&workspace.preview_input(uri, false)?)?;
+    assert!(std::fs::read(&path)? != original);
+    Ok(())
+}
+
+#[cfg(all(test, feature = "preview-pdf"))]
+#[test]
 fn html_preview_preserves_the_published_pdf_handle() -> Result<(), Box<dyn std::error::Error>> {
     use std::io::Seek;
 
@@ -331,14 +411,20 @@ Preview"#,
         include_loader: IncludeLoader::Disabled,
     };
     let mut store = PreviewStore {
-        pdf: Some((input.source_uri.clone(), session)),
+        pdf: Some((
+            input.source_uri.clone(),
+            ActivePdf {
+                session,
+                revision: None,
+            },
+        )),
         ..PreviewStore::default()
     };
     store.render(&input)?;
     input.format = PreviewFormat::SemanticHtml;
     store.render(&input)?;
     let (_, active) = store.pdf.as_mut().ok_or("lost PDF session")?;
-    let repeat = active.render_generated(markup, &assets, &config)?;
+    let repeat = active.session.render_generated(markup, &assets, &config)?;
     assert!(repeat.pdf == first.pdf);
     assert_eq!(file.stream_position()?, file.metadata()?.len());
     Ok(())
