@@ -7,6 +7,8 @@ use std::{
     },
 };
 
+use crate::ImageBatch;
+
 /// A resolved image, ready to embed: the on-disk file its bytes live in plus the
 /// stable virtual path both the emitter (which references it) and the renderer
 /// (which serves the bytes) agree on.
@@ -77,6 +79,7 @@ impl ValidatedImages {
 #[derive(Debug, Default)]
 pub struct ImageMap {
     by_url: HashMap<String, Arc<Snapshot>>,
+    pub(super) prepare_shared_only: Option<ImageBatch>,
 }
 
 impl ImageMap {
@@ -106,17 +109,21 @@ impl ImageMap {
         Some(&snapshot.image)
     }
 
-    /// Static PNGs requested for layout and validated in this render or batch,
-    /// with their encoded and expanded sizes in bytes. Aliases can refer to
-    /// the same snapshot.
+    /// Static PNGs eligible for early decoding, with encoded and expanded
+    /// sizes in bytes. In a busy batch, a figure may become eligible when
+    /// another document requests it. Aliases can refer to the same snapshot.
     pub fn layout_pngs(&self) -> impl Iterator<Item = (&ResolvedImage, usize, usize)> {
         self.by_url.values().filter_map(|snapshot| {
             let png = snapshot.png.as_ref()?;
-            png.referenced.load(Ordering::Relaxed).then_some((
-                &snapshot.image,
-                png.encoded,
-                png.decoded,
-            ))
+            if !png.referenced.load(Ordering::Relaxed)
+                || self
+                    .prepare_shared_only
+                    .as_ref()
+                    .is_some_and(|batch| !batch.is_shared(&snapshot.digest))
+            {
+                return None;
+            }
+            Some((&snapshot.image, png.encoded, png.decoded))
         })
     }
 

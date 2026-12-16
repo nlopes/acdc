@@ -11,7 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `ResolveConfig::with_image_batch` lets documents in a batch share
   validation of identical image data. A changed or inaccessible file
-  still gets checked on every read.
+  still gets checked on every read. Use `ImageBatch::new(n)` to tell the
+  renderer how many documents can run at once. This can save CPU time
+  when the documents have different illustrations.
 
 - `ImageMap::for_layout` lets a converter request early decoding of PNGs
   used in the document. `layout_pngs` lists the candidates and their sizes.

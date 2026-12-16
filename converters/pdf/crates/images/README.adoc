@@ -38,7 +38,16 @@ sources and writes its own snapshots. Files with the same bytes can share
 a successful format and decode check, even when their paths differ.
 The batch tracks up to 1,024 digests. It keeps no image data, paths or
 errors. Further images still load when that table fills up.
-Drop the batch and its configurations to release those records.
+Drop the batch, its configurations and the resolved image maps to release
+those records.
+
+If you render several documents at once, use `ImageBatch::new(n)` with
+the number that can run concurrently. This is a hint for early decoding.
+When at least four documents can run together and a file has fewer than
+two distinct static PNGs per concurrent document, only figures requested
+more than once in the batch are candidates. This avoids decoding a picture
+twice if another document finishes and clears the cache before layout.
+All the pictures are still available during layout.
 
 == What it does
 

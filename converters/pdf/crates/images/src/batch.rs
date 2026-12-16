@@ -8,25 +8,65 @@ use crate::{Error, detect::Detected};
 // Limit the number of records across the entire batch to one document's
 // default source count. A full table never prevents loading an image.
 const MAX_RECORDS: usize = 1024;
-type Entry = Arc<Mutex<Option<Detected>>>;
+type Check = Arc<Mutex<Option<Detected>>>;
+
+#[derive(Debug, Default)]
+struct Record {
+    check: Check,
+    shared: bool,
+}
 
 /// Share successful image checks among documents in one batch.
 ///
 /// Create one value per batch. Clones refer to the same checks. Every source
-/// is still read under its own permissions and quotas. Only the full digest,
-/// format and PNG size are retained, never image bytes, paths or errors.
+/// is still read under its own permissions and quotas. Records contain
+/// digests, format, PNG size and a reuse flag, never bytes, paths or errors.
 #[derive(Clone, Debug, Default)]
 pub struct ImageBatch {
-    entries: Arc<Mutex<HashMap<[u8; 32], Entry>>>,
+    entries: Arc<Mutex<HashMap<[u8; 32], Record>>>,
+    concurrent_documents: usize,
 }
 
 impl ImageBatch {
-    fn slot(&self, digest: [u8; 32]) -> Option<Entry> {
-        let mut entries = self.entries.lock().unwrap_or_else(PoisonError::into_inner);
-        if entries.len() >= MAX_RECORDS {
-            return entries.get(&digest).cloned();
+    /// Share checks and tune early image decoding for the number of
+    /// documents that can render at once. This is a scheduling hint.
+    /// Zero, like [`Self::default`], leaves early decoding unchanged.
+    #[must_use]
+    pub fn new(concurrent_documents: usize) -> Self {
+        Self {
+            concurrent_documents,
+            ..Self::default()
         }
-        Some(Arc::clone(entries.entry(digest).or_default()))
+    }
+
+    // Completing a PDF can evict another document's early decodes before
+    // layout uses them. In batch measurements this outweighed the benefit
+    // of parallel decoding for short sets of distinct figures with four
+    // or more documents in flight. Allow early decoding when the file
+    // has at least two figures per concurrent document, or for pictures
+    // that several documents need.
+    pub(super) const fn defer_unique(&self, figures: usize) -> bool {
+        self.concurrent_documents >= 4 && figures / 2 < self.concurrent_documents
+    }
+
+    pub(super) fn is_shared(&self, digest: &[u8; 32]) -> bool {
+        self.entries
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(digest)
+            .is_some_and(|record| record.shared)
+    }
+
+    fn slot(&self, digest: [u8; 32]) -> Option<Check> {
+        let mut entries = self.entries.lock().unwrap_or_else(PoisonError::into_inner);
+        if entries.len() >= MAX_RECORDS && !entries.contains_key(&digest) {
+            return None;
+        }
+        let record = entries
+            .entry(digest)
+            .and_modify(|record| record.shared = true)
+            .or_default();
+        Some(Arc::clone(&record.check))
     }
 
     pub(super) fn check(
@@ -65,6 +105,15 @@ mod tests {
         extension: "png",
         png_bytes: Some(300_000),
     };
+
+    #[test]
+    fn only_defer_small_sets_when_several_documents_can_render_together() {
+        assert!(!ImageBatch::default().defer_unique(2));
+        assert!(!ImageBatch::new(3).defer_unique(2));
+        assert!(ImageBatch::new(4).defer_unique(7));
+        assert!(!ImageBatch::new(4).defer_unique(8));
+        assert!(ImageBatch::new(8).defer_unique(8));
+    }
 
     #[test]
     fn concurrent_documents_validate_the_same_bytes_only_once() {
