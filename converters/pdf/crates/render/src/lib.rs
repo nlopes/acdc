@@ -530,7 +530,15 @@ fn update_source(source: &mut Source, text: impl Into<String>, original_children
                         .is_some_and(|old| changes_markup(old, with))
             })
     };
-    if replaced > previous.len() / 3 || !keep_spans() {
+    // After a large deletion, most of the new document may still be
+    // unchanged. Keep those spans if the remaining text is small enough
+    // to lay out alongside the old pages. For a larger rewrite the two
+    // layouts would raise the peak, so leave room for a fresh compile.
+    let large_cut = !text.is_empty()
+        && text.len() <= previous.len() / 4
+        && changes.len() < MAX_TEXT_EDITS
+        && previous.len() - replaced >= text.len() - text.len() / 3;
+    if !large_cut && (replaced > previous.len() / 3 || !keep_spans()) {
         *source = Source::detached(text);
         *original_children = source.root().children().len();
         return;
@@ -539,6 +547,12 @@ fn update_source(source: &mut Source, text: impl Into<String>, original_children
     source.edit(last.0, last.1);
     for (range, replacement) in changes.into_iter().rev() {
         source.edit(range, replacement);
+    }
+    if large_cut {
+        // Source::edit retains the old string and line index capacities.
+        // Keep the updated tree and give it the smaller buffer instead.
+        debug_assert_eq!(source.text(), text);
+        *source = Source::with_root(source.id(), text, source.root().clone());
     }
 }
 
@@ -1178,6 +1192,71 @@ mod tests {
             assert_eq!(show_rule(&source), original);
             assert!(source.root().spanless_eq(Source::detached(text).root()));
         }
+    }
+
+    #[test]
+    fn deleting_most_of_a_preview_keeps_the_surviving_show_rule() {
+        let paragraph = "An unchanged paragraph for this preview.\n\n";
+        let document = |count, word| {
+            format!(
+                "{word}\n\n{}#show strong: set text(fill: red)\n\n{}*Last*",
+                paragraph.repeat(6),
+                paragraph.repeat(count)
+            )
+        };
+        let mut source = Source::detached(document(220, "First"));
+        let mut original_children = source.root().children().len();
+        let rule = show_rule(&source);
+        assert!(rule.is_some());
+        for text in [document(8, "é"), document(9, "Ω"), document(230, "Again")] {
+            update_source(&mut source, &text, &mut original_children);
+            assert_eq!(source.text(), text);
+            assert_eq!(show_rule(&source), rule);
+            let fresh = Source::detached(text);
+            assert!(source.root().spanless_eq(fresh.root()));
+            assert_eq!(source.lines().len_lines(), fresh.lines().len_lines());
+        }
+    }
+
+    #[test]
+    fn a_large_rewrite_still_resets_the_layout() {
+        let original = "A paragraph to remove.\n\n".repeat(160);
+        for text in [
+            "A paragraph to remove.\n\n".repeat(80),
+            "#strong[Unrelated content]\n\n".repeat(8),
+        ] {
+            let mut source = Source::detached(original.clone());
+            let mut original_children = source.root().children().len();
+            update_source(&mut source, &text, &mut original_children);
+            assert_eq!(source.text(), text);
+            assert_eq!(original_children, source.root().children().len());
+            assert!(source.root().spanless_eq(Source::detached(text).root()));
+        }
+    }
+
+    #[test]
+    fn previews_after_large_deletions_match_fresh_pdfs() -> Result<(), Box<dyn std::error::Error>> {
+        let assets = ImageMap::new();
+        let config = RenderConfig::default();
+        let mut session = PreviewSession::default();
+        let paragraph = "A paragraph that can span several lines of a page.\n\n";
+        for (count, heading) in [
+            (240, "Original"),
+            (8, "é"),
+            (8, "Ω"),
+            (245, "New"),
+            (7, "End"),
+        ] {
+            let text = format!(
+                "= {heading}\n\n{}= After\n\n*Last paragraph.*",
+                paragraph.repeat(count)
+            );
+            let fresh = render_pdf(&text, &assets, &config)?;
+            let refreshed = session.render_generated(text, &assets, &config)?;
+            assert_eq!(refreshed.warnings, fresh.warnings);
+            assert!(refreshed.pdf == fresh.pdf);
+        }
+        Ok(())
     }
 
     #[test]
