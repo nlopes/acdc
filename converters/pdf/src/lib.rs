@@ -2465,13 +2465,113 @@ mod tests {
 
         let typst = converter.convert_to_typst_source(parsed.document(), &mut diagnostics)?;
         let toc = typst
-            .find("#let _acdc_toc_entry")
-            .ok_or_else(|| IoError::other("automatic TOC helper was not emitted"))?;
+            .find("#_acdc_toc((")
+            .ok_or_else(|| IoError::other("automatic TOC was not emitted"))?;
         let arabic = typst
             .find("#set page(numbering: \"1\")")
             .ok_or_else(|| IoError::other("Arabic numbering was not emitted"))?;
 
         assert!(toc < arabic, "{typst}");
+        assert!(warnings.is_empty(), "{warnings:?}");
+        Ok(())
+    }
+
+    #[test]
+    fn multi_page_contents_keep_formatted_titles_and_number_the_body_after_the_last_entry()
+    -> Result<(), Box<dyn StdError>> {
+        let theme = page_numbering_theme("after-toc")?;
+        let mut input = String::from(
+            "= Handbook\n:title-page:\n:toc:\n:toc-title: Navigation\n\n[#intro]\n== Opening *chapter*\n\nIntroduction.\n\n",
+        );
+        for index in 1..=26 {
+            writeln!(input, "== Topic{index:02}\n\nDetails.\n")?;
+        }
+        input.push_str(
+            "== Review <<intro,notes>> and the rest of the steps for deploying and supporting a \
+             service in a new region with a second team when we also need to preserve the original \
+             setup until the changes have reached everyone\n\nConclusion.\n",
+        );
+        let parsed = parse(&input, &ParserOptions::default())?;
+        let converter = Converter::new(
+            Options::default(),
+            ParserOptions::builder().with_attributes(
+                acdc_parser::DocumentAttributes::from(parsed.document().attributes()).into_inputs(),
+            ),
+        )?
+        .with_pdf_options(PdfOptions {
+            theme: Some(theme.path().to_path_buf()),
+            ..PdfOptions::default()
+        });
+        let source = WarningSource::new("pdf");
+        let mut warnings = Vec::new();
+        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
+        let rendered = converter.render_document(parsed.document(), None, &mut diagnostics)?;
+        let pdf = PdfDocument::load_mem(&rendered.pdf)?;
+        // Typst can write one label per page or a range of consecutive labels.
+        let labels = page_label_ranges(&pdf)?;
+        assert_eq!(labels.first(), Some(&(0, "r".to_owned(), 1)));
+        assert_eq!(
+            labels.iter().find(|(_, style, _)| style == "D"),
+            Some(&(3, "D".to_owned(), 1))
+        );
+        let contents = pdf.extract_text(&[2, 3])?;
+        let contents = contents.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(contents.contains("Opening chapter"), "{contents}");
+        for index in 1..=26 {
+            assert_eq!(
+                contents.matches(&format!("Topic{index:02}")).count(),
+                1,
+                "{contents}"
+            );
+        }
+        assert!(contents.contains("Review notes"), "{contents}");
+        assert!(!contents.contains("Introduction."), "{contents}");
+        assert!(pdf.extract_text(&[4])?.contains("Introduction."));
+        assert!(warnings.is_empty(), "{warnings:?}");
+        Ok(())
+    }
+
+    #[test]
+    fn editing_titles_across_contents_groups_matches_a_fresh_preview()
+    -> Result<(), Box<dyn StdError>> {
+        let mut input = String::from("= Guide\n:toc:\n\n");
+        for index in 1..=67 {
+            writeln!(input, "== Topic{index:02}\n\nDetails.\n")?;
+        }
+        let edited = input
+            .replace("Topic32", "North")
+            .replace("Topic33", "South");
+        let original = parse(&input, &ParserOptions::default())?;
+        let revised = parse(&edited, &ParserOptions::default())?;
+        let converter = Converter::new(Options::default(), ParserOptions::builder())?;
+        let source = WarningSource::new("pdf");
+        let mut warnings = Vec::new();
+        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
+        let typst = converter.convert_to_typst_source(revised.document(), &mut diagnostics)?;
+        assert_eq!(typst.matches("..{(\n").count(), 3);
+
+        let mut session = PreviewSession::default();
+        let before =
+            converter.render_preview(original.document(), None, &mut diagnostics, &mut session)?;
+        let after =
+            converter.render_preview(revised.document(), None, &mut diagnostics, &mut session)?;
+        let fresh = converter.render_preview(
+            revised.document(),
+            None,
+            &mut diagnostics,
+            &mut PreviewSession::default(),
+        )?;
+        assert!(after != before);
+        assert!(after == fresh);
+        let pdf = PdfDocument::load_mem(&after)?;
+        let pages = pdf.get_pages().into_keys().collect::<Vec<_>>();
+        let text = pdf.extract_text(&pages)?;
+        let headings = text
+            .split_whitespace()
+            .filter(|word| word.starts_with("Topic") || matches!(*word, "North" | "South"))
+            .collect::<Vec<_>>();
+        let titles = edited.lines().filter_map(|line| line.strip_prefix("== "));
+        assert_eq!(headings, titles.clone().chain(titles).collect::<Vec<_>>());
         assert!(warnings.is_empty(), "{warnings:?}");
         Ok(())
     }
@@ -3234,7 +3334,9 @@ mod tests {
         let label = encode_label("hidden-section");
 
         assert!(
-            typst.contains(&format!("#_acdc_toc_entry(width, <{label}>, 0,")),
+            typst.contains(&format!(
+                r##"(label: <{label}>, depth: 0, body: [#"1. "#"Hidden "#strong[#"Section"]]),"##
+            )),
             "{typst}"
         );
         assert!(typst.contains(&format!("#link(<{label}>)[")), "{typst}");

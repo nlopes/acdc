@@ -744,9 +744,32 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         }
 
         self.writer.write_raw_markup(include_str!("toc.typ"));
-        self.writer.write_raw_markup("#_acdc_toc(width => [\n");
+        self.write_toc_rows(traversal, config.levels())?;
+        self.writer.write_raw_markup("#pagebreak()\n\n");
+        if page_opened {
+            self.writer.write_raw_markup("]\n\n");
+        }
+        if placement == "auto" && self.page_numbering.plan.starts_after_toc() {
+            self.page_numbering.start_arabic(&mut self.writer);
+        }
+        Ok(())
+    }
+
+    fn write_toc_rows(
+        &mut self,
+        traversal: &mut TraversalContext<'a>,
+        levels: u8,
+    ) -> Result<(), Error> {
+        // Typst reparses the enclosing code block when a title changes.
+        // Spread small blocks into one array to keep that work local even
+        // when the table of contents has thousands of entries. Keep the
+        // same first group when a deletion leaves only a few headings.
+        const ENTRIES_PER_GROUP: usize = 32;
+
+        self.writer.write_raw_markup("#_acdc_toc((\n");
 
         let document = self.document;
+        let mut written = 0usize;
         let numbers = number_prefixes(
             document.toc_entries(),
             &NumberingConfig::new(traversal, None, None),
@@ -754,7 +777,6 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         let has_parts = has_parts(document.toc_entries());
         let mut root = TocRoot::None;
         let mut hidden_article_abstract_level = None;
-        let mut visible_entries = 0;
         let mut wrapped = 0;
         // The TOC is written once. Consume its parallel catalogs so we do not
         // copy every label and section ID while rendering the titles.
@@ -779,7 +801,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
             {
                 continue;
             }
-            if entry.level() > config.levels() {
+            if entry.level() > levels {
                 continue;
             }
             let depth = match entry.level() {
@@ -800,21 +822,23 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
             if title.is_some_and(|title| self.long_toc_title(title)) {
                 wrapped += 1;
             }
+            if written.is_multiple_of(ENTRIES_PER_GROUP) {
+                if written > 0 {
+                    self.writer.write_raw_markup(")},\n");
+                }
+                self.writer.write_raw_markup("..{(\n");
+            }
             self.write_toc_entry(traversal, &label, depth, number.as_deref(), title)?;
-            visible_entries += 1;
+            written += 1;
         }
-        let _ = write!(self.writer, "], {visible_entries}");
+        if written > 0 {
+            self.writer.write_raw_markup(")},\n");
+        }
+        self.writer.write_raw_markup(")");
         if wrapped > 0 {
             let _ = write!(self.writer, ", wrapped: {wrapped}");
         }
         self.writer.write_raw_markup(")\n");
-        self.writer.write_raw_markup("#pagebreak()\n\n");
-        if page_opened {
-            self.writer.write_raw_markup("]\n\n");
-        }
-        if placement == "auto" && self.page_numbering.plan.starts_after_toc() {
-            self.page_numbering.start_arabic(&mut self.writer);
-        }
         Ok(())
     }
 
@@ -846,7 +870,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         number: Option<&str>,
         title: Option<ContentRef<'_>>,
     ) -> Result<(), Error> {
-        let _ = write!(self.writer, "#_acdc_toc_entry(width, <{label}>, {depth}, [");
+        let _ = write!(self.writer, "  (label: <{label}>, depth: {depth}, body: [");
         if let Some(number) = number {
             self.write_text_expr(number);
         }
@@ -868,9 +892,9 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
             })
         });
         self.writer.write_raw_markup(if simple {
-            "])\n"
+            "]),\n"
         } else {
-            "], simple: false)\n"
+            "], simple: false),\n"
         });
         Ok(())
     }
