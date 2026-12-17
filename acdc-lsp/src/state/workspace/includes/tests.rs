@@ -105,11 +105,23 @@ fn include_buffers_are_only_needed_for_possible_directives() -> TestResult {
     let workspace = Workspace::new();
     workspace.update_document(project.uri("child.adoc")?, "== Unsaved\n".into(), 1);
     let book = project.uri("book.adoc")?;
+    // On Windows an editor URI drops the verbatim prefix of the
+    // canonical project path. Both spellings refer to the same directory.
+    let canonical =
+        Uri::from_file_path(project.0.join("book.adoc")).ok_or("invalid canonical file URI")?;
+    let text = Arc::new("= Report\n\nHello.\n".into());
     let plain = workspace
-        .include_provider(&book, Arc::new("= Report\n\nHello.\n".into()))
+        .include_provider(&canonical, Arc::clone(&text))
         .ok_or("missing provider")?;
     assert!(plain.buffers.is_empty());
     assert_eq!(plain.directory, project.0);
+    if book != canonical {
+        let editor = workspace
+            .include_provider(&book, text)
+            .ok_or("missing editor provider")?;
+        assert!(editor.buffers.is_empty());
+        assert_eq!(editor.directory.canonicalize()?, project.0);
+    }
     let with_include = workspace
         .include_provider(
             &book,
