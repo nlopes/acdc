@@ -88,6 +88,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Refreshing an unchanged preview can reuse the previous PDF. Editing text
   no longer requires decoding unchanged images again for validation. Edits
   to included files and images still appear in the next preview.
+  The preview can also refresh faster after you delete most of a long
+  document.
 
 - PDFs with long tables of contents can finish with one fewer layout pass,
   reducing both conversion time and peak memory.
