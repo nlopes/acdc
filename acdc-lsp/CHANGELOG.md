@@ -34,9 +34,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - When many files are open, edits and previews are faster in documents
   without includes. PDF previews can reuse the editor's analysis of a
   revision without includes, parser warnings or date and time attributes
-  such as `{localtime}`. Sending the same text at a new version can
-  skip parsing it again. The next preview still picks up unsaved changes
-  to included files and optional includes that just appeared on disk.
+  such as `{localtime}`. If the editor sends the same text at a new
+  version, acdc can reuse both the analysis and the PDF. The next
+  preview still picks up unsaved changes to included files and optional
+  includes that just appeared on disk.
   Closing the document or previewing a different one releases the saved
   state. Preview files stay available until the server shuts down.
 

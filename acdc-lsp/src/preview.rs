@@ -115,22 +115,23 @@ fn code_action(uri: &Uri, command: &str, title: &str) -> CodeAction {
 #[derive(Default)]
 struct ActivePdf {
     session: PreviewSession,
-    revision: Option<std::sync::Weak<acdc_parser::ParseResult>>,
+    revision: Option<(std::sync::Weak<String>, acdc_parser::CompatibilityMode)>,
 }
 
 #[cfg(feature = "preview-pdf")]
 impl ActivePdf {
     fn same_revision(&self, input: &PreviewInput) -> bool {
-        self.revision
-            .as_ref()
-            .zip(input.pdf_parse.as_ref())
-            .is_some_and(|(previous, current)| previous.ptr_eq(current))
+        // The workspace keeps this allocation only when it can move the
+        // existing analysis to a new version of exactly the same text.
+        self.revision.as_ref().is_some_and(|(text, mode)| {
+            *mode == input.compatibility_mode && text.ptr_eq(&Arc::downgrade(&input.text))
+        })
     }
 
     fn can_repeat(&self, input: &PreviewInput) -> bool {
         // The workspace offers a snapshot only for a matching PDF configuration
-        // without includes, timestamps or parse diagnostics. An edit replaces
-        // the allocation. A queued request must not keep an old revision alive.
+        // without includes, timestamps or parse diagnostics. Check the live
+        // version separately. Queued requests still hold their old text.
         self.same_revision(input)
             && input
                 .pdf_parse
@@ -254,11 +255,11 @@ impl PreviewStore {
                         Some(pool) => on_layout_worker(pool, || render_pdf(input, active))?,
                         None => render_pdf(input, active)?,
                     };
-                    active.revision = if warnings.is_empty() {
-                        input.pdf_parse.clone()
-                    } else {
-                        None
-                    };
+                    active.revision = input
+                        .pdf_parse
+                        .as_ref()
+                        .filter(|parse| warnings.is_empty() && parse.strong_count() > 0)
+                        .map(|_| (Arc::downgrade(&input.text), input.compatibility_mode));
                     (snapshot(&bytes)?, warnings)
                 }
             }
@@ -437,13 +438,11 @@ fn repeated_pdf_needs_the_same_live_editor_revision() -> Result<(), Box<dyn std:
     use crate::{config::ServerOptions, state::Workspace};
 
     let workspace = Workspace::new();
-    workspace.initialize_analysis(
-        ServerOptions {
-            backend: AnalysisBackend::Pdf,
-            compatibility_mode: acdc_parser::CompatibilityMode::default(),
-        },
-        Vec::new(),
-    );
+    let settings = ServerOptions {
+        backend: AnalysisBackend::Pdf,
+        compatibility_mode: acdc_parser::CompatibilityMode::Asciidoctor,
+    };
+    workspace.initialize_analysis(settings, Vec::new());
     let uri: Uri = "untitled:repeat.adoc".parse()?;
     let text = "= Preview\n\nHello.\n";
     workspace.update_document(uri.clone(), text.to_owned(), 1);
@@ -464,10 +463,86 @@ fn repeated_pdf_needs_the_same_live_editor_revision() -> Result<(), Box<dyn std:
     let next = workspace.preview_input(uri.clone(), false)?;
     let (_, active) = store.pdf.as_mut().ok_or("lost PDF session")?;
     assert!(active.repeat(&first).is_none());
-    assert!(active.repeat(&next).is_none());
+    assert!(matches!(active.repeat(&next), Some(Cow::Borrowed(bytes)) if bytes == original));
+    assert_eq!(store.render(&next)?.uri, published);
+    assert!(std::fs::read(&path)? == original);
+
+    workspace.initialize_analysis(
+        ServerOptions {
+            backend: AnalysisBackend::Pdf,
+            compatibility_mode: acdc_parser::CompatibilityMode::Draft,
+        },
+        Vec::new(),
+    );
+    let changed_mode = workspace.preview_input(uri.clone(), false)?;
+    let (_, active) = store.pdf.as_mut().ok_or("lost PDF session")?;
+    assert!(Arc::ptr_eq(&next.text, &changed_mode.text));
+    assert!(!active.same_revision(&changed_mode));
+    assert!(active.repeat(&changed_mode).is_none());
+    workspace.initialize_analysis(settings, Vec::new());
     workspace.update_document(uri.clone(), "Changed.".to_owned(), 3);
-    store.render(&workspace.preview_input(uri, false)?)?;
+    let edited = workspace.preview_input(uri, false)?;
+    assert_eq!(next.compatibility_mode, edited.compatibility_mode);
+    assert!(active.repeat(&next).is_none());
+    assert!(active.repeat(&edited).is_none());
+    store.render(&edited)?;
     assert!(std::fs::read(&path)? != original);
+    Ok(())
+}
+
+#[cfg(all(test, feature = "preview-pdf"))]
+#[test]
+fn resending_identical_text_still_checks_images_on_disk() -> Result<(), Box<dyn std::error::Error>>
+{
+    use crate::{config::ServerOptions, state::Workspace};
+
+    let directory = tempfile::tempdir()?;
+    let root = directory.path().canonicalize()?;
+    let uri = file_path_to_uri(&root.join("article.adoc")).ok_or("invalid path")?;
+    let image = root.join("figure.svg");
+    let red = r#"<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12"><circle cx="6" cy="6" r="6" fill="red"/></svg>"#;
+    let tan = red.replace("red", "tan");
+    let workspace = Workspace::new();
+    workspace.initialize_analysis(
+        ServerOptions {
+            backend: AnalysisBackend::Pdf,
+            compatibility_mode: acdc_parser::CompatibilityMode::default(),
+        },
+        Vec::new(),
+    );
+    let input = |version| {
+        workspace.update_document(uri.clone(), "image::figure.svg[]\n".to_owned(), version);
+        workspace.preview_input(uri.clone(), false)
+    };
+    std::fs::write(&image, red)?;
+    let mut store = PreviewStore::default();
+    let first = store.render(&input(1)?)?;
+    let path = first.uri.to_file_path().ok_or("missing output file")?;
+    let original = std::fs::read(&path)?;
+    std::fs::write(&image, &tan)?;
+    let next = input(2)?;
+    let (_, active) = store.pdf.as_mut().ok_or("lost PDF session")?;
+    assert!(active.same_revision(&next));
+    assert!(active.repeat(&next).is_none());
+    let warnings = store.render(&next)?.warnings;
+    assert!(warnings.is_empty(), "{warnings:?}");
+    let changed = std::fs::read(&path)?;
+    assert!(changed != original);
+    assert!(changed == render_pdf(&next, &mut ActivePdf::default())?.0);
+
+    std::fs::remove_file(&image)?;
+    let missing = store.render(&input(3)?)?;
+    assert!(
+        missing
+            .warnings
+            .iter()
+            .any(|message| message.contains("figure.svg"))
+    );
+    assert!(std::fs::read(&path)? != changed);
+    std::fs::write(&image, red)?;
+    let warnings = store.render(&input(4)?)?.warnings;
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert!(std::fs::read(&path)? == original);
     Ok(())
 }
 
