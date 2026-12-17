@@ -86,67 +86,72 @@
     repeat[.]
   }
 }))
-#let _acdc_toc_entry(width, target, depth, body, simple: true) = link(target, {
-  let indent = depth * 1.25em
-  let number = counter(page).display(at: target)
-  // Measure at the width the grid gives an automatic column, after
-  // reserving the two half-em gutters. A narrow page can force both
-  // columns to shrink. Leave that case and rich titles to the grid.
-  let row = if simple {
-    let available = width - (indent + 1em).to-absolute()
-    let page = measure(number)
-    if available > 2 * page.width {
-      let title = measure(body, width: available)
-      let room = available - page.width
-      (title: title, page: page, room: room, space: room - title.width)
-    }
-  }
-  if row != none and row.title.height <= row.page.height and row.space > (1em).to-absolute() {
-    block(width: 100%, inset: (left: indent), breakable: false, {
-      // Match the grid's top alignment for shorter titles such as inline code.
-      let short = row.title.height < row.page.height
-      set box(baseline: top) if short
-      // Isolate bidirectional titles so the page number stays at the edge.
-      box(body)
-      h(0.5em)
-      _acdc_toc_leader(row.space)
-      h(0.5em)
-      if short { box(number) } else { number }
-    })
-  } else {
-    // Reuse both measurements on wrapped rows. The middle column can
-    // still fit a few dots when the title breaks at a word boundary.
-    let columns = if row == none { (auto, 1fr, auto) } else {
-      (calc.min(row.title.width, row.room), 1fr, row.page.width)
-    }
-    pad(left: indent, grid(
-      columns: columns,
-      column-gutter: 0.5em,
-      body, repeat[.], number,
-    ))
-  }
-})
-#let _acdc_toc(rows, count, wrapped: 0) = layout(region => {
+#let _acdc_toc(rows, wrapped: 0) = layout(region => {
   // On the first pass there are no destinations for page numbers yet.
   // Reserve one line per entry and a second line for long titles so the
   // following pages start close to their final positions. With the
   // default article theme the 24th row starts a second page.
   if query(here()).len() > 0 {
-    rows(region.width)
-  } else if count >= 24 {
-    block[0] * (count - wrapped)
+    let width = region.width
+    for entry in rows {
+      link(entry.label, {
+        let indent = entry.depth * 1.25em
+        let body = entry.body
+        let number = counter(page).display(at: entry.label)
+        // Measure at the width the grid gives an automatic column, after
+        // reserving the two half-em gutters. A narrow page can force both
+        // columns to shrink. Leave that case and rich titles to the grid.
+        let row = if entry.at("simple", default: true) {
+          let available = width - (indent + 1em).to-absolute()
+          let page = measure(number)
+          if available > 2 * page.width {
+            let title = measure(body, width: available)
+            let room = available - page.width
+            (title: title, page: page, room: room, space: room - title.width)
+          }
+        }
+        if row != none and row.title.height <= row.page.height and row.space > (1em).to-absolute() {
+          block(width: 100%, inset: (left: indent), breakable: false, {
+            // Match the grid's top alignment for shorter titles such as inline code.
+            let short = row.title.height < row.page.height
+            set box(baseline: top) if short
+            // Isolate bidirectional titles so the page number stays at the edge.
+            box(body)
+            h(0.5em)
+            _acdc_toc_leader(row.space)
+            h(0.5em)
+            if short { box(number) } else { number }
+          })
+        } else {
+          // Reuse both measurements on wrapped rows. The middle column can
+          // still fit a few dots when the title breaks at a word boundary.
+          let columns = if row == none { (auto, 1fr, auto) } else {
+            (calc.min(row.title.width, row.room), 1fr, row.page.width)
+          }
+          pad(left: indent, grid(
+            columns: columns,
+            column-gutter: 0.5em,
+            body, repeat[.], number,
+          ))
+        }
+      })
+    }
+  } else if rows.len() >= 24 {
+    block[0] * (rows.len() - wrapped)
     if wrapped > 0 { block[0 #linebreak() 0] * wrapped }
   }
 })
-#_acdc_toc(width => [
-#_acdc_toc_entry(width, <id-5f6275696c745f696e5f7061726167726170685f726f6c6573>, 0, [#"Built-in paragraph roles"])
-#_acdc_toc_entry(width, <id-5f6c6973745f6d61726b65725f7374796c6573>, 0, [#"List marker styles"])
-#_acdc_toc_entry(width, <id-5f61646d6f6e6974696f6e5f69636f6e5f6f76657272696465>, 0, [#"Admonition icon override"])
-#_acdc_toc_entry(width, <id-5f696d6167655f73697a696e675f616e645f66697474696e67>, 0, [#"Image sizing and fitting"])
-#_acdc_toc_entry(width, <id-5f736f757263655f686967686c69676874696e675f66616c6c6261636b>, 0, [#"Source highlighting fallback"])
-#_acdc_toc_entry(width, <id-5f627265616b61626c655f7461626c65>, 0, [#"Breakable table"])
-#_acdc_toc_entry(width, <id-5f706167655f6c61796f75745f6368616e676573>, 0, [#"Page layout changes"])
-], 7)
+#_acdc_toc((
+..{(
+  (label: <id-5f6275696c745f696e5f7061726167726170685f726f6c6573>, depth: 0, body: [#"Built-in paragraph roles"]),
+  (label: <id-5f6c6973745f6d61726b65725f7374796c6573>, depth: 0, body: [#"List marker styles"]),
+  (label: <id-5f61646d6f6e6974696f6e5f69636f6e5f6f76657272696465>, depth: 0, body: [#"Admonition icon override"]),
+  (label: <id-5f696d6167655f73697a696e675f616e645f66697474696e67>, depth: 0, body: [#"Image sizing and fitting"]),
+  (label: <id-5f736f757263655f686967686c69676874696e675f66616c6c6261636b>, depth: 0, body: [#"Source highlighting fallback"]),
+  (label: <id-5f627265616b61626c655f7461626c65>, depth: 0, body: [#"Breakable table"]),
+  (label: <id-5f706167655f6c61796f75745f6368616e676573>, depth: 0, body: [#"Page layout changes"]),
+)},
+))
 #pagebreak()
 
 ]

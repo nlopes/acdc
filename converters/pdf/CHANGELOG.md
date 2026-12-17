@@ -92,7 +92,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   document.
 
 - PDFs with long tables of contents can finish with one fewer layout pass,
-  reducing both conversion time and peak memory.
+  reducing both conversion time and peak memory. Long tables of contents
+  also take less memory to preview. The `--emit-typst` output now lists
+  the titles, levels and destinations together in document order.
 
 - PDF conversion uses less memory for the generated Typst source, including
   when saving a copy with `--emit-typst`.

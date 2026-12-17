@@ -35,75 +35,80 @@
     repeat[.]
   }
 }))
-#let _acdc_toc_entry(width, target, depth, body, simple: true) = link(target, {
-  let indent = depth * 1.25em
-  let number = counter(page).display(at: target)
-  // Measure at the width the grid gives an automatic column, after
-  // reserving the two half-em gutters. A narrow page can force both
-  // columns to shrink. Leave that case and rich titles to the grid.
-  let row = if simple {
-    let available = width - (indent + 1em).to-absolute()
-    let page = measure(number)
-    if available > 2 * page.width {
-      let title = measure(body, width: available)
-      let room = available - page.width
-      (title: title, page: page, room: room, space: room - title.width)
-    }
-  }
-  if row != none and row.title.height <= row.page.height and row.space > (1em).to-absolute() {
-    block(width: 100%, inset: (left: indent), breakable: false, {
-      // Match the grid's top alignment for shorter titles such as inline code.
-      let short = row.title.height < row.page.height
-      set box(baseline: top) if short
-      // Isolate bidirectional titles so the page number stays at the edge.
-      box(body)
-      h(0.5em)
-      _acdc_toc_leader(row.space)
-      h(0.5em)
-      if short { box(number) } else { number }
-    })
-  } else {
-    // Reuse both measurements on wrapped rows. The middle column can
-    // still fit a few dots when the title breaks at a word boundary.
-    let columns = if row == none { (auto, 1fr, auto) } else {
-      (calc.min(row.title.width, row.room), 1fr, row.page.width)
-    }
-    pad(left: indent, grid(
-      columns: columns,
-      column-gutter: 0.5em,
-      body, repeat[.], number,
-    ))
-  }
-})
-#let _acdc_toc(rows, count, wrapped: 0) = layout(region => {
+#let _acdc_toc(rows, wrapped: 0) = layout(region => {
   // On the first pass there are no destinations for page numbers yet.
   // Reserve one line per entry and a second line for long titles so the
   // following pages start close to their final positions. With the
   // default article theme the 24th row starts a second page.
   if query(here()).len() > 0 {
-    rows(region.width)
-  } else if count >= 24 {
-    block[0] * (count - wrapped)
+    let width = region.width
+    for entry in rows {
+      link(entry.label, {
+        let indent = entry.depth * 1.25em
+        let body = entry.body
+        let number = counter(page).display(at: entry.label)
+        // Measure at the width the grid gives an automatic column, after
+        // reserving the two half-em gutters. A narrow page can force both
+        // columns to shrink. Leave that case and rich titles to the grid.
+        let row = if entry.at("simple", default: true) {
+          let available = width - (indent + 1em).to-absolute()
+          let page = measure(number)
+          if available > 2 * page.width {
+            let title = measure(body, width: available)
+            let room = available - page.width
+            (title: title, page: page, room: room, space: room - title.width)
+          }
+        }
+        if row != none and row.title.height <= row.page.height and row.space > (1em).to-absolute() {
+          block(width: 100%, inset: (left: indent), breakable: false, {
+            // Match the grid's top alignment for shorter titles such as inline code.
+            let short = row.title.height < row.page.height
+            set box(baseline: top) if short
+            // Isolate bidirectional titles so the page number stays at the edge.
+            box(body)
+            h(0.5em)
+            _acdc_toc_leader(row.space)
+            h(0.5em)
+            if short { box(number) } else { number }
+          })
+        } else {
+          // Reuse both measurements on wrapped rows. The middle column can
+          // still fit a few dots when the title breaks at a word boundary.
+          let columns = if row == none { (auto, 1fr, auto) } else {
+            (calc.min(row.title.width, row.room), 1fr, row.page.width)
+          }
+          pad(left: indent, grid(
+            columns: columns,
+            column-gutter: 0.5em,
+            body, repeat[.], number,
+          ))
+        }
+      })
+    }
+  } else if rows.len() >= 24 {
+    block[0] * (rows.len() - wrapped)
     if wrapped > 0 { block[0 #linebreak() 0] * wrapped }
   }
 })
-#_acdc_toc(width => [
-#_acdc_toc_entry(width, <id-5f70726566616365>, 0, [#"Preface"])
-#_acdc_toc_entry(width, <id-5f707265666163655f746f706963>, 1, [#"Preface Topic"])
-#_acdc_toc_entry(width, <id-5f6162737472616374>, 0, [#"1. "#"Abstract"])
-#_acdc_toc_entry(width, <id-5f61627374726163745f746f706963>, 1, [#"1.1. "#"Abstract Topic"])
-#_acdc_toc_entry(width, <id-5f64656469636174696f6e>, 0, [#"Dedication"])
-#_acdc_toc_entry(width, <id-5f636f6c6f70686f6e>, 0, [#"Colophon"])
-#_acdc_toc_entry(width, <id-5f66697273745f63686170746572>, 0, [#"2. "#"First Chapter"])
-#_acdc_toc_entry(width, <id-5f66697273745f746f706963>, 1, [#"2.1. "#"First Topic"])
-#_acdc_toc_entry(width, <id-5f676c6f7373617279>, 0, [#"Glossary"])
-#_acdc_toc_entry(width, <id-5f6269626c696f677261706879>, 0, [#"Bibliography"])
-#_acdc_toc_entry(width, <id-5f617070656e6469785f6d6174657269616c>, 0, [#"Appendix A: "#"Appendix Material"])
-#_acdc_toc_entry(width, <id-5f617070656e6469785f746f706963>, 1, [#"A.1. "#"Appendix Topic"])
-#_acdc_toc_entry(width, <id-5f7365636f6e645f63686170746572>, 0, [#"3. "#"Second Chapter"])
-#_acdc_toc_entry(width, <id-5f7365636f6e645f746f706963>, 1, [#"3.1. "#"Second Topic"])
-#_acdc_toc_entry(width, <id-5f696e646578>, 0, [#"Index"])
-], 15)
+#_acdc_toc((
+..{(
+  (label: <id-5f70726566616365>, depth: 0, body: [#"Preface"]),
+  (label: <id-5f707265666163655f746f706963>, depth: 1, body: [#"Preface Topic"]),
+  (label: <id-5f6162737472616374>, depth: 0, body: [#"1. "#"Abstract"]),
+  (label: <id-5f61627374726163745f746f706963>, depth: 1, body: [#"1.1. "#"Abstract Topic"]),
+  (label: <id-5f64656469636174696f6e>, depth: 0, body: [#"Dedication"]),
+  (label: <id-5f636f6c6f70686f6e>, depth: 0, body: [#"Colophon"]),
+  (label: <id-5f66697273745f63686170746572>, depth: 0, body: [#"2. "#"First Chapter"]),
+  (label: <id-5f66697273745f746f706963>, depth: 1, body: [#"2.1. "#"First Topic"]),
+  (label: <id-5f676c6f7373617279>, depth: 0, body: [#"Glossary"]),
+  (label: <id-5f6269626c696f677261706879>, depth: 0, body: [#"Bibliography"]),
+  (label: <id-5f617070656e6469785f6d6174657269616c>, depth: 0, body: [#"Appendix A: "#"Appendix Material"]),
+  (label: <id-5f617070656e6469785f746f706963>, depth: 1, body: [#"A.1. "#"Appendix Topic"]),
+  (label: <id-5f7365636f6e645f63686170746572>, depth: 0, body: [#"3. "#"Second Chapter"]),
+  (label: <id-5f7365636f6e645f746f706963>, depth: 1, body: [#"3.1. "#"Second Topic"]),
+  (label: <id-5f696e646578>, depth: 0, body: [#"Index"]),
+)},
+))
 #pagebreak()
 
 #pagebreak(weak: true)
