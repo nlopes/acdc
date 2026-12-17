@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `PreviewSession::with_deferred_cleanup` lets a worker send a short
+  preview sooner after a large deletion. Call `finish_preview` after
+  sending the response to release the old pages before the next request.
+  The default session still does this during rendering.
+
 - `PreviewSession::copy_published_without_images` lets clients reopen
   a large PDF without keeping a second copy in memory. It returns a
   temporary file only if the previous output still matches.

@@ -12,9 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - PDF previews open faster after small edits and can use less memory
   when you replace words throughout a document or add and remove
   paragraphs in several places. The preview can also refresh faster
-  after you delete most of a long document. Editing a heading updates
-  both the body and the table of contents, including when you replace
-  a character such as `é` with `Ω`.
+  after you delete most of a long document. You can open the short
+  preview while the server frees the old pages. An immediate follow-up
+  request may wait for that work to finish.
+  Editing a heading updates both the body and the table of contents,
+  including when you replace a character such as `é` with `Ω`.
 
 - Reopening an unchanged PDF is faster, even if you open an HTML
   preview of the same document in between. The editor checks every

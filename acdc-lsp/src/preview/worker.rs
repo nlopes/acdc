@@ -84,6 +84,13 @@ impl Worker {
                                 .map_err(|_| Error::internal_error())
                                 .and_then(|rendered| rendered.map_err(request_failed));
                             let _ = reply.send(result);
+                            // The client can open the PDF while this worker
+                            // releases old layout. Close and shutdown still
+                            // wait for cleanup through the same queue.
+                            #[cfg(feature = "preview-pdf")]
+                            if let Some((_, active)) = &mut store.pdf {
+                                active.session.finish_preview();
+                            }
                         }
                         #[cfg(feature = "preview-pdf")]
                         Request::Close(uri) => store.close(&uri),

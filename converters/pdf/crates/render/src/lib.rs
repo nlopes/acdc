@@ -107,7 +107,7 @@ pub fn render_pdf_owned(
     assets: &ImageMap,
     config: &RenderConfig,
 ) -> Result<RenderedPdf, Error> {
-    render_source(Source::detached(markup), assets, config, None, 0)
+    render_source(Source::detached(markup), assets, config, None, Some(0))
 }
 
 /// Render acdc markup with an optional transition from Roman to Arabic
@@ -126,7 +126,13 @@ pub fn render_generated_pdf(
     session: Option<&mut PreviewSession>,
 ) -> Result<RenderedPdf, Error> {
     let Some(session) = session else {
-        return render_source(Source::detached(markup), assets, config, arabic_start, 0);
+        return render_source(
+            Source::detached(markup),
+            assets,
+            config,
+            arabic_start,
+            Some(0),
+        );
     };
     if !config.font_dirs.is_empty() {
         return session.compile(markup, assets, config, arabic_start);
@@ -178,7 +184,7 @@ fn render_source(
     assets: &ImageMap,
     config: &RenderConfig,
     arabic_start: Option<NonZeroUsize>,
-    cache_age: usize,
+    cache_age: Option<usize>,
 ) -> Result<RenderedPdf, Error> {
     let (pdf, warnings) = engine::render(source, assets, config, arabic_start, cache_age)?;
     Ok(RenderedPdf { pdf, warnings })
@@ -195,6 +201,15 @@ pub struct PreviewSession {
     // Size of the root at the last full parse, before any incremental edits.
     original_children: usize,
     output: Option<PreviewOutput>,
+    cleanup: Cleanup,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Cleanup {
+    #[default]
+    Immediate,
+    AfterPublication,
+    Pending,
 }
 
 struct PreviewOutput {
@@ -283,6 +298,30 @@ impl PreviewSession {
     // Compilation state can be much larger than its source. Account for
     // expanded includes here, even when the editor buffer itself is small.
     const MAX_SOURCE_BYTES: usize = 2 * 1024 * 1024;
+
+    /// Create a session for a worker that can release unused layout after
+    /// publishing the PDF. Call [`Self::finish_preview`] after sending each
+    /// response, before taking the next request.
+    ///
+    /// The default session does this work during the render.
+    #[must_use]
+    pub fn with_deferred_cleanup() -> Self {
+        Self {
+            source: None,
+            original_children: 0,
+            output: None,
+            cleanup: Cleanup::AfterPublication,
+        }
+    }
+
+    /// Release any obsolete layout after publishing the latest preview.
+    /// Calling this more than once for the same render has no effect.
+    pub fn finish_preview(&mut self) {
+        if self.cleanup == Cleanup::Pending {
+            self.cleanup = Cleanup::AfterPublication;
+            engine::evict(1);
+        }
+    }
 
     /// Repeat a warning-free generated preview without rebuilding its markup.
     ///
@@ -413,7 +452,13 @@ impl PreviewSession {
         self.output = None;
         if markup.len() > Self::MAX_SOURCE_BYTES {
             self.clear();
-            let result = render_source(Source::detached(markup), assets, config, arabic_start, 0);
+            let result = render_source(
+                Source::detached(markup),
+                assets,
+                config,
+                arabic_start,
+                Some(0),
+            );
             // Layout releases its cache before export to keep the peak low.
             // Export can then cache compressed images. This preview keeps
             // no source, so closing it would skip the usual cache cleanup.
@@ -423,17 +468,28 @@ impl PreviewSession {
             return result;
         }
 
+        // Also bound the lifetime of obsolete layout if a client skipped
+        // finish_preview after a failed publication.
+        self.finish_preview();
         let source = if let Some(source) = &mut self.source {
+            let previous_len = source.text().len();
             let previous_root = source.root().span();
             update_source(source, markup, &mut self.original_children);
-            // A new root span means Typst renumbered the tree. Drop the
-            // old layout before building its replacement. The cache also
-            // holds decoded images, which can still be useful after a rewrite.
-            if source.root().span() != previous_root
-                && assets.images().next().is_none()
-                && config.font_dirs.is_empty()
-            {
-                engine::evict(0);
+            // The cache holds decoded images, which can still be useful
+            // after a rewrite.
+            if config.font_dirs.is_empty() && assets.images().next().is_none() {
+                if source.root().span() != previous_root {
+                    // Typst renumbered the tree. Release the old layout before
+                    // building its replacement, even for a short new document.
+                    engine::evict(0);
+                } else if self.cleanup == Cleanup::AfterPublication
+                    && previous_len >= 256 * 1024
+                    && source.text().len() <= (previous_len / 4).min(128 * 1024)
+                {
+                    // After a large cut, releasing the deleted pages can take
+                    // longer than exporting the few pages that remain.
+                    self.cleanup = Cleanup::Pending;
+                }
             }
             source.clone()
         } else {
@@ -443,7 +499,8 @@ impl PreviewSession {
         };
         // Keep only entries used by this compilation. The source and image
         // resolver never enter the shared engine.
-        let result = render_source(source, assets, config, arabic_start, 1);
+        let cache_age = (self.cleanup != Cleanup::Pending).then_some(1);
+        let result = render_source(source, assets, config, arabic_start, cache_age);
         if result.is_err() {
             self.clear();
         }
@@ -451,6 +508,9 @@ impl PreviewSession {
     }
 
     fn clear(&mut self) {
+        if self.cleanup == Cleanup::Pending {
+            self.cleanup = Cleanup::AfterPublication;
+        }
         if self.source.take().is_some() {
             engine::evict(0);
         }
@@ -1256,6 +1316,77 @@ mod tests {
             assert_eq!(refreshed.warnings, fresh.warnings);
             assert!(refreshed.pdf == fresh.pdf);
         }
+        Ok(())
+    }
+
+    #[test]
+    fn only_a_preview_worker_can_defer_cleanup_after_a_large_cut()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let config = RenderConfig::default();
+        let assets = ImageMap::new();
+        let text = "= Preview\n\nA small document.";
+        let full = format!("{text}\n//{}", "x".repeat(256 * 1024));
+        let fresh = render_pdf(text, &assets, &config)?;
+        for (mut session, expected) in [
+            (PreviewSession::default(), Cleanup::Immediate),
+            (PreviewSession::with_deferred_cleanup(), Cleanup::Pending),
+        ] {
+            session.render_generated(full.clone(), &assets, &config)?;
+            let small = session.render_generated(text.into(), &assets, &config)?;
+            assert_eq!(session.cleanup, expected);
+            assert!(small.pdf == fresh.pdf);
+            assert_eq!(small.warnings, fresh.warnings);
+            session.finish_preview();
+            session.finish_preview();
+            assert_ne!(session.cleanup, Cleanup::Pending);
+            assert!(
+                session
+                    .repeat_without_images()
+                    .is_some_and(|bytes| bytes.as_ref() == fresh.pdf)
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_preview_worker_releases_unused_layout_on_the_next_render_or_error()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let assets = ImageMap::new();
+        let config = RenderConfig::default();
+        let mut session = PreviewSession::with_deferred_cleanup();
+        let text = "A paragraph to keep after the edit.";
+        let full = format!("{text}\n//{}", "x".repeat(512 * 1024));
+        session.render(full.clone(), &assets, &config)?;
+        let replacement = format!("{text}\n//{}", "x".repeat(192 * 1024));
+        session.render(replacement, &assets, &config)?;
+        assert_eq!(session.cleanup, Cleanup::AfterPublication);
+        session.render(full.clone(), &assets, &config)?;
+        session.render(text.into(), &assets, &config)?;
+        assert_eq!(session.cleanup, Cleanup::Pending);
+        session.render("Edited".into(), &assets, &config)?;
+        assert_eq!(session.cleanup, Cleanup::AfterPublication);
+        session.render(full, &assets, &config)?;
+        let broken = format!("{text}\n#let");
+        assert!(session.render(broken, &assets, &config).is_err());
+        assert_eq!(session.cleanup, Cleanup::AfterPublication);
+        assert!(session.source.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn a_short_rewrite_releases_the_old_layout_before_export()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let config = RenderConfig::default();
+        let assets = ImageMap::new();
+        let mut session = PreviewSession::with_deferred_cleanup();
+        let full = format!("= Article\n\n//{}", "x".repeat(256 * 1024));
+        session.render(full, &assets, &config)?;
+        session.render(
+            "#table(columns: 2, [First], [Second])".into(),
+            &assets,
+            &config,
+        )?;
+        assert_eq!(session.cleanup, Cleanup::AfterPublication);
         Ok(())
     }
 
