@@ -533,6 +533,7 @@ const MAX_TEXT_EDITS: usize = 48;
 const MAX_FOLLOW_UP_EDITS: usize = 192;
 const MAX_SOURCE_EDITS: usize = 768;
 const MIN_SHARED_BYTES: usize = 64;
+const MIN_ANCHOR_BYTES: usize = 16;
 
 // An edit to a heading also updates the table of contents. Replacing the
 // whole interval invalidates the unchanged layout rules between them.
@@ -553,8 +554,7 @@ fn update_source(source: &mut Source, text: impl Into<String>, original_children
         && changes.len() < MAX_TEXT_EDITS
         && replacement.len() >= MIN_SHARED_BYTES
         && let Some(old) = previous.get(range.clone())
-        && let Some(skip) =
-            old.find(&replacement[..replacement.floor_char_boundary(MIN_SHARED_BYTES)])
+        && let Some(skip) = old.find(deletion_anchor(replacement))
     {
         let resume = range.start + skip;
         changes.push((range.start..resume, ""));
@@ -633,6 +633,17 @@ fn update_source(source: &mut Source, text: impl Into<String>, original_children
     }
 }
 
+// A short line can be all that remains between two deleted style rules.
+// Stop at its newline so the next deletion can match independently.
+fn deletion_anchor(text: &str) -> &str {
+    let prefix = &text[..text.floor_char_boundary(MIN_SHARED_BYTES)];
+    prefix
+        .split_inclusive('\n')
+        .next()
+        .filter(|line| line.len() >= MIN_ANCHOR_BYTES)
+        .unwrap_or(prefix)
+}
+
 // Ignore unchanged delimiters around several replacements grouped into one edit.
 fn changes_markup(before: &str, after: &str) -> bool {
     let marker = |&b: &u8| {
@@ -691,7 +702,7 @@ fn edit_boundary(old: &str, new: &str) -> Option<(usize, usize)> {
 // Look past a short insertion or deletion. Anchor on a substantial line
 // so blank lines and short snippets of markup don't throw off the scan.
 fn skip_to(anchor: &str, lines: &mut std::str::SplitInclusive<'_, char>) -> Option<usize> {
-    if anchor.len() < 16 {
+    if anchor.len() < MIN_ANCHOR_BYTES {
         return None;
     }
     let mut scan = lines.clone();
@@ -1275,14 +1286,22 @@ mod tests {
     fn removing_setup_before_a_shorter_contents_page_keeps_the_surviving_rule() {
         // The last table and listing disappear along with most of the chapters.
         // A 64-byte prefix of the remaining title ends inside a character.
-        let title = "文".repeat(26);
+        check_removed_styles(&"文".repeat(26));
+    }
+
+    #[test]
+    fn a_short_line_between_removed_styles_keeps_the_contents_layout() {
+        check_removed_styles("#set text(size: 12pt, lang: \"en\")");
+    }
+
+    fn check_removed_styles(kept_line: &str) {
         let table = "#set table(inset: 6pt)\n";
         let listing = "#set raw(lang: \"rust\")\n";
         let padding = "A paragraph on the contents page.\n\n".repeat(6);
         let chapter = "Another chapter.\n\n";
         let document = |tables: &str, listings: &str, count: usize, last: &str| {
             format!(
-                "= Guide\n\n{tables}{title}\n\n{listings}{padding}#show strong: set text(fill: red)\n\n\
+                "= Guide\n\n{tables}{kept_line}\n\n{listings}{padding}#show strong: set text(fill: red)\n\n\
                  {padding}*First chapter*\n\n{}#pagebreak()\n\nFirst page.\n\n{}{last}",
                 chapter.repeat(count),
                 chapter.repeat(count)
