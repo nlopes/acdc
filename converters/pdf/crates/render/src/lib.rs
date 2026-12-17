@@ -532,6 +532,7 @@ const MAX_TEXT_EDITS: usize = 48;
 // from keeping spans. For very dispersed edits the line index dominates.
 const MAX_FOLLOW_UP_EDITS: usize = 192;
 const MAX_SOURCE_EDITS: usize = 768;
+const MIN_SHARED_BYTES: usize = 64;
 
 // An edit to a heading also updates the table of contents. Replacing the
 // whole interval invalidates the unchanged layout rules between them.
@@ -544,6 +545,23 @@ fn update_source(source: &mut Source, text: impl Into<String>, original_children
     }
     let mut changes = Vec::new();
     let mut touched = 0;
+    let shorter = !text.is_empty() && text.len() <= previous.len() / 4;
+    // Dropping the last table or listing also removes its setup near the
+    // start. Find the surviving text before splitting at a page break, or
+    // the whole contents page can look like part of the deletion.
+    while shorter
+        && changes.len() < MAX_TEXT_EDITS
+        && replacement.len() >= MIN_SHARED_BYTES
+        && let Some(old) = previous.get(range.clone())
+        && let Some(skip) =
+            old.find(&replacement[..replacement.floor_char_boundary(MIN_SHARED_BYTES)])
+    {
+        let resume = range.start + skip;
+        changes.push((range.start..resume, ""));
+        touched += skip;
+        (range, replacement) = changed_text(&old[skip..], replacement, resume);
+    }
+
     let mut look_for_pages = true;
     // A small group of changes at the start of a long document can
     // cost more to split than it saves in reused layout.
@@ -594,8 +612,7 @@ fn update_source(source: &mut Source, text: impl Into<String>, original_children
     // unchanged. Keep those spans if the remaining text is small enough
     // to lay out alongside the old pages. For a larger rewrite the two
     // layouts would raise the peak, so leave room for a fresh compile.
-    let large_cut = !text.is_empty()
-        && text.len() <= previous.len() / 4
+    let large_cut = shorter
         && changes.len() < MAX_TEXT_EDITS
         && previous.len() - replaced >= text.len() - text.len() / 3;
     if !large_cut && (replaced > previous.len() / 3 || !keep_spans()) {
@@ -638,7 +655,7 @@ fn page_boundary(old: &str, new: &str) -> Option<(usize, usize)> {
 fn edit_boundary(old: &str, new: &str) -> Option<(usize, usize)> {
     // Skip adjacent changes until the two versions share enough complete
     // lines to make another incremental reparse worthwhile.
-    let minimum = (old.len().min(new.len()) / MAX_SOURCE_EDITS).max(64);
+    let minimum = (old.len().min(new.len()) / MAX_SOURCE_EDITS).max(MIN_SHARED_BYTES);
     let (mut before, mut after, mut same) = (0, 0, 0);
     let mut left = old.split_inclusive('\n');
     let mut right = new.split_inclusive('\n');
@@ -1252,6 +1269,34 @@ mod tests {
             assert_eq!(show_rule(&source), original);
             assert!(source.root().spanless_eq(Source::detached(text).root()));
         }
+    }
+
+    #[test]
+    fn removing_setup_before_a_shorter_contents_page_keeps_the_surviving_rule() {
+        // The last table and listing disappear along with most of the chapters.
+        // A 64-byte prefix of the remaining title ends inside a character.
+        let title = "文".repeat(26);
+        let table = "#set table(inset: 6pt)\n";
+        let listing = "#set raw(lang: \"rust\")\n";
+        let padding = "A paragraph on the contents page.\n\n".repeat(6);
+        let chapter = "Another chapter.\n\n";
+        let document = |tables: &str, listings: &str, count: usize, last: &str| {
+            format!(
+                "= Guide\n\n{tables}{title}\n\n{listings}{padding}#show strong: set text(fill: red)\n\n\
+                 {padding}*First chapter*\n\n{}#pagebreak()\n\nFirst page.\n\n{}{last}",
+                chapter.repeat(count),
+                chapter.repeat(count)
+            )
+        };
+        let mut source = Source::detached(document(table, listing, 400, "Before"));
+        let mut original_children = source.root().children().len();
+        let rule = show_rule(&source);
+        assert!(rule.is_some());
+        let text = document("", "", 0, "After");
+        update_source(&mut source, &text, &mut original_children);
+        assert_eq!(source.text(), text);
+        assert_eq!(show_rule(&source), rule);
+        assert!(source.root().spanless_eq(Source::detached(text).root()));
     }
 
     #[test]

@@ -46,7 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   document. Replacing `é` with `Ω` produces the same PDF as a fresh render.
   Rewriting large sections of a text-only document with bundled fonts
   can use less memory. The preview can refresh faster after you
-  delete most of a document.
+  delete most of a document, including its last table or code listing.
 
 - `PreviewSession::repeat_without_images` lets clients reopen the same
   warning-free PDF when they know all inputs are unchanged. A missing
