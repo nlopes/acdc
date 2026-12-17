@@ -230,8 +230,15 @@ impl PreviewStore {
             }
             #[cfg(feature = "preview-pdf")]
             PreviewFormat::Pdf => {
-                let (_, active) =
-                    session.get_or_insert_with(|| (input.source_uri.clone(), ActivePdf::default()));
+                let (_, active) = session.get_or_insert_with(|| {
+                    (
+                        input.source_uri.clone(),
+                        ActivePdf {
+                            session: PreviewSession::with_deferred_cleanup(),
+                            revision: None,
+                        },
+                    )
+                });
                 if active.can_repeat(input)
                     && let Some(file) = active
                         .session

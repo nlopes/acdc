@@ -27,7 +27,7 @@ pub(crate) fn render(
     assets: &ImageMap,
     config: &RenderConfig,
     arabic_start: Option<NonZeroUsize>,
-    cache_age: usize,
+    cache_age: Option<usize>,
 ) -> Result<(Vec<u8>, Vec<String>), Error> {
     let result = resolver::compile(source, assets, &config.font_dirs)?;
     let mut warnings = collect_warnings(&result.warnings);
@@ -38,13 +38,14 @@ pub(crate) fn render(
     // its pictures. Clearing the shared cache here would make it decode
     // them again during layout. Large documents need the space for export.
     let defer = assets.finish_layout()
-        && cache_age == 0
+        && cache_age == Some(0)
         && result
             .output
             .as_ref()
             .is_ok_and(|doc| doc.pages().len() <= 8);
-    if !defer {
-        evict(cache_age);
+    // A worker can defer this step until the caller has the finished PDF.
+    if !defer && let Some(max_age) = cache_age {
+        evict(max_age);
     }
     let document = result
         .output
