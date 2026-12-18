@@ -3669,3 +3669,27 @@ fn native_terminal_selection_is_unavailable_without_build_capability() -> Result
     assert!(output_text(&output.stderr).contains("extension `terminal` is not available"));
     Ok(())
 }
+
+#[cfg(feature = "html")]
+#[test]
+fn caller_user_home_overrides_the_safe_mode_default() -> Result<(), Box<dyn Error>> {
+    for assignment in ["user-home=HOME", "user-home=HOME@"] {
+        let output = run_acdc(
+            &[
+                "convert",
+                "--embedded",
+                "--stdin",
+                "-o",
+                "-",
+                "-S",
+                "server",
+                "-a",
+                assignment,
+            ],
+            Some("= Title\n:user-home: document\n\nHome {user-home}\n"),
+        )?;
+        assert!(output.status.success(), "{}", output_text(&output.stderr));
+        assert!(output_text(&output.stdout).contains("Home HOME"));
+    }
+    Ok(())
+}

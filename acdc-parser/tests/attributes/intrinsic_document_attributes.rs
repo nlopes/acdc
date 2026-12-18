@@ -405,3 +405,26 @@ fn intrinsic_values_do_not_change_json_shape() -> TestResult {
     );
     Ok(())
 }
+
+#[test]
+fn caller_user_home_wins_in_every_safe_mode() -> TestResult {
+    for mode in [
+        SafeMode::Unsafe,
+        SafeMode::Safe,
+        SafeMode::Server,
+        SafeMode::Secure,
+    ] {
+        for builder in [
+            Options::builder().with_attribute("user-home", "HOME"),
+            Options::builder().with_defaults([("user-home", "HOME")]),
+        ] {
+            let options = builder.with_safe_mode(mode).build()?;
+            let parsed = parse("= Title\n:user-home: document\n\n{user-home}", &options)?;
+            assert_eq!(
+                text(parsed.document().attributes(), "user-home"),
+                Some("HOME")
+            );
+        }
+    }
+    Ok(())
+}
