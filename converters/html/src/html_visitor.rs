@@ -332,7 +332,7 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
             DocInfo::resolve(
                 converter.document_attributes(),
                 converter.options.safe_mode(),
-                render_options.source_dir.as_deref(),
+                converter.resource_base(render_options.source_dir.as_deref()),
                 render_options.docname.as_deref(),
                 &mut diagnostics,
             )
@@ -592,7 +592,7 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
             let custom_css = resolve_custom_css(
                 attributes,
                 self.converter
-                    .stylesheet_base(self.render_options.source_dir.as_deref()),
+                    .resource_base(self.render_options.source_dir.as_deref()),
                 self.converter.options.safe_mode(),
                 &mut self.diagnostics,
             );

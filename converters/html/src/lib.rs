@@ -872,7 +872,7 @@ impl Converter<'_> {
         })
     }
 
-    fn stylesheet_base<'b>(&'b self, source_dir: Option<&'b Path>) -> &'b Path {
+    fn resource_base<'b>(&'b self, source_dir: Option<&'b Path>) -> &'b Path {
         if self.options.safe_mode() == SafeMode::Unsafe {
             source_dir
         } else {
@@ -938,7 +938,7 @@ impl Converter<'_> {
             let base = if mode == SafeMode::Unsafe {
                 Path::new("")
             } else {
-                self.stylesheet_base(source_dir)
+                self.resource_base(source_dir)
             };
             let Some(source) = stylesheet::resolve(mode, base, target, diagnostics) else {
                 return;

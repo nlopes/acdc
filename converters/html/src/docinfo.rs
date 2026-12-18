@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use acdc_converters_core::Diagnostics;
 use acdc_parser::{DocumentAttributes, SafeMode, ast::DocumentAttributesRef};
@@ -30,7 +30,7 @@ impl DocInfo {
     pub(super) fn resolve(
         attributes: &DocumentAttributes,
         safe_mode: SafeMode,
-        source_dir: Option<&Path>,
+        base: &Path,
         docname: Option<&str>,
         diagnostics: &mut Diagnostics<'_>,
     ) -> Self {
@@ -55,36 +55,64 @@ impl DocInfo {
             return Self::empty();
         }
 
-        // Resolve docinfodir
-        let docinfo_dir = resolve_docinfo_dir(attributes, source_dir);
-
-        // Determine substitutions to apply
+        let dir = attributes
+            .get("docinfodir")
+            .and_then(|v| v.text())
+            .unwrap_or(".");
+        let dir = Path::new(dir);
+        let base = if base.as_os_str().is_empty() {
+            Path::new(".")
+        } else {
+            base
+        };
+        let root = if safe_mode == SafeMode::Unsafe {
+            None
+        } else {
+            match cap_std::fs::Dir::open_ambient_dir(base, cap_std::ambient_authority()) {
+                Ok(root) => Some(root),
+                Err(error) => {
+                    diagnostics.warn(format!("cannot open docinfo base directory: {error}"));
+                    return Self::empty();
+                }
+            }
+        };
+        // Keep the entire lookup, including symlinks and the final filename,
+        // relative to the open base directory.
+        let relative = if dir.is_absolute() && root.is_some() {
+            let Some(relative) = std::path::absolute(base)
+                .ok()
+                .and_then(|base| dir.strip_prefix(base).ok())
+            else {
+                diagnostics.warn("docinfodir is outside the base directory");
+                return Self::empty();
+            };
+            relative
+        } else {
+            dir
+        };
         let passes = attribute_passes(attributes, diagnostics);
-
-        let head = load_position_content(
-            &positions,
-            Position::Head,
-            &docinfo_dir,
-            docname,
-            passes,
-            attributes,
-        );
-        let header = load_position_content(
-            &positions,
-            Position::Header,
-            &docinfo_dir,
-            docname,
-            passes,
-            attributes,
-        );
-        let footer = load_position_content(
-            &positions,
-            Position::Footer,
-            &docinfo_dir,
-            docname,
-            passes,
-            attributes,
-        );
+        let mut read = |filename: &str| {
+            let path = relative.join(filename);
+            let result = match &root {
+                Some(root) => root.read_to_string(&path),
+                None => std::fs::read_to_string(base.join(&path)),
+            };
+            if let Err(error) = &result
+                && error.kind() == std::io::ErrorKind::PermissionDenied
+            {
+                diagnostics.warn_once_with_advice(
+                    format!("access denied to docinfo in {}", dir.display()),
+                    "Keep docinfodir and its files inside the base directory.",
+                );
+            }
+            result
+        };
+        let mut load = |position| {
+            load_position_content(&positions, position, &mut read, docname, passes, attributes)
+        };
+        let head = load(Position::Head);
+        let header = load(Position::Header);
+        let footer = load(Position::Footer);
 
         Self {
             head,
@@ -192,26 +220,6 @@ fn parse_docinfo_value(value: &str, diagnostics: &mut Diagnostics<'_>) -> Vec<En
         .collect()
 }
 
-/// Resolve the directory where docinfo files are located.
-///
-/// Uses `:docinfodir:` if set (absolute or resolved relative to source dir),
-/// otherwise defaults to the source document directory.
-fn resolve_docinfo_dir(attributes: &DocumentAttributes, source_dir: Option<&Path>) -> PathBuf {
-    let base = source_dir.unwrap_or_else(|| Path::new("."));
-
-    if let Some(dir) = attributes.get("docinfodir").and_then(|value| value.text())
-        && !dir.is_empty()
-    {
-        let dir_path = Path::new(dir);
-        if dir_path.is_absolute() {
-            return dir_path.to_path_buf();
-        }
-        return base.join(dir_path);
-    }
-
-    base.to_path_buf()
-}
-
 /// Count each requested attribute pass, including repeated entries.
 fn attribute_passes(attributes: &DocumentAttributes, diagnostics: &mut Diagnostics<'_>) -> usize {
     if let Some(subs_str) = attributes.get("docinfosubs").and_then(|value| value.text()) {
@@ -259,7 +267,7 @@ fn docinfo_filename(scope: Scope, position: Position, docname: Option<&str>) -> 
 fn load_position_content(
     positions: &[EnabledPosition],
     target: Position,
-    docinfo_dir: &Path,
+    read: &mut impl FnMut(&str) -> std::io::Result<String>,
     docname: Option<&str>,
     passes: usize,
     attributes: &DocumentAttributes,
@@ -279,8 +287,7 @@ fn load_position_content(
             continue;
         };
 
-        let path = docinfo_dir.join(&filename);
-        match std::fs::read_to_string(&path) {
+        match read(&filename) {
             Ok(content) => {
                 let attributes = DocumentAttributesRef::from(attributes);
                 let mut processed = content;
@@ -297,7 +304,7 @@ fn load_position_content(
             }
             Err(e) => {
                 tracing::debug!(
-                    path = %path.display(),
+                    %filename,
                     error = %e,
                     "docinfo file not found or unreadable"
                 );
@@ -322,6 +329,76 @@ mod tests {
         warnings: &'a mut Vec<acdc_converters_core::Warning>,
     ) -> Diagnostics<'a> {
         Diagnostics::new(source, warnings)
+    }
+
+    #[test]
+    fn docinfo_directory_respects_safe_mode() -> Result<(), Box<dyn std::error::Error>> {
+        let tmp = tempfile::tempdir()?;
+        let site = tmp.path().join("site");
+        std::fs::create_dir(&site)?;
+        std::fs::write(tmp.path().join("docinfo.html"), "outside")?;
+        std::fs::write(site.join("docinfo.html"), "inside")?;
+        let source = WarningSource::new("html");
+        for dir in ["..", tmp.path().to_str().ok_or("non-UTF-8 temp path")?, "."] {
+            for mode in [
+                SafeMode::Unsafe,
+                SafeMode::Safe,
+                SafeMode::Server,
+                SafeMode::Secure,
+            ] {
+                let attributes = acdc_parser::Options::builder()
+                    .with_attribute("docinfo", "shared")
+                    .with_attribute("docinfodir", dir)
+                    .build()?
+                    .into_document_attributes();
+                let mut warnings = Vec::new();
+                let info = DocInfo::resolve(
+                    &attributes,
+                    mode,
+                    &site,
+                    None,
+                    &mut test_diag(&source, &mut warnings),
+                );
+                let expected = match mode {
+                    SafeMode::Secure => None,
+                    _ if dir == "." => Some("inside"),
+                    SafeMode::Unsafe => Some("outside"),
+                    SafeMode::Safe | SafeMode::Server => None,
+                };
+                assert_eq!(info.head.as_deref(), expected);
+                assert_eq!(
+                    warnings.len(),
+                    usize::from(expected.is_none() && mode != SafeMode::Secure)
+                );
+            }
+        }
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn docinfo_file_symlink_cannot_escape_the_base() -> Result<(), Box<dyn std::error::Error>> {
+        let tmp = tempfile::tempdir()?;
+        let site = tmp.path().join("site");
+        std::fs::create_dir(&site)?;
+        std::fs::write(tmp.path().join("outside.html"), "outside")?;
+        std::os::unix::fs::symlink("../outside.html", site.join("docinfo.html"))?;
+        let attributes = acdc_parser::Options::builder()
+            .with_attribute("docinfo", "shared")
+            .build()?
+            .into_document_attributes();
+        let source = WarningSource::new("html");
+        let mut warnings = Vec::new();
+        let info = DocInfo::resolve(
+            &attributes,
+            SafeMode::Safe,
+            &site,
+            None,
+            &mut test_diag(&source, &mut warnings),
+        );
+        assert!(info.head.is_none());
+        assert_eq!(warnings.len(), 1);
+        Ok(())
     }
 
     #[test]

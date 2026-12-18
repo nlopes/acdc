@@ -24,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Safe and Server modes skip docinfo outside the base directory and warn when access is denied. Unlike Asciidoctor, acdc does not retry a rewritten path.
+
 - Comment blocks (`////` and `[comment]` open blocks) alone before the first
   section no longer open an empty preamble, as in Asciidoctor. A
   `:toc: preamble` table of contents then doesn't show.
