@@ -23,3 +23,20 @@ pub(super) fn escaped_bracket_end(input: &str, start: usize) -> Option<usize> {
     }
     None
 }
+
+/// Find the closing bracket after `start`, preserving nested brackets. Unlike
+/// [`escaped_bracket_end`], a backslash is an ordinary character here.
+/// `start` is the first byte after the opening bracket. Missing closes return `None`.
+pub(super) fn bracket_end(input: &str, start: usize) -> Option<usize> {
+    let mut depth = 0usize;
+    // Document-controlled bracket depth must not consume call stack space.
+    for (offset, byte) in input.get(start..)?.bytes().enumerate() {
+        match byte {
+            b'[' => depth += 1,
+            b']' if depth == 0 => return Some(start + offset),
+            b']' => depth -= 1,
+            _ => {}
+        }
+    }
+    None
+}

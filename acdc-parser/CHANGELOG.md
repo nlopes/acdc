@@ -318,6 +318,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   spans. A table without an exact closing delimiter reports a warning. Column
   widths above 4,294,967,295 warn and use width 1.
 - Keyboard macros with deeply nested brackets no longer overflow the stack.
+- Link, URL, and image macros with deeply nested brackets in their text no
+  longer overflow the stack.
 - Source locations and warnings now point at the authored source, including
   includes, table cells and callout markers. Nested list IDs set with
   `[id=...]` keep their locations inside compound blocks.

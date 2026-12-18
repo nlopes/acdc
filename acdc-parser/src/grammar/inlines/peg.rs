@@ -5,7 +5,7 @@ use crate::{
     grammar::{
         ParserState,
         attributes::AttributeQuote,
-        brackets::escaped_bracket_end,
+        brackets::{bracket_end, escaped_bracket_end},
         helpers::{BlockParsingMetadata, PositionWithOffset, is_valid_bibliography_id},
         inline_boundaries::{check_constrained_closing_at_end, check_constrained_opening_boundary},
         inline_preprocessing,
@@ -662,7 +662,10 @@ peg::parser! {
 
         // Link attributes balance nested brackets before their own escape decoding.
         rule balanced_bracket_content()
-        = ("[" balanced_bracket_content() "]" / [^'[' | ']']+)*
+        = #{|input, start| match bracket_end(input, start) {
+            Some(end) => peg::RuleResult::Matched(end, ()),
+            None => peg::RuleResult::Failed,
+        }}
 
         /// Parse content within brackets using escape handling (no bracket balancing).
         /// Used for stem macros where `\]` and `\[` are common (math notation).

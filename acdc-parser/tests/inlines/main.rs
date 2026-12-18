@@ -24,6 +24,7 @@ mod inline_label_policy;
 mod inline_whitespace;
 mod invalid_code_attributes;
 mod link_attribute_only;
+mod link_bracket_depth;
 mod link_colon_targets;
 mod link_display;
 mod link_formatting_boundaries;
