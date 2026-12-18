@@ -99,6 +99,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `:source-highlighter: none` now disables syntax highlighting, just like
+  `:source-highlighter!:`. An empty value still enables giallo. Where
+  Asciidoctor selects a highlighter by name, acdc uses giallo and warns
+  once per document if you request another highlighter.
+
 - Rendering source listings uses less temporary memory when indentation and
   callout guards need no changes.
 - With `:highlight-css: class`, highlighted lines (`highlight=`) use the

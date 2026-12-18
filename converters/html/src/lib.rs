@@ -619,6 +619,15 @@ const fn default_stylesheet_name(variant: HtmlVariant, scheme: ColorScheme) -> &
     }
 }
 
+/// An empty value requests the default highlighter.
+#[cfg(feature = "highlighting")]
+fn source_highlighter(attributes: DocumentAttributesRef<'_>) -> Option<&str> {
+    attributes
+        .get("source-highlighter")
+        .map(|value| value.text().unwrap_or_default())
+        .filter(|&name| name != "none")
+}
+
 /// Resolved syntax highlighting settings for a document.
 #[cfg(feature = "highlighting")]
 #[derive(Clone, Debug)]
@@ -994,8 +1003,7 @@ impl Converter<'_> {
             return;
         }
 
-        let source_highlighter_set = attributes.get("source-highlighter").is_some();
-        if !source_highlighter_set {
+        if source_highlighter(attributes).is_none() {
             return;
         }
 
@@ -1288,11 +1296,7 @@ fn render_pre_code<'a, W: std::io::Write>(
             // Code links resolve against the bound document's references.
             #[cfg(feature = "highlighting")]
             let highlight_references = visitor.converter.references.filter(|_| {
-                visitor
-                    .converter
-                    .document_attributes()
-                    .get("source-highlighter")
-                    .is_some()
+                source_highlighter(visitor.converter.document_attributes().into()).is_some()
             });
             let nowrap = matches!(attributes.and_then(|attributes| attributes.get("options")), Some(AttributeValueRef::Tokens(tokens)) if tokens.contains("nowrap"));
             let nowrap_class = if nowrap { " nowrap" } else { "" };

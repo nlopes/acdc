@@ -317,6 +317,15 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
 
         mut diagnostics: Diagnostics<'d>,
     ) -> Self {
+        #[cfg(feature = "highlighting")]
+        if let Some(name) = crate::source_highlighter(converter.document_attributes().into())
+            && !matches!(name, "" | "giallo")
+        {
+            diagnostics.warn_with_advice(
+                format!("acdc only supports giallo for syntax highlighting. Assuming you want highlighting enabled, acdc is using giallo instead of '{name}'."),
+                "If you only process this document with acdc, set `:source-highlighter: giallo`.",
+            );
+        }
         let docinfo = if render_options.embedded {
             DocInfo::empty()
         } else {
@@ -500,7 +509,7 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
     #[cfg(feature = "highlighting")]
     fn maybe_emit_syntax_css(&mut self) -> Result<(), Error> {
         let attributes = DocumentAttributesRef::from(self.converter.document_attributes());
-        if !attributes.contains("source-highlighter") {
+        if crate::source_highlighter(attributes).is_none() {
             return Ok(());
         }
         if crate::highlight_mode(attributes) != crate::syntax::HighlightMode::Class {
