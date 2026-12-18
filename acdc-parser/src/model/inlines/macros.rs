@@ -900,7 +900,7 @@ mod tests {
             &Options::default(),
         )?;
         let mut document = Document {
-            blocks: parsed.document_storage().blocks.clone(),
+            blocks: crate::storage::Body::Nodes(parsed.document_storage().blocks.nodes().clone()),
             ..Document::default()
         };
         let mut xrefs = Vec::new();

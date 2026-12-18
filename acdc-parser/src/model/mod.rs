@@ -79,7 +79,8 @@ pub(crate) use token_assignment::{TokenAssignment, is_token_separator, split_tok
 /// captions and author attributes are derived while parsing. Extension edits
 /// repair footnotes and references with [`Self::rebuild_footnotes`] and
 /// [`Self::rebuild_extension_references`], keeping assigned numbers.
-#[derive(Default, Debug, PartialEq)]
+#[derive(Default, Debug)]
+#[cfg_attr(test, derive(PartialEq))]
 pub(crate) struct Document<'a> {
     pub(crate) has_inline_macros: bool,
     pub(crate) generated_displays: crate::extensions::DisplayState<'a>,
@@ -91,7 +92,7 @@ pub(crate) struct Document<'a> {
     /// Effective end-of-header values. Later accepted changes are ordered
     /// [`Block::DocumentAttribute`] nodes and do not update this snapshot.
     pub(crate) attributes: DocumentAttributes<'a>,
-    pub(crate) blocks: Vec<Block<'a>>,
+    pub(crate) blocks: crate::storage::Body<'a>,
     pub(crate) footnotes: Vec<FootnoteDefinition<'a>>,
     pub(crate) toc_entries: Vec<TocEntry<'a>>,
     /// Cross-reference targets keyed by id, for O(1) `<<id>>` resolution.
@@ -113,7 +114,7 @@ impl Document<'_> {
     /// cannot collide with the parser's.
     #[must_use]
     pub(crate) fn highest_caption_number(&self, kind: CaptionKind) -> u32 {
-        caption::highest_caption_number(&self.blocks, None, kind)
+        caption::highest_caption_number(&self.blocks, kind)
     }
 }
 
@@ -838,10 +839,7 @@ impl Serialize for Document<'_> {
     where
         S: Serializer,
     {
-        self.serialize_content(
-            serializer,
-            (!self.blocks.is_empty()).then_some(&self.blocks),
-        )
+        crate::ast::DocumentRef::from(self).serialize(serializer)
     }
 }
 

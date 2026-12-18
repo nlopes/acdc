@@ -1,7 +1,7 @@
 use crate::{
     ListItem, ListItemCheckedStatus,
     ast::{AnchorRef, CalloutMarkerRef},
-    storage::{Item, Packed, Rows},
+    storage::{Item, RowStore, Rows},
 };
 
 use super::{
@@ -18,13 +18,13 @@ pub struct ListItemRef<'doc> {
 #[derive(Clone, Copy, Debug)]
 enum ItemSource<'doc> {
     Stored(&'doc ListItem<'doc>),
-    Packed(&'doc Packed<'doc>, &'doc Item),
+    Packed(&'doc RowStore<'doc>, &'doc Item),
 }
 
 #[derive(Clone, Debug)]
 pub(in crate::ast) enum Items<'doc> {
     Stored(std::slice::Iter<'doc, ListItem<'doc>>),
-    Packed(&'doc Packed<'doc>, std::slice::Iter<'doc, Item>),
+    Packed(&'doc RowStore<'doc>, std::slice::Iter<'doc, Item>),
 }
 
 impl<'doc> Iterator for Items<'doc> {
@@ -49,7 +49,7 @@ impl<'doc> Iterator for Items<'doc> {
 
 impl ExactSizeIterator for Items<'_> {}
 
-pub(super) struct StoredItems<'doc>(pub(super) &'doc Packed<'doc>, pub(super) Rows);
+pub(super) struct StoredItems<'doc>(pub(super) &'doc RowStore<'doc>, pub(super) Rows);
 
 impl serde::Serialize for StoredItems<'_> {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
@@ -58,7 +58,7 @@ impl serde::Serialize for StoredItems<'_> {
     }
 }
 
-struct StoredItem<'doc>(&'doc Packed<'doc>, &'doc Item);
+struct StoredItem<'doc>(&'doc RowStore<'doc>, &'doc Item);
 
 impl serde::Serialize for StoredItem<'_> {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {

@@ -13,7 +13,7 @@ fn typed_section_numbers_read_stored_values_without_renumbering(
     let number = {
         let source = String::from("= Manual\n:sectnums:\n\n== First\n");
         let parsed = parse(&source, &options)?;
-        let Some(Block::Section(section)) = parsed.document_storage().blocks.first() else {
+        let Some(Block::Section(section)) = parsed.document_storage().blocks.nodes().first() else {
             return Err("expected section".into());
         };
         let mut section = section.as_ref().clone();
@@ -43,7 +43,7 @@ fn typed_heading_ids_preserve_assigned_collisions_and_owner_edits(
     let parsed = parse("= Manual\n\n== Same\n\n== Same\n", &options)?;
     let before = serde_json::to_value(parsed.document_storage())?;
     let mut ids = Vec::new();
-    for block in &parsed.document_storage().blocks {
+    for block in parsed.document_storage().blocks.nodes() {
         let Block::Section(section) = block else {
             return Err("expected section".into());
         };
@@ -77,7 +77,8 @@ fn typed_heading_ids_keep_constructed_fallbacks_and_heading_precedence(
 ) -> Result<(), Error> {
     let options = Options::builder().with_compatibility_mode(mode).build()?;
     let parsed = parse("[discrete]\n== Heading\n", &options)?;
-    let Some(Block::DiscreteHeading(original)) = parsed.document_storage().blocks.first() else {
+    let Some(Block::DiscreteHeading(original)) = parsed.document_storage().blocks.nodes().first()
+    else {
         return Err("expected discrete heading".into());
     };
     for (text, expected) in [("", ""), ("!!!", ""), ("*Héading* _text_", "_héading_text")] {
@@ -460,7 +461,10 @@ fn short_documents_use_rows_with_or_without_extensions() -> Result<(), Error> {
         for parsed in [&direct, &finished] {
             let doc = parsed.document();
             assert!(doc.store().is_some(), "{source}");
-            assert_eq!(doc.node.blocks, []);
+            let crate::storage::Body::Indexed(index) = &doc.node.blocks else {
+                return Err("expected an indexed document body".into());
+            };
+            assert_eq!(index.blocks(index.root).len(), 1);
             assert_eq!(doc.blocks().count(), 1);
         }
         assert_eq!(
@@ -547,6 +551,72 @@ fn rich_paragraphs_and_admonitions_keep_their_authored_bodies() -> Result<(), Er
             Some("Don't lose _this_.")
         );
         assert_eq!(note.blocks().count(), 1);
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn document_body_preserves_the_public_walk_through_finalization(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> Result<(), Error> {
+    use crate::ast::{BlockKind, DocumentRef, StructuralRef, TocEntryRef};
+
+    let options = Options::builder().with_compatibility_mode(mode).build()?;
+    for source in [
+        "",
+        "<<<\n",
+        "= Book\n:sectnums:\n\n[#intro]\n== Intro\n\nA *paragraph* footnote:[One].\n\n<<<\n\nSee <<intro>>.\n",
+        "* item\n+\n----\ncode\n----\n\n|===\n|A |B\n|===\n",
+    ] {
+        let direct = crate::parse(source, &options)?;
+        let mut edited = parse(source, &options)?;
+        let check = |doc: DocumentRef<'_>| -> Result<(), Error> {
+            let expected = direct.document();
+            let walk = |doc: DocumentRef<'_>| {
+                doc.descendants()
+                    .filter_map(|node| {
+                        let StructuralRef::Block(block) = node else {
+                            return None;
+                        };
+                        let at = block.location();
+                        Some((at.absolute_start(), at.absolute_end()))
+                    })
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(walk(doc), walk(expected), "{source}");
+            assert_eq!(
+                serde_json::to_value(doc)?,
+                serde_json::to_value(expected)?,
+                "{source}"
+            );
+            assert_eq!(doc.footnotes().count(), expected.footnotes().count());
+            assert!(
+                doc.toc_entries()
+                    .map(TocEntryRef::id)
+                    .eq(expected.toc_entries().map(TocEntryRef::id))
+            );
+            if source.contains("<<<") {
+                assert!(doc.descendants().any(|node| matches!(node, StructuralRef::Block(b) if matches!(b.kind(), BlockKind::PageBreak(_)))));
+            }
+            if source.contains("<<intro>>") {
+                assert!(doc.references().contains("intro"));
+                assert_eq!(doc.footnotes().count(), 1);
+            }
+            Ok(())
+        };
+        check(edited.document())?;
+        edited.finish_edits();
+        check(edited.document())?;
+        assert_eq!(direct.warnings(), edited.warnings());
+        if source == "<<<\n" {
+            // A row that only points to the same node would buy nothing.
+            for parsed in [&direct, &edited] {
+                assert!(matches!(
+                    parsed.document().node.blocks,
+                    crate::storage::Body::Nodes(_)
+                ));
+            }
+        }
     }
     Ok(())
 }

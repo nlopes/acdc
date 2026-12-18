@@ -9,7 +9,7 @@ type Error = Box<dyn std::error::Error + Send + Sync>;
 
 fn with_table(table: Table<'_>) -> Document<'_> {
     Document {
-        blocks: vec![Block::DelimitedTable(table)],
+        blocks: crate::storage::Body::Nodes(vec![Block::DelimitedTable(table)]),
         ..Document::default()
     }
 }

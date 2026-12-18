@@ -2,7 +2,7 @@ use std::{borrow::Cow, slice};
 
 use crate::{
     Content, InlineNode,
-    storage::{InlineRow, Packed, Rows, Tokens},
+    storage::{InlineRow, RowStore, Rows, Tokens},
 };
 
 use super::{InlineRef, inlines::StoredInline};
@@ -10,7 +10,7 @@ use super::{InlineRef, inlines::StoredInline};
 #[derive(Clone, Copy, Debug)]
 enum Nodes<'doc> {
     Stored(&'doc [InlineNode<'doc>]),
-    Packed(&'doc Packed<'doc>, Rows),
+    Packed(&'doc RowStore<'doc>, Rows),
     Short(Tokens<'doc>),
 }
 
@@ -62,7 +62,7 @@ impl<'doc> ContentRef<'doc> {
         }
     }
 
-    pub(super) fn packed(store: &'doc Packed<'doc>, rows: Rows) -> Self {
+    pub(super) fn packed(store: &'doc RowStore<'doc>, rows: Rows) -> Self {
         Self {
             nodes: Nodes::Packed(store, rows),
         }
@@ -118,7 +118,7 @@ impl<'doc> ContentRef<'doc> {
 #[derive(Clone, Debug)]
 pub(super) enum Inlines<'doc> {
     Stored(slice::Iter<'doc, InlineNode<'doc>>),
-    Packed(&'doc Packed<'doc>, slice::Iter<'doc, InlineRow>),
+    Packed(&'doc RowStore<'doc>, slice::Iter<'doc, InlineRow>),
     Short(Tokens<'doc>),
 }
 

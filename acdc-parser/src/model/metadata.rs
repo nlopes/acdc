@@ -832,7 +832,7 @@ mod tests {
     fn bare_paragraphs_share_empty_metadata() -> Result<(), crate::Error> {
         assert_eq!(size_of::<BlockMetadata<'_>>(), size_of::<usize>());
         let parsed = crate::editable::parse("one\n\ntwo\n", &crate::Options::default())?;
-        let blocks = &parsed.document_storage().blocks;
+        let blocks = parsed.document_storage().blocks.nodes();
         assert_eq!(blocks.len(), 2);
         for block in blocks {
             assert!(matches!(block, Block::Paragraph(paragraph) if paragraph.metadata.0.is_none()));

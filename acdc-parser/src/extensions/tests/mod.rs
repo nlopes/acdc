@@ -103,11 +103,11 @@ fn extensions_fresh_local_processors_live_with_their_result() -> TestResult {
         .clone()
         .start_session("count::one[]", &Options::default())?;
     assert_eq!(
-        paragraph_text(&first.parsed.document_storage().blocks[1]),
+        paragraph_text(&first.parsed.document_storage().blocks.nodes()[1]),
         "2"
     );
     assert_eq!(
-        paragraph_text(&second.parsed.document_storage().blocks[0]),
+        paragraph_text(&second.parsed.document_storage().blocks.nodes()[0]),
         "1"
     );
     assert_eq!(total.load(Ordering::Relaxed), 3);
@@ -179,7 +179,7 @@ fn extensions_skipped_output_is_absent_from_reference_catalog() -> TestResult {
             .references
             .contains_key("gone")
     );
-    assert_eq!(parsed.parsed.document_storage().blocks.len(), 1);
+    assert_eq!(parsed.parsed.document_storage().blocks.nodes().len(), 1);
     assert_eq!(parsed.parsed.document_storage().footnotes.len(), 1);
     assert_eq!(parsed.parsed.document_storage().footnotes[0].number, 1);
     assert!(parsed.parsed.warnings().iter().any(|warning| matches!(&warning.kind, WarningKind::UnresolvedReference {target} if target == "gone")));
@@ -194,7 +194,7 @@ fn extensions_context_limits_and_inactive_content() -> TestResult {
     builder.register(counter_macro(&total, &drops).with_contexts([MacroContext::Compound]))?;
     let parsed = builder.build().start_session("count::document[]\n\n====\ncount::compound[]\n====\n\nifdef::missing[]\ncount::inactive[]\nendif::[]", &Options::default())?;
     assert_eq!(
-        paragraph_text(&parsed.parsed.document_storage().blocks[0]),
+        paragraph_text(&parsed.parsed.document_storage().blocks.nodes()[0]),
         "count::document[]"
     );
     assert_eq!(total.load(Ordering::Relaxed), 1);
@@ -369,8 +369,9 @@ fn extensions_macro_arguments_preserve_precedence_and_expand_targets() -> TestRe
         ] {
             let source = format!(":mode: chosen\n\nrecord::{{mode}}[{arguments}]");
             let parsed = registry.start_session(&source, &options)?;
-            let output: serde_json::Value =
-                serde_json::from_str(&paragraph_text(&parsed.parsed.document_storage().blocks[0]))?;
+            let output: serde_json::Value = serde_json::from_str(&paragraph_text(
+                &parsed.parsed.document_storage().blocks.nodes()[0],
+            ))?;
             assert_eq!(output["target"], "chosen");
             assert_eq!(output["attributes"], expected, "{mode:?}: {arguments}");
         }
@@ -426,6 +427,7 @@ fn extensions_deferred_requests_keep_include_context_and_placeholder_identity() 
         .parsed
         .document_storage()
         .blocks
+        .nodes()
         .last()
         .ok_or("missing section")?
     else {
@@ -462,6 +464,7 @@ fn extensions_output_captions_use_source_position_attributes() -> TestResult {
         .parsed
         .document_storage()
         .blocks
+        .nodes()
         .iter()
         .filter_map(|block| block.metadata()?.caption.as_ref())
         .collect();
@@ -543,6 +546,7 @@ fn extensions_callback_assignments_obey_locks_and_preserve_body_events() -> Test
         let document = parsed.parsed.document_storage();
         let events: Vec<_> = document
             .blocks
+            .nodes()
             .iter()
             .filter_map(|block| {
                 if let Block::DocumentAttribute(event) = block {
@@ -555,6 +559,7 @@ fn extensions_callback_assignments_obey_locks_and_preserve_body_events() -> Test
         assert_eq!(events, ["soft", "empty", "soft"]);
         let paragraphs: Vec<_> = document
             .blocks
+            .nodes()
             .iter()
             .filter(|block| matches!(block, Block::Paragraph(_)))
             .map(paragraph_text)
@@ -587,11 +592,11 @@ fn extensions_parallel_documents_use_independent_non_send_handlers() -> TestResu
                         .start_session("count::one[]\n\ncount::two[]", &Options::default())
                         .expect("parse");
                     assert_eq!(
-                        paragraph_text(&result.parsed.document_storage().blocks[0]),
+                        paragraph_text(&result.parsed.document_storage().blocks.nodes()[0]),
                         "1"
                     );
                     assert_eq!(
-                        paragraph_text(&result.parsed.document_storage().blocks[1]),
+                        paragraph_text(&result.parsed.document_storage().blocks.nodes()[1]),
                         "2"
                     );
                 })
@@ -847,7 +852,7 @@ fn extensions_streamed_cell_arguments_use_table_escape_rules() -> TestResult {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         let result = support::registry().start_session("[cols=a]\n|===\n|record::target[first=\"a\\|b\"]\n\nifdef::never[]\nignored\nendif::[]\n|===", &options)?;
         let document = result.parsed.document_storage();
-        let Block::DelimitedTable(crate::model::Table(table)) = &document.blocks[0] else {
+        let Block::DelimitedTable(crate::model::Table(table)) = &document.blocks.nodes()[0] else {
             panic!("table")
         };
         let table = &table.body;

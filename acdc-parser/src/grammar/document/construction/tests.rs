@@ -176,7 +176,7 @@ fn compound_driver_keeps_recovery_bounded_without_replaying_child_handlers() -> 
         },
     )??;
     assert_eq!(sections, [1, 2]);
-    let [Block::Section(parent)] = document.blocks.as_slice() else {
+    let [Block::Section(parent)] = document.blocks.nodes().as_slice() else {
         return Err("expected the surviving parent section".into());
     };
     let [Block::DelimitedQuote(crate::model::Quote(quote))] = parent.content.as_slice() else {
@@ -433,7 +433,7 @@ fn ordinary_list_driver_runs_attached_macros_before_later_principals() -> TestRe
             },
         )??;
         assert_eq!(calls, ["one", "two", "three"]);
-        let Some(Block::UnorderedList(list)) = document.blocks.first() else {
+        let Some(Block::UnorderedList(list)) = document.blocks.nodes().first() else {
             return Err("missing list".into());
         };
         let Some(second) = list.items.get(1) else {
@@ -460,7 +460,7 @@ fn ordinary_list_driver_runs_attached_macros_before_later_principals() -> TestRe
             return Err("missing last principal".into());
         };
         assert_eq!(text.content, "two");
-        let Some(Block::OrderedList(list)) = document.blocks.last() else {
+        let Some(Block::OrderedList(list)) = document.blocks.nodes().last() else {
             return Err("missing ordered list".into());
         };
         let Some(item) = list.items.last() else {
@@ -548,7 +548,7 @@ fn callout_list_driver_commits_attached_macros_before_later_items() -> TestResul
             },
         )??;
         assert_eq!(calls, ["one", "two"]);
-        let Some(Block::CalloutList(list)) = document.blocks.last() else {
+        let Some(Block::CalloutList(list)) = document.blocks.nodes().last() else {
             return Err("missing callout list".into());
         };
         let Some(item) = list.items.last() else {
@@ -659,7 +659,7 @@ fn description_list_driver_runs_attachments_before_later_principals() -> TestRes
             },
         )??;
         assert_eq!(calls, ["one", "two"]);
-        let Some(Block::DescriptionList(list)) = document.blocks.last() else {
+        let Some(Block::DescriptionList(list)) = document.blocks.nodes().last() else {
             return Err("missing description list".into());
         };
         let Some(definition) = list.items.last().and_then(|item| item.definition.as_ref()) else {
@@ -869,7 +869,8 @@ fn abbreviated_quote_driver_preserves_attribution_footnote_order(
     let document = document_with(input, &mut state, ConstructionMode::Ordered, &mut |_, _| {
         Ok(())
     })??;
-    let Some(Block::DelimitedQuote(crate::model::Quote(block))) = document.blocks.first() else {
+    let Some(Block::DelimitedQuote(crate::model::Quote(block))) = document.blocks.nodes().first()
+    else {
         return Err("missing quote".into());
     };
     let numbers = |nodes: &[InlineNode<'_>]| {

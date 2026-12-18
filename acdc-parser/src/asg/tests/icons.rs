@@ -9,10 +9,10 @@ type Error = Box<dyn std::error::Error + Send + Sync>;
 
 fn document(icon: Icon<'static>) -> Document<'static> {
     Document {
-        blocks: vec![Block::Paragraph(Paragraph::new(
+        blocks: crate::storage::Body::Nodes(vec![Block::Paragraph(Paragraph::new(
             vec![InlineNode::Icon(Box::new(icon))],
             Location::default(),
-        ))],
+        ))]),
         ..Document::default()
     }
 }

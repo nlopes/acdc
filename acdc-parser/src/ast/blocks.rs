@@ -19,7 +19,7 @@ use std::{
 use crate::{
     Admonition, Block, Document, OrderedList, Paragraph, Section, UnorderedList,
     model::Delimited,
-    storage::{BlockRow, BlockRows, Packed, Rows, Span, TextBlock, Tokens, Tree},
+    storage::{BlockRow, BlockRows, Body, RowStore, Rows, Span, TextBlock, Tokens},
 };
 
 use super::{AttributesRef, BlockMetadataRef, ContentRef, ImageRef, LocationRef, TableRef};
@@ -50,7 +50,7 @@ node_ref!(
 );
 #[derive(Clone, Copy, Debug)]
 struct PackedBlocks<'doc> {
-    store: &'doc Packed<'doc>,
+    store: &'doc RowStore<'doc>,
     rows: Rows,
 }
 
@@ -58,7 +58,7 @@ struct PackedBlocks<'doc> {
 pub(super) enum Blocks<'doc> {
     Cell(Option<ParagraphRef<'doc>>),
     Stored(std::slice::Iter<'doc, Block<'doc>>),
-    Packed(&'doc Packed<'doc>, BlockRows<'doc>),
+    Packed(&'doc RowStore<'doc>, BlockRows<'doc>),
 }
 
 impl<'doc> Blocks<'doc> {
@@ -79,7 +79,7 @@ impl<'doc> Blocks<'doc> {
         }
     }
 
-    pub(super) fn packed_cell(store: &'doc Packed<'doc>, span: Span, body: Rows) -> Self {
+    pub(super) fn packed_cell(store: &'doc RowStore<'doc>, span: Span, body: Rows) -> Self {
         Self::Cell(Some(ParagraphRef {
             node: ParagraphSource::PackedCell(store, span, body),
         }))
@@ -221,7 +221,36 @@ macro_rules! container_ref {
     };
 }
 
-container_ref!(DocumentRef, Document, blocks, "A document.");
+node_ref!(DocumentRef<'doc>, Document<'doc>, "A document.");
+
+impl<'doc> DocumentRef<'doc> {
+    pub(super) fn block_iter(self) -> Blocks<'doc> {
+        self.node.blocks.iter()
+    }
+}
+
+impl Body<'_> {
+    fn iter(&self) -> Blocks<'_> {
+        match self {
+            Self::Nodes(nodes) => Blocks::Stored(nodes.iter()),
+            Self::Indexed(store) => Blocks::Packed(store, BlockRows::new(store, store.root)),
+        }
+    }
+}
+
+#[cfg(test)]
+impl PartialEq for Body<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Nodes(a), Self::Nodes(b)) => a == b,
+            _ => self
+                .iter()
+                .map(Block::from)
+                .eq(other.iter().map(Block::from)),
+        }
+    }
+}
+
 /// A section. Equality and hashing identify the same node in the live document.
 #[derive(Clone, Copy, Debug)]
 pub struct SectionRef<'doc> {
@@ -272,18 +301,6 @@ impl<'doc> SectionRef<'doc> {
     }
 }
 
-impl<'doc> From<&'doc Tree<'doc>> for DocumentRef<'doc> {
-    fn from(tree: &'doc Tree<'doc>) -> Self {
-        Self {
-            node: &tree.document,
-            packed: tree.packed.as_deref().map(|store| PackedBlocks {
-                store,
-                rows: store.root,
-            }),
-        }
-    }
-}
-
 /// A paragraph.
 #[derive(Clone, Copy, Debug)]
 pub struct ParagraphRef<'doc> {
@@ -294,9 +311,9 @@ pub struct ParagraphRef<'doc> {
 enum ParagraphSource<'doc> {
     Stored(&'doc Paragraph<'doc>, Option<PackedBlocks<'doc>>),
     Cell(crate::model::CellParagraph<'doc>),
-    PackedCell(&'doc Packed<'doc>, Span, Rows),
-    Packed(&'doc Packed<'doc>, Span, Rows),
-    Short(&'doc Packed<'doc>, Span, Rows),
+    PackedCell(&'doc RowStore<'doc>, Span, Rows),
+    Packed(&'doc RowStore<'doc>, Span, Rows),
+    Short(&'doc RowStore<'doc>, Span, Rows),
 }
 
 node_ref!(
@@ -560,20 +577,14 @@ impl<'doc> DocumentRef<'doc> {
     /// renumbering blocks or consulting reference catalogs.
     #[must_use]
     pub fn highest_caption_number(self, kind: crate::CaptionKind) -> u32 {
-        self.store().map_or_else(
-            || self.node.highest_caption_number(kind),
-            |store| {
-                crate::model::caption::highest_caption_number(
-                    &store.other_blocks,
-                    Some(store),
-                    kind,
-                )
-            },
-        )
+        self.node.highest_caption_number(kind)
     }
 
-    pub(super) fn store(self) -> Option<&'doc Packed<'doc>> {
-        self.packed.map(|p| p.store)
+    pub(super) fn store(self) -> Option<&'doc RowStore<'doc>> {
+        match &self.node.blocks {
+            Body::Nodes(_) => None,
+            Body::Indexed(store) => Some(store),
+        }
     }
 
     /// Read direct blocks in document order, excluding derived catalogs.
@@ -663,7 +674,7 @@ impl<'doc> SectionRef<'doc> {
         self.block_iter()
     }
 
-    fn plain_title(self) -> Option<(&'doc Packed<'doc>, Span)> {
+    fn plain_title(self) -> Option<(&'doc RowStore<'doc>, Span)> {
         if let SectionBody::Packed(blocks, row) = self.body {
             return Some((blocks.store, row.plain_title?));
         }
@@ -804,7 +815,7 @@ impl<'doc> ParagraphRef<'doc> {
 #[cfg(feature = "asg")]
 impl DocumentRef<'_> {
     pub(crate) fn with_document<T>(self, read: impl FnOnce(&Document<'_>) -> T) -> T {
-        if self.packed.is_some() {
+        if self.store().is_some() {
             read(&Document::from(self))
         } else {
             read(self.node)
@@ -817,10 +828,17 @@ impl serde::Serialize for DocumentRef<'_> {
     where
         S: serde::Serializer,
     {
-        if let Some(blocks) = self.packed {
-            self.node.serialize_content(serializer, blocks.nonempty())
-        } else {
-            self.node.serialize(serializer)
+        match &self.node.blocks {
+            Body::Nodes(nodes) => self
+                .node
+                .serialize_content(serializer, (!nodes.is_empty()).then_some(nodes)),
+            Body::Indexed(store) => {
+                let blocks = PackedBlocks {
+                    store,
+                    rows: store.root,
+                };
+                self.node.serialize_content(serializer, blocks.nonempty())
+            }
         }
     }
 }
@@ -842,7 +860,7 @@ impl serde::Serialize for PackedBlocks<'_> {
 
 // Use the model's native projection with borrowed children. Serializing a
 // large document must not materialize a second block tree.
-struct StoredBlock<'doc>(&'doc Packed<'doc>, BlockRow);
+struct StoredBlock<'doc>(&'doc RowStore<'doc>, BlockRow);
 
 impl serde::Serialize for StoredBlock<'_> {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
@@ -963,6 +981,8 @@ impl<'doc> From<&'doc Block<'doc>> for BlockRef<'doc> {
 }
 
 impl<'doc> BlockRef<'doc> {
+    // Every ordinary block enters the public AST here, including nodes
+    // retained by an indexed document through BlockRow::Other.
     fn with_body(block: &'doc Block<'doc>, packed: Option<PackedBlocks<'doc>>) -> Self {
         let kind = match block {
             Block::TableOfContents(node) => {
@@ -1065,7 +1085,7 @@ impl<'doc> From<DocumentRef<'doc>> for Document<'doc> {
             (document.blocks().map(Block::from).collect(), references)
         } else {
             (
-                document.node.blocks.clone(),
+                document.node.blocks.nodes().clone(),
                 document.node.references.clone(),
             )
         };
@@ -1103,7 +1123,7 @@ impl<'doc> From<DocumentRef<'doc>> for Document<'doc> {
             has_inline_macros: document.has_inline_macros,
             generated_displays: document.generated_displays.clone(),
             attributes: document.attributes.clone(),
-            blocks,
+            blocks: Body::Nodes(blocks),
             footnotes,
             toc_entries,
             references,

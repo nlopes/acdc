@@ -107,7 +107,7 @@ impl ExtensionParseResult {
             .ok_or(EditError::UnknownTarget)?;
         let block = entry
             .path
-            .get(&self.parsed.document_storage().blocks)
+            .get(self.parsed.document_storage().blocks.nodes())
             .ok_or(EditError::UnknownTarget)?;
         if super::query::output_id(block).is_none() {
             if block.metadata().is_none() && !matches!(block, Block::ThematicBreak(_)) {
@@ -136,7 +136,7 @@ impl ExtensionParseResult {
             self.parsed.with_document_mut(|owner, document| {
                 let id: &str = owner.edit_arena().alloc_str(&id);
                 let block = path
-                    .get_mut(&mut document.blocks)
+                    .get_mut(document.blocks.nodes_mut())
                     .ok_or(EditError::UnknownTarget)?;
                 let anchor = Anchor::new(id, block.location().clone());
                 if let Block::ThematicBreak(block) = block {

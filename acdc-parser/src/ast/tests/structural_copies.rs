@@ -46,7 +46,7 @@ fn structural_copies_preserve_complete_backing_values(
         let copy = Document::from(parsed.document());
         assert_eq!(&copy, original, "{source}");
         assert_eq!(format!("{copy:?}"), format!("{original:?}"), "{source}");
-        for block in &original.blocks {
+        for block in original.blocks.nodes() {
             kinds.insert(format!(
                 "{:?}",
                 std::mem::discriminant(&BlockRef::from(block).kind())

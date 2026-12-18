@@ -6,7 +6,7 @@
 use std::{cell::RefCell, mem, rc::Rc};
 
 use super::{
-    BlockRow, Counts, Grid, InlineRow, Item, ItemBody, ItemDetails, Packed, Rows, TextBlock, Tree,
+    BlockRow, Counts, Grid, InlineRow, Item, ItemBody, ItemDetails, RowStore, Rows, TextBlock,
     index,
 };
 use crate::{Block, Document, Error, InlineNode, grammar::order_block_prefix_events};
@@ -15,7 +15,7 @@ use crate::{Block, Document, Error, InlineNode, grammar::order_block_prefix_even
 pub(crate) struct Direct<'a>(RefCell<Builder<'a>>);
 
 struct Builder<'a> {
-    packed: Packed<'a>,
+    packed: RowStore<'a>,
     map: Rc<crate::grammar::LineMap>,
     current: Siblings<'a>,
     prefix: Vec<Block<'a>>,
@@ -42,10 +42,10 @@ impl<'a> Direct<'a> {
         ranges: &[crate::model::SourceRange],
     ) -> Self {
         Self(RefCell::new(Builder {
-            packed: Packed {
+            packed: RowStore {
                 source,
                 lines: super::Lines::direct(map, ranges),
-                ..Packed::default()
+                ..RowStore::default()
             },
             map: Rc::clone(map),
             current: Siblings::default(),
@@ -244,7 +244,7 @@ impl<'a> Direct<'a> {
             })
     }
 
-    pub(crate) fn finish(self, mut document: Document<'a>) -> Tree<'a> {
+    pub(crate) fn finish(self, document: &mut Document<'a>) {
         let Builder {
             mut packed,
             sections,
@@ -254,43 +254,14 @@ impl<'a> Direct<'a> {
             ..
         } = self.0.into_inner();
         if packed.blocks.len() == others && packed.items.is_empty() && !has_candidates {
-            return document.into();
+            return;
         }
         packed.sections.reserve_exact(sections);
         packed.other_blocks.reserve_exact(others - text_blocks);
         packed.text_blocks.reserve_exact(text_blocks);
         packed.locations_remapped = true;
-        packed.resolve(packed.root, mem::take(&mut document.blocks));
-        if packed.blocks.len() == others
-            && packed.items.is_empty()
-            && packed.text_blocks.is_empty()
-            && packed.inlines.is_empty()
-            && packed.sections.is_empty()
-            && packed.nested.is_empty()
-        {
-            document.blocks = packed.other_blocks;
-            return document.into();
-        }
-        packed.items.shrink_to_fit();
-        packed.item_details.shrink_to_fit();
-        // Avoid reallocating tiny row buffers solely to trim a few bytes.
-        if packed.blocks.capacity() > 4 {
-            packed.blocks.shrink_to_fit();
-        }
-        packed.lengths.shrink_to_fit();
-        packed.tokens.shrink_to_fit();
-        packed.sections.shrink_to_fit();
-        if packed.inlines.capacity() > 4 {
-            packed.inlines.shrink_to_fit();
-        }
-        packed.nested.shrink_to_fit();
-        packed.text_blocks.shrink_to_fit();
-        packed.other_blocks.shrink_to_fit();
-        packed.other_inlines.shrink_to_fit();
-        packed.rich_inlines.shrink_to_fit();
-        let mut tree = Tree::from(document);
-        tree.install(packed);
-        tree
+        packed.resolve(packed.root, mem::take(document.blocks.nodes_mut()));
+        document.install(packed);
     }
 }
 
@@ -554,7 +525,7 @@ fn ordinary_cell(cell: &crate::TableCell<'_>) -> bool {
         && cell.style.is_none()
 }
 
-impl<'a> Packed<'a> {
+impl<'a> RowStore<'a> {
     // A fallback inline needs the ordinary location walk. Only detach
     // an entire remapped subtree if every descendant can use the index.
     fn can_detach(&self, nodes: &[InlineNode<'_>]) -> bool {
@@ -1224,7 +1195,9 @@ impl<'a> Packed<'a> {
         BlockRow::Text { header, body }
     }
 
-    pub(super) fn resolved_block(&mut self, mut block: Block<'a>) -> BlockRow {
+    // New block kinds can take the ordinary Other row. Specialize here
+    // only when the model value would retain unnecessary storage.
+    fn resolved_block(&mut self, mut block: Block<'a>) -> BlockRow {
         if let Block::Paragraph(p) = &block
             && let Some(span) = self.paragraph_span(p)
             && self.fits(p.content.inlines())
@@ -1264,6 +1237,16 @@ impl<'a> Packed<'a> {
         }
     }
 
+    // Edited blocks and nested bodies have no rows from the grammar.
+    // Reserve their sibling range, then use the same writer as direct parses.
+    pub(super) fn push_blocks(&mut self, blocks: Vec<Block<'a>>) -> Rows {
+        let rows = Rows::reserve(&mut self.blocks, blocks.len(), BlockRow::Other(0));
+        self.resolve(rows, blocks);
+        rows
+    }
+
+    // A direct parse supplies a mix of complete rows and slots awaiting
+    // semantic resolution. An edited sequence starts with only empty slots.
     #[expect(
         clippy::indexing_slicing,
         reason = "each range belongs to this builder and is immutable in length"
@@ -1286,8 +1269,17 @@ impl<'a> Packed<'a> {
             )]
             let block = nodes.next().expect("one semantic block per slot");
             self.blocks[i] = match (slot, block) {
-                (BlockRow::Section { children, .. }, Block::Section(mut section)) => {
-                    self.resolve(children, mem::take(&mut section.content));
+                (slot, Block::Section(mut section))
+                    if matches!(slot, BlockRow::Section { .. })
+                        || section.metadata.caption.is_none() =>
+                {
+                    let content = mem::take(&mut section.content);
+                    let children = if let BlockRow::Section { children, .. } = slot {
+                        self.resolve(children, content);
+                        children
+                    } else {
+                        self.push_blocks(content)
+                    };
                     let id = index(self.sections.len());
                     self.push_section(section.record);
                     BlockRow::Section {
@@ -1332,7 +1324,7 @@ mod tests {
 
     #[test]
     fn list_bodies_keep_full_ranges_when_a_short_count_would_overflow() {
-        let mut store = Packed::default();
+        let mut store = RowStore::default();
         let mut principal = Rows {
             start: 17,
             len: u32::from(u16::MAX),

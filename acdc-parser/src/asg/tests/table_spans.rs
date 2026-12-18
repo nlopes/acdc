@@ -8,7 +8,7 @@ fn document(rows: Vec<TableRow<'static>>, width: usize) -> Document<'static> {
     let table =
         Table::new(rows, Location::default()).with_columns(vec![ColumnFormat::new(); width]);
     Document {
-        blocks: vec![Block::DelimitedTable(table)],
+        blocks: crate::storage::Body::Nodes(vec![Block::DelimitedTable(table)]),
         ..Document::default()
     }
 }

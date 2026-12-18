@@ -505,7 +505,7 @@ fn extensions_ids_register_sections_with_empty_automatic_slugs() -> TestResult {
     assert_eq!(reference.section_category(), Some("section"));
     assert_eq!(document.toc_entries[0].id, id);
     assert!(!document.references.contains_key(""));
-    assert!(matches!(&document.blocks[0], Block::Section(section) if section.id() == id));
+    assert!(matches!(&document.blocks.nodes()[0], Block::Section(section) if section.id() == id));
     Ok(())
 }
 

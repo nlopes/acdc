@@ -151,12 +151,16 @@ impl TargetIndex {
             return;
         }
         let is_book = document.attributes.text("doctype") == Some("book");
-        let references =
-            crate::model::section::extension_reference_numbers(&mut document.blocks, is_book);
-        let sections = self
-            .entries
-            .iter()
-            .filter(|entry| matches!(entry.path.get(&document.blocks), Some(Block::Section(_))));
+        let references = crate::model::section::extension_reference_numbers(
+            document.blocks.nodes_mut(),
+            is_book,
+        );
+        let sections = self.entries.iter().filter(|entry| {
+            matches!(
+                entry.path.get(document.blocks.nodes()),
+                Some(Block::Section(_))
+            )
+        });
         self.section_references.extend(
             sections
                 .zip(references)
@@ -180,7 +184,7 @@ impl TargetIndex {
 
     pub(super) fn repair_section_references(&self, document: &mut Document<'_>) {
         for entry in &self.entries {
-            let Some(Block::Section(section)) = entry.path.get(&document.blocks) else {
+            let Some(Block::Section(section)) = entry.path.get(document.blocks.nodes()) else {
                 continue;
             };
             if let Some(reference) = document.references.get_mut(section.id().as_ref())
@@ -292,7 +296,7 @@ impl TargetIndex {
             caption_high_water: None,
             section_references: HashMap::new(),
         };
-        for (position, block) in parsed.document_storage().blocks.iter().enumerate() {
+        for (position, block) in parsed.document_storage().blocks.nodes().iter().enumerate() {
             index.visit(block, &BlockPath::root(position), None, session);
         }
         index
@@ -411,7 +415,9 @@ impl<'doc> DocumentQuery<'doc> {
         Some(BlockView {
             parsed: self.parsed,
             entry,
-            block: entry.path.get(&self.parsed.document_storage().blocks)?,
+            block: entry
+                .path
+                .get(self.parsed.document_storage().blocks.nodes())?,
         })
     }
 }

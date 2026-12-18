@@ -86,6 +86,41 @@ The preprocessed text gets transformed into an Abstract Syntax Tree (AST).
 The primary PEG grammar lives in `grammar/document/peg.rs` using the `peg::parser!` macro.
 It handles document structure (header, sections, blocks), block-level elements (paragraphs, lists, tables, delimited blocks), attributes and metadata, and all the nesting rules.
 
+==== How a block reaches the AST
+
+`ParseResult` owns the source text and one `Document`.
+The document holds the header, attributes, reference catalogs and a single body.
+Call `parsed.document().blocks()` to read the top level, or `parsed.document().descendants()` to walk into sections, lists and tables.
+
+[source,text]
+----
+                    Grammar accepts a block
+                      /                 \
+            Ordinary parse          Extension session
+          Write settled rows       Keep nodes editable
+          Keep pending nodes       Apply processor edits
+                      \                 /
+                Resolve remaining blocks in order
+                               |
+                        Document.blocks
+                               |
+                    DocumentRef::blocks()
+                               |
+                      BlockRef -> BlockKind
+----
+
+A row is a small record that can refer to a range of the source text or to a range of other rows.
+The parser can store a paragraph this way as soon as it knows the text and location.
+A block with a cross-reference may still need a later heading, so the parser saves its place and finishes it later.
+Extensions can replace blocks, so their edits have to finish before the parser writes those rows.
+
+The body holds either the nodes themselves or a `RowStore`.
+For example, a document containing just a page break needs one node.
+In a document with paragraphs and a page break, the paragraphs can use source ranges.
+The page break keeps its node and a row points to it.
+Both reads yield `BlockKind::PageBreak`.
+The parser also keeps nodes when a document exceeds the range of its 32-bit indexes.
+
 ==== Registered extensions
 
 The parser owns an optional extension registry. Block styles receive a
@@ -397,7 +432,16 @@ To extend the parser with new AsciiDoc constructs:
 
 === Adding new block or inline types
 
-For block-level elements: add a variant to the `Block` enum in `acdc-parser/src/model/mod.rs`, implement the parsing rule in the grammar, and add converter support in each backend.
+For a new block, start with `Block::PageBreak` as a small example.
+
+. Define the block in `acdc-parser/src/model/` and add a variant to `Block` in `model/mod.rs`.
+. Teach `grammar/document/peg.rs` to produce the block. Handle location mapping and any references or children it owns.
+. In `ast/blocks.rs`, add the public `BlockKind` and map the model node in `BlockRef::with_body`. Cover the reverse conversion for editable copies. Add child traversal in `ast/traversal.rs` for containers.
+. Test the block on its own and next to a paragraph, both directly and through an extension session. See `ast/tests/block_storage.rs` for examples. Check the native JSON and each affected converter.
+
+The default storage rule already accepts the new block.
+`RowStore::resolved_block` keeps the node and records its position with `BlockRow::Other`.
+Only add a specialized row if measurements show a benefit.
 
 For inline elements: add a variant to the `InlineNode` enum in `acdc-parser/src/model/inlines/mod.rs`, figure out if inline preprocessing is needed (check SDR-005), implement the parsing rule in the inline grammar, update location mapping if needed, and add converter support.
 

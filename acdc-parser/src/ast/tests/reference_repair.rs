@@ -112,7 +112,10 @@ fn prepared_ids_select_one_registration_without_inventing_source_spans() -> Resu
         let mut paragraph = Paragraph::new(Vec::new(), Location::default());
         *paragraph.metadata_mut() = metadata;
         let mut document = Document::default();
-        document.blocks.push(Block::Paragraph(paragraph));
+        document
+            .blocks
+            .nodes_mut()
+            .push(Block::Paragraph(paragraph));
         let selected = explicit.unwrap_or("second");
         let before = serde_json::to_value(DocumentRef::from(&document))?;
         assert_eq!(
@@ -203,7 +206,7 @@ fn prepared_selection_does_not_invent_registration_or_source_locations() -> Resu
         ]))),
     ];
     let mut document = Document::default();
-    document.blocks.push(Block::ThematicBreak(rule));
+    document.blocks.nodes_mut().push(Block::ThematicBreak(rule));
     let read = DocumentRef::from(&document);
     assert_eq!(
         read.blocks()
@@ -334,7 +337,7 @@ fn prepared_reordering_does_not_replay_document_attributes(
     let source = "[[guide]]\n= Main\n:reftext: Header\n\nBefore <<guide>>.\n\n:reftext: Body\n\nAfter <<guide>>.\n\n:reftext: Unused\n";
     let parsed = parse(source, &options(mode)?)?;
     let mut owned = Document::from(parsed.document());
-    owned.blocks.reverse();
+    owned.blocks.nodes_mut().reverse();
     owned.attributes = DocumentAttributes::default();
     owned.repair_catalogs()?;
     let read = DocumentRef::from(&owned);
@@ -352,6 +355,7 @@ fn registered_captions_keep_their_snapshot_until_repair() -> Result<(), Error> {
     let mut document = Document::from(parsed.document());
     let image = document
         .blocks
+        .nodes_mut()
         .iter_mut()
         .find_map(|block| {
             if let Block::Image(image) = block {
@@ -400,7 +404,7 @@ fn shared_description_list_definitions_keep_one_catalog_and_repair_atomically(
     item.set_definition(group.definition().map(|definition| definition.node.clone()));
     let list = DescriptionList::new(vec![item], list.location().into());
     let mut document = Document::from(parsed.document());
-    document.blocks = vec![Block::DescriptionList(list.clone())];
+    *document.blocks.nodes_mut() = vec![Block::DescriptionList(list.clone())];
     document.repair_catalogs()?;
     let read = DocumentRef::from(&document);
     assert_eq!(read.footnotes().count(), 1);
@@ -427,7 +431,7 @@ fn shared_description_list_definitions_keep_one_catalog_and_repair_atomically(
     item.set_definition(Some(definition));
     let mut broken = list;
     *broken.items_mut() = groups;
-    document.blocks = vec![Block::DescriptionList(broken)];
+    *document.blocks.nodes_mut() = vec![Block::DescriptionList(broken)];
     let before = serde_json::to_value(DocumentRef::from(&document))?;
     assert!(matches!(
         document.repair_catalogs(),

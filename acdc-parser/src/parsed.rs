@@ -25,7 +25,7 @@ use thread_local::ThreadLocal;
 
 use crate::{
     Document, InlineNode, Location, SourceLocation, Warning, WarningKind, model::SourceRange,
-    storage::Tree, warning::WarningCollection,
+    warning::WarningCollection,
 };
 
 #[derive(Debug, Default)]
@@ -164,7 +164,7 @@ self_cell::self_cell! {
     struct ParsedDocumentCell {
         owner: OwnedInput,
         #[covariant]
-        dependent: Tree,
+        dependent: Document,
     }
 
     impl {Debug}
@@ -255,7 +255,7 @@ impl ParseResult {
         warnings_handle: Rc<RefCell<WarningCollection>>,
         source_files: SourceFiles,
         conditionals: Vec<ConditionalEvaluation>,
-        builder: impl for<'a> FnOnce(&'a OwnedInput, &'a Bump) -> Result<Tree<'a>, E>,
+        builder: impl for<'a> FnOnce(&'a OwnedInput, &'a Bump) -> Result<Document<'a>, E>,
     ) -> Result<Self, E> {
         let cell =
             ParsedDocumentCell::try_new(owner, |input| builder(input, input.arena.borrow_mut()))?;
@@ -286,7 +286,6 @@ impl ParseResult {
                 &mut source_files,
                 &mut conditionals,
             )
-            .map(Tree::from)
         })?;
         Ok(Self::from_cell(
             cell,
@@ -331,8 +330,8 @@ impl ParseResult {
     }
 
     pub(crate) fn finish_edits(&mut self) {
-        self.cell.with_dependent_mut(|owner, tree| {
-            tree.finish_edits(owner.preprocessed_source());
+        self.cell.with_dependent_mut(|owner, document| {
+            document.finish_edits(owner.preprocessed_source());
         });
     }
 
@@ -355,19 +354,19 @@ impl ParseResult {
     }
 
     pub(crate) fn document_storage(&self) -> &Document<'_> {
-        &self.cell.borrow_dependent().document
+        self.cell.borrow_dependent()
     }
 
     pub(crate) fn with_document_mut<R>(
         &mut self,
         edit: impl for<'a> FnOnce(&'a OwnedInput, &mut Document<'a>) -> R,
     ) -> R {
-        self.cell.with_dependent_mut(|owner, tree| {
+        self.cell.with_dependent_mut(|owner, document| {
             debug_assert!(
-                tree.packed.is_none(),
+                matches!(document.blocks, crate::storage::Body::Nodes(_)),
                 "only unfinished extension sessions may edit"
             );
-            edit(owner, &mut tree.document)
+            edit(owner, document)
         })
     }
 

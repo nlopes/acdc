@@ -188,7 +188,7 @@ fn document_reference<'a>(document: &Document<'a>) -> Result<ReferenceTarget<'a>
         .as_ref()
         .map(reference_walk::header_title)
         .or_else(|| {
-            document.blocks.iter().find_map(|block| {
+            document.blocks.nodes().iter().find_map(|block| {
                 if let Block::Section(section) = block {
                     Some(section.title.clone())
                 } else {
@@ -260,7 +260,7 @@ impl Document<'_> {
                 reference.document_label = prepared.document_label;
             }
         }
-        reference_walk::blocks(&mut rebuilt, &mut self.blocks, true)?;
+        reference_walk::blocks(&mut rebuilt, self.blocks.nodes_mut(), true)?;
         if rebuilt.needs_document_top {
             rebuilt
                 .entries
@@ -298,7 +298,7 @@ impl Document<'_> {
                     ..Occurrences::default()
                 },
             },
-            &mut self.blocks,
+            self.blocks.nodes_mut(),
             true,
         )
         .unwrap_or_else(|never| match never {});

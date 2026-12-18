@@ -16,7 +16,7 @@ fn inline_id_catalogs_keep_duplicate_and_stale_checks() -> Result<(), Error> {
     }
     let parsed = parse("link:one[One,id=target]", &Options::default())?;
     let mut document = Document::from(parsed.document());
-    document.blocks.clear();
+    document.blocks.nodes_mut().clear();
     assert!(
         matches!(asg::export_document_with_profile((&document).into(), asg::Profile::Acdc), Err(asg::Error::Unsupported { path, .. }) if path == "/references/target")
     );

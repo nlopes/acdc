@@ -32,7 +32,7 @@ fn prepared_spans_keep_metadata_empty_content_and_unknown_locations() -> Result<
     let paragraph = Paragraph::new(vec![InlineNode::Formatted(quotation)], Location::default())
         .with_title(Content::new(vec![InlineNode::Formatted(superscript)]));
     let document = Document {
-        blocks: vec![Block::Paragraph(paragraph)],
+        blocks: crate::storage::Body::Nodes(vec![Block::Paragraph(paragraph)]),
         ..Document::default()
     };
     let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;

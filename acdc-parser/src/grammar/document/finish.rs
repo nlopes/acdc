@@ -53,7 +53,7 @@ pub(super) fn finish<'a>(
         untitled_header_location,
         location: document_location(state, start, end),
         attributes,
-        blocks,
+        blocks: crate::storage::Body::Nodes(blocks),
         footnotes,
         toc_entries: std::mem::take(&mut state.toc_entries),
         references: HashMap::new(),
@@ -71,7 +71,12 @@ pub(super) fn finish<'a>(
             &mut xrefs,
         );
     }
-    collect_references(state, &mut document.blocks, &mut references, &mut xrefs);
+    collect_references(
+        state,
+        document.blocks.nodes_mut(),
+        &mut references,
+        &mut xrefs,
+    );
     let ReferenceCatalog {
         mut entries,
         mut headings,
@@ -79,7 +84,7 @@ pub(super) fn finish<'a>(
         ..
     } = references;
     section::number_parsed_sections(
-        &mut document.blocks,
+        document.blocks.nodes_mut(),
         &mut document.toc_entries,
         &mut entries,
         &mut headings,
@@ -108,7 +113,7 @@ pub(super) fn finish<'a>(
         direct.set_headings(headings);
     }
     if state.options.unknown_block_macro_warnings {
-        super::block_macros::warn_unknown_block_macros(state, &document.blocks);
+        super::block_macros::warn_unknown_block_macros(state, document.blocks.nodes());
     }
     Ok(document)
 }

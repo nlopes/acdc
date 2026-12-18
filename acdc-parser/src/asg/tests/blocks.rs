@@ -9,7 +9,7 @@ type Error = Box<dyn std::error::Error + Send + Sync>;
 
 fn single(block: Block<'static>) -> Document<'static> {
     Document {
-        blocks: vec![block],
+        blocks: crate::storage::Body::Nodes(vec![block]),
         ..Document::default()
     }
 }

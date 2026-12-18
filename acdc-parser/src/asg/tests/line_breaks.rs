@@ -23,7 +23,7 @@ fn prepared_content_attributes_keep_breaks_without_markup_or_fake_locations() ->
     )
     .with_title(Content::new(nodes));
     let document = Document {
-        blocks: vec![Block::Paragraph(paragraph)],
+        blocks: crate::storage::Body::Nodes(vec![Block::Paragraph(paragraph)]),
         ..Document::default()
     };
     let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;

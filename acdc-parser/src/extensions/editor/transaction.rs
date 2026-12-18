@@ -50,7 +50,7 @@ impl DocumentEditor<'_> {
                 .and_then(|entry| {
                     entry
                         .path
-                        .get(&self.result.parsed.document_storage().blocks)
+                        .get(self.result.parsed.document_storage().blocks.nodes())
                 })
                 .is_some_and(|block| matches!(block, Block::Extension(_)))
         });
@@ -88,7 +88,7 @@ fn prepare<'a>(
         Edit::Remove => return Ok(None),
     };
     let original = path
-        .get(&document.blocks)
+        .get(document.blocks.nodes())
         .ok_or_else(|| failure(origin, "target is absent"))?;
     if original.metadata().is_none() {
         return Err(failure(origin, "target has no block construction context"));
@@ -256,7 +256,7 @@ fn transact<'a>(
         caption(&mut prepared.block, prepared.kind, index, origin)?;
     }
     let (blocks, position) = path
-        .container_mut(&mut document.blocks)
+        .container_mut(document.blocks.nodes_mut())
         .ok_or_else(|| failure(origin, "target container is absent"))?;
     let warnings = prepared
         .as_mut()
@@ -299,7 +299,7 @@ fn transact<'a>(
         Err(error) => {
             // Repair is atomic and cannot move the parent container.
             let (blocks, position) = path
-                .container_mut(&mut document.blocks)
+                .container_mut(document.blocks.nodes_mut())
                 .ok_or_else(|| failure(origin, "target container is absent"))?;
             let inserted = usize::from(!matches!(edit, Edit::Remove));
             blocks.splice(position..position + inserted, previous);

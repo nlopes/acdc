@@ -25,6 +25,7 @@ fn resolved_content_fields_preserve_their_inline_trees() -> Result<(), Error> {
             let metadata = parsed
                 .document_storage()
                 .blocks
+                .nodes()
                 .first()
                 .ok_or("block")?
                 .metadata()
@@ -70,7 +71,8 @@ fn captioned_targets_are_reconstructible_but_stale_catalogs_fail() -> Result<(),
     let mut document = Document::default();
     document
         .blocks
-        .clone_from(&parsed.document_storage().blocks);
+        .nodes_mut()
+        .clone_from(parsed.document_storage().blocks.nodes());
     document
         .references
         .clone_from(&parsed.document_storage().references);
@@ -101,7 +103,10 @@ fn nested_unsupported_content_keeps_its_property_path() -> Result<(), Error> {
             _ => paragraph.metadata.caption = Some(Caption::CustomContent(content)),
         }
         let mut document = Document::default();
-        document.blocks.push(Block::Paragraph(paragraph));
+        document
+            .blocks
+            .nodes_mut()
+            .push(Block::Paragraph(paragraph));
         let field = if property == "caption" {
             "caption/prefix"
         } else {

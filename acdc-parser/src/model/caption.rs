@@ -304,11 +304,7 @@ pub(crate) fn renumber_captions(blocks: &mut [Block<'_>]) {
 /// The highest ordinal assigned to a caption of `kind` anywhere in `blocks`, or 0 when none
 /// carries one. A converter numbering a block the parser could not — a caller-built one, or a
 /// parsed one that gained its title afterwards — starts past this so it cannot collide.
-pub(crate) fn highest_caption_number(
-    blocks: &[Block<'_>],
-    store: Option<&crate::storage::Packed<'_>>,
-    kind: CaptionKind,
-) -> u32 {
+pub(crate) fn highest_caption_number(body: &crate::storage::Body<'_>, kind: CaptionKind) -> u32 {
     let mut highest = 0;
     let mut visit = |caption: &Caption<'_>| {
         if let Caption::Numbered {
@@ -321,23 +317,28 @@ pub(crate) fn highest_caption_number(
             highest = highest.max(number.get());
         }
     };
-    visit_captions(blocks, &mut visit);
-    if let Some(store) = store {
-        // These headers live outside the ordinary block slice.
-        let sections = store
-            .sections
-            .iter()
-            .map(|section| &section.record.metadata);
-        let text = store
-            .text_blocks
-            .iter()
-            .map(crate::storage::TextBlock::metadata);
-        for caption in sections
-            .chain(text)
-            .filter_map(|metadata| metadata.caption.as_ref())
-        {
-            visit(caption);
+    let store = match body {
+        crate::storage::Body::Nodes(nodes) => {
+            visit_captions(nodes, &mut visit);
+            return highest;
         }
+        crate::storage::Body::Indexed(store) => store,
+    };
+    visit_captions(&store.other_blocks, &mut visit);
+    // These headers live outside the ordinary block slice.
+    let sections = store
+        .sections
+        .iter()
+        .map(|section| &section.record.metadata);
+    let text = store
+        .text_blocks
+        .iter()
+        .map(crate::storage::TextBlock::metadata);
+    for caption in sections
+        .chain(text)
+        .filter_map(|metadata| metadata.caption.as_ref())
+    {
+        visit(caption);
     }
     highest
 }

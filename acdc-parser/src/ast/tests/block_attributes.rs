@@ -60,7 +60,12 @@ fn block_inventories_project_the_retained_content_owners(
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
     let before = serde_json::to_value(parsed.document_storage())?;
-    let owner = parsed.document_storage().blocks.first().ok_or("block")?;
+    let owner = parsed
+        .document_storage()
+        .blocks
+        .nodes()
+        .first()
+        .ok_or("block")?;
     let metadata = owner.metadata().ok_or("block metadata")?;
     let attributes = BlockRef::from(owner).metadata().attributes();
     inventory(attributes);
@@ -118,7 +123,12 @@ fn captions_and_anchor_labels_do_not_fabricate_named_attributes(
         return Err("explicit empty caption".into());
     };
     assert!(caption.is_empty());
-    let paragraph = parsed.document_storage().blocks.last().ok_or("paragraph")?;
+    let paragraph = parsed
+        .document_storage()
+        .blocks
+        .nodes()
+        .last()
+        .ok_or("paragraph")?;
     assert!(
         !BlockRef::from(paragraph)
             .metadata()

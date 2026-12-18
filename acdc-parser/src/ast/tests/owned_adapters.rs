@@ -29,7 +29,7 @@ fn owner_conversions_preserve_typed_content_and_locations() -> Result<(), Error>
     )?;
     let document = parsed.document_storage();
     assert_eq!(DocumentRef::from(document).blocks().count(), 1);
-    let block = document.blocks.first().ok_or("missing section")?;
+    let block = document.blocks.nodes().first().ok_or("missing section")?;
     assert!(matches!(
         BlockRef::from(block).kind(),
         BlockKind::Section(_)

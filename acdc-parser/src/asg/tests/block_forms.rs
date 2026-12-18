@@ -20,7 +20,7 @@ fn unknown_forms_and_nested_unsupported_content_remain_explicit_errors() -> Resu
             Location::default(),
         );
         let document = Document {
-            blocks: vec![Block::Admonition(owner)],
+            blocks: crate::storage::Body::Nodes(vec![Block::Admonition(owner)]),
             ..Document::default()
         };
         for profile in [asg::Profile::Upstream, asg::Profile::Acdc] {

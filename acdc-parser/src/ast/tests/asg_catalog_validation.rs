@@ -39,13 +39,16 @@ mod footnotes {
     ) -> Document<'static> {
         let mut document = Document::default();
         set_footnotes(&mut document, notes);
-        document.blocks.push(Block::Paragraph(Paragraph::new(
-            occurrences
-                .into_iter()
-                .map(|note| InlineNode::Footnote(Box::new(note)))
-                .collect::<Vec<_>>(),
-            Location::default(),
-        )));
+        document
+            .blocks
+            .nodes_mut()
+            .push(Block::Paragraph(Paragraph::new(
+                occurrences
+                    .into_iter()
+                    .map(|note| InlineNode::Footnote(Box::new(note)))
+                    .collect::<Vec<_>>(),
+                Location::default(),
+            )));
         document
     }
 
@@ -164,13 +167,16 @@ mod icons {
                 Location::default(),
             )],
         );
-        document.blocks.push(Block::Paragraph(Paragraph::new(
-            vec![InlineNode::Footnote(Box::new(Footnote::reference(
-                1,
+        document
+            .blocks
+            .nodes_mut()
+            .push(Block::Paragraph(Paragraph::new(
+                vec![InlineNode::Footnote(Box::new(Footnote::reference(
+                    1,
+                    Location::default(),
+                )))],
                 Location::default(),
-            )))],
-            Location::default(),
-        )));
+            )));
         assert!(
             matches!(export(&document), Err(asg::Error::Unsupported{path,..}) if path == "/footnotes/0/inlines/0/metadata/attributes/custom")
         );
@@ -206,10 +212,13 @@ mod integration {
 
     fn document(content: Vec<InlineNode<'static>>) -> Document<'static> {
         let mut document = Document::default();
-        document.blocks.push(Block::Paragraph(Paragraph::new(
-            content,
-            Location::default(),
-        )));
+        document
+            .blocks
+            .nodes_mut()
+            .push(Block::Paragraph(Paragraph::new(
+                content,
+                Location::default(),
+            )));
         document
     }
 
@@ -306,7 +315,7 @@ mod integration {
                 .with_reftext(Some(Content::new(vec![note(9, Some("missing"))]))),
         ];
         let mut value = Document::default();
-        value.blocks.push(Block::Paragraph(paragraph));
+        value.blocks.nodes_mut().push(Block::Paragraph(paragraph));
         let result = export(&value);
         assert!(
             matches!(&result, Err(asg::Error::Unsupported{path,..}) if path == "/footnotes"),
@@ -387,6 +396,7 @@ mod reference_graph {
         let mut document = Document::default();
         document
             .blocks
+            .nodes_mut()
             .push(Block::DescriptionList(DescriptionList::new(
                 vec![DescriptionListItem::new(vec![term], Location::default())],
                 Location::default(),

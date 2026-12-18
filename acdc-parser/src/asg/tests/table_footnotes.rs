@@ -25,18 +25,21 @@ fn prepared_cells_reject_foreign_bindings_and_duplicate_global_numbers() -> Resu
         })
         .ok_or("cell")?;
     let mut document = Document::from(parsed.document());
-    document.blocks.push(Block::Paragraph(Paragraph::new(
-        vec![InlineNode::Footnote(Box::new(
-            Footnote::reference(1, Location::default()).with_id("same"),
-        ))],
-        Location::default(),
-    )));
+    document
+        .blocks
+        .nodes_mut()
+        .push(Block::Paragraph(Paragraph::new(
+            vec![InlineNode::Footnote(Box::new(
+                Footnote::reference(1, Location::default()).with_id("same"),
+            ))],
+            Location::default(),
+        )));
     let before = serde_json::to_value(&document)?;
     assert!(asg::export_document_with_profile((&document).into(), asg::Profile::Acdc).is_err());
     assert_eq!(serde_json::to_value(&document)?, before);
 
     let cell = cell.model();
-    document.blocks = vec![Block::DelimitedTable(Table::new(
+    *document.blocks.nodes_mut() = vec![Block::DelimitedTable(Table::new(
         vec![TableRow::new(vec![cell.clone(), cell])],
         Location::default(),
     ))];

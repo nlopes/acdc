@@ -332,7 +332,7 @@ impl Document<'_> {
             return Ok(None);
         }
         let mut header = self.header.clone();
-        let mut blocks = self.blocks.clone();
+        let mut blocks = self.blocks.nodes().clone();
         let mut footnotes = self.footnotes.clone();
         let last_number = Cell::new(0);
         let bindings = RefCell::new(Bindings::default());
@@ -353,7 +353,7 @@ impl Document<'_> {
         })?;
         let mut candidate = Self {
             header,
-            blocks,
+            blocks: crate::storage::Body::Nodes(blocks),
             footnotes,
             attributes: self.attributes.clone(),
             location: self.location.clone(),
@@ -407,7 +407,7 @@ mod tests {
                 Location::default(),
             )))
         });
-        document.blocks = vec![Block::Paragraph(Paragraph::new(
+        *document.blocks.nodes_mut() = vec![Block::Paragraph(Paragraph::new(
             notes
                 .into_iter()
                 .chain([InlineNode::IndexTerm(Box::new(outer))])

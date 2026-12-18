@@ -12,6 +12,7 @@ fn ordinary_index_labels_do_not_need_an_additional_catalog_snapshot(
     let owner = parsed
         .document_storage()
         .blocks
+        .nodes()
         .iter()
         .find_map(|block| {
             if let crate::Block::Paragraph(paragraph) = block {

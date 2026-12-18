@@ -9,7 +9,7 @@ type Error = Box<dyn std::error::Error + Send + Sync>;
 
 fn paragraph_document(paragraph: Paragraph<'static>) -> Document<'static> {
     Document {
-        blocks: vec![Block::Paragraph(paragraph)],
+        blocks: crate::storage::Body::Nodes(vec![Block::Paragraph(paragraph)]),
         ..Document::default()
     }
 }

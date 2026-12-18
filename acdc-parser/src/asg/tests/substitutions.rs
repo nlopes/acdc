@@ -23,7 +23,7 @@ fn typed_and_source_settings_share_the_same_output_semantics() -> Result<(), Err
         );
         paragraph.metadata_mut().substitutions = Some(spec);
         let document = Document {
-            blocks: vec![Block::Paragraph(paragraph)],
+            blocks: crate::storage::Body::Nodes(vec![Block::Paragraph(paragraph)]),
             ..Document::default()
         };
         let value = asg::export_document((&document).into())?;

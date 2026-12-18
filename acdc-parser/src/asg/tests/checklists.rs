@@ -14,11 +14,11 @@ fn prepared_item_state_is_independent_of_marker_and_principal() -> Result<(), Er
         let mut item = ListItem::new(Vec::new(), 1, ".", Location::default());
         item.set_checked(state);
         let document = Document {
-            blocks: vec![Block::OrderedList(OrderedList::new(
+            blocks: crate::storage::Body::Nodes(vec![Block::OrderedList(OrderedList::new(
                 vec![item],
                 ".",
                 Location::default(),
-            ))],
+            ))]),
             ..Document::default()
         };
         let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;

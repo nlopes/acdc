@@ -21,6 +21,7 @@ fn fence_language_does_not_shift_or_map_preceding_positions() -> Result<(), Erro
         let metadata = parsed
             .document_storage()
             .blocks
+            .nodes()
             .first()
             .and_then(Block::metadata)
             .ok_or("missing fence")?;
@@ -46,7 +47,7 @@ fn draft_maps_preceding_media_positions_after_aggregation() -> Result<(), Error>
             source,
             &Options::builder().with_compatibility_mode(mode).build()?,
         )?;
-        let Some(Block::Image(image)) = parsed.document_storage().blocks.first() else {
+        let Some(Block::Image(image)) = parsed.document_storage().blocks.nodes().first() else {
             return Err("missing image".into());
         };
         let alt = image.alt.as_ref().ok_or("missing alt")?;
@@ -85,6 +86,7 @@ fn draft_selects_source_and_quote_attributes_in_document_order() -> Result<(), E
             let metadata = parsed
                 .document_storage()
                 .blocks
+                .nodes()
                 .first()
                 .and_then(Block::metadata)
                 .ok_or("missing block")?;
@@ -109,6 +111,7 @@ fn draft_selects_source_and_quote_attributes_in_document_order() -> Result<(), E
         let metadata = parsed
             .document_storage()
             .blocks
+            .nodes()
             .first()
             .and_then(Block::metadata)
             .ok_or("missing quote")?;
@@ -141,6 +144,7 @@ fn unrelated_block_forms_keep_positions_without_routing_them() -> Result<(), Err
             let metadata = parsed
                 .document_storage()
                 .blocks
+                .nodes()
                 .first()
                 .and_then(Block::metadata)
                 .ok_or("missing block")?;

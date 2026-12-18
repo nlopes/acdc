@@ -26,7 +26,7 @@ fn prepared_labels_preserve_empty_components_and_inline_structure() -> Result<()
         Location::default(),
     ))]);
     let document = Document {
-        blocks: vec![Block::Paragraph(Paragraph::new(
+        blocks: crate::storage::Body::Nodes(vec![Block::Paragraph(Paragraph::new(
             vec![
                 InlineNode::Button(Button::new(plain("*literal*"), Location::default())),
                 InlineNode::KeyboardShortcut(KeyboardShortcut::new(
@@ -40,7 +40,7 @@ fn prepared_labels_preserve_empty_components_and_inline_structure() -> Result<()
                 ))),
             ],
             Location::default(),
-        ))],
+        ))]),
         ..Document::default()
     };
     let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;

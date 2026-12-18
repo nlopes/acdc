@@ -373,7 +373,10 @@ pub(super) fn document(value: &Document<'_>, profile: Profile) -> Result<Value, 
             )?;
         }
     }
-    result.insert("blocks".into(), export.blocks(&value.blocks, "/blocks")?);
+    result.insert(
+        "blocks".into(),
+        export.blocks(value.blocks.nodes(), "/blocks")?,
+    );
     if profile == Profile::Acdc {
         for field in crate::ast::DocumentRef::from(value).content_occurrences() {
             for inline in field.content().inlines() {
@@ -412,7 +415,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
             && value.header.is_none()
             && value.references.contains_key("")
         {
-            let title = value.blocks.iter().find_map(|block| {
+            let title = value.blocks.nodes().iter().find_map(|block| {
                 if let Block::Section(section) = block {
                     Some(&section.title)
                 } else {
@@ -814,7 +817,7 @@ mod tests {
             crate::Comment::new(crate::CommentKind::Paragraph, "hidden", Location::default());
         comment.prefix_events = metadata.prefix_events.take();
         let document = crate::Document {
-            blocks: vec![crate::Block::Comment(comment)],
+            blocks: crate::storage::Body::Nodes(vec![crate::Block::Comment(comment)]),
             ..crate::Document::default()
         };
         assert!(

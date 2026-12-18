@@ -3,7 +3,7 @@
 //! Plain text covers 1..=128 bytes. The other half holds four formatting
 //! kinds, two delimiter widths, and 1..=16 bytes of plain content.
 
-use super::{BlockRow, Packed, Rows, Span};
+use super::{BlockRow, RowStore, Rows, Span};
 use crate::{FormatKind, FormattingForm, InlineNode};
 
 #[derive(Clone, Copy, Debug)]
@@ -97,14 +97,14 @@ impl Token {
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Tokens<'doc> {
-    pub(crate) store: &'doc Packed<'doc>,
+    pub(crate) store: &'doc RowStore<'doc>,
     start: u32,
     end_exclusive: u32,
     rows: Rows,
 }
 
 impl<'doc> Tokens<'doc> {
-    pub(crate) fn new(store: &'doc Packed<'doc>, span: Span, rows: Rows) -> Self {
+    pub(crate) fn new(store: &'doc RowStore<'doc>, span: Span, rows: Rows) -> Self {
         Self {
             store,
             start: span.start,
@@ -113,7 +113,7 @@ impl<'doc> Tokens<'doc> {
         }
     }
 
-    pub(crate) fn plain(store: &'doc Packed<'doc>, span: Span) -> Self {
+    pub(crate) fn plain(store: &'doc RowStore<'doc>, span: Span) -> Self {
         Self::new(store, span, Rows::default())
     }
 
@@ -181,7 +181,7 @@ pub(crate) struct BlockRows<'doc> {
 }
 
 impl<'doc> BlockRows<'doc> {
-    pub(crate) fn new(store: &'doc Packed<'doc>, rows: Rows) -> Self {
+    pub(crate) fn new(store: &'doc RowStore<'doc>, rows: Rows) -> Self {
         Self {
             rows: store.blocks(rows).iter(),
             lengths: Rows::default(),
@@ -203,7 +203,7 @@ impl<'doc> BlockRows<'doc> {
         reason = "paragraph lengths are assigned at insertion"
     )]
     #[inline]
-    pub(crate) fn next(&mut self, store: &'doc Packed<'doc>) -> Option<BlockRow> {
+    pub(crate) fn next(&mut self, store: &'doc RowStore<'doc>) -> Option<BlockRow> {
         if self.lengths.len == 0 {
             let row = *self.rows.next()?;
             let BlockRow::PlainRun {

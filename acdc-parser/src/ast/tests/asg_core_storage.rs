@@ -23,7 +23,8 @@ fn owned_blocks(parsed: &crate::ParseResult) -> Document<'_> {
     };
     document
         .blocks
-        .clone_from(&parsed.document_storage().blocks);
+        .nodes_mut()
+        .clone_from(parsed.document_storage().blocks.nodes());
     document
         .references
         .clone_from(&parsed.document_storage().references);
@@ -38,7 +39,11 @@ fn asg_reads_retained_positional_slots() -> Result<(), Error> {
     for options in modes()? {
         let parsed = parse("[custom,alpha,\"\",omega]\nText.\n", &options)?;
         let mut document = owned_blocks(&parsed);
-        let Block::Paragraph(paragraph) = document.blocks.first_mut().ok_or("missing paragraph")?
+        let Block::Paragraph(paragraph) = document
+            .blocks
+            .nodes_mut()
+            .first_mut()
+            .ok_or("missing paragraph")?
         else {
             return Err("wrong block".into());
         };

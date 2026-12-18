@@ -22,7 +22,7 @@ fn first_icon(content: ContentRef<'_>) -> Result<IconRef<'_>, Error> {
 }
 
 fn first_owner<'a, 'b>(document: &'b crate::Document<'a>) -> Result<&'b Icon<'a>, Error> {
-    let Some(Block::Paragraph(paragraph)) = document.blocks.first() else {
+    let Some(Block::Paragraph(paragraph)) = document.blocks.nodes().first() else {
         return Err("paragraph".into());
     };
     paragraph
