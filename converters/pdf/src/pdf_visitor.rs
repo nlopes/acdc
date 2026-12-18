@@ -407,6 +407,32 @@ enum ParagraphAlignment {
     Justify,
 }
 
+// Typst keeps a repeating header together on one page. Multiple blocks
+// can overflow it. Defining a footnote also reserves space on every page,
+// which can leave the table unable to place even one body row.
+fn header_needs_page_breaks(row: TableRowRef<'_>) -> bool {
+    row.cells().any(|cell| {
+        let mut blocks = cell.blocks();
+        let Some(block) = blocks.next() else {
+            return false;
+        };
+        if blocks.next().is_some() {
+            return true;
+        }
+        if let BlockKind::Paragraph(paragraph) = block.kind()
+            && block.metadata().title().is_none()
+            && paragraph.content().inlines().all(is_plain_text)
+        {
+            return false;
+        }
+        // A reference to a note defined elsewhere can repeat safely.
+        block
+            .content_occurrences()
+            .flat_map(|field| field.content().inlines())
+            .any(|node| matches!(node.kind(), InlineKind::Footnote(note) if note.content().is_some()))
+    })
+}
+
 struct TableRenderContext<'doc> {
     columns: Vec<ColumnFormatRef<'doc>>,
     automatic_cells: bool,
@@ -3626,10 +3652,19 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
             ),
         };
         if let Some(header) = grid.first().filter(|row| row.is_header) {
-            self.writer
-                .write_raw_markup(", table.header(repeat: true, ");
+            let (start, end) = if header_needs_page_breaks(header.ast_row) {
+                // Tag the cells individually so the row can split. A standalone
+                // Typst installation may not have the optional tagging function.
+                (
+                    ", ..(",
+                    r#",).map(if "header-cell" in pdf { pdf.header-cell } else { cell => cell })"#,
+                )
+            } else {
+                (", table.header(repeat: true, ", ")")
+            };
+            self.writer.write_raw_markup(start);
             self.write_table_row_cells(traversal, &context, header, 0, "")?;
-            self.writer.write_raw_markup(")");
+            self.writer.write_raw_markup(end);
         }
 
         // Typst owns the merged geometry. Emit each real cell at its logical

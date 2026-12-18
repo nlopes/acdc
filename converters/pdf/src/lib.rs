@@ -3286,6 +3286,81 @@ mod tests {
     }
 
     #[test]
+    fn tall_table_headers_keep_every_paragraph_and_footnote() -> Result<(), Box<dyn StdError>> {
+        let converter = Converter::new(Options::default(), ParserOptions::builder())?;
+        let source = WarningSource::new("pdf");
+        for with_notes in [true, false] {
+            let mut input =
+                String::from("[cols=\"1,2\",options=\"header\"]\n|===\n|Item |Details\n");
+            for i in 0..58 {
+                write!(input, "\nEntry{i:02}.")?;
+                if with_notes {
+                    write!(input, "footnote:[Note{i:02}.]")?;
+                }
+                input.push('\n');
+            }
+            input.push_str("\n|First |Second\n|===\n\nAfterwards.\n");
+            let parsed = parse(&input, &ParserOptions::default())?;
+            let mut warnings = Vec::new();
+            let mut diagnostics = Diagnostics::new(&source, &mut warnings);
+            let markup = converter.convert_to_typst_source(parsed.document(), &mut diagnostics)?;
+            // Check before compiling. Repeating this row with its notes
+            // can prevent Typst from ever reaching the first body row.
+            assert!(!markup.contains("table.header("));
+            let rendered = render_pdf(&markup, &ImageMap::new(), &RenderConfig::default())?;
+            assert!(warnings.is_empty(), "{warnings:?}");
+            assert!(rendered.warnings.is_empty(), "{:?}", rendered.warnings);
+            let pdf = PdfDocument::load_mem(&rendered.pdf)?;
+            let pages = pdf.get_pages().into_keys().collect::<Vec<_>>();
+            assert!(pages.len() > 1);
+            let text = pdf.extract_text(&pages)?;
+            for i in 0..58 {
+                assert_eq!(text.matches(&format!("Entry{i:02}.")).count(), 1);
+                assert_eq!(
+                    text.matches(&format!("Note{i:02}.")).count(),
+                    usize::from(with_notes)
+                );
+            }
+            for expected in ["Item", "Details", "First", "Second", "Afterwards."] {
+                assert_eq!(text.matches(expected).count(), 1, "{expected}");
+            }
+            let headers = pdf
+                .objects
+                .values()
+                .filter_map(|object| object.as_dict().ok())
+                .filter_map(|dict| dict.get(b"S").and_then(Object::as_name).ok())
+                .filter(|&role| role == b"TH")
+                .count();
+            assert_eq!(headers, 2);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn table_headers_can_repeat_a_reference_but_define_a_note_only_once()
+    -> Result<(), Box<dyn StdError>> {
+        let rows = "|One |Two\n".repeat(90);
+        for (start, header, repeats) in [
+            ("", "*Label footnote:a[Explanation.]*", false),
+            (
+                "Intro.footnote:a[Explanation.]",
+                "*Label footnote:a[]*",
+                true,
+            ),
+        ] {
+            let input = format!(
+                "{start}\n\n[cols=\"1,1\",options=\"header\"]\n|===\n|Name |{header}\n{rows}|===\n"
+            );
+            let pages = rendered_page_texts(&input)?;
+            assert!(pages.len() > 1);
+            assert_eq!(pages.join("").matches("Explanation.").count(), 1);
+            let headers = pages.iter().filter(|page| page.contains("Label")).count();
+            assert_eq!(headers, if repeats { pages.len() } else { 1 });
+        }
+        Ok(())
+    }
+
+    #[test]
     fn only_headers_that_may_contain_labels_need_a_first_match_query()
     -> Result<(), Box<dyn StdError>> {
         let converter = Converter::new(Options::default(), ParserOptions::builder())?;

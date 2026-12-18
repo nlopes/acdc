@@ -127,6 +127,13 @@ This is an intentional parser extension shared by all acdc converters.
 Table row stripes continue by logical row number when a table crosses a page.
 Asciidoctor PDF restarts the stripe cycle after each repeated header.
 
+Table headers usually repeat on each page.
+If a header defines a footnote or a header cell contains multiple blocks, acdc prints the header once and lets it span pages.
+This keeps a tall header and its notes from pushing every body row onto the next page.
+Screen readers can still identify the column headers.
+Asciidoctor PDF can repeat these headers.
+To repeat a header with a footnote marker in acdc, define the note before the table and refer to it in the header.
+
 Table roles have no general PDF theme hook.
 The `left`, `center`, and `right` roles control placement, and `stretch` controls width.
 Other table roles are ignored without warnings, matching Asciidoctor PDF.
