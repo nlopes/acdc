@@ -14,8 +14,9 @@ use acdc_pdf_images::{
 };
 use acdc_pdf_theme::{EMOJI_FONT_FAMILY, FontStack};
 use rayon::prelude::*;
+use time::OffsetDateTime;
 use typst::{
-    Library, World,
+    Feature, Library, LibraryExt, World,
     comemo::Track,
     diag::{FileError, FileResult, SourceResult, Warned},
     foundations::{Bytes, Datetime, Duration, StyleChain, Styles},
@@ -24,7 +25,7 @@ use typst::{
     utils::LazyHash,
     visualize::{ExchangeFormat, RasterImage, SvgImage},
 };
-use typst_as_lib::{TypstEngine, TypstWorld, conversions::IntoFileId as _};
+use typst_as_lib::conversions::IntoFileId as _;
 use typst_layout::PagedDocument;
 
 use crate::{Error, fonts};
@@ -83,12 +84,9 @@ impl LayoutDecoder for ImagePreparation<'_> {
             return false;
         };
         let source = Source::detached("");
-        let Ok(base) = DEFAULT.world_builder(source.id()).build() else {
-            return false;
-        };
         // There are no other images or document files in this world.
         let world = RenderWorld {
-            base,
+            now: OffsetDateTime::now_utc(),
             fonts: &DEFAULT_FONTS,
             source,
             images: HashMap::new(),
@@ -128,15 +126,21 @@ impl Drop for ImagePreparation<'_> {
 
 static DEFAULT_FONTS: LazyLock<fonts::Fonts> = LazyLock::new(|| fonts::Fonts::new(Vec::new()));
 
-// Each world supplies its own font book, so custom font directories can
-// use the same Typst library and highlighting theme as the default world.
-static DEFAULT: LazyLock<TypstEngine> = LazyLock::new(|| {
-    TypstEngine::builder()
-        .with_static_file_resolver([(
-            acdc_pdf_theme::HIGHLIGHT_THEME_PATH,
-            acdc_pdf_theme::highlight_theme(),
-        )])
-        .build()
+// A header with a footnote needs individually tagged, breakable cells.
+// Share the library across worlds, including those with custom fonts.
+static LIBRARY: LazyLock<LazyHash<Library>> = LazyLock::new(|| {
+    LazyHash::new(
+        Library::builder()
+            .with_features([Feature::A11yExtras].into_iter().collect())
+            .build(),
+    )
+});
+
+static HIGHLIGHT_THEME: LazyLock<(FileId, Bytes)> = LazyLock::new(|| {
+    (
+        acdc_pdf_theme::HIGHLIGHT_THEME_PATH.into_file_id(),
+        Bytes::new(acdc_pdf_theme::highlight_theme()),
+    )
 });
 
 /// Share a font book only while a compilation with the very same faces
@@ -179,7 +183,7 @@ pub(crate) fn compile(
         &custom.fonts
     };
     let world = RenderWorld {
-        base: DEFAULT.world_builder(source.id()).build()?,
+        now: OffsetDateTime::now_utc(),
         fonts,
         source,
         images: assets
@@ -251,7 +255,7 @@ fn select_pngs<'a>(
 }
 
 struct RenderWorld<'a> {
-    base: TypstWorld<'a>,
+    now: OffsetDateTime,
     fonts: &'a fonts::Fonts,
     source: Source,
     images: HashMap<FileId, ImageFile<'a>>,
@@ -294,7 +298,7 @@ impl<'a> ImageFile<'a> {
 
 impl World for RenderWorld<'_> {
     fn library(&self) -> &LazyHash<Library> {
-        self.base.library()
+        &LIBRARY
     }
 
     fn book(&self) -> &LazyHash<FontBook> {
@@ -309,16 +313,19 @@ impl World for RenderWorld<'_> {
         if id == self.main() {
             Ok(self.source.clone())
         } else {
-            self.base.source(id)
+            Err(FileError::NotFound(id.vpath().get_without_slash().into()))
         }
     }
 
     fn file(&self, id: FileId) -> FileResult<Bytes> {
         // Only the bundled theme and this document's snapshots are visible.
-        let Some(image) = self.images.get(&id) else {
-            return self.base.file(id);
-        };
-        image.read()
+        if let Some(image) = self.images.get(&id) {
+            image.read()
+        } else if id == HIGHLIGHT_THEME.0 {
+            Ok(HIGHLIGHT_THEME.1.clone())
+        } else {
+            Err(FileError::NotFound(id.vpath().get_without_slash().into()))
+        }
     }
 
     fn font(&self, index: usize) -> Option<Font> {
@@ -326,7 +333,11 @@ impl World for RenderWorld<'_> {
     }
 
     fn today(&self, offset: Option<Duration>) -> Option<Datetime> {
-        self.base.today(offset)
+        let date = match offset {
+            Some(offset) => self.now.checked_add(offset.into())?,
+            None => self.now,
+        };
+        Datetime::from_ymd(date.year(), date.month().into(), date.day())
     }
 }
 
@@ -335,10 +346,42 @@ mod tests {
     use std::{collections::HashMap, fmt::Write as _, fs::File};
 
     use acdc_pdf_images::{ImageMap, ResolveConfig, resolve};
+    use time::{Duration, OffsetDateTime};
+    use typst::{World, foundations::Datetime, syntax::Source};
     use typst_as_lib::conversions::IntoFileId as _;
 
-    use super::{ImageFile, ImagePreparation, ResolvedImage, prepare_pngs, select_pngs};
+    use super::{
+        DEFAULT_FONTS, ImageFile, ImagePreparation, RenderWorld, ResolvedImage, prepare_pngs,
+        select_pngs,
+    };
     use crate::{RenderConfig, render_pdf};
+
+    #[test]
+    fn a_render_keeps_one_clock_and_only_its_own_files() -> Result<(), Box<dyn std::error::Error>> {
+        let world = RenderWorld {
+            now: OffsetDateTime::UNIX_EPOCH + Duration::minutes(15),
+            fonts: &DEFAULT_FONTS,
+            source: Source::detached("The article"),
+            images: HashMap::new(),
+        };
+        assert_eq!(world.today(None), Datetime::from_ymd(1970, 1, 1));
+        assert_eq!(
+            world.today(Some(Duration::minutes(-30).into())),
+            Datetime::from_ymd(1969, 12, 31)
+        );
+        assert_eq!(world.today(Some(Duration::MAX.into())), None);
+        assert_eq!(world.source(world.main())?.text(), "The article");
+        let theme = acdc_pdf_theme::HIGHLIGHT_THEME_PATH.into_file_id();
+        assert_eq!(
+            world.file(theme)?.as_slice(),
+            acdc_pdf_theme::highlight_theme()
+        );
+        assert!(world.source(theme).is_err());
+        let missing = "/another-document.typ".into_file_id();
+        assert!(world.file(missing).is_err());
+        assert!(world.source(missing).is_err());
+        Ok(())
+    }
 
     #[test]
     fn concurrent_png_preparation_matches_loading_each_figure_on_demand()

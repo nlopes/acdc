@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Use `pdf.header-cell` to mark individual cells as column headers in
+  tagged PDFs. This lets a tall header span pages and keeps its labels
+  available to screen readers.
+
 - `PreviewSession::with_deferred_cleanup` lets a worker send a short
   preview sooner after a large deletion. Call `finish_preview` after
   sending the response to release the old pages before the next request.
