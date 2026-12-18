@@ -107,3 +107,66 @@ fn conditional_decisions_use_selected_include_attributes_and_original_lines(
     assert!(parsed.source_recovery().is_some());
     Ok(())
 }
+
+#[rstest]
+fn single_line_conditional_content_can_hold_brackets(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let directory = tempfile::tempdir()?;
+    fs::write(directory.path().join("part.adoc"), "Included *text*.\n")?;
+    let options = Options::builder()
+        .with_safe_mode(SafeMode::Unsafe)
+        .with_compatibility_mode(mode)
+        .with_base_dir(directory.path())
+        .build()?;
+    for (line, expected) in [
+        (
+            "ifndef::absent[include::part.adoc[]]",
+            "Before.\n\nIncluded *text*.\n\nAfter.",
+        ),
+        ("ifdef::absent[include::part.adoc[]]", "Before.\n\n\nAfter."),
+        (
+            "ifndef::absent[See https://example.org[the site].]",
+            "Before.\n\nSee https://example.org[the site].\n\nAfter.",
+        ),
+    ] {
+        let source = format!("Before.\n\n{line}\n\nAfter.");
+        let entry = directory.path().join("main.adoc");
+        fs::write(&entry, &source)?;
+        for parsed in [parse(&source, &options)?, parse_file(&entry, &options)?] {
+            assert_eq!(parsed.preprocessed_source(), expected, "{line}");
+            assert_eq!(parsed.warnings(), [], "{line}");
+            let last = parsed.document().blocks().last().ok_or("missing block")?;
+            assert_eq!(last.location().start().line(), 5, "{line}");
+        }
+    }
+    Ok(())
+}
+
+#[rstest]
+fn unreadable_include_in_a_single_line_conditional_recovers(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let source = "Before.\n\nifndef::absent[include::missing.adoc[]]\n\nAfter.";
+    for max_include_depth in [None, Some("0")] {
+        let mut builder = Options::builder()
+            .with_safe_mode(SafeMode::Unsafe)
+            .with_compatibility_mode(mode)
+            .with_base_dir(directory.path());
+        if let Some(depth) = max_include_depth {
+            builder = builder.with_attribute("max-include-depth", depth);
+        }
+        let parsed = parse(source, &builder.build()?)?;
+        assert!(
+            parsed
+                .preprocessed_source()
+                .contains("include::missing.adoc[]")
+        );
+        assert!(!parsed.preprocessed_source().contains("ifndef"));
+        assert_eq!(parsed.warnings().len(), 1);
+        let last = parsed.document().blocks().last().ok_or("missing block")?;
+        assert_eq!(last.location().start().line(), 5);
+    }
+    Ok(())
+}

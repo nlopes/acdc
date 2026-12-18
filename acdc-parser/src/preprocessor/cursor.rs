@@ -5,9 +5,9 @@ use bumpalo::Bump;
 use crate::{Error, Options};
 
 use super::{
-    CommentScanner, ConditionalFrame, DirectiveContext, Preprocessor, PreprocessorResult,
-    PreprocessorState, SkimmedFrontMatter, SourceLineOrigin, SourceOrigin, attribute,
-    consume_front_matter, has_attribute_continuation, has_attribute_driven_styles,
+    CommentScanner, ConditionalFrame, ConditionalLine, DirectiveContext, Preprocessor,
+    PreprocessorResult, PreprocessorState, SkimmedFrontMatter, SourceLineOrigin, SourceOrigin,
+    attribute, consume_front_matter, has_attribute_continuation, has_attribute_driven_styles,
     has_include_directive_shape,
     include::{IncludeInput, IncludeResult, IncludeScope},
     is_escaped_directive, skim_front_matter,
@@ -495,15 +495,22 @@ impl<'input> InputCursor<'input> {
             current_offset: origin.offset,
             source_origin: self.source_origin.as_ref(),
         };
-        if self.preprocessor.process_conditional_line(
+        match self.preprocessor.process_conditional_line(
             line,
             &ctx,
             &options.document_attributes,
             &mut self.conditionals,
             &mut self.out,
             &mut self.scanner,
-        )? || self.conditionals.last().is_some_and(|frame| !frame.active)
-        {
+        )? {
+            ConditionalLine::Handled => return Ok(()),
+            ConditionalLine::Include(include) => {
+                self.out.record_leveloffset(options);
+                return self.process_include_line(include, options, mode);
+            }
+            ConditionalLine::NotConditional => {}
+        }
+        if self.conditionals.last().is_some_and(|frame| !frame.active) {
             return Ok(());
         }
         if self.scanner.allows_attribute_entries() && has_attribute_continuation(line) {
@@ -559,6 +566,17 @@ impl<'input> InputCursor<'input> {
         Ok(())
     }
 
+    /// Keep an unread include directive as text. One from a single-line
+    /// conditional is only part of its source line.
+    fn keep_include_line(&mut self, line: &'input str, options: &Options) {
+        if self.out.source_line_starts_with(self.line_number, line) {
+            self.out.push_source_line(line, self.line_number);
+        } else {
+            self.out.push_chunk(line.to_owned(), self.line_number);
+        }
+        self.scanner.record(line, &options.document_attributes);
+    }
+
     fn process_include_line(
         &mut self,
         line: &'input str,
@@ -593,8 +611,7 @@ impl<'input> InputCursor<'input> {
                 message,
                 Preprocessor::create_source_location(ctx.source_line, ctx.current_file()),
             );
-            self.out.push_source_line(line, self.line_number);
-            self.scanner.record(line, &options.document_attributes);
+            self.keep_include_line(line, options);
             return Ok(());
         }
         self.out.flush_run();
@@ -610,8 +627,7 @@ impl<'input> InputCursor<'input> {
             },
         )?
         else {
-            self.out.push_source_line(line, self.line_number);
-            self.scanner.record(line, &options.document_attributes);
+            self.keep_include_line(line, options);
             return Ok(());
         };
         if let Some(input) = included.input.take() {

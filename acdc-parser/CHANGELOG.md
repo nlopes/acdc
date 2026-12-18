@@ -355,6 +355,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On Windows, the `Unresolved directive in <file>` text left for a missing
   nested include now names the file with `/` separators, as Asciidoctor does,
   so the output no longer depends on the platform.
+- The content of a single-line `ifdef` or `ifndef` can contain square brackets,
+  as in `ifdef::foo[See https://example.org[the site].]`. An `include::`
+  directive there is now processed, as in Asciidoctor.
 
 ## [0.11.0] - 2026-10-10
 

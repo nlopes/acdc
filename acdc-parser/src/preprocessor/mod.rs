@@ -165,6 +165,16 @@ impl DirectiveContext<'_> {
     }
 }
 
+/// What processing a line as a conditional directive leaves for the caller.
+enum ConditionalLine<'input> {
+    /// The line is ordinary content or another directive.
+    NotConditional,
+    /// The directive was handled and must not be emitted as document content.
+    Handled,
+    /// An active single-line conditional holds this include directive.
+    Include(&'input str),
+}
+
 /// Line prefixes of the preprocessor directives that `process_inner` rewrites.
 ///
 /// `try_pass_through` and `process_directive_line` must agree on what counts as a
@@ -579,6 +589,12 @@ impl<'input> PreprocessorState<'input> {
             .get(line.saturating_sub(1))
             .copied()
             .unwrap_or(0)
+    }
+
+    fn source_line_starts_with(&self, line: usize, text: &str) -> bool {
+        self.input
+            .get(self.src_offset_of_line(line)..)
+            .is_some_and(|rest| rest.starts_with(text))
     }
 
     fn origin_of_line(&self, input_line: usize) -> SourceLineOrigin {
@@ -1243,9 +1259,6 @@ impl Preprocessor {
     }
 
     /// Process a block or single-line conditional directive.
-    ///
-    /// Returns `true` when `line` was a conditional directive and therefore
-    /// must not be emitted as ordinary document content.
     fn process_conditional_line<'input>(
         &self,
         line: &'input str,
@@ -1254,7 +1267,7 @@ impl Preprocessor {
         stack: &mut Vec<ConditionalFrame<'input>>,
         out: &mut PreprocessorState<'_>,
         scanner: &mut CommentScanner,
-    ) -> Result<bool, Error> {
+    ) -> Result<ConditionalLine<'input>, Error> {
         // The `::` is required: a similarly prefixed block macro such as
         // `ifdefs::x[]` is ordinary content, not a malformed directive.
         if line.starts_with("ifdef::")
@@ -1307,20 +1320,20 @@ impl Preprocessor {
                 inline: is_inline,
                 end_line: None,
             });
-            if is_inline {
-                if active {
-                    scanner.record_expansion(&content, attributes);
-                    out.push_chunk(content, ctx.input_line);
-                }
-            } else {
+            if !is_inline {
                 stack.push(ConditionalFrame {
                     conditional,
                     active,
                     opening_line: ctx.source_line,
                     evaluation,
                 });
+            } else if active && let Some(include) = conditional.inline_include() {
+                return Ok(ConditionalLine::Include(include));
+            } else if active {
+                scanner.record_expansion(&content, attributes);
+                out.push_chunk(content, ctx.input_line);
             }
-            return Ok(true);
+            return Ok(ConditionalLine::Handled);
         }
 
         if line.starts_with("endif::")
@@ -1338,7 +1351,7 @@ impl Preprocessor {
                         "invalid endif directive; leaving the current conditional open",
                         Self::create_source_location(ctx.source_line, ctx.current_file()),
                     );
-                    return Ok(true);
+                    return Ok(ConditionalLine::Handled);
                 }
                 Err(error) => return Err(error),
             };
@@ -1347,16 +1360,16 @@ impl Preprocessor {
                     "attribute mismatch between if and endif directives; leaving the current conditional open",
                     Self::create_source_location(ctx.source_line, ctx.current_file()),
                 );
-                return Ok(true);
+                return Ok(ConditionalLine::Handled);
             }
             if let Some(evaluation) = out.conditionals.get_mut(frame.evaluation) {
                 evaluation.end_line = Some(ctx.source_line);
             }
             stack.pop();
-            return Ok(true);
+            return Ok(ConditionalLine::Handled);
         }
 
-        Ok(false)
+        Ok(ConditionalLine::NotConditional)
     }
 
     #[tracing::instrument(skip_all, fields(input_len = input.len(), safe_mode = ?options.safe_mode))]
