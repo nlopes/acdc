@@ -65,6 +65,12 @@ impl DocInfo {
         } else {
             base
         };
+        #[cfg(not(any(unix, windows)))]
+        if safe_mode != SafeMode::Unsafe {
+            diagnostics.warn("confined docinfo access is unavailable on this platform");
+            return Self::empty();
+        }
+        #[cfg(any(unix, windows))]
         let root = if safe_mode == SafeMode::Unsafe {
             None
         } else {
@@ -78,7 +84,7 @@ impl DocInfo {
         };
         // Keep the entire lookup, including symlinks and the final filename,
         // relative to the open base directory.
-        let relative = if dir.is_absolute() && root.is_some() {
+        let relative = if dir.is_absolute() && safe_mode != SafeMode::Unsafe {
             let Some(relative) = std::path::absolute(base)
                 .ok()
                 .and_then(|base| dir.strip_prefix(base).ok())
@@ -93,6 +99,9 @@ impl DocInfo {
         let passes = attribute_passes(attributes, diagnostics);
         let mut read = |filename: &str| {
             let path = relative.join(filename);
+            #[cfg(not(any(unix, windows)))]
+            let result = std::fs::read_to_string(base.join(&path));
+            #[cfg(any(unix, windows))]
             let result = match &root {
                 Some(root) => root.read_to_string(&path),
                 None => std::fs::read_to_string(base.join(&path)),

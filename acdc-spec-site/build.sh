@@ -189,12 +189,17 @@ render_entry() {
   dest=$(jq -r '.out' <<<"$entry") || exit 1
   safe_path "$source"
   safe_path "$dest"
+  # Safe mode confines docinfo to the page directory. Stage only our two
+  # trusted files in a fresh directory, even for pages that share a folder.
+  local docinfo
+  docinfo=$(mktemp -d "$(dirname -- "$work/stage/$source")/.docinfo.XXXXXXXX") || return 1
+  cp -- "$ASSETS/docinfo/$kind/"{docinfo,docinfo-header}.html "$docinfo/" || return 1
   local args=(
     -S safe
     -a stylesheet=spec.css -a stylesdir=/spec/assets -a linkcss
     # data-uri embeds the images beside each source, so the site publishes no image files.
     -a 'webfonts!' -a nofooter -a data-uri -a 'copycss!'
-    -a docinfo=shared -a "docinfodir=$ASSETS/docinfo/$kind"
+    -a docinfo=shared -a "docinfodir=${docinfo##*/}"
     -a toc=right -a toc-title='On this page' -a toclevels=2
     # Terminal previews render only with the terminal extension selected.
     --extension terminal
