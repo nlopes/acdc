@@ -229,9 +229,21 @@ impl Origins {
 
     // Spans crossing include boundaries or synthetic scope controls need
     // both endpoints rewritten together, so leave those in the location walk.
-    pub(crate) fn covers(&self, start: usize, end: usize) -> bool {
+    pub(crate) fn covers(&self, start: usize, end: usize, remapped: bool) -> bool {
         self.segment(start).is_some_and(|i| {
-            self.segments.get(i).is_some_and(|s| s.owner.is_some())
+            let Some(range) = self.segments.get(i).and_then(Segment::range) else {
+                return false;
+            };
+            // Pending nodes have already gone through the source walk. A byte
+            // offset can also be valid in the merged buffer by coincidence.
+            // Index it only if looking it up again preserves every coordinate.
+            (!remapped
+                || self.ranges.get(range).is_some_and(|origin| {
+                    origin.start == origin.offset
+                        && origin.merged_line == origin.line
+                        && origin.shift == 0
+                        && origin.chain.is_none()
+                }))
                 && self
                     .segments
                     .get(i + 1)

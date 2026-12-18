@@ -259,6 +259,7 @@ impl<'a> Direct<'a> {
         packed.sections.reserve_exact(sections);
         packed.other_blocks.reserve_exact(others - text_blocks);
         packed.text_blocks.reserve_exact(text_blocks);
+        packed.locations_remapped = true;
         packed.resolve(packed.root, mem::take(&mut document.blocks));
         if packed.blocks.len() == others
             && packed.items.is_empty()

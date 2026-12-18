@@ -287,6 +287,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   nested parentheses in a bare URL no longer overflow the stack.
 - A paragraph with many unclosed `[`, such as URL or `link:` macros missing
   their `]`, no longer takes cubic time to parse.
+- Inline formatting after a comment now points to the correct line when
+  removing the comment shifts the text that follows it.
 - Section reference locations include the complete heading when its title
   ends in formatted text or a passthrough.
 - Unpaired backticks no longer cause a panic or change adjacent text when a
