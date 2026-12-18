@@ -185,13 +185,19 @@ fn main() {
 ----
 ....
 
+With the feature enabled, acdc uses giallo whenever `source-highlighter` is set.
+The value does not select a highlighter. An empty value, `rouge`, and `none`
+all enable giallo. To turn source highlighting off, leave the attribute unset
+or put `:source-highlighter!:` in the document header.
+
 Highlighting uses inline styles by default, including the theme's text and
 background colors. This works in both standalone and embedded HTML.
 
 [cols="1,2"]
 |===
 | Attribute | Effect
-| `source-highlighter: giallo` | Enable highlighting.
+| `source-highlighter: giallo` | Enable giallo (any set value works).
+| `source-highlighter!:` | Turn off source highlighting.
 | `highlight-style: <theme>` | Choose a giallo theme, such as `github-light`, `github-dark`, or `solarized-dark`.
 | `highlight-style: <light>,<dark>` | Choose a light and a dark theme. Code follows the reader's color scheme with `dark-mode: auto` (acdc extension). See <<light-and-dark-themes>>.
 | `highlight-css: class` | Use a generated stylesheet for token colors.
