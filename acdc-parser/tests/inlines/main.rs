@@ -51,6 +51,7 @@ mod stem;
 mod stem_content_policy;
 mod ui_content_policy;
 mod ui_substitution_order;
+mod unclosed_brackets;
 mod unicode_macro_paths;
 mod url_opening_boundaries;
 mod verbatim_links;

@@ -661,6 +661,7 @@ peg::parser! {
         }}
 
         // Link attributes balance nested brackets before their own escape decoding.
+        #[cache]
         rule balanced_bracket_content()
         = #{|input, start| match bracket_end(input, start) {
             Some(end) => peg::RuleResult::Matched(end, ()),
@@ -688,10 +689,20 @@ peg::parser! {
         / s:$([^(']' | '\\')]+) { s }
         / "\\" { "\\" }
 
+        // Link content and inline attributes always end with `]`. Without one
+        // ahead, fail at once instead of reading the rest of the paragraph at
+        // every `[`.
+        rule closing_bracket_ahead()
+        = #{|input, start| if input.as_bytes().get(start..).is_some_and(|rest| rest.contains(&b']')) {
+            peg::RuleResult::Matched(start, ())
+        } else {
+            peg::RuleResult::Failed
+        }}
+
         // Nested macro delimiters belong to their child nodes, not the outer
         // attribute list. Keep their spans relative to this bracket content.
         rule link_macro_content() -> LinkContent<'input>
-        = start:position!() parts:link_macro_content_part()* end:position!() {
+        = closing_bracket_ahead() start:position!() parts:link_macro_content_part()* end:position!() {
             LinkContent {
                 raw: &state.input[start..end],
                 protected: parts.into_iter().flatten().map(|range| range.start - start..range.end - start).collect(),
@@ -2284,9 +2295,9 @@ peg::parser! {
         /// A bare first positional value is a role; only a leading . or # starts shorthand.
         /// In inline context, % is a literal character, not an option separator.
         rule inline_attributes() -> InlineAttributes<'input>
-        = open_square_bracket() role:bare_inline_role() [^']']* close_square_bracket()
+        = open_square_bracket() closing_bracket_ahead() role:bare_inline_role() [^']']* close_square_bracket()
         { (vec![role], None) }
-        / open_square_bracket() whitespace()* shorthands:inline_shorthand()+ [^']']* close_square_bracket()
+        / open_square_bracket() closing_bracket_ahead() whitespace()* shorthands:inline_shorthand()+ [^']']* close_square_bracket()
         {
             let mut roles: Vec<&'input str> = Vec::new();
             let mut id = None;
