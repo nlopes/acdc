@@ -10,7 +10,8 @@ use proptest::prelude::*;
 use std::rc::Rc;
 
 use crate::{
-    Block, Document, InlineNode, Location, Options,
+    Block, Document, InlineNode, Location, Options, ParseResult,
+    ast::{DocumentRef, InlineRef, LocationRef, StructuralRef},
     model::{Delimited, TableContent},
     parse, parse_inline,
 };
@@ -51,28 +52,7 @@ proptest! {
     /// This prevents index-out-of-bounds panics when using locations.
     #[test]
     fn all_locations_in_bounds(input in ascii_document()) {
-        let options = Options::default();
-        if let Ok(parsed) = parse(&input, &options) { let doc = parsed.document_storage();
-            let input_len = input.len();
-            walk_document_locations(doc, &mut |loc, ctx| {
-                assert!(
-                    loc.absolute_start <= input_len,
-                    "{ctx} location start {} exceeds input length {input_len}",
-                    loc.absolute_start
-                );
-                assert!(
-                    loc.absolute_end <= input_len,
-                    "{ctx} location end {} exceeds input length {input_len}",
-                    loc.absolute_end
-                );
-                assert!(
-                    loc.absolute_start <= loc.absolute_end,
-                    "{ctx} location has start {} > end {}",
-                    loc.absolute_start,
-                    loc.absolute_end
-                );
-            });
-        }
+        check_bounds(&input);
     }
 
     /// All byte offsets must fall on valid UTF-8 character boundaries.
@@ -112,10 +92,7 @@ proptest! {
     /// This helps ensure the parser processes content in order.
     #[test]
     fn positions_are_monotonic(input in structured_document()) {
-        let options = Options::default();
-        if let Ok(parsed) = parse(&input, &options) { let doc = parsed.document_storage();
-            verify_monotonic_positions("Block", &doc.blocks);
-        }
+        check_positions(&input, "Block");
     }
 
     // ====================================================================
@@ -126,28 +103,7 @@ proptest! {
     /// Tables have the most complex grammar rules with recursive cell parsing.
     #[test]
     fn table_locations_in_bounds(input in table_document()) {
-        let options = Options::default();
-        if let Ok(parsed) = parse(&input, &options) { let doc = parsed.document_storage();
-            let input_len = input.len();
-            walk_document_locations(doc, &mut |loc, ctx| {
-                assert!(
-                    loc.absolute_start <= input_len,
-                    "{ctx} location start {} exceeds input length {input_len}",
-                    loc.absolute_start
-                );
-                assert!(
-                    loc.absolute_end <= input_len,
-                    "{ctx} location end {} exceeds input length {input_len}",
-                    loc.absolute_end
-                );
-                assert!(
-                    loc.absolute_start <= loc.absolute_end,
-                    "{ctx} location has start {} > end {}",
-                    loc.absolute_start,
-                    loc.absolute_end
-                );
-            });
-        }
+        check_bounds(&input);
     }
 
     /// Inline macros and formatting must never cause panics.
@@ -165,52 +121,28 @@ proptest! {
     /// Description list positions must be monotonically increasing.
     #[test]
     fn description_list_positions_monotonic(input in description_list_document()) {
-        let options = Options::default();
-        if let Ok(parsed) = parse(&input, &options) { let doc = parsed.document_storage();
-            verify_monotonic_positions("DescriptionList", &doc.blocks);
-        }
+        check_positions(&input, "DescriptionList");
     }
 
     /// Rich document positions must be monotonically increasing.
     /// Tests cross-construct interaction with sections, lists, and blocks.
     #[test]
     fn rich_document_positions_monotonic(input in rich_document()) {
-        let options = Options::default();
-        if let Ok(parsed) = parse(&input, &options) { let doc = parsed.document_storage();
-            verify_monotonic_positions("RichDocument", &doc.blocks);
-        }
+        check_positions(&input, "RichDocument");
     }
 
     /// Nested list locations must be within input bounds.
     /// List nesting is inherently difficult with PEG parsers.
     #[test]
     fn nested_list_locations_in_bounds(input in nested_list_document()) {
-        let options = Options::default();
-        if let Ok(parsed) = parse(&input, &options) { let doc = parsed.document_storage();
-            let input_len = input.len();
-            walk_document_locations(doc, &mut |loc, ctx| {
-                assert!(
-                    loc.absolute_start <= input_len,
-                    "{ctx} location start {} exceeds input length {input_len}",
-                    loc.absolute_start
-                );
-                assert!(
-                    loc.absolute_end <= input_len,
-                    "{ctx} location end {} exceeds input length {input_len}",
-                    loc.absolute_end
-                );
-            });
-        }
+        check_bounds(&input);
     }
 
     /// Delimited block positions must be monotonically increasing.
     /// Tests delimiter matching and content recursion.
     #[test]
     fn delimited_block_positions_monotonic(input in delimited_block_document()) {
-        let options = Options::default();
-        if let Ok(parsed) = parse(&input, &options) { let doc = parsed.document_storage();
-            verify_monotonic_positions("DelimitedBlock", &doc.blocks);
-        }
+        check_positions(&input, "DelimitedBlock");
     }
 
 }
@@ -218,6 +150,61 @@ proptest! {
 // ====================================================================
 // Helper functions for invariant verification
 // ====================================================================
+
+fn check_bounds(input: &str) {
+    if let Some(model) = checked_model(input) {
+        let input_len = input.len();
+        walk_document_locations(model.document_storage(), &mut |loc, ctx| {
+            assert!(
+                loc.absolute_start <= loc.absolute_end && loc.absolute_end <= input_len,
+                "{ctx} range {}..={} is invalid for input length {input_len}",
+                loc.absolute_start,
+                loc.absolute_end
+            );
+        });
+    }
+}
+
+fn check_positions(input: &str, context: &str) {
+    if let Some(model) = checked_model(input) {
+        verify_monotonic_positions(context, &model.document_storage().blocks);
+    }
+}
+
+/// Check the ordinary parse against the unpacked model before applying the
+/// invariant to that model. Exact equality also checks line and column mapping.
+fn checked_model(input: &str) -> Option<ParseResult> {
+    let options = Options::default();
+    let model = crate::editable::parse(input, &options);
+    let parsed = parse(input, &options);
+    assert_eq!(parsed.is_ok(), model.is_ok(), "parse outcomes differ");
+    let model = model.ok()?;
+    let parsed = parsed.ok()?;
+    let mut actual = read_locations(parsed.document());
+    for expected in read_locations(model.document()) {
+        assert_eq!(actual.next(), Some(expected));
+    }
+    assert_eq!(actual.next(), None);
+    Some(model)
+}
+
+fn read_locations(doc: DocumentRef<'_>) -> impl Iterator<Item = LocationRef<'_>> {
+    let structural = doc.descendants().filter_map(|node| match node {
+        StructuralRef::Block(block) => Some(block.location()),
+        StructuralRef::ListItem(item) => Some(item.location()),
+        StructuralRef::Document(document) => Some(document.location()),
+        StructuralRef::Header(header) => Some(header.location()),
+        StructuralRef::DescriptionListItem(item) => Some(item.location()),
+        StructuralRef::DescriptionListTerm(term) => Some(term.location()),
+        StructuralRef::DescriptionListDefinition(definition) => Some(definition.location()),
+        StructuralRef::CalloutListItem(item) => Some(item.location()),
+        StructuralRef::TableRow(_) | StructuralRef::TableCell(_) => None,
+    });
+    let inlines = doc
+        .content_occurrences()
+        .flat_map(|field| field.content().inlines().map(InlineRef::location));
+    structural.chain(inlines)
+}
 
 /// Walk all locations in a document, calling `visitor` for each one.
 fn walk_document_locations(doc: &Document, visitor: &mut impl FnMut(&Location, &str)) {
