@@ -104,6 +104,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A table header with a footnote definition can no longer keep adding
+  pages until the converter runs out of memory. Headers with multiple
+  blocks in one cell can span pages without losing text. Unlike
+  Asciidoctor PDF, acdc prints these headers once. A reference to a
+  footnote defined elsewhere can still repeat.
+
 - If an embedded `data:` image fails to load, the PDF keeps its
   alternative text and the diagnostic explains why it failed. Unlike
   Asciidoctor PDF, acdc omits the encoded data from both. Embedded
