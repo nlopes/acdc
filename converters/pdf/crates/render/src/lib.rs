@@ -809,6 +809,24 @@ mod tests {
     }
 
     #[test]
+    fn individual_column_headers_keep_their_pdf_tags() -> Result<(), Box<dyn std::error::Error>> {
+        let markup =
+            "#table(columns: 2, pdf.header-cell[Item], pdf.header-cell[Count], [Pens], [4])";
+        let rendered = render_pdf(markup, &ImageMap::new(), &RenderConfig::default())?;
+        let document = lopdf::Document::load_mem(&rendered.pdf)?;
+        let headers = document
+            .objects
+            .values()
+            .filter_map(|object| object.as_dict().ok())
+            .filter_map(|dict| dict.get(b"S").and_then(lopdf::Object::as_name).ok())
+            .filter(|&role| role == b"TH")
+            .count();
+        assert_eq!(headers, 2);
+        assert!(rendered.warnings.is_empty(), "{:?}", rendered.warnings);
+        Ok(())
+    }
+
+    #[test]
     fn named_destinations_use_the_first_match_and_skip_missing_labels()
     -> Result<(), Box<dyn std::error::Error>> {
         let config = RenderConfig {

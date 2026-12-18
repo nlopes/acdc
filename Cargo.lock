@@ -339,6 +339,7 @@ dependencies = [
  "sha2",
  "tempfile",
  "thiserror",
+ "time",
  "typst",
  "typst-as-lib",
  "typst-layout",

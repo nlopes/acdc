@@ -82,6 +82,7 @@ tempfile = "3"
 tracing = "0.1"
 tracing-test = "0.2"
 thiserror = "2"
+time = "0.3"
 ttf-parser = "0.25"
 typst = "=0.15.1"
 typst-as-lib = { version = "=0.18.0", default-features = false }
