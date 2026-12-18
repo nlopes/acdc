@@ -241,6 +241,8 @@ fn inline_identity_attributes_cannot_create_html_elements() -> Result<(), Error>
         let parsed = parse(
             source,
             &ParserOptions::builder()
+                // Keep the fixture's syntect fallback warning out of this escaping test.
+                .with_attribute("source-highlighter", "giallo")
                 .with_compatibility_mode(mode)
                 .build()?,
         )?;
@@ -2291,6 +2293,62 @@ mod syntax_highlighting {
     use super::*;
 
     #[rstest::rstest]
+    fn source_highlighter_fallback_warns_once(
+        #[values("rouge", "highlight.js", "syntect", "gialo")] name: &str,
+        #[values(HtmlVariant::Standard, HtmlVariant::Semantic)] variant: HtmlVariant,
+    ) -> Result<(), Error> {
+        let blocks = "[source,rust]\n----\nfn main() {}\n----\n\n".repeat(2);
+        let render = |value: &str| {
+            convert_string_with_warnings(
+                &format!(":source-highlighter: {value}\n\n{blocks}"),
+                &[],
+                variant,
+            )
+        };
+        let (expected, warnings) = render("giallo")?;
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let (html, warnings) = render(name)?;
+        assert_eq!(html, expected);
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        let warning = warnings.first().ok_or("missing fallback warning")?;
+        assert!(warning.message.contains(&format!("'{name}'")));
+        assert!(warning.message.contains("only supports giallo"));
+        assert!(
+            warning
+                .advice()
+                .is_some_and(|text| text.contains(":source-highlighter: giallo"))
+        );
+        Ok(())
+    }
+
+    #[rstest::rstest]
+    fn source_highlighter_controls_code_and_styles(
+        #[values("inline", "class")] mode: &str,
+    ) -> Result<(), Error> {
+        let render = |attr: &str| {
+            convert_string_with_warnings(
+                &format!(
+                    "= Test\n:highlight-css: {mode}\n{attr}\n\n[source,rust]\n----\nfn main() {{}}\n----\n"
+                ),
+                &[],
+                HtmlVariant::Standard,
+            )
+        };
+        let (plain, _) = render(":source-highlighter!:")?;
+        let (highlighted, _) = render(":source-highlighter: giallo")?;
+        assert_ne!(highlighted, plain);
+        for (attr, expected) in [
+            (":source-highlighter: none", plain),
+            (":source-highlighter:", highlighted),
+        ] {
+            let (html, warnings) = render(attr)?;
+            assert!(warnings.is_empty(), "{warnings:?}");
+            assert_eq!(html, expected);
+        }
+        Ok(())
+    }
+
+    #[rstest::rstest]
     fn long_source_lines_fall_back_without_losing_text_or_callouts(
         #[values("inline", "class")] mode: &str,
         #[values(HtmlVariant::Standard, HtmlVariant::Semantic)] variant: HtmlVariant,
@@ -3730,6 +3788,21 @@ mod copycss {
             &mut Diagnostics::new(&source, &mut warnings),
         )?;
         Ok((String::from_utf8(html)?, warnings))
+    }
+
+    #[test]
+    fn source_highlighter_none_skips_linked_syntax_css() -> Result<(), Error> {
+        let temp = tempdir()?;
+        let (html, warnings) = write_with_stylesheets(
+            SafeMode::Safe,
+            temp.path(),
+            &temp.path().join("page.html"),
+            &[("source-highlighter", "none"), ("highlight-css", "class")],
+        )?;
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert!(!html.contains("acdc-highlight.css"));
+        assert!(!temp.path().join("acdc-highlight.css").exists());
+        Ok(())
     }
 
     #[rstest::rstest]
