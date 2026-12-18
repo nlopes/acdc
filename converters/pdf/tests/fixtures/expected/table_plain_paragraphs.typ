@@ -60,7 +60,7 @@
 
 ], _acdc_cell[#".P05 Block-looking title P05 Ordinary paragraph text."
 
-], _acdc_cell[#"P06 Before. ==== P06 Example-looking text. ==== "#"…"#". P06 Literal-looking text. "#"…"#". "#emph[#"__"]#" P06 Quote-looking text. "#emph[#"__"]#" — "#"P06 Open-looking text."#" — "#"P06 End."
+], _acdc_cell[#"P06 Before. ==== P06 Example-looking text. ==== "#"…"#". P06 Literal-looking text. "#"…"#". "#emph[#emph[#"_ P06 Quote-looking text. "]#"_"]#" — "#"P06 Open-looking text."#" — "#"P06 End."
 
 ], _acdc_cell[#"P07 Before. P07 After."
 
@@ -78,7 +78,7 @@
 
 ]], _acdc_cell[#tablemonospace[#"M11 Before. "#"…"#". M11 Inside. "#"…"#". M11 After."
 
-]], _acdc_cell[#tableheader[#"H12 Before. "#emph[#"__"]#" H12 Inside. "#emph[#"__"]#" H12 After."
+]], _acdc_cell[#tableheader[#"H12 Before. "#emph[#emph[#"_ H12 Inside. "]#"_"]#" H12 After."
 
 ]])
 

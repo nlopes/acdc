@@ -1,0 +1,15 @@
+``npm```'s job is to run ``install`` for you.
+
+`a ``b`` c` and `a ``b`` c.
+
+*a **b** c* and *a **b** c.
+
+_a __b__ c_ and _a __b__ c.
+
+#a ##b## c# and #a ##b## c.
+
+*a [.role]**b**, c* and `a ``b`` ``c`` d`.
+
+*a **b* c.
+
+**a *b* c**.

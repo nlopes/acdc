@@ -259,6 +259,26 @@ pub(super) fn formatting_text_end(input: &str, start: usize, marker: char) -> us
         .map_or(input.len(), |(offset, _)| start + offset)
 }
 
+/// End of the unconstrained span, such as `**text**`, that opens at `start`.
+pub(super) fn unconstrained_pair_end(input: &str, start: usize, marker: char) -> Option<usize> {
+    let pair = match marker {
+        '*' => "**",
+        '_' => "__",
+        '`' => "``",
+        '#' => "##",
+        _ => return None,
+    };
+    let (before, rest) = input.split_at_checked(start)?;
+    let content = rest.strip_prefix(pair)?;
+    // An escaped opener is literal. Pairing it with a later marker would
+    // skip the single delimiter that closes the surrounding span.
+    if before.ends_with('\\') {
+        return None;
+    }
+    let length = content.find(pair).filter(|length| *length > 0)?;
+    Some(start + length + 2 * pair.len())
+}
+
 pub(super) fn link_label_opening_ahead(state: &ParserState<'_>, position: usize) -> bool {
     if state
         .failed_link_target_range
