@@ -116,3 +116,12 @@ fn many_unclosed_url_macros_parse_within_the_deadline() -> Result<(), Error> {
     }
     Ok(())
 }
+
+#[test]
+fn many_url_macros_with_one_closing_bracket_parse_within_the_deadline() -> Result<(), Error> {
+    // The final ] keeps the lookahead from rejecting any opener. Without the
+    // cache, each failed macro rescans every later unmatched bracket.
+    let source = format!("{}]\n", "https://example.org[".repeat(COUNT));
+    within_deadline(move || summarize(&source))??;
+    Ok(())
+}
