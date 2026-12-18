@@ -102,6 +102,13 @@ pub(crate) enum FileXrefMode {
     ForceLocal,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum PathVisibility {
+    #[default]
+    BySafeMode,
+    Concealed,
+}
+
 /// Owned parser configuration. Reuse it across inputs or call [`Self::into_builder`]
 /// to change individual settings.
 #[derive(Debug, Clone, Default)]
@@ -110,6 +117,7 @@ pub struct Options {
     pub(crate) extensions: Option<crate::extensions::Registry>,
     pub(crate) compatibility_mode: CompatibilityMode,
     pub(crate) safe_mode: SafeMode,
+    pub(crate) path_visibility: PathVisibility,
     pub(crate) document_attributes: DocumentAttributes<'static>,
     pub(crate) include_loader: IncludeLoader,
     pub(crate) max_total_include_bytes: Option<usize>,
@@ -252,6 +260,12 @@ impl Options {
         matches!(self.file_xref_mode, FileXrefMode::ForceLocal)
     }
 
+    /// Whether the caller requested concealed path attributes in every safe mode.
+    #[must_use]
+    pub const fn conceal_paths(&self) -> bool {
+        matches!(self.path_visibility, PathVisibility::Concealed)
+    }
+
     /// Consume the options and return their validated attribute collection.
     #[must_use]
     pub fn into_document_attributes(self) -> DocumentAttributes<'static> {
@@ -275,7 +289,13 @@ impl Options {
         // references and conditional directives look up.
         self.document_attributes
             .apply_name_rules(self.compatibility_mode);
-        initialize_intrinsics(&mut self.document_attributes, self.safe_mode, input_kind);
+        let conceal_paths = self.conceal_paths() || self.safe_mode >= SafeMode::Server;
+        initialize_intrinsics(
+            &mut self.document_attributes,
+            self.safe_mode,
+            input_kind,
+            conceal_paths,
+        );
         self.document_attributes
             .prepare_attribute_limit(self.safe_mode);
         self
@@ -367,6 +387,22 @@ impl OptionsBuilder {
     #[must_use]
     pub fn with_safe_mode(mut self, safe_mode: SafeMode) -> Self {
         self.options.safe_mode = safe_mode;
+        self
+    }
+
+    /// Conceal host paths in document attributes even in Unsafe and Safe modes.
+    ///
+    /// Defaults to false. When enabled, `user-home` defaults to `.` and file input
+    /// sets `docdir` to an empty string and `docfile` to the file name. Explicit
+    /// `user-home` values still win. Include resolution and diagnostics retain
+    /// the actual source path.
+    #[must_use]
+    pub fn with_conceal_paths(mut self, enabled: bool) -> Self {
+        self.options.path_visibility = if enabled {
+            PathVisibility::Concealed
+        } else {
+            PathVisibility::BySafeMode
+        };
         self
     }
 

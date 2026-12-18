@@ -1960,6 +1960,11 @@ equivalent table dimension cap.
 `SafeMode` sets processing restrictions.
 `OptionsBuilder::with_include_loader` selects where include content comes from.
 The default is `IncludeLoader::System` for string, reader, and file input.
+Use `Options::builder().with_conceal_paths(true)` to hide host paths in document attributes in any safe mode.
+This acdc option defaults `user-home` to `.` and, for file input, leaves `docdir` empty and sets `docfile` to the file name.
+An application can supply its own `user-home` in every mode.
+Include resolution and diagnostic paths stay unchanged.
+
 The default safe mode is Secure, so the parser does not read include targets.
 Select a lower mode to enable include reads.
 

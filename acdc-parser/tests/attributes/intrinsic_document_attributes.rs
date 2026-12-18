@@ -417,6 +417,9 @@ fn caller_user_home_wins_in_every_safe_mode() -> TestResult {
         for builder in [
             Options::builder().with_attribute("user-home", "HOME"),
             Options::builder().with_defaults([("user-home", "HOME")]),
+            Options::builder()
+                .with_conceal_paths(true)
+                .with_attribute("user-home", "HOME"),
         ] {
             let options = builder.with_safe_mode(mode).build()?;
             let parsed = parse("= Title\n:user-home: document\n\n{user-home}", &options)?;
@@ -425,6 +428,31 @@ fn caller_user_home_wins_in_every_safe_mode() -> TestResult {
                 Some("HOME")
             );
         }
+    }
+    Ok(())
+}
+
+#[test]
+fn concealed_file_paths_preserve_relative_includes() -> TestResult {
+    let directory = TempDirectory::new()?;
+    let path = directory.0.join("guide.adoc");
+    fs::write(&path, "include::note.adoc[]\n")?;
+    fs::write(directory.0.join("note.adoc"), ":included: yes\n")?;
+    for mode in [SafeMode::Unsafe, SafeMode::Safe] {
+        let options = Options::builder()
+            .with_safe_mode(mode)
+            .with_conceal_paths(true)
+            .build()?;
+        let parsed = parse_file(&path, &options)?;
+        let attributes = parsed.document().attributes();
+        assert_eq!(text(attributes, "user-home"), Some("."));
+        assert_eq!(text(attributes, "docdir"), Some(""));
+        assert_eq!(text(attributes, "docfile"), Some("guide.adoc"));
+        assert_eq!(text(attributes, "included"), Some("yes"));
+        assert_eq!(
+            text(attributes, "safe-mode-name"),
+            Some(mode.to_string().as_str())
+        );
     }
     Ok(())
 }
