@@ -747,6 +747,8 @@ struct SectionOrder {
 
 #[derive(Default)]
 pub(crate) struct Packed<'a> {
+    /// Pending nodes have already been mapped to their original source.
+    locations_remapped: bool,
     source: &'a str,
     catalog: Option<Box<SectionOrder>>,
     pub(crate) headings: Headings<'a>,
@@ -1149,11 +1151,9 @@ impl<'a> Packed<'a> {
         let end = u32::try_from(location.absolute_end).ok()?;
         (start <= end
             && (end as usize) < self.source.len()
-            && self
-                .lines
-                .origins
-                .as_ref()
-                .is_none_or(|map| map.covers(start as usize, end as usize))
+            && self.lines.origins.as_ref().is_none_or(|map| {
+                map.covers(start as usize, end as usize, self.locations_remapped)
+            })
             && self.lines.matches(&location.start, start)
             && self.lines.matches(&location.end, end))
         .then_some(Span { start, end })

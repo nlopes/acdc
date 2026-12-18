@@ -542,3 +542,13 @@ fn verify_block_monotonic(block: &Block) {
         | Block::Comment(_) => {}
     }
 }
+
+#[test]
+fn positions_after_removed_comment() {
+    // Removing the comment moves the hard break to the comment's old offset.
+    // The subscript's original coordinates also fit on the following line.
+    for prefix in [".Block Title", "#highlighted#:author: Name"] {
+        let input = format!("{prefix}\n// a comment\n?~sub~text +\nfootnote:[a note]");
+        assert!(checked_model(&input).is_some());
+    }
+}
