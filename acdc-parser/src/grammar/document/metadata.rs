@@ -359,9 +359,7 @@ pub(crate) fn order_block_prefix_events(mut blocks: Vec<Block<'_>>) -> Vec<Block
             has_rejected |= !attribute.is_accepted();
             return false;
         }
-        block
-            .metadata()
-            .is_some_and(BlockMetadata::has_prefix_events)
+        block.metadata().is_some_and(BlockMetadata::needs_ordering)
     });
     if !needs_ordering {
         if has_rejected {
@@ -391,6 +389,9 @@ pub(crate) fn order_block_prefix_events(mut blocks: Vec<Block<'_>>) -> Vec<Block
         }
         if let Some(metadata) = block.metadata_mut() {
             ordered.extend(metadata.take_prefix_events());
+            if metadata.drop_line {
+                continue;
+            }
         }
         ordered.push(block);
     }
@@ -1466,4 +1467,45 @@ pub(super) fn metadata_comment<'a>(
             &params,
         ),
     }
+}
+
+/// Video targets also accept comma-separated playlists.
+pub(super) fn video_source<'a>(
+    state: &ParserState<'a>,
+    target: &'a str,
+    offset: usize,
+) -> Result<(crate::Source<'a>, bool), Error> {
+    use crate::document_attribute::AttributeMissingPolicy;
+
+    if !target.contains('{')
+        || AttributeMissingPolicy::from_attributes(&state.document_attributes)
+            == AttributeMissingPolicy::Skip
+    {
+        let target = state.document_attributes.substitute_attributes(target);
+        return Ok((
+            crate::Source::from_str_borrowed(state.intern_str(&target))?,
+            false,
+        ));
+    }
+    let inline_state = crate::grammar::inline_preprocessor::InlinePreprocessorParserState::new(
+        target,
+        state.source_view(),
+        state.arena,
+        false,
+        true,
+    );
+    inline_state.set_initial_position(offset);
+    let processed = crate::grammar::inline_preprocessing::run(
+        target,
+        &state.document_attributes,
+        &inline_state,
+    )
+    .map_err(crate::error::Detail::ParseGrammar)?;
+    for warning in inline_state.drain_warnings() {
+        state.add_inline_preprocessor_warning(warning);
+    }
+    Ok((
+        crate::Source::from_str_borrowed(state.intern_cow(processed.text))?,
+        processed.source_map.dropped_line(),
+    ))
 }

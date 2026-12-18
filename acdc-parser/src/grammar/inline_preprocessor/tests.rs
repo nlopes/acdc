@@ -821,3 +821,32 @@ fn test_escaped_passthrough_expands_adjacent_attribute_references() -> Result<()
     assert_eq!(result.passthroughs, []);
     Ok(())
 }
+
+#[test]
+fn missing_body_attributes_follow_policy_and_preserve_offsets() -> Result<(), Error> {
+    let input = "start {version}\né {bad} {also-bad}\n{missing}\nend";
+    for (policy, expected) in [
+        ("skip", "start 1.0\né {bad} {also-bad}\n{missing}\nend"),
+        ("warn", "start 1.0\né {bad} {also-bad}\n{missing}\nend"),
+        ("drop", "start 1.0\né  \nend"),
+        ("drop-line", "start 1.0\nend"),
+    ] {
+        let attributes = crate::Options::builder()
+            .with_attribute("version", "1.0")
+            .with_attribute("attribute-missing", policy)
+            .build()?
+            .into_document_attributes();
+        let state = setup_state(input);
+        let result = inline_preprocessing::run(input, &attributes, &state)?;
+        assert_eq!(result.text, expected);
+        assert_eq!(
+            result.source_map.map_token_position(expected.len() - 3)?,
+            input.len() - 3
+        );
+        assert_eq!(
+            state.drain_warnings().len(),
+            if policy == "warn" { 3 } else { 0 }
+        );
+    }
+    Ok(())
+}

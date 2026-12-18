@@ -1,6 +1,6 @@
 use super::{
-    ContentSelection, Include, IncludeParserInputs, Target,
-    attributes::{AttributeMissingPolicy, substitute_include_attributes},
+    AttributeMissingPolicy, ContentSelection, Include, IncludeParserInputs, Target,
+    attributes::substitute_include_attributes,
 };
 use crate::error::Error;
 use std::{path::Path, rc::Rc};

@@ -1435,6 +1435,14 @@ adds a located warning to `ParseResult::warnings()`. Parsing and conversion
 continue. Asciidoctor keeps the same content but reports the condition at error
 severity.
 
+Set `attribute-missing` to `warn` to keep undefined references in body text and
+report each one through `ParseResult::warnings()`. Each
+`WarningKind::MissingAttribute` identifies the name and the warning points to
+the reference, including in an included file. Escaped references, passthroughs
+without attribute substitution and plain listings stay literal without a warning.
+The default `skip` keeps the reference silently. Use `drop` to remove the
+reference or `drop-line` to remove its line.
+
 `OptionsBuilder::with_unknown_block_macro_warnings(true)` reports a paragraph whose
 first line has Asciidoctor's custom block macro form, `name::target[attributes]`,
 with a name that isn't `image`, `video`, `audio`, `toc`, or a preprocessor

@@ -232,6 +232,7 @@ impl<'input> InputCursor<'input> {
             .collect();
         if source_ranges.is_empty() {
             source_ranges.push(crate::model::SourceRange {
+                include_fallback: false,
                 start_offset: start,
                 end_offset: end,
                 file: self.out.source_file.as_deref().cloned(),

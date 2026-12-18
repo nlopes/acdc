@@ -461,6 +461,7 @@ mod tests {
 
     fn range(start: usize, end: usize) -> SourceRange {
         SourceRange {
+            include_fallback: false,
             start_offset: start,
             end_offset: end,
             file: None,

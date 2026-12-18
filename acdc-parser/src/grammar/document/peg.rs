@@ -46,7 +46,7 @@ use crate::{
                 metadata_comment, metadata_marks_discrete_heading, order_block_prefix_events,
                 parse_block_attribute_list, push_metadata_anchor, resolve_block_content_attributes,
                 resolve_title, route_block_positions, route_media_attributes, select_heading_style,
-                thematic_break_anchors,
+                thematic_break_anchors, video_source,
             },
             paragraph::{
                 ParagraphParams, build_paragraph, paragraph_text_end, plain_line, short_paragraph,
@@ -1933,12 +1933,16 @@ peg::parser! {
 
         rule image(start: usize, offset: usize, block_metadata: &BlockParsingMetadata<'input>) -> Result<Block<'input>, Error>
         = structural_block_boundaries(block_metadata)
-          &media_block_ahead_true() "image::" source:source() attributes:cached_macro_attributes(block_metadata) end:position!()
+          &media_block_ahead_true() "image::" media:source(offset) attributes:cached_macro_attributes(block_metadata) end:position!()
           block_macro_end()
         {
             let metadata_from_attributes = attributes.metadata;
             let title = block_metadata.title.clone();
             let mut metadata = block_metadata.metadata.clone();
+            let (source, drop_line) = media;
+            if drop_line {
+                metadata.drop_line = true;
+            }
             route_media_attributes(&mut metadata, &metadata_from_attributes, state.options.compatibility_mode, false);
             let alt = block_metadata.image_alt.clone();
             metadata.alt_source = None;
@@ -1955,12 +1959,16 @@ peg::parser! {
         }
 
         rule audio(start: usize, offset: usize, block_metadata: &BlockParsingMetadata<'input>) -> Result<Block<'input>, Error>
-        = &media_block_ahead_true() "audio::" source:source() attributes:cached_macro_attributes(block_metadata) end:position!()
+        = &media_block_ahead_true() "audio::" media:source(offset) attributes:cached_macro_attributes(block_metadata) end:position!()
           block_macro_end()
         {
             let metadata_from_attributes = attributes.metadata;
             let title = block_metadata.title.clone();
             let mut metadata = block_metadata.metadata.clone();
+            let (source, drop_line) = media;
+            if drop_line {
+                metadata.drop_line = true;
+            }
             merge_macro_metadata(&mut metadata, &metadata_from_attributes, state.options.compatibility_mode);
             metadata.first_source = None;
             metadata.move_positional_attributes_to_attributes();
@@ -1974,14 +1982,17 @@ peg::parser! {
 
         // Preserve commas until the converter interprets a provider's playlist syntax.
         rule video(start: usize, offset: usize, block_metadata: &BlockParsingMetadata<'input>) -> Result<Block<'input>, Error>
-        = &media_block_ahead_true() "video::" target:$([^'[' | '\n' | '\r']+) attributes:cached_macro_attributes(block_metadata) end:position!()
+        = &media_block_ahead_true() "video::" target_start:position!() target:$([^'[' | '\n' | '\r']+) attributes:cached_macro_attributes(block_metadata) end:position!()
           block_macro_end()
         {
-            let target = state.document_attributes.substitute_attributes(target);
-            let source = Source::from_str_borrowed(state.intern_str(&target))?;
+            let media = video_source(state, target, target_start + offset)?;
             let metadata_from_attributes = attributes.metadata;
             let title = block_metadata.title.clone();
             let mut metadata = block_metadata.metadata.clone();
+            let (source, drop_line) = media;
+            if drop_line {
+                metadata.drop_line = true;
+            }
             route_media_attributes(&mut metadata, &metadata_from_attributes, state.options.compatibility_mode, true);
             metadata.move_positional_attributes_to_attributes();
             Ok(Block::Video(Box::new(Video {
@@ -3743,9 +3754,9 @@ peg::parser! {
         rule comma() = ","
         rule period() = "."
         /// URL rule matches both web URLs (proto://) and mailto: URLs
-        rule url() -> String =
-        proto:$("https" / "http" / "ftp" / "irc") "://" path:url_path() { format!("{proto}://{path}") }
-        / "mailto:" email:email_address() { format!("mailto:{email}") }
+        rule url(offset: usize) -> (String, bool) =
+        proto:$("https" / "http" / "ftp" / "irc") "://" path:url_path(offset) { (format!("{proto}://{}", path.0), path.1) }
+        / "mailto:" email:email_address() { (format!("mailto:{email}"), false) }
 
         /// Email address pattern (RFC 822 simplified)
         ///
@@ -3788,25 +3799,27 @@ peg::parser! {
         /// Supports query parameters, fragments, and percent escapes while excluding
         /// brackets that delimit the macro attributes.
         /// Spaces must be internal to the target.
-        rule url_path() -> String = path:$(url_path_match())
+        rule url_path(offset: usize) -> (String, bool) = start:position!() path:$(url_path_match())
         {?
             let inline_state = InlinePreprocessorParserState::new_all_enabled(
                 path,
                 state.source_view(),
                 state.arena,
             );
+            inline_state.set_initial_position(start + offset);
             let processed = inline_preprocessing::run(path, &state.document_attributes, &inline_state)
             .map_err(|_| {
                 tracing::error!("could not preprocess url path");
                 "could not preprocess url path"
             })?;
+            let dropped = processed.source_map.dropped_line();
             let result = restore_url_path(processed);
             let warnings = inline_state.drain_warnings();
             drop(inline_state);
             for warning in warnings {
                 state.add_inline_preprocessor_warning(warning);
             }
-            Ok(result)
+            Ok((result, dropped))
         }
 
         rule url_path_char() = ['A'..='Z' | 'a'..='z' | '0'..='9' | '-' | '.' | '_' | '~' | ':' | '/' | '?' | '#' | '@' | '!' | '$' | '&' | '\'' | '(' | ')' | '*' | '+' | ',' | ';' | '=' | '%' | '\\' ]
@@ -3826,25 +3839,27 @@ peg::parser! {
         /// ASCII input uses a conservative filename set. Non-ASCII Unicode characters
         /// are accepted unchanged, and `{`/`}` permit `AsciiDoc` attribute substitution.
         /// Existing percent escapes and internal spaces are preserved.
-        rule path() -> String = path:$(path_match())
+        rule path(offset: usize) -> (String, bool) = start:position!() path:$(path_match())
         {?
             let inline_state = InlinePreprocessorParserState::new_all_enabled(
                 path,
                 state.source_view(),
                 state.arena,
             );
+            inline_state.set_initial_position(start + offset);
             let processed = inline_preprocessing::run(path, &state.document_attributes, &inline_state)
             .map_err(|_| {
                 tracing::error!("could not preprocess path");
                 "could not preprocess path"
             })?;
+            let dropped = processed.source_map.dropped_line();
             let result = processed.text.into_owned();
             let warnings = inline_state.drain_warnings();
             drop(inline_state);
             for warning in warnings {
                 state.add_inline_preprocessor_warning(warning);
             }
-            Ok(result)
+            Ok((result, dropped))
         }
 
         rule path_char() = ['A'..='Z' | 'a'..='z' | '0'..='9' | '{' | '}' | '_' | '-' | '.' | '/' | '\\' | '%' | '\'' | '"' | '\u{80}'..='\u{10FFFF}' ]
@@ -3852,16 +3867,16 @@ peg::parser! {
         rule path_match() = (['A'..='Z' | 'a'..='z'] ":" &['/' | '\\'])? path_char() (path_char() / internal_path_spaces())*
 
 
-        rule source() -> Source<'input>
+        rule source(offset: usize) -> (Source<'input>, bool)
             = source:
         (
-            u:url() {?
-                let interned = state.intern_str(&u);
-                Source::from_str_borrowed(interned).map_err(|_| "failed to parse URL")
+            u:url(offset) {?
+                let interned = state.intern_str(&u.0);
+                Source::from_str_borrowed(interned).map(|source| (source, u.1)).map_err(|_| "failed to parse URL")
             }
-            / p:path() {?
-                let interned = state.intern_str(&p);
-                Source::from_str_borrowed(interned).map_err(|_| "failed to parse path")
+            / p:path(offset) {?
+                let interned = state.intern_str(&p.0);
+                Source::from_str_borrowed(interned).map(|source| (source, p.1)).map_err(|_| "failed to parse path")
             }
         )
         { source }

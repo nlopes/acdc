@@ -76,6 +76,8 @@ pub(crate) fn calculate_leveloffset_at(ranges: &[LeveloffsetRange], byte_offset:
 /// `LineMap::source_line` (one shared primitive for the remap and diagnostics).
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct SourceRange {
+    /// The preprocessor already diagnosed references in this include fallback.
+    pub(crate) include_fallback: bool,
     /// Byte offset where this source range begins (inclusive), in the preprocessed buffer.
     pub(crate) start_offset: usize,
     /// Byte offset where this source range ends (exclusive), in the preprocessed buffer.

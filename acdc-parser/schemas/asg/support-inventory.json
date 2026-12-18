@@ -3095,6 +3095,7 @@
       "shape": {
         "kind": "struct",
         "fields": [
+          "include_fallback",
           "start_offset",
           "end_offset",
           "file",
@@ -3109,6 +3110,9 @@
         "policy": "source-state"
       },
       "properties": {
+        "include_fallback": {
+          "policy": "source-state"
+        },
         "start_offset": {
           "policy": "source-state"
         },
@@ -3456,6 +3460,7 @@
       "shape": {
         "kind": "struct",
         "fields": [
+          "drop_line",
           "source_context",
           "attribute_positions",
           "prefix_events",
@@ -3481,6 +3486,9 @@
         "upstream": "#/$defs/blockMetadata"
       },
       "properties": {
+        "drop_line": {
+          "policy": "source-state"
+        },
         "source_context": {
           "policy": "source-state"
         },

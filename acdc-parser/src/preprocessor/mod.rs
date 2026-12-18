@@ -640,6 +640,7 @@ impl<'input> PreprocessorState<'input> {
         origin: SourceLineOrigin,
     ) {
         self.source_ranges.push(SourceRange {
+            include_fallback: false,
             start_offset,
             end_offset,
             file,
@@ -1162,6 +1163,9 @@ impl Preprocessor {
     ) {
         if include_result.synthetic {
             state.push_chunk(include_result.content, input_line);
+            if let Some(range) = state.source_ranges.last_mut() {
+                range.include_fallback = true;
+            }
             return;
         }
 
@@ -1239,17 +1243,12 @@ impl Preprocessor {
             let mut file_chain = Vec::with_capacity(source_range.file_chain.len() + 1);
             file_chain.push(target.clone());
             file_chain.extend(source_range.file_chain);
-            state.push_source_range(
-                source_range.start_offset + start_offset,
-                source_range.end_offset + start_offset,
-                source_range.file,
+            state.source_ranges.push(SourceRange {
+                start_offset: source_range.start_offset + start_offset,
+                end_offset: source_range.end_offset + start_offset,
                 file_chain,
-                SourceLineOrigin {
-                    line: source_range.start_line,
-                    offset: source_range.source_start_offset,
-                    column_shift: source_range.column_shift,
-                },
-            );
+                ..source_range
+            });
         }
 
         state.byte_offset += content_len;

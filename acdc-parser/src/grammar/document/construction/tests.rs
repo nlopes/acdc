@@ -122,6 +122,7 @@ fn compound_driver_restores_context_when_a_child_handler_fails(
     let mut state = ParserState::new_for_test(input);
     if let Some(file) = &file {
         state.source_ranges.push(SourceRange {
+            include_fallback: false,
             start_offset: "====\n\n".len(),
             end_offset: input.len(),
             file: Some(file.clone()),

@@ -54,6 +54,7 @@ impl Warning {
             WarningKind::UnsetAttributeValue { .. } => "unset-attribute-value",
             WarningKind::AttributeNameNotNormalized { .. } => "attribute-name-not-normalized",
             WarningKind::UnknownBlockMacro { .. } => "unknown-block-macro",
+            WarningKind::MissingAttribute { .. } => "missing-attribute",
             WarningKind::ContentRecovery { .. } => "content-recovery",
             WarningKind::Other(_) => "other",
         };
@@ -160,6 +161,7 @@ impl Warning {
                 "Check the macro name for a typo. acdc's block macros are `image`, `video`, `audio`, and `toc`; any other `name::target[]` line renders as paragraph text.",
             ),
             WarningKind::ContentRecovery { .. }
+            | WarningKind::MissingAttribute { .. }
             | WarningKind::UnsupportedCounter { .. }
             | WarningKind::Other(_) => None,
         }
@@ -419,6 +421,13 @@ pub enum WarningKind {
     UnsupportedCounter {
         /// Counter kind and name, such as `{counter:items}`.
         reference: String,
+    },
+
+    /// An undefined reference encountered with `attribute-missing=warn`.
+    #[error("skipping reference to missing attribute: {name}")]
+    MissingAttribute {
+        /// Referenced name without the braces.
+        name: String,
     },
 
     /// Requested source content or substitutions were omitted, replaced, or recovered.

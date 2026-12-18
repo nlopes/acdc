@@ -66,10 +66,7 @@
 mod attributes;
 mod peg;
 
-use attributes::{
-    AttributeMissingPolicy, ParsedAttribute, parse_include_attributes,
-    substitute_include_attributes,
-};
+use attributes::{ParsedAttribute, parse_include_attributes, substitute_include_attributes};
 
 use peg::include_parser;
 
@@ -86,7 +83,7 @@ use crate::{
     CompatibilityMode, DocumentAttributeAssignment, DocumentAttributeValue, DocumentAttributes,
     IncludeSourceErrorKind, IncludeSourceProvider, IncludeSourceTarget, Location, Options,
     SafeMode, Warning,
-    document_attribute::{AttributeDeclaration, RawAttributeValue},
+    document_attribute::{AttributeDeclaration, AttributeMissingPolicy, RawAttributeValue},
     error::{Detail, Error, SourceLocation},
     model::{LeveloffsetRange, Position, SourceRange},
     warning::WarningCollection,
@@ -1117,6 +1114,7 @@ impl Include {
                 }
             } else {
                 ranges.push(SourceRange {
+                    include_fallback: false,
                     start_offset: cursor,
                     end_offset,
                     file: source_origin.as_path().map(Path::to_path_buf),

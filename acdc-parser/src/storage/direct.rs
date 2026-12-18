@@ -394,7 +394,7 @@ impl<'a> Builder<'a> {
             || matches!(&block,Block::DocumentAttribute(a) if !a.is_accepted())
             || block
                 .metadata()
-                .is_some_and(crate::BlockMetadata::has_prefix_events)
+                .is_some_and(crate::BlockMetadata::needs_ordering)
         {
             for ordered in order_block_prefix_events(vec![block]) {
                 self.slot(ordered);

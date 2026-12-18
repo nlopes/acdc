@@ -244,7 +244,7 @@ fn preprocess_inline_content<'a>(
     );
     inline_state.defer_monospace = !substitutions.enabled(Substitution::Attributes)
         || substitutions.precedes(Substitution::Quotes, Substitution::Attributes);
-    inline_state.set_initial_position(&location, content_start + offset);
+    inline_state.set_initial_position(content_start + offset);
     inline_state
         .attribute_value_ranges
         .clone_from(&state.attribute_value_ranges);
