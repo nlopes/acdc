@@ -364,7 +364,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   directive there is now processed, as in Asciidoctor.
 - Formatting with doubled markers now works inside the same formatting with
   single markers, as in `*a **b** c*`. Text such as ``` ``npm```'s ``install`` ```
-  no longer starts a code span at the apostrophe.
+  no longer starts a code span at the apostrophe. An escaped pair such as
+  `\**` inside bold text stays literal even when another `**` follows the span.
 
 ## [0.11.0] - 2026-10-10
 

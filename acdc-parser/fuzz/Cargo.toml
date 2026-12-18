@@ -47,3 +47,10 @@ path = "fuzz_targets/parser_nesting.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "escaped_formatting"
+path = "fuzz_targets/escaped_formatting.rs"
+test = false
+doc = false
+bench = false

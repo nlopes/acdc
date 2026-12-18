@@ -11,6 +11,7 @@ mod constrained_opening_boundaries;
 mod constrained_quote_whitespace;
 mod disabled_passthrough_attributes;
 mod empty_quoted_attributes;
+mod escaped_formatting;
 mod escaped_macro_labels;
 mod formatted_inline_locations;
 mod image_content_policy;

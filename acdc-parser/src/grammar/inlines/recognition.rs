@@ -268,7 +268,13 @@ pub(super) fn unconstrained_pair_end(input: &str, start: usize, marker: char) ->
         '#' => "##",
         _ => return None,
     };
-    let content = input.get(start..)?.strip_prefix(pair)?;
+    let (before, rest) = input.split_at_checked(start)?;
+    let content = rest.strip_prefix(pair)?;
+    // An escaped opener is literal. Pairing it with a later marker would
+    // skip the single delimiter that closes the surrounding span.
+    if before.ends_with('\\') {
+        return None;
+    }
     let length = content.find(pair).filter(|length| *length > 0)?;
     Some(start + length + 2 * pair.len())
 }
