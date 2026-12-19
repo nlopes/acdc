@@ -43,6 +43,7 @@ impl Warning {
             WarningKind::NonStandardAuthorLine { .. } => "non-standard-author-line",
             WarningKind::NonConformingManpageTitle { .. } => "non-conforming-manpage-title",
             WarningKind::UnresolvedReference { .. } => "unresolved-reference",
+            WarningKind::InvalidInlineAnchor { .. } => "invalid-inline-anchor",
             WarningKind::DuplicateId { .. } => "duplicate-id",
             WarningKind::ConflictingFootnote { .. } => "conflicting-footnote",
             WarningKind::LegacyFloatDiscreteHeading => "legacy-float-discrete-heading",
@@ -130,6 +131,9 @@ impl Warning {
             ),
             WarningKind::UnresolvedReference { .. } => Some(
                 "Define an anchor with this id (e.g. `[[id]]` or `[#id]` on a block or section), or fix the reference to point at an existing id.",
+            ),
+            WarningKind::InvalidInlineAnchor { .. } => Some(
+                "Start the ID with a letter, an underscore or a colon. Use word characters, hyphens, colons or periods after that.",
             ),
             WarningKind::DuplicateId { .. } => Some(
                 "Assign a unique id to each target. Cross-references use the first definition.",
@@ -319,6 +323,13 @@ pub enum WarningKind {
     UnresolvedReference {
         /// The unresolved target id.
         target: String,
+    },
+
+    /// An inline bracket anchor has an invalid ID and remains literal text.
+    #[error("invalid inline anchor ID '{id}', treating the anchor as literal text")]
+    InvalidInlineAnchor {
+        /// The ID after attribute substitution.
+        id: String,
     },
 
     /// More than one source definition uses the same ID. References keep the first.

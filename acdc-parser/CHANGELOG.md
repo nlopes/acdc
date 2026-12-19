@@ -290,6 +290,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Invalid inline anchors such as `[[1abc]]` stay literal in paragraphs and
   headings. Generated heading IDs include that text, as in Asciidoctor.
+  acdc also warns at the invalid ID so you can correct it.
 - Both modes preserve Unicode spaces at line ends in the main document and
   all include selections, including `lines=`. Changing LF to CRLF no longer
   splits a paragraph at a line that contains only a no-break space.

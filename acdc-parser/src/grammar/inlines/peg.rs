@@ -3,7 +3,7 @@ use super::tests::{BRACKET_SCANS, ROLE_SCANS};
 use crate::{
     Anchor, Autolink, Button, Footnote, FormatKind, Formatted, FormattingForm, Icon, InlineNode,
     InlinePassthrough, KeyboardShortcut, LineBreak, Link, Mailto, MenuPath, PassthroughKind, Plain,
-    Raw, Source, StandaloneCurvedApostrophe, Stem, StemNotation, UrlMacro,
+    Raw, Source, StandaloneCurvedApostrophe, Stem, StemNotation, UrlMacro, Warning, WarningKind,
     grammar::{
         ParserState,
         attributes::AttributeQuote,
@@ -269,7 +269,7 @@ peg::parser! {
                 / superscript_text_match() / subscript_text_match()
                 / curved_quotation_text_match() / curved_apostrophe_text_match() / standalone_curved_apostrophe_match()
             ))
-            [_]
+            literal_character()
         )+) {
             InlineNode::Plain(Plain {
                 content: content.into(),
@@ -2116,23 +2116,6 @@ peg::parser! {
             }))
         }
 
-        rule warn_anchor_id_with_whitespace() -> ()
-        = &(
-            id:$([^'\'' | ',' | ']' | '.' | '#']+)
-            {?
-                if id.chars().any(char::is_whitespace) {
-                    let location = state.create_block_location(span_start, span_end, state.inline_ctx.offset);
-                    state.add_generic_warning_at(
-                        format!("anchor id '{id}' contains whitespace which is not allowed, treating as literal text"),
-                        location,
-                    );
-                }
-                // Always fail so the lookahead doesn't match - we just want the side
-                // effect
-                Err::<(), &'static str>("")
-            }
-        )
-
         // Consume only one escape and only for complete syntax. Invalid or disabled
         // anchor macros must retain their backslash instead of using the generic escape.
         rule escaped_anchor_macro() -> InlineNode<'input>
@@ -2200,8 +2183,6 @@ peg::parser! {
         rule inline_anchor() -> InlineNode<'input>
         = anchor_macro()
         / start:position!() double_open_square_bracket()
-        // Whitespace is excluded - IDs must not contain spaces
-        warn_anchor_id_with_whitespace()?
         id:bracket_id()
         reftext:(
             comma() text_start:position!() reftext:anchor_reftext(start) {
@@ -2259,6 +2240,34 @@ peg::parser! {
             }
         }
 
+        // A valid anchor has already stopped the plain text run. Check for a
+        // complete, unescaped invalid one here, where we know the opening
+        // bracket is literal. Consume only that character so substitutions
+        // inside a rejected label still run normally.
+        rule literal_character()
+        = &"[[" check_macros() start:position!() "[" &(
+            "[" id_start:position!() raw:$([^',' | ']' | '[' | '\n' | '\r']+) id_end:position!()
+            (comma() anchor_reftext(start))? double_close_square_bracket() {
+                if !state.input[..start].ends_with(['\\', '[']) {
+                    let location = state.create_block_location(id_start, id_end, state.inline_ctx.offset);
+                    if raw.chars().any(char::is_whitespace) {
+                        // Share the block parser's diagnostic when both see the same line.
+                        state.add_generic_warning_at(
+                            format!("anchor id '{raw}' contains whitespace which is not allowed, treating as literal text"),
+                            location,
+                        );
+                    } else {
+                        let id = state.document_attributes.substitute_attributes(raw);
+                        state.add_warning(Warning::new(
+                            WarningKind::InvalidInlineAnchor { id: id.into_owned() },
+                            Some(state.create_error_source_location(location)),
+                        ));
+                    }
+                }
+            }
+        )
+        / [_]
+
         rule autolink_ahead()
         = #{|_input, start| {
             if autolink_start(state, start) { peg::RuleResult::Matched(start, ()) } else { peg::RuleResult::Failed }
@@ -2307,7 +2316,7 @@ peg::parser! {
                     / (&['l'] check_macros() literal_link_target_match())
                     / (autolink_ahead() check_macros() check_autolinks() inline_autolink_match(false))
                     / (&['*' | '_' | '`' | '#' | '^' | '~' | '"' | '\'' | '['] check_quotes() (bold_text_unconstrained_match() / bold_text_constrained_match() / italic_text_unconstrained_match() / italic_text_constrained_match() / monospace_text_unconstrained_match() / monospace_text_constrained_match() / highlight_text_unconstrained_match() / highlight_text_constrained_match() / superscript_text_match() / subscript_text_match() / curved_quotation_text_match() / curved_apostrophe_text_match() / standalone_curved_apostrophe_match()))
-                ) [_]
+                ) literal_character()
             )
         )+)
         end:position!()

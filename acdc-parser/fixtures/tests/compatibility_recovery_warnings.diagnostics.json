@@ -308,6 +308,24 @@
     },
     {
       "location": {
+        "absolute_end": 759,
+        "absolute_start": 754,
+        "file": "compatibility_recovery_warnings.adoc",
+        "location": [
+          {
+            "col": 12,
+            "line": 39
+          },
+          {
+            "col": 17,
+            "line": 39
+          }
+        ]
+      },
+      "message": "anchor id 'bad id' contains whitespace which is not allowed, treating as literal text"
+    },
+    {
+      "location": {
         "absolute_end": 790,
         "absolute_start": 777,
         "file": "compatibility_recovery_warnings.adoc",
