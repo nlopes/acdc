@@ -18,13 +18,17 @@ pub(super) struct Failure {
     pub(super) message: String,
 }
 
-pub(super) fn failures(validator: &Validator, value: &Value) -> Vec<Failure> {
+pub(super) fn failures(validator: &Validator, value: &Value, verbose: bool) -> Vec<Failure> {
     validator
         .iter_errors(value)
         .map(|error| Failure {
             instance_path: error.instance_path().to_string(),
             schema_path: error.schema_path().to_string(),
-            message: error.to_string(),
+            message: if verbose {
+                error.to_string()
+            } else {
+                error.masked().to_string()
+            },
         })
         .collect()
 }
@@ -58,7 +62,7 @@ pub(super) fn controls(validator: &Validator) -> Result<Value> {
     if !validator.is_valid(&valid) {
         return Err(format!(
             "positive validator control failed: {:?}",
-            failures(validator, &valid)
+            failures(validator, &valid, true)
         )
         .into());
     }
@@ -95,13 +99,14 @@ pub(super) fn locations(
     value: &Value,
     path: &str,
     validator: &Validator,
+    verbose: bool,
     findings: &mut Vec<Value>,
 ) {
     match value {
         Value::Object(object) => {
             if let Some(location) = object.get("location") {
                 let at = pointer(path, "location");
-                let issues = failures(validator, location);
+                let issues = failures(validator, location, verbose);
                 if !issues.is_empty() {
                     findings.push(json!({"path":at,"kind":"invalid_or_unknown_location",
                         "value":location,"errors":issues}));
@@ -110,7 +115,7 @@ pub(super) fn locations(
                 findings.push(json!({"path":path,"kind":"missing_node_location"}));
             }
             for (key, child) in object {
-                locations(child, &pointer(path, key), validator, findings);
+                locations(child, &pointer(path, key), validator, verbose, findings);
             }
         }
         Value::Array(array) => {
@@ -119,6 +124,7 @@ pub(super) fn locations(
                     child,
                     &pointer(path, &index.to_string()),
                     validator,
+                    verbose,
                     findings,
                 );
             }

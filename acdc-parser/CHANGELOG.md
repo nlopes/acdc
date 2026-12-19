@@ -238,6 +238,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The first ASG export for each schema takes less time.
+- The `asg_schema_audit` example omits rejected values from error messages.
+  Pass `--verbose` before any other arguments to include them.
 
 - Preparing a document for conversion uses less time and memory when only a
   few blocks need inline macro expansion or generated labels.

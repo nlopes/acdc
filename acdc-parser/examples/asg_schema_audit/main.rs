@@ -11,13 +11,14 @@ use std::{fs, path::PathBuf, process::ExitCode};
 use serde_json::{Value, json};
 
 fn run() -> schema::Result<bool> {
-    let mut args = std::env::args_os().skip(1);
+    let mut args = std::env::args_os().skip(1).peekable();
+    let verbose = args.next_if(|arg| arg == "--verbose").is_some();
     let selection = args.next();
     if selection
         .as_deref()
         .is_some_and(|arg| arg == "--model-shape")
     {
-        if args.next().is_some() {
+        if verbose || args.next().is_some() {
             return Err("unexpected argument".into());
         }
         println!("{}", serde_json::to_string_pretty(&model::collect()?)?);
@@ -31,7 +32,7 @@ fn run() -> schema::Result<bool> {
     if validating {
         files.extend(args.map(PathBuf::from));
         if files.is_empty() {
-            return Err("usage: asg_schema_audit --validate FILE...".into());
+            return Err("usage: asg_schema_audit [--verbose] --validate FILE...".into());
         }
     } else {
         let root = match selection.as_deref() {
@@ -44,7 +45,10 @@ fn run() -> schema::Result<bool> {
                 PathBuf::from(root)
             }
             _ => {
-                return Err("usage: asg_schema_audit [--fixtures DIR | --validate FILE...]".into());
+                return Err(
+                    "usage: asg_schema_audit [--verbose] [--fixtures DIR | --validate FILE...]"
+                        .into(),
+                );
             }
         };
         fixture_root = Some(root.clone());
@@ -74,7 +78,7 @@ fn run() -> schema::Result<bool> {
                 continue;
             }
         };
-        let errors = schema::failures(&validator, &value);
+        let errors = schema::failures(&validator, &value, verbose);
         let accepted = errors.is_empty();
         if accepted {
             valid += 1;
@@ -82,7 +86,7 @@ fn run() -> schema::Result<bool> {
             invalid += 1;
         }
         let mut findings = Vec::new();
-        schema::locations(&value, "", &locations, &mut findings);
+        schema::locations(&value, "", &locations, verbose, &mut findings);
         reports.push(json!({"file":display,"schema_valid":accepted,
             "schema_errors":errors,"location_findings":findings}));
     }
