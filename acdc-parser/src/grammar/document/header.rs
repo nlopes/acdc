@@ -1,8 +1,55 @@
 //! Document header boundary and source span.
 
-use crate::{BlockMetadata, Error, Header, Location, grammar::ParserState};
+use crate::{
+    Anchor, BlockMetadata, Content, Error, Header, Location, TitleSlot,
+    grammar::{ParserState, helpers::BlockParsingMetadata, inline_processing::process_inlines},
+};
 
-use super::metadata::{AttributeOrAnchorLine, push_metadata_anchor};
+use super::{
+    metadata::{AttributeOrAnchorLine, push_metadata_anchor},
+    sections::split_document_anchor,
+};
+
+pub(super) struct DocumentTitle<'a> {
+    pub(super) title: TitleSlot<'a>,
+    pub(super) subtitle: Option<Content<'a>>,
+    pub(super) anchor: Option<Anchor<'a>>,
+}
+
+/// Split off the anchor first so a colon in its label cannot start a subtitle.
+pub(super) fn parse_document_title<'a>(
+    state: &mut ParserState<'a>,
+    start: usize,
+    raw: &'a str,
+) -> Result<DocumentTitle<'a>, Error> {
+    let (text, anchor) = split_document_anchor(state, raw, start);
+    let metadata = BlockParsingMetadata::new(state.options.compatibility_mode);
+    let (title, subtitle) = text
+        .rsplit_once(": ")
+        .map(|(title, subtitle)| (title.trim_end(), subtitle.trim()))
+        .filter(|(_, subtitle)| !subtitle.is_empty())
+        .map_or((text, None), |(title, subtitle)| (title, Some(subtitle)));
+    let title = TitleSlot::new(process_inlines(
+        state,
+        &metadata,
+        start,
+        start + title.len(),
+        0,
+        title,
+    )?);
+    let subtitle = subtitle
+        .map(|subtitle| {
+            let end = start + text.trim_end().len();
+            process_inlines(state, &metadata, end - subtitle.len(), end, 0, subtitle)
+                .map(Content::new)
+        })
+        .transpose()?;
+    Ok(DocumentTitle {
+        title,
+        subtitle,
+        anchor,
+    })
+}
 
 /// The result of parsing the lines at the start of a document.
 ///

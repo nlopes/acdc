@@ -24,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A trailing anchor in `= Guide [[top]]` now puts `id="top"` on the body
+  and leaves the title clean, as in Asciidoctor.
 - In Safe and Server modes, acdc warns and skips docinfo files outside the
   base directory. Asciidoctor instead adjusts the path to look for files
   inside the base directory.

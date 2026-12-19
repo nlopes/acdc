@@ -371,6 +371,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An anchor that ends a heading, as in `== Title [[id]]`, now sets the
   heading's ID, as in Asciidoctor. This works with or without `sectids`, and
   for discrete headings. `[[id,text]]` also sets the reference text.
+- A document title such as `= Guide [[top]]` now sets the document ID.
+  As in Asciidoctor, a preceding ID wins and `<<top>>` uses the document
+  title or header reference text, ignoring a label in the trailing anchor.
 - Equivalent constrained and unconstrained formatting in a title reference
   matches the same heading. For example, `<<Using **Tools**>>` reaches
   `== Using *Tools*`. Plain text and formatted text remain distinct.
