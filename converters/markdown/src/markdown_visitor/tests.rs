@@ -2,11 +2,13 @@ use std::borrow::Cow;
 
 use acdc_converters_core::{
     Converter as _, Diagnostics, Options as ConverterOptions, TraversalContext, WarningSource,
+    table::CellKind,
 };
 use acdc_parser::{Options as ParserOptions, ast::BlockKind, parse, parse_inline};
 
 use super::{
-    code_fence, escape_link_destination, flatten_table_cell, plain_cell_text, single_plain_text,
+    code_fence, escape_link_destination, flatten_table_cell, gfm_row_cells, plain_cell_text,
+    single_plain_text,
 };
 use crate::{Converter, MarkdownVisitor};
 
@@ -139,5 +141,33 @@ fn only_single_line_plain_cells_skip_capture() -> Result<(), Error> {
     let row = table.rows().next().ok_or("missing body row")?;
     let text: Vec<_> = row.cells().map(plain_cell_text).collect();
     assert_eq!(text, [Some("café"), None, None]);
+    Ok(())
+}
+
+#[test]
+fn gfm_rows_pad_missing_cells_without_consuming_cells_for_spans() -> Result<(), Error> {
+    let parsed = parse("|===\n|first |last\n|===\n", &ParserOptions::default())?;
+    let block = parsed.document().blocks().next().ok_or("missing table")?;
+    let BlockKind::DelimitedTable(table) = block.kind() else {
+        return Err("expected a table".into());
+    };
+    let row = table.rows().next().ok_or("missing body row")?;
+    let slots = [
+        CellKind::VSpan,
+        CellKind::Content { cell_index: 0 },
+        CellKind::HSpan,
+        CellKind::Content { cell_index: 1 },
+    ];
+    let text = |width, layout| {
+        gfm_row_cells(row, width, layout)
+            .map(|cell| cell.and_then(plain_cell_text))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(text(1, None), [Some("first")]);
+    assert_eq!(text(3, None), [Some("first"), Some("last"), None]);
+    assert_eq!(
+        text(4, Some(&slots)),
+        [None, Some("first"), None, Some("last")]
+    );
     Ok(())
 }

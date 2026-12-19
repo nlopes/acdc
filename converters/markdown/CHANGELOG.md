@@ -14,15 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Tables with plain text cells convert faster and allocate less temporary
-  memory in GitHub Flavored Markdown.
-
-- Documents with many links convert faster and use fewer temporary allocations.
-
-- Rendering formatted text and inline code takes less time. Inline code
-  without backticks needs fewer temporary allocations.
-
-- Converting paragraphs of plain text to Markdown uses less CPU.
+- CommonMark and GitHub Flavored Markdown use less CPU when converting
+  prose, formatted text, inline code and links. Documents with many links
+  or code spans also need fewer temporary allocations.
+- GitHub Flavored Markdown tables convert faster and use less temporary
+  memory, especially for plain text cells and tables without spans.
 
 - Converting documents with many source listings takes less time and
   allocates less temporary memory.
