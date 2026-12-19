@@ -3,8 +3,8 @@
 use std::{error::Error as _, io};
 
 use acdc_parser::{
-    FormatKind, Options, SafeMode, Warning,
-    ast::{BlockKind, ContentRef, InlineKind},
+    CompatibilityMode, FormatKind, Options, SafeMode, Warning,
+    ast::{BlockKind, ContentRef, InlineKind, ReferenceTargetRef, TocEntryRef},
     extensions::{
         DisplayLabel, Extension, ExtensionKind, InlineConversionContext, InlineInvocation,
         InlineMacroProcessor, InlineMatcher, InlineSpec, PrepareOptions, PreparedDocument,
@@ -346,6 +346,165 @@ fn calls_read_document_values_before_backend_defaults() -> TestResult {
     assert_eq!(
         render(explicit)?,
         ["[caller | book | flavor=caller doctype=book garnish=-]"]
+    );
+    Ok(())
+}
+
+#[test]
+fn sparse_expansion_preserves_order_and_resolves_catalog_copies_once() -> TestResult {
+    let registry = registry()?;
+    let source = "= Document\n:toc:\n\nBefore.\n\n[#part]\n== Part tag:[title]\n\nSome *ordinary* text.\n\n=== Child\n\nStart.\n\nMiddle tag:[body].\n\nEnd.\n\nA footnote:n[tag:[note]] here.\n\nSee <<part>> and footnote:n[].\n\nLast.";
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        let options = Options::builder()
+            .with_extension_registry(registry.clone())
+            .with_compatibility_mode(mode)
+            .build()?;
+        let parsed = acdc_parser::parse(source, &options)?;
+        let before = serde_json::to_value(parsed.document())?;
+        for backend in ["html", "markdown"] {
+            let (prepared, warnings) = prepare(parsed.document(), &registry, backend, &options)?;
+            let doc = prepared.document();
+            let title = format!("Part *{backend} - - 1/1 title title*");
+            assert_eq!(
+                text(
+                    doc.toc_entries()
+                        .next()
+                        .and_then(TocEntryRef::title)
+                        .ok_or("toc")?
+                ),
+                title
+            );
+            assert_eq!(
+                text(
+                    doc.references()
+                        .get("part")
+                        .and_then(ReferenceTargetRef::title)
+                        .ok_or("reference")?
+                ),
+                title
+            );
+            let BlockKind::Section(part) = doc.blocks().nth(1).ok_or("part")?.kind() else {
+                return Err("part kind".into());
+            };
+            assert_eq!(text(part.title().ok_or("title")?), title);
+            let BlockKind::Section(child) = part.blocks().nth(1).ok_or("child")?.kind() else {
+                return Err("child kind".into());
+            };
+            let paragraphs: Vec<_> = child
+                .blocks()
+                .filter_map(|block| {
+                    if let BlockKind::Paragraph(p) = block.kind() {
+                        Some(text(p.content()))
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            assert_eq!(paragraphs.len(), 6);
+            assert_eq!(
+                paragraphs.get(..3).ok_or("paragraphs")?,
+                [
+                    "Start.",
+                    &format!("Middle *{backend} - - 2/2 body body*."),
+                    "End."
+                ]
+            );
+            assert_eq!(paragraphs.last().ok_or("last")?, "Last.");
+            assert_eq!(
+                text(doc.footnotes().next().ok_or("note")?.content()),
+                format!("*{backend} - - 3/3 note note*")
+            );
+            assert_eq!(
+                warnings
+                    .iter()
+                    .map(|w| w.kind.to_string())
+                    .collect::<Vec<_>>(),
+                ["7 9", "15 8", "19 14"]
+            );
+            let json = serde_json::to_string(&doc)?;
+            for value in ["Before.", "Start.", "body body", "End.", "Last."] {
+                assert!(json.contains(value), "{value}");
+            }
+            #[cfg(feature = "asg")]
+            {
+                use acdc_parser::asg::{Profile, export_document_with_profile};
+                // Only the acdc profile supports a footnote catalog.
+                let exported = export_document_with_profile(doc, Profile::Acdc)?.to_string();
+                assert!(exported.contains("note note") && exported.contains("Last."));
+            }
+        }
+        assert_eq!(serde_json::to_value(parsed.document())?, before);
+    }
+    Ok(())
+}
+
+#[test]
+#[cfg(feature = "asg")]
+fn sparse_preparation_exports_both_profiles() -> TestResult {
+    use acdc_parser::asg::{Profile, export_document_with_profile};
+    let registry = registry()?;
+    let options = Options::builder()
+        .with_extension_registry(registry.clone())
+        .build()?;
+    let parsed = acdc_parser::parse("== Section\n\nBefore.\n\ntag:[middle]\n\nAfter.", &options)?;
+    let (prepared, _) = prepare(parsed.document(), &registry, "html", &options)?;
+    for profile in [Profile::Upstream, Profile::Acdc] {
+        let exported = export_document_with_profile(prepared.document(), profile)?.to_string();
+        let before = exported.find("Before.").ok_or("before")?;
+        let middle = exported.find("middle middle").ok_or("expansion")?;
+        let after = exported.find("After.").ok_or("after")?;
+        assert!(before < middle && middle < after);
+    }
+    Ok(())
+}
+
+#[test]
+fn preparing_displays_before_macros_keeps_the_same_resolved_document() -> TestResult {
+    use acdc_parser::extensions::{BlockBuilder, BlockContext, DisplayIntent, DocumentEditor};
+
+    let mut builder = Registry::builder();
+    builder.register(Extension::inline_macro(
+        "tag",
+        InlineMatcher::Short,
+        Count(0),
+    ))?;
+    builder.register(Extension::tree_processor(
+        "titles",
+        |editor: &mut DocumentEditor<'_>| -> Result<(), ProcessorError> {
+            let image = editor
+                .query()
+                .select(BlockContext::Image)
+                .next()
+                .ok_or("image")?
+                .target()
+                .clone();
+            let title = editor.capture(&image)?.display(DisplayIntent::Title);
+            editor.insert_before(&image, BlockBuilder::paragraph_inlines([title]))?;
+            Ok(())
+        },
+    ))?;
+    let registry = builder.build();
+    let options = Options::builder()
+        .with_extension_registry(registry.clone())
+        .build()?;
+    let parsed = acdc_parser::parse(
+        "Before.\n\n.Picture tag:[title]\n[#figure]\nimage::a.svg[]\n\nMiddle.\n\ntag:[body]\n\nAfter.",
+        &options,
+    )?;
+    let doc = parsed.document();
+    assert!(doc.has_deferred_displays() && doc.has_inline_macros());
+    let titles = PreparedDocument::new(doc, |_| DisplayLabel::Title)?;
+    assert!(!titles.document().has_deferred_displays());
+    assert!(titles.document().has_inline_macros());
+
+    let (staged, warnings) = prepare(titles.document(), &registry, "html", &options)?;
+    let (together, all_warnings) = prepare(doc, &registry, "html", &options)?;
+    assert_eq!(warnings.len(), 2);
+    assert_eq!(all_warnings.len(), 2);
+    assert!(!staged.document().has_inline_macros());
+    assert_eq!(
+        serde_json::to_value(staged.document())?,
+        serde_json::to_value(together.document())?
     );
     Ok(())
 }

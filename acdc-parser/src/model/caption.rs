@@ -325,6 +325,8 @@ pub(crate) fn highest_caption_number(body: &Body<'_>, kind: CaptionKind) -> u32 
             visit_captions(nodes, &mut visit);
             return highest;
         }
+        // Expansion changes inline content, never the assigned ordinals.
+        Body::Prepared(prepared) => return highest_caption_number(prepared.source, kind),
         Body::Indexed(store) => store,
     };
     visit_captions(&store.other_blocks, &mut visit);

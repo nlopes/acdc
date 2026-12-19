@@ -3,9 +3,9 @@ use std::{fmt::Write as _, fs, hint::black_box, time::Duration};
 use acdc_parser::{
     Options,
     extensions::{
-        BlockMacroOutput, BlockMacroProcessor, Extension, InlineConversionContext,
+        BlockMacroOutput, BlockMacroProcessor, DisplayLabel, Extension, InlineConversionContext,
         InlineInvocation, InlineMacroProcessor, InlineMatcher, InlineSpec, MacroInvocation,
-        ProcessorError, Registry,
+        PrepareOptions, PreparedDocument, ProcessorError, Registry,
     },
     parse, parse_file, parse_inline,
 };
@@ -287,6 +287,55 @@ fn extension_benchmark(c: &mut Criterion) {
     group.finish();
 }
 
+// Hold the parsed document across iterations. The number of paragraphs
+// stays fixed as the number of authored macro calls increases.
+#[allow(clippy::expect_used)]
+fn preparation_benchmark(c: &mut Criterion) {
+    let mut builder = Registry::builder();
+    builder
+        .register(Extension::inline_macro(
+            "tag",
+            InlineMatcher::Short,
+            CheapMacro,
+        ))
+        .expect("valid inline registration");
+    let registry = builder.build();
+    let options = Options::builder()
+        .with_extension_registry(registry.clone())
+        .build()
+        .expect("valid benchmark options");
+    let settings = PrepareOptions::new("html5").with_registry(&registry);
+    let mut group = c.benchmark_group("extensions/prepare");
+    for calls in [0, 1, 512, 8192] {
+        let mut source = String::new();
+        for index in 0..8192 {
+            if index % 4096 == 0 {
+                writeln!(source, "== Part {index}\n").expect("write heading");
+            }
+            let value = if calls != 0 && index % (8192 / calls) == 0 {
+                "tag:[one]"
+            } else {
+                "ninebytes"
+            };
+            writeln!(
+                source,
+                "A *small* paragraph {index} with {value} and ordinary text.\n"
+            )
+            .expect("write paragraph");
+        }
+        let parsed = parse(&source, &options).expect("parse benchmark document");
+        let doc = parsed.document();
+        assert_eq!(doc.has_inline_macros(), calls != 0);
+        group.bench_function(BenchmarkId::from_parameter(calls), |b| {
+            b.iter(|| {
+                PreparedDocument::prepare(black_box(doc), &settings, |_| DisplayLabel::Title)
+                    .expect("prepare benchmark document")
+            });
+        });
+    }
+    group.finish();
+}
+
 // This only uses the standard library. It controls for machine drift and
 // binary layout without exercising the parser's changed coordinate adapters.
 #[inline(never)]
@@ -318,6 +367,7 @@ criterion_group!(
     attribute_declaration_benchmark,
     diagnostic_collection_benchmark,
     extension_benchmark,
+    preparation_benchmark,
     unchanged_control_benchmark
 );
 criterion_main!(benches);

@@ -611,3 +611,63 @@ fn document_body_preserves_the_public_walk_through_finalization(
     }
     Ok(())
 }
+
+#[rstest]
+fn sparse_preparation_preserves_unedited_blocks_and_numbered_sections(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> Result<(), Error> {
+    use crate::{
+        CaptionKind,
+        ast::{DocumentRef, StructuralRef},
+        extensions::{
+            DisplayLabel, Extension, InlineConversionContext, InlineInvocation, InlineMatcher,
+            InlineSpec, PrepareOptions, PreparedDocument,
+        },
+    };
+    let mut builder = Registry::builder();
+    builder.register(Extension::inline_macro(
+        "mark",
+        InlineMatcher::Short,
+        |_: &InlineInvocation<'_>, _: &mut InlineConversionContext<'_>| {
+            Ok(InlineSpec::Text("expanded".into()))
+        },
+    ))?;
+    let registry = builder.build();
+    let options = Options::builder()
+        .with_compatibility_mode(mode)
+        .with_extension_registry(registry.clone())
+        .build()?;
+    let source = "= Guide\n:sectnums:\n\n[#intro]\n== Introduction\n\nFirst.\n\n* One\n* Two\n\n----\ncode\n----\n\n|===\n|one |two\n|===\n\n====\nInside.\n\nAnother *paragraph*.\n====\n\n.Picture\nimage::a.svg[]\n\n== End\n\nmark:[convert]\n\nAfter.";
+    let parsed = parse_direct(source, &options)?;
+    let original = parsed.document();
+    let settings = PrepareOptions::new("html").with_registry(&registry);
+    let (prepared, _) = PreparedDocument::prepare(original, &settings, |_| DisplayLabel::Title)?;
+    let doc = prepared.document();
+    assert!(matches!(doc.node.blocks, Body::Prepared(_)));
+    let walk = |doc: DocumentRef<'_>| {
+        doc.descendants()
+            .filter_map(|node| {
+                let StructuralRef::Block(block) = node else {
+                    return None;
+                };
+                let location = block.location();
+                Some((location.absolute_start(), location.absolute_end()))
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(walk(doc), walk(original));
+    assert_eq!(
+        doc.references()
+            .get("intro")
+            .ok_or("section")?
+            .section_number(),
+        Some("1")
+    );
+    assert_eq!(doc.highest_caption_number(CaptionKind::Figure), 1);
+    let json = to_value(doc)?;
+    let before = to_value(original)?;
+    let unchanged = before.pointer("/blocks/0").ok_or("first section")?;
+    assert_eq!(json.pointer("/blocks/0"), Some(unchanged));
+    assert_eq!(json, to_value(Document::from(doc))?);
+    Ok(())
+}
