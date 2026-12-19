@@ -1,9 +1,9 @@
 use acdc_converters_core::{
     Converter as _, Diagnostics, Options as ConverterOptions, TraversalContext, WarningSource,
 };
-use acdc_parser::{Options as ParserOptions, parse};
+use acdc_parser::{Options as ParserOptions, parse, parse_inline};
 
-use super::code_fence;
+use super::{code_fence, single_plain_text};
 use crate::{Converter, MarkdownVisitor};
 
 type Error = Box<dyn std::error::Error>;
@@ -90,4 +90,16 @@ fn code_fences_are_longer_than_every_run_of_backticks() {
         assert_eq!(code_fence(text, "`"), span);
         assert_eq!(code_fence(text, "```"), block);
     }
+}
+
+#[test]
+fn only_a_single_plain_node_can_skip_text_extraction() -> Result<(), Error> {
+    let options = ParserOptions::default();
+    let plain = parse_inline("naïve text", &options)?;
+    assert_eq!(single_plain_text(plain.content()), Some("naïve text"));
+    for input in ["", "*bold*", "left *bold* right", "before &amp; after"] {
+        let parsed = parse_inline(input, &options)?;
+        assert_eq!(single_plain_text(parsed.content()), None, "{input}");
+    }
+    Ok(())
 }
