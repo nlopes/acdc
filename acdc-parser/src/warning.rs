@@ -7,7 +7,7 @@
 
 use std::{borrow::Cow, fmt};
 
-use crate::SourceLocation;
+use crate::{IncludeSourceError, IncludeSourceErrorKind, IncludeSourceTarget, SourceLocation};
 
 mod collection;
 pub(crate) use collection::WarningCollection;
@@ -55,6 +55,7 @@ impl Warning {
             WarningKind::AttributeNameNotNormalized { .. } => "attribute-name-not-normalized",
             WarningKind::UnknownBlockMacro { .. } => "unknown-block-macro",
             WarningKind::MissingAttribute { .. } => "missing-attribute",
+            WarningKind::IncludeSource { .. } => "include-source",
             WarningKind::ContentRecovery { .. } => "content-recovery",
             WarningKind::Other(_) => "other",
         };
@@ -160,7 +161,8 @@ impl Warning {
             WarningKind::UnknownBlockMacro { .. } => Some(
                 "Check the macro name for a typo. acdc's block macros are `image`, `video`, `audio`, and `toc`; any other `name::target[]` line renders as paragraph text.",
             ),
-            WarningKind::ContentRecovery { .. }
+            WarningKind::IncludeSource { .. }
+            | WarningKind::ContentRecovery { .. }
             | WarningKind::MissingAttribute { .. }
             | WarningKind::UnsupportedCounter { .. }
             | WarningKind::Other(_) => None,
@@ -430,6 +432,18 @@ pub enum WarningKind {
         name: String,
     },
 
+    /// The include provider could not open a target and parsing continued.
+    ///
+    /// The displayed warning omits provider details except for unsupported URIs.
+    /// Inspect `error.kind()` and `error.to_string()` for the provider's reason.
+    #[error("{}", include_source_message(.target, .error))]
+    IncludeSource {
+        /// The resolved target passed to the provider.
+        target: IncludeSourceTarget,
+        /// The original failure, which may contain application-specific details.
+        error: IncludeSourceError,
+    },
+
     /// Requested source content or substitutions were omitted, replaced, or recovered.
     ///
     /// Rendering can continue, but consumers that require complete source content
@@ -443,6 +457,19 @@ pub enum WarningKind {
     /// Ad-hoc message not yet categorized into a typed variant.
     #[error("{0}")]
     Other(Cow<'static, str>),
+}
+
+fn include_source_message(target: &IncludeSourceTarget, error: &IncludeSourceError) -> String {
+    match target {
+        IncludeSourceTarget::File(path) if error.kind() == IncludeSourceErrorKind::NotFound => {
+            format!("include file not found: {}", path.display())
+        }
+        IncludeSourceTarget::File(path) => format!("include file not readable: {}", path.display()),
+        IncludeSourceTarget::Uri(url) if error.kind() == IncludeSourceErrorKind::Unsupported => {
+            format!("{error}, cannot fetch remote includes: {url}")
+        }
+        IncludeSourceTarget::Uri(url) => format!("include uri not readable: {url}"),
+    }
 }
 
 fn unnormalized_name_message(name: &str, normalized: Option<&str>, applied: bool) -> String {

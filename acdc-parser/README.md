@@ -1660,6 +1660,12 @@ Custom URI providers do not require the `network` feature, but still require
 caller-supplied `allow-uri-read`. Secure mode never calls a provider and always
 produces the usual link fallback, including when the loader is `Disabled`.
 
+When a provider fails to open an include and the parser issues a warning,
+match `WarningKind::IncludeSource { target, error }` to get the resolved target,
+`error.kind()` and the provider's message from `error.to_string()`.
+Only unsupported URI warnings display the provider's message by default.
+Missing optional local files produce no warning. Fatal errors stop parsing.
+
 The explicit `Disabled` option differs from Asciidoctor's Secure-mode link fallback.
 At equivalent safe modes, `System` retains the existing Asciidoctor include
 behavior. Both APIs default to Secure; both conversion CLIs default to Unsafe.

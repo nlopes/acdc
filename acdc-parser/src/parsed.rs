@@ -405,6 +405,7 @@ impl ParseResult {
                 matches!(
                     warning.kind,
                     WarningKind::ContentRecovery { .. }
+                        | WarningKind::IncludeSource { .. }
                         | WarningKind::UnsupportedCounter { .. }
                         | WarningKind::UnterminatedDelimitedBlock { .. }
                         | WarningKind::UnterminatedTable { .. }

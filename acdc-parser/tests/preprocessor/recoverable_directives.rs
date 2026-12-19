@@ -261,7 +261,20 @@ fn optional_local_include_failures_recover_except_explicit_fatal_errors(
             Some(IncludeSourceErrorKind::Unavailable | IncludeSourceErrorKind::Unsupported)
             | None => {
                 let parsed = result?;
-                assert_recovery(&parsed, "not readable", 3)?;
+                if let Some(kind) = kind {
+                    let warning = parsed.source_recovery().ok_or("missing provider warning")?;
+                    assert!(
+                        matches!(&warning.kind, WarningKind::IncludeSource { error, .. }
+                        if error.kind() == kind && error.to_string() == "provider failure")
+                    );
+                    assert!(warning.kind.to_string().contains("not readable"));
+                    assert_eq!(
+                        warning.source_location().map(|loc| loc.location.start.line),
+                        Some(3)
+                    );
+                } else {
+                    assert_recovery(&parsed, "not readable", 3)?;
+                }
                 assert!(
                     parsed
                         .preprocessed_source()

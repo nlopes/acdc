@@ -310,9 +310,7 @@ fn source_loss_has_a_typed_located_warning(
         .build()?;
     let parsed = parse(input, &options)?;
     let warning = parsed
-        .warnings()
-        .iter()
-        .find(|warning| matches!(warning.kind, WarningKind::ContentRecovery { .. }))
+        .source_recovery()
         .ok_or("expected content recovery")?;
     assert_eq!(
         warning

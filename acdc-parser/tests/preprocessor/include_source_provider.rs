@@ -12,10 +12,14 @@ use std::{
 
 use acdc_parser::{
     IncludeLoader, IncludeSource, IncludeSourceError, IncludeSourceErrorKind,
-    IncludeSourceProvider, IncludeSourceTarget, Options, SafeMode,
+    IncludeSourceProvider, IncludeSourceTarget, Options, SafeMode, WarningKind,
     ast::{BlockKind, BlockRef, InlineKind, InlineRef, SourceKind},
     parse, parse_file, parse_from_reader,
 };
+
+#[cfg(unix)]
+#[path = "../../fixtures/preprocessor/issue-623/main.rs"]
+mod restricted_site;
 
 type TestResult = Result<(), Box<dyn Error>>;
 
@@ -704,8 +708,10 @@ fn small_selections_from_large_local_and_custom_sources_keep_locations() -> Test
     Ok(())
 }
 
-#[test]
-fn provider_fatal_error_aborts_parsing() -> TestResult {
+#[rstest::rstest]
+#[case("include::part.adoc[]")]
+#[case("include::https://example.invalid/part.adoc[]")]
+fn provider_fatal_error_aborts_parsing(#[case] directive: &str) -> TestResult {
     let provider = |_target: &IncludeSourceTarget| {
         Err(IncludeSourceError::new(
             IncludeSourceErrorKind::Fatal,
@@ -715,10 +721,11 @@ fn provider_fatal_error_aborts_parsing() -> TestResult {
 
     let options = Options::builder()
         .with_safe_mode(SafeMode::Unsafe)
+        .with_attribute("allow-uri-read", true)
         .with_include_loader(IncludeLoader::custom(provider))
         .build()?;
 
-    let Err(error) = parse("include::part.adoc[]", &options) else {
+    let Err(error) = parse(directive, &options) else {
         return Err("expected the provider failure to abort parsing".into());
     };
     assert_eq!(error.kind(), acdc_parser::ErrorKind::Include);
@@ -822,6 +829,114 @@ fn tag_selection_is_independent_of_decoder_chunk_boundaries() -> TestResult {
             .next()
             .ok_or("missing selected line")?;
         assert_eq!(block.location().start().line(), 3);
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn restricted_site_preserves_provider_reason_for_parent_and_symlink() -> TestResult {
+    use std::os::unix::fs::symlink;
+
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/preprocessor/issue-623");
+    let directory = TempDirectory::new()?;
+    let site = directory.0.join("site");
+    fs::create_dir_all(site.join("partials"))?;
+    fs::copy(fixture.join("site/main.adoc"), site.join("main.adoc"))?;
+    fs::copy(
+        fixture.join("outside.adoc"),
+        directory.0.join("outside.adoc"),
+    )?;
+    symlink("../../outside.adoc", site.join("partials/link.adoc"))?;
+
+    let mut parsed = restricted_site::parse_site(&site)?;
+    let warnings = parsed.take_warnings();
+    assert_eq!(warnings.len(), 2);
+    assert_eq!(parsed.source_recovery(), warnings.first());
+    for (warning, (line, relative)) in warnings
+        .iter()
+        .zip([(3, "../outside.adoc"), (5, "partials/link.adoc")])
+    {
+        let path = site.join(relative);
+        let WarningKind::IncludeSource { target, error } = &warning.kind else {
+            return Err(format!("unexpected warning: {warning:?}").into());
+        };
+        assert_eq!(target, &file_target(&path));
+        assert_eq!(error.kind(), IncludeSourceErrorKind::Unavailable);
+        assert_eq!(error.to_string(), "include outside the site folder");
+        assert_eq!(
+            warning.to_string(),
+            format!(
+                "main.adoc: line: {line}, column: 1: include file not readable: {}",
+                path.display()
+            )
+        );
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case(
+    IncludeSourceErrorKind::NotFound,
+    "not found",
+    "include uri not readable"
+)]
+#[case(
+    IncludeSourceErrorKind::Unavailable,
+    "not readable",
+    "include uri not readable"
+)]
+#[case(
+    IncludeSourceErrorKind::Unsupported,
+    "not readable",
+    "provider detail, cannot fetch remote includes"
+)]
+fn recoverable_open_errors_keep_target_and_cause(
+    #[case] kind: IncludeSourceErrorKind,
+    #[case] file_reason: &str,
+    #[case] uri_reason: &str,
+) -> TestResult {
+    let directory = TempDirectory::new()?;
+    let options = Options::builder()
+        .with_safe_mode(SafeMode::Unsafe)
+        .with_base_dir(&directory.0)
+        .with_attribute("allow-uri-read", true)
+        .with_include_loader(IncludeLoader::custom(move |_: &IncludeSourceTarget| {
+            Err(IncludeSourceError::new(kind, "provider detail"))
+        }))
+        .build()?;
+    let file = directory.0.join("part.adoc");
+    let uri = "https://example.invalid/part.adoc";
+    for (input, target, message) in [
+        (
+            "part.adoc",
+            file_target(&file),
+            format!("include file {file_reason}: {}", file.display()),
+        ),
+        (
+            uri,
+            IncludeSourceTarget::Uri(uri.to_owned()),
+            format!("{uri_reason}: {uri}"),
+        ),
+    ] {
+        let directive = format!("include::{input}[]");
+        let parsed = parse(&directive, &options)?;
+        let [warning] = parsed.warnings() else {
+            return Err(format!("unexpected warnings: {:?}", parsed.warnings()).into());
+        };
+        assert_eq!(
+            warning.kind,
+            WarningKind::IncludeSource {
+                target,
+                error: IncludeSourceError::new(kind, "provider detail"),
+            }
+        );
+        assert_eq!(warning.kind.to_string(), message);
+        assert_eq!(parsed.source_recovery(), Some(warning));
+        assert_eq!(
+            paragraph_text(&parsed)?,
+            format!("Unresolved directive in <stdin> - {directive}")
+        );
     }
     Ok(())
 }

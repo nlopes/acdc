@@ -71,6 +71,7 @@ use attributes::{ParsedAttribute, parse_include_attributes, substitute_include_a
 use peg::include_parser;
 
 use std::{
+    borrow::Cow,
     cell::RefCell,
     collections::HashSet,
     path::{Component, Path, PathBuf},
@@ -82,7 +83,7 @@ use url::Url;
 use crate::{
     CompatibilityMode, DocumentAttributeAssignment, DocumentAttributeValue, DocumentAttributes,
     IncludeSourceErrorKind, IncludeSourceProvider, IncludeSourceTarget, Location, Options,
-    SafeMode, Warning,
+    SafeMode, Warning, WarningKind,
     document_attribute::{AttributeDeclaration, AttributeMissingPolicy, RawAttributeValue},
     error::{Detail, Error, SourceLocation},
     model::{LeveloffsetRange, Position, SourceRange},
@@ -418,12 +419,6 @@ impl IncludeScope {
     }
 }
 
-enum UrlReadError {
-    Unsupported(String),
-    Retrieval,
-    Other(Error),
-}
-
 type ResolvedTargetContent = (reader::Selected, SourceOrigin, PathBuf, bool);
 
 enum TargetContentOutcome {
@@ -440,12 +435,6 @@ enum LocalIncludeOutcome {
 enum UrlIncludeOutcome {
     Content(reader::Selected),
     Fallback(Box<IncludeResult>),
-}
-
-impl From<Error> for UrlReadError {
-    fn from(error: Error) -> Self {
-        Self::Other(error)
-    }
 }
 
 impl IncludeResult {
@@ -1133,40 +1122,6 @@ impl Include {
         ranges
     }
 
-    /// Read and select URI content. Do not process nested directives yet.
-    fn read_content_from_url(
-        &self,
-        url: &str,
-        source_provider: &dyn IncludeSourceProvider,
-    ) -> Result<reader::Selected, UrlReadError> {
-        let source = source_provider
-            .open(&IncludeSourceTarget::Uri(url.to_string()))
-            .map_err(|error| match error.kind() {
-                IncludeSourceErrorKind::Unsupported => UrlReadError::Unsupported(error.to_string()),
-                IncludeSourceErrorKind::NotFound | IncludeSourceErrorKind::Unavailable => {
-                    UrlReadError::Retrieval
-                }
-                IncludeSourceErrorKind::Fatal => {
-                    UrlReadError::Other(Error(Detail::IncludeSource(error)))
-                }
-            })?;
-        reader::read(
-            source,
-            self.encoding.as_deref(),
-            url,
-            &self.selection,
-            self.options.compatibility_mode,
-        )
-        .map_err(|error| {
-            // Discard partial content when the response cannot be read.
-            if let Error(Detail::Io(_)) = error {
-                UrlReadError::Retrieval
-            } else {
-                UrlReadError::Other(error)
-            }
-        })
-    }
-
     fn read_url_content_or_fallback(
         &self,
         url: &str,
@@ -1187,28 +1142,39 @@ impl Include {
             )));
         }
 
-        match self.read_content_from_url(url, source_provider) {
-            Ok(content) => Ok(UrlIncludeOutcome::Content(content)),
-            Err(UrlReadError::Unsupported(detail)) => {
-                self.warn_located(format!("{detail}, cannot fetch remote includes: {url}"));
-                Ok(UrlIncludeOutcome::Fallback(Box::new(
+        let target = IncludeSourceTarget::Uri(url.to_owned());
+        let source = match source_provider.open(&target) {
+            Ok(source) => source,
+            Err(error) if error.kind() == IncludeSourceErrorKind::Fatal => return Err(error.into()),
+            Err(error) => {
+                self.warn_kind(WarningKind::IncludeSource { target, error });
+                return Ok(UrlIncludeOutcome::Fallback(Box::new(
                     self.unresolved_directive(attribute_list_as_written),
-                )))
+                )));
             }
-            Err(UrlReadError::Retrieval) => {
+        };
+        match reader::read(
+            source,
+            self.encoding.as_deref(),
+            url,
+            &self.selection,
+            self.options.compatibility_mode,
+        ) {
+            Ok(content) => Ok(UrlIncludeOutcome::Content(content)),
+            Err(Error(Detail::Io(_))) => {
                 tracing::debug!("failed to retrieve remote include");
                 self.warn_located(format!("include uri not readable: {url}"));
                 Ok(UrlIncludeOutcome::Fallback(Box::new(
                     self.unresolved_directive(attribute_list_as_written),
                 )))
             }
-            Err(UrlReadError::Other(Error(Detail::UnrecognizedEncodingInFile(_)))) => {
+            Err(Error(Detail::UnrecognizedEncodingInFile(_))) => {
                 self.warn_located(format!("include uri not decodable: {url}"));
                 Ok(UrlIncludeOutcome::Fallback(Box::new(
                     self.unresolved_directive(attribute_list_as_written),
                 )))
             }
-            Err(UrlReadError::Other(error)) => Err(error),
+            Err(error) => Err(error),
         }
     }
 
@@ -1219,29 +1185,27 @@ impl Include {
         optional: bool,
         source_provider: &dyn IncludeSourceProvider,
     ) -> Result<LocalIncludeOutcome, Error> {
-        let source = match source_provider.open(&IncludeSourceTarget::File(path.to_path_buf())) {
+        let target = IncludeSourceTarget::File(path.to_path_buf());
+        let source = match source_provider.open(&target) {
             Ok(source) => source,
-            Err(error) if error.kind() == IncludeSourceErrorKind::NotFound => {
-                if optional {
-                    tracing::info!(
-                        line = self.line_number,
-                        "optional include dropped because include file not found",
-                    );
-                } else {
-                    self.warn_located(format!("include file not found: {}", path.display()));
-                }
-                return Ok(LocalIncludeOutcome::Missing);
+            Err(error) => {
+                let outcome = match error.kind() {
+                    IncludeSourceErrorKind::Fatal => return Err(error.into()),
+                    IncludeSourceErrorKind::NotFound if optional => {
+                        tracing::info!(
+                            line = self.line_number,
+                            "optional include dropped because include file not found",
+                        );
+                        return Ok(LocalIncludeOutcome::Missing);
+                    }
+                    IncludeSourceErrorKind::NotFound => LocalIncludeOutcome::Missing,
+                    IncludeSourceErrorKind::Unavailable | IncludeSourceErrorKind::Unsupported => {
+                        LocalIncludeOutcome::Unreadable
+                    }
+                };
+                self.warn_kind(WarningKind::IncludeSource { target, error });
+                return Ok(outcome);
             }
-            Err(error)
-                if matches!(
-                    error.kind(),
-                    IncludeSourceErrorKind::Unavailable | IncludeSourceErrorKind::Unsupported
-                ) =>
-            {
-                self.warn_located(format!("include file not readable: {}", path.display()));
-                return Ok(LocalIncludeOutcome::Unreadable);
-            }
-            Err(error) => return Err(Error(Detail::IncludeSource(error))),
         };
 
         let display_path = path.display().to_string();
@@ -1488,24 +1452,25 @@ impl Include {
     /// Push a warning with the include-directive source location
     /// attached (line from `self.line_number`, column 1 — the preprocessor
     /// operates line-by-line).
-    fn warn_located(&self, message: impl Into<std::borrow::Cow<'static, str>>) {
-        let source_location = crate::SourceLocation {
+    fn warn_located(&self, message: impl Into<Cow<'static, str>>) {
+        self.warn_kind(WarningKind::ContentRecovery {
+            message: message.into(),
+        });
+    }
+
+    fn warn_kind(&self, kind: WarningKind) {
+        let source_location = SourceLocation {
             file: self.current_file.clone(),
-            location: Location::point(crate::Position::from_line_col(self.line_number, 1)),
+            location: Location::point(Position::from_line_col(self.line_number, 1)),
         };
-        let warning = Warning::new(
-            crate::WarningKind::ContentRecovery {
-                message: message.into(),
-            },
-            Some(source_location),
-        );
+        let warning = Warning::new(kind, Some(source_location));
         warning.emit_trace();
         self.warnings.borrow_mut().push(warning);
     }
 
-    fn warn_unlocated(&self, message: impl Into<std::borrow::Cow<'static, str>>) {
+    fn warn_unlocated(&self, message: impl Into<Cow<'static, str>>) {
         let warning = Warning::new(
-            crate::WarningKind::ContentRecovery {
+            WarningKind::ContentRecovery {
                 message: message.into(),
             },
             None,
