@@ -1622,8 +1622,10 @@ active in the surrounding context. This can expose text or process an include.
 An unmatched `endif` reports a second error. Both errors are nonfatal.
 Check `Warning::severity()` on the diagnostics returned by `ParseResult::warnings()`.
 
-In Draft mode, a malformed expression warns and excludes its body through the
-matching `endif`. Invalid or mismatched closing directives leave the current
+In Draft mode, write one comparison and quote values containing operators or
+`&`, `|`, `(` or `)`. A target on `ifeval` produces an informational diagnostic
+and the expression still runs. A malformed expression warns and excludes its
+body through the matching `endif`. Invalid or mismatched closing directives leave the current
 frame open. An unclosed frame warns at end of input. acdc also
 preserves invalid include selections even where Asciidoctor ignores the malformed
 option, preserves invalid URLs instead of producing links, recovers include

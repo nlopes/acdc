@@ -1,6 +1,5 @@
 use super::{
-    AttributeCondition, Condition, Conditional, Endif, EvalCondition, EvalValue, Operation,
-    Operator,
+    AttributeCondition, Condition, Conditional, Endif, EvalCondition, Operand, Operation, Operator,
 };
 
 peg::parser! {
@@ -32,15 +31,9 @@ peg::parser! {
             }
 
         pub(in crate::preprocessor::conditional) rule ifeval() -> Conditional<'input>
-            = "ifeval::[" left:eval_value() operator:operator() right:eval_value() "]" {
-
-                // Keep operands as text until attribute substitution determines their types.
+            = "ifeval::" (!"[" [_])* "[" ws() left:eval_value() ws() operator:operator() ws() right:eval_value() ws() "]" {
                 Conditional {
-                    condition: Condition::Ifeval(EvalCondition {
-                        left: EvalValue::String(left),
-                        operator,
-                        right: EvalValue::String(right)
-                    }),
+                    condition: Condition::Ifeval(EvalCondition { left, operator, right }),
                     content: None,
                 }
             }
@@ -60,16 +53,15 @@ peg::parser! {
             }
         / name:name() { AttributeCondition::new(vec![name], None) }
 
-        rule eval_value() -> String
-            // A complete quoted operand can contain operators and brackets.
-            = n:$( [' ' | '\t']* (
-                "\"" (!"\"" [_])* "\""
-                / "'" (!"'" [_])* "'"
-            ) [' ' | '\t']*) &(operator() / "]") {
-                n.trim().to_string()
-            }
-            / n:$((!operator() ![']'] [_])+)  {
-                n.trim().to_string()
+        rule ws() = [' ' | '\t']*
+
+        // SDR-9 delimits both operands before expanding any references.
+        // Only the last closing bracket belongs to the directive.
+        rule eval_value() -> Operand<'input>
+            = "\"" text:$((!"\"" [_])*) "\"" { Operand::Quoted(text) }
+            / "'" text:$((!"'" [_])*) "'" { Operand::Quoted(text) }
+            / !("'" / "\"") text:$((!operator() !("]" ![_]) !['&' | '|' | '(' | ')'] [_])+) {
+                Operand::Bare(text.trim_end_matches([' ', '\t']))
             }
 
         rule operator() -> Operator

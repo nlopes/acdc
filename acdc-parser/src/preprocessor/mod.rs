@@ -806,14 +806,38 @@ impl Preprocessor {
         }
     }
 
+    // A target needs its own diagnostic even if the expression fails to parse.
+    fn draft_ifeval_column(&self, line: &str, ctx: &DirectiveContext<'_>) -> Option<usize> {
+        let (target, _) = line
+            .strip_prefix("ifeval::")?
+            .strip_suffix(']')?
+            .split_once('[')?;
+        let start = "ifeval::".len() + 1;
+        if !target.is_empty() {
+            self.conditional_diagnostic(
+                WarningKind::IgnoredIfevalTarget,
+                Self::conditional_location(ctx, start),
+            );
+        }
+        Some(start + target.chars().count() + 1)
+    }
+
+    fn conditional_location(ctx: &DirectiveContext<'_>, col: usize) -> SourceLocation {
+        SourceLocation {
+            file: ctx.current_file().map(Path::to_path_buf),
+            location: Location::point(Position::from_line_col(ctx.source_line, col)),
+        }
+    }
+
     fn conditional_error(&self, message: &'static str, ctx: &DirectiveContext<'_>) {
-        let diagnostic = Warning::new(
+        self.conditional_diagnostic(
             WarningKind::ConditionalError { message },
-            Some(Self::create_source_location(
-                ctx.source_line,
-                ctx.current_file(),
-            )),
+            Self::create_source_location(ctx.source_line, ctx.current_file()),
         );
+    }
+
+    fn conditional_diagnostic(&self, kind: WarningKind, location: SourceLocation) {
+        let diagnostic = Warning::new(kind, Some(location));
         diagnostic.emit_trace();
         self.warnings.borrow_mut().push(diagnostic);
     }
@@ -1289,6 +1313,11 @@ impl Preprocessor {
             || line.starts_with("ifeval::")
         {
             let parent_active = stack.last().is_none_or(|frame| frame.active);
+            let expression = if attributes.reference_mode() == CompatibilityMode::Draft {
+                self.draft_ifeval_column(line, ctx)
+            } else {
+                None
+            };
             let mut content = String::new();
             let conditional = match conditional::parse_line(
                 attributes.reference_mode(),
@@ -1312,10 +1341,17 @@ impl Preprocessor {
                     return Ok(ConditionalLine::Handled);
                 }
                 Err(Error(Detail::InvalidConditionalDirective(_))) => {
-                    self.recover_content_at(
-                        "invalid conditional directive; excluding unevaluable content",
-                        Self::create_source_location(ctx.source_line, ctx.current_file()),
-                    );
+                    if let Some(column) = expression {
+                        self.recover_content_at(
+                            "malformed ifeval expression, excluding unevaluable content",
+                            Self::conditional_location(ctx, column),
+                        );
+                    } else {
+                        self.recover_content_at(
+                            "invalid conditional directive; excluding unevaluable content",
+                            Self::create_source_location(ctx.source_line, ctx.current_file()),
+                        );
+                    }
                     conditional::Conditional::unevaluable(line)
                 }
                 Err(error) => return Err(error),

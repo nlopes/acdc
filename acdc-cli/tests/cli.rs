@@ -3722,3 +3722,34 @@ fn caller_user_home_overrides_the_safe_mode_default() -> Result<(), Box<dyn Erro
     }
     Ok(())
 }
+
+#[cfg(feature = "html")]
+#[test]
+fn draft_ifeval_info_does_not_fail_on_warnings() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    fs::write(
+        dir.path().join("test.adoc"),
+        "ifeval::future[1 == 1]\nSelected.\nendif::[]",
+    )?;
+    let output = spawn_acdc(
+        Some(dir.path()),
+        &[
+            "convert",
+            "--compatibility-mode",
+            "draft",
+            "--fail-on-warnings",
+            "-b",
+            "html",
+            "-e",
+            "-o",
+            "-",
+            "test.adoc",
+        ],
+        None,
+    )?;
+    let stderr = String::from_utf8(output.stderr)?;
+    assert!(output.status.success(), "{stderr}");
+    assert!(stderr.contains("reserved for future use"), "{stderr}");
+    assert!(String::from_utf8(output.stdout)?.contains("Selected."));
+    Ok(())
+}

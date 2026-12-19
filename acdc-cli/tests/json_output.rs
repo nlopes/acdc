@@ -472,3 +472,25 @@ fn rejected_ifeval_reports_errors_and_returns_a_document() -> Result<(), Box<dyn
     }
     Ok(())
 }
+
+#[test]
+fn draft_ifeval_target_is_informational_even_on_invalid_expressions() -> Result<(), Box<dyn Error>>
+{
+    let output = run(
+        &["parse", "--compatibility-mode", "draft"],
+        "ifeval::{missing}[]\nHidden.\nendif::[]\nAfter.",
+    )?;
+    assert!(output.status.success());
+    let diagnostics = String::from_utf8(output.stderr)?
+        .lines()
+        .map(serde_json::from_str::<Value>)
+        .collect::<Result<Vec<_>, _>>()?;
+    let [info, warning] = diagnostics.as_slice() else {
+        return Err("expected info and warning".into());
+    };
+    assert_eq!(info["severity"], "info");
+    assert_eq!(info.pointer("/location/0/col"), Some(&json!(9)));
+    assert_eq!(warning["severity"], "warning");
+    assert_eq!(warning.pointer("/location/0/col"), Some(&json!(19)));
+    Ok(())
+}

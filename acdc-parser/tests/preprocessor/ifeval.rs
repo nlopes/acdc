@@ -115,9 +115,8 @@ const EXAMPLES: &[(&str, Outcome, Outcome)] = &[
 // its fix lands. All rows run, so unrelated changes cannot drift silently.
 fn observed(mode: CompatibilityMode, row: usize, expected: Outcome) -> Outcome {
     match (mode, row) {
-        (CompatibilityMode::Draft, 21..=25 | 28 | 35..=39 | 48..=53 | 75..=79) => Warn,
-        (CompatibilityMode::Draft, 26 | 27 | 69) => Keep,
-        (CompatibilityMode::Draft, 66 | 68 | 70 | 71) => Drop,
+        (CompatibilityMode::Draft, 21..=25 | 28 | 35..=39 | 48..=53) => Warn,
+        (CompatibilityMode::Draft, 26 | 27) => Keep,
         _ => expected,
     }
 }
@@ -198,7 +197,10 @@ fn ifeval_worked_examples(
                 check(line + 2, DiagnosticSeverity::Error)?;
             }
             InfoDrop | InfoKeep | InfoWarn => {
-                return Err(format!("target case {row} requires SC-675").into());
+                check(line, DiagnosticSeverity::Info)?;
+                if expected == InfoWarn {
+                    check(line, DiagnosticSeverity::Warning)?;
+                }
             }
         }
         assert!(diagnostics.next().is_none(), "{row} {opener}");
@@ -294,6 +296,56 @@ fn rejected_ifeval_does_not_open_a_region() -> Result<(), Box<dyn Error>> {
                 .to_string()
                 .contains("unmatched")
         );
+    }
+    Ok(())
+}
+
+#[test]
+fn draft_ifeval_syntax() -> Result<(), Box<dyn Error>> {
+    let options = Options::builder()
+        .with_compatibility_mode(CompatibilityMode::Draft)
+        .with_attribute("data", "a&b")
+        .with_attribute("quoted", "\"abc\"")
+        .build()?;
+    for expression in [
+        "a&b == a&b",
+        "a|b == a|b",
+        "(a) == (a)",
+        "x) == x)",
+        "  ==  ",
+        "  == high",
+        "high ==  ",
+        "a == \"a",
+        "\"a\"x == \"a\"x",
+        "\"a == \"a",
+        "1 == 2 == 3",
+    ] {
+        let input = format!(
+            "ifeval::[{expression}]\n:leak:\nifdef::data[]\nHidden.\nendif::[]\nendif::[]\nifdef::leak[Leaked.]\nAfter."
+        );
+        let parsed = parse(&input, &options)?;
+        assert_eq!(parsed.preprocessed_source(), "After.", "{expression}");
+        let [warning] = parsed.warnings() else {
+            return Err(format!("expected a warning for {expression}").into());
+        };
+        assert_eq!(warning.severity(), DiagnosticSeverity::Warning);
+        assert_eq!(
+            warning.source_location().map(|loc| loc.location.start.line),
+            Some(1)
+        );
+    }
+    for expression in [
+        r#""a|b" == 'a|b'"#,
+        "a]b == a]b",
+        "Tom and Jerry == Tom and Jerry",
+        "\t'a<b'\t==\t\"a<b\"\t",
+        r#"{data} == "a&b""#,
+        r#"{quoted} == '"abc"'"#,
+    ] {
+        let input = format!("ifeval::[{expression}]\nSelected.\nendif::[]");
+        let parsed = parse(&input, &options)?;
+        assert_eq!(parsed.warnings(), [], "{expression}");
+        assert_eq!(parsed.preprocessed_source(), "Selected.", "{expression}");
     }
     Ok(())
 }

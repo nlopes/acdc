@@ -73,7 +73,9 @@ pub(super) fn inlines(parsed: &ParseInlineResult, format: Format) -> Result<Valu
 pub(super) fn warnings(warnings: &[Warning]) -> Result<(), Error> {
     let mut stderr = io::stderr().lock();
     for warning in warnings {
-        let (severity, kind) = if warning.severity() == DiagnosticSeverity::Error {
+        let (severity, kind) = if warning.severity() == DiagnosticSeverity::Info {
+            ("info", "parser-info")
+        } else if warning.severity() == DiagnosticSeverity::Error {
             ("error", "parser-error")
         } else {
             ("warning", "parser-warning")
