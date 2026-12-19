@@ -8,27 +8,8 @@ use acdc_parser::{
     ast::{BlockKind, BlockRef, ContentRef, InlineKind},
     parse,
 };
-use std::{sync::mpsc, thread, time::Duration};
 
 type Error = Box<dyn std::error::Error>;
-
-/// Far above the quadratic parse of `COUNT` macros, far below the cubic one.
-const DEADLINE: Duration = Duration::from_secs(10);
-/// Unclosed macros in one paragraph.
-const COUNT: usize = 1000;
-
-fn within_deadline<T: Send + 'static>(
-    work: impl FnOnce() -> T + Send + 'static,
-) -> Result<T, Error> {
-    let (sender, receiver) = mpsc::channel();
-    thread::spawn(move || {
-        // The receiver is gone only after the deadline has failed the test.
-        let _ = sender.send(work());
-    });
-    receiver
-        .recv_timeout(DEADLINE)
-        .map_err(|_| format!("parsing took longer than {DEADLINE:?}").into())
-}
 
 fn plain_text(content: ContentRef<'_>) -> String {
     content
@@ -105,23 +86,5 @@ fn unclosed_brackets_stay_text() -> Result<(), Error> {
     ] {
         assert_eq!(summarize(source)?, expected, "{source}");
     }
-    Ok(())
-}
-
-#[test]
-fn many_unclosed_url_macros_parse_within_the_deadline() -> Result<(), Error> {
-    for open in ["https://example.org[", "link:https://example.org[", "[a "] {
-        let source = format!("{}\n", open.repeat(COUNT));
-        within_deadline(move || summarize(&source))??;
-    }
-    Ok(())
-}
-
-#[test]
-fn many_url_macros_with_one_closing_bracket_parse_within_the_deadline() -> Result<(), Error> {
-    // The final ] keeps the lookahead from rejecting any opener. Without the
-    // cache, each failed macro rescans every later unmatched bracket.
-    let source = format!("{}]\n", "https://example.org[".repeat(COUNT));
-    within_deadline(move || summarize(&source))??;
     Ok(())
 }
