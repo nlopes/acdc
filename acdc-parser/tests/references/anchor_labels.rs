@@ -1,6 +1,8 @@
 use std::{fs, path::PathBuf};
 
-use acdc_parser::{CompatibilityMode, Options, SafeMode, ast::InlineKind, parse, parse_file};
+use acdc_parser::{
+    CompatibilityMode, Options, SafeMode, Warning, WarningKind, ast::InlineKind, parse, parse_file,
+};
 
 type Error = Box<dyn std::error::Error>;
 
@@ -166,5 +168,92 @@ fn whitespace_anchor_warnings_point_at_the_id(
         .map(|location| (location.location.start.line, location.location.start.column))
         .collect();
     assert_eq!(positions, [(line, 3)], "{:?}", parsed.warnings());
+    Ok(())
+}
+
+#[rstest::rstest]
+fn bracket_anchor_ids_use_heading_syntax(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> Result<(), Error> {
+    let source = "= Doc\n:prefix: valid\n\n\
+        Text [[1abc]] [[2bad,Label]] [[a/b]] [[.bad]] anchor:3bad[] end.\n\n\
+        Valid [[_one]] [[:two]] [[λ-3.a:b]] [[{prefix}-4]].\n\n\
+        [#5block]\nBlock.\n\n== Bad id [[1abc]]\n";
+    let parsed = parse(
+        source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    let mut invalid_ids = Vec::new();
+    for warning in parsed.warnings() {
+        let span = &warning.source_location().ok_or("missing ID span")?.location;
+        let id = source
+            .get(span.absolute_start..=span.absolute_end)
+            .ok_or("invalid ID span")?;
+        assert!(
+            matches!(&warning.kind, WarningKind::InvalidInlineAnchor { id: reported } if reported == id),
+            "{warning:?}"
+        );
+        assert!(warning.advice().is_some());
+        invalid_ids.push((span.start.line, id));
+    }
+    assert_eq!(
+        invalid_ids,
+        [
+            (4, "1abc"),
+            (4, "2bad"),
+            (4, "a/b"),
+            (4, ".bad"),
+            (11, "1abc")
+        ]
+    );
+    let refs = parsed.document().references();
+    for invalid in ["1abc", "2bad", "a/b", ".bad", "3bad"] {
+        assert!(refs.get(invalid).is_none(), "{invalid}");
+    }
+    for valid in [
+        "_one",
+        ":two",
+        "λ-3.a:b",
+        "valid-4",
+        "5block",
+        "_bad_id_1abc",
+    ] {
+        assert!(refs.get(valid).is_some(), "{valid}");
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn invalid_bracket_anchors_warn_only_in_active_complete_syntax(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> Result<(), Error> {
+    let source = "= Doc\n:prefix: 42\n\n\
+        Literal \\[[1escaped]] and +[[2pass]]+.\n\n\
+        Incomplete [[3unfinished\n\n\
+        ----\n[[4code]]\n----\n\n\
+        Before [[{prefix}bad,Label]] after.\n\n\
+        [listing,subs=+macros]\n----\nSee [[5code]].\n----\n";
+    let parsed = parse(
+        source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    let positions: Vec<_> = parsed
+        .warnings()
+        .iter()
+        .filter_map(Warning::source_location)
+        .map(|source| {
+            (
+                source.location.start.line,
+                source.location.start.column,
+                source.location.end.column,
+            )
+        })
+        .collect();
+    assert_eq!(
+        positions,
+        [(12, 10, 20), (16, 7, 11)],
+        "{:?}",
+        parsed.warnings()
+    );
     Ok(())
 }

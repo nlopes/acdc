@@ -265,13 +265,17 @@ fn inline_identity_attributes_cannot_create_html_elements() -> Result<(), Error>
             let output = String::from_utf8(output)?;
             assert!(!output.contains("<svg"), "{output}");
             for expected in [
-                "id=\"unsafe&quot;&gt;&lt;svg/onload=alert(1)&gt;\"",
-                "id=\"quote&quot;target\"",
+                "[[unsafe\"&gt;&lt;svg/onload=alert(1)&gt;]]",
+                "[[quote\"target]]",
                 "href=\"#quote&quot;target\"",
                 "id=\"link&quot;target\"",
                 "id=\"url&quot;target\"",
                 "id=\"mail&quot;target\"",
-                "id=\"code&quot;target\"",
+                if cfg!(feature = "highlighting") {
+                    "[[code&quot;target]]"
+                } else {
+                    "[[code\"target]]"
+                },
                 "class=\"safe&quot;data\"",
                 "target=\"frame&quot;pane\"",
             ] {

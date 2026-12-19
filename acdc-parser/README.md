@@ -1434,6 +1434,11 @@ manpage metadata, and document metadata such as `description`, `author`, and
 `sectnums`, and `nofooter`, don't warn. Caller-supplied values and entries a
 caller lock rejects don't warn either. Asciidoctor doesn't warn.
 
+An invalid inline anchor such as `[[1abc]]` remains literal text, as in
+Asciidoctor. acdc also reports `WarningKind::InvalidInlineAnchor` at the ID.
+Use an ID that starts with a letter, an underscore or a colon. An ID that
+contains whitespace keeps its existing whitespace warning.
+
 A section directly nested in a `[bibliography]` section remains in the AST and
 adds a located warning to `ParseResult::warnings()`. Parsing and conversion
 continue. Asciidoctor keeps the same content but reports the condition at error

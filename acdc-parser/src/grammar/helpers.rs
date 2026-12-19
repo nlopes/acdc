@@ -2,9 +2,23 @@ use std::borrow::Cow;
 
 use crate::{
     BlockMetadata, CompatibilityMode, ProcessedContent, TitleSlot,
+    document_attribute::is_name_word_char,
     grammar::{ParserState, passthrough_processing::replace_passthrough_placeholders},
     model::{SectionLevel, substitution::SubstitutionPlan},
 };
+
+/// The ID at the start of a bracket anchor, before its label or closing brackets.
+pub(super) fn bracket_anchor_id(text: &str) -> Option<&str> {
+    let mut chars = text.char_indices();
+    let (_, first) = chars.next()?;
+    if !(first.is_alphabetic() || matches!(first, '_' | ':')) {
+        return None;
+    }
+    let end = chars
+        .find(|&(_, c)| !(is_name_word_char(c) || matches!(c, '-' | ':' | '.')))
+        .map_or(text.len(), |(i, _)| i);
+    Some(&text[..end])
+}
 
 #[derive(Debug)]
 pub(super) struct PositionWithOffset {
