@@ -24,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- In Asciidoctor mode, headings omit matching closing markers. Links to
+  anchors just before those markers now reach the heading.
 - A trailing anchor in `= Guide [[top]]` now puts `id="top"` on the body
   and leaves the title clean, as in Asciidoctor.
 - In Safe and Server modes, acdc warns and skips docinfo files outside the

@@ -3,8 +3,8 @@ use std::borrow::Cow;
 use acdc_parser::{
     CompatibilityMode, Options, ParseResult, SafeMode,
     ast::{
-        BlockKind, BlockRef, ContentRef, DocumentRef, ElementIdRef, IdOrigin, InlineKind,
-        ReferenceTargetRef, StructuralRef, TocEntryRef,
+        BlockKind, BlockRef, ContentRef, DocumentRef, ElementIdRef, HeaderRef, IdOrigin,
+        InlineKind, ReferenceTargetRef, StructuralRef, TocEntryRef,
     },
     extensions::{
         BlockBuilder, BlockContext, DocumentEditor, Extension, ProcessorError, Registry,
@@ -766,5 +766,64 @@ fn trailing_anchors_name_setext_headings() -> Result<(), Error> {
         ["setext"]
     );
     assert!(parsed.warnings().is_empty(), "{:?}", parsed.warnings());
+    Ok(())
+}
+
+#[test]
+fn symmetric_headings_follow_compatibility_mode() -> Result<(), Error> {
+    let source = "= Doc =\n\n[discrete]\n== Aside ==\n\n\
+                  == Closing Title  ==\n\n## Hash\t##\n\n\
+                  == Longer ===\n\n== Shorter =\n\n== Other ##\n\n== Joined==\n\n\
+                  == ==\n\n== Anchored [[an]] ==\n\nSee <<an>>.\n";
+    for mode in MODES {
+        let parsed = parse(
+            source,
+            &Options::builder().with_compatibility_mode(mode).build()?,
+        )?;
+        let document = parsed.document();
+        let compatible = mode == CompatibilityMode::Asciidoctor;
+        let title = document
+            .header()
+            .and_then(HeaderRef::title)
+            .ok_or("title")?;
+        assert_eq!(plain_text(title), if compatible { "Doc" } else { "Doc =" });
+        let Some(BlockKind::DiscreteHeading(discrete)) =
+            document.blocks().next().map(BlockRef::kind)
+        else {
+            return Err("expected discrete heading".into());
+        };
+        assert_eq!(
+            plain_text(discrete.title().ok_or("discrete title")?),
+            if compatible { "Aside" } else { "Aside ==" }
+        );
+        let titles: Vec<_> = toc_titles_and_numbers(document)
+            .into_iter()
+            .map(|(title, _)| title)
+            .collect();
+        assert_eq!(
+            titles,
+            [
+                if compatible {
+                    "Closing Title"
+                } else {
+                    "Closing Title  =="
+                },
+                if compatible { "Hash" } else { "Hash\t##" },
+                "Longer ===",
+                "Shorter =",
+                "Other ##",
+                "Joined==",
+                "==",
+                if compatible {
+                    "Anchored"
+                } else {
+                    "Anchored  =="
+                },
+            ],
+            "{mode:?}"
+        );
+        let last = document.toc_entries().last().ok_or("anchored section")?;
+        assert_eq!(last.id(), if compatible { "an" } else { "_anchored" });
+    }
     Ok(())
 }

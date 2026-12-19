@@ -370,8 +370,10 @@ text in both modes. This policy also applies to inline-image attributes.
 The attribute-list differences follow SDR-2 and SDR-6 at revision
 `68ed0b22e8d9b919897542d8ae14f03e7dbdd2e4`; Draft does not mean complete draft
 specification conformance. Both modes honor explicit block `subs=` settings.
-Asciidoctor mode recognizes legacy underlined headings; Draft requires ATX
-headings. Safe mode, network access, and output format stay separate.
+Asciidoctor mode recognizes legacy underlined headings and strips matching
+closing markers in ATX headings such as `== Title ==`. Draft requires ATX
+headings and keeps closing markers in the title. Safe mode, network
+access, and output format stay separate.
 
 The former `Options::setext` field and `OptionsBuilder::with_setext()` method
 have been removed. Select `CompatibilityMode::Asciidoctor` for legacy
