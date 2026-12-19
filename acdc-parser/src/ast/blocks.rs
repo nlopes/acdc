@@ -4,7 +4,7 @@ mod document;
 mod lists;
 mod preparation;
 
-pub(crate) use preparation::{Layout, PreparedBody};
+pub(crate) use preparation::{Layout, PreparedBody, PreparedParagraph, Slot};
 
 pub use document::{AuthorRef, DocumentAttributesRef, FootnoteDefinitionRef, HeaderRef};
 pub(super) use lists::Items;
@@ -253,6 +253,7 @@ enum ParagraphSource<'doc> {
     PackedCell(&'doc RowStore<'doc>, Span, Rows),
     Packed(&'doc RowStore<'doc>, Span, Rows),
     Short(&'doc RowStore<'doc>, Span, Rows),
+    Prepared(&'doc PreparedParagraph<'doc>),
 }
 
 node_ref!(
@@ -693,6 +694,7 @@ impl<'doc> ParagraphRef<'doc> {
     #[must_use]
     pub fn location(self) -> LocationRef<'doc> {
         match self.node {
+            ParagraphSource::Prepared(p) => LocationRef::indexed(&p.store.lines, p.span),
             ParagraphSource::Stored(p, _) => LocationRef::new(&p.location),
             ParagraphSource::Cell(p) => LocationRef::new(p.location),
             ParagraphSource::PackedCell(store, span, _)
@@ -708,7 +710,8 @@ impl<'doc> ParagraphRef<'doc> {
             ParagraphSource::Stored(p, _) => AttributesRef::block(&p.metadata, &p.title),
             // Bare paragraphs still accept a fallback caption. A missing
             // metadata owner would make them behave like line comments.
-            ParagraphSource::Cell(_)
+            ParagraphSource::Prepared(_)
+            | ParagraphSource::Cell(_)
             | ParagraphSource::PackedCell(..)
             | ParagraphSource::Short(..)
             | ParagraphSource::Packed(..) => {
@@ -724,7 +727,8 @@ impl<'doc> ParagraphRef<'doc> {
                 content: self.content().as_inlines().into_owned().into(),
                 ..p.clone()
             },
-            ParagraphSource::Cell(_)
+            ParagraphSource::Prepared(_)
+            | ParagraphSource::Cell(_)
             | ParagraphSource::PackedCell(..)
             | ParagraphSource::Short(..)
             | ParagraphSource::Packed(..) => {
@@ -750,6 +754,7 @@ impl<'doc> ParagraphRef<'doc> {
     #[inline]
     pub fn content(self) -> ContentRef<'doc> {
         match self.node {
+            ParagraphSource::Prepared(p) => ContentRef::prepared(p),
             ParagraphSource::Stored(p, None) => ContentRef::from(&p.content),
             ParagraphSource::Stored(_, Some(body)) => ContentRef::packed(body.store, body.rows),
             ParagraphSource::Cell(p) => ContentRef::new(p.inlines),
@@ -767,6 +772,7 @@ impl<'doc> ParagraphRef<'doc> {
     #[must_use]
     pub fn source_text(self) -> Option<&'doc str> {
         match self.node {
+            ParagraphSource::Prepared(p) => Some(p.store.text(p.span)),
             ParagraphSource::Stored(p, _) => p.source_text(),
             ParagraphSource::Cell(_) | ParagraphSource::PackedCell(..) => None,
             ParagraphSource::Short(store, span, _) | ParagraphSource::Packed(store, span, _) => {

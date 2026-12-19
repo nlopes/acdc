@@ -183,12 +183,13 @@ impl<'doc> PreparedDocument<'doc> {
                 arena: Bump::new(),
             },
             |owner| {
-                let (mut document, layout) = owner.source.for_preparation();
+                let (mut document, mut layout) = owner.source.for_preparation(session.is_some());
                 let expand = session
                     .as_mut()
                     .map(|session| expand_once(session, &owner.arena, source, warnings));
                 expand_document_inlines(
                     &mut document,
+                    layout.as_mut(),
                     &mut |node| {
                         if let InlineNode::CrossReference(xref) = node
                             && let XrefLabel::Deferred(display) = &xref.generated_display
@@ -243,6 +244,11 @@ fn expand_once<'a>(
 ) -> impl FnMut(&RetainedInline<'a>) -> Result<Vec<InlineNode<'a>>, EditError> {
     let mut expanded = HashMap::new();
     move |call| {
+        // A borrowed invocation with no other owner cannot occur in a
+        // catalog or a generated label. Its result has a single reader.
+        if Arc::strong_count(&call.args) == 1 {
+            return session.expand(arena, source, call, warnings);
+        }
         let key = Arc::as_ptr(&call.args);
         if let Some(saved) = expanded.get(&key) {
             return Ok(Vec::clone(saved));

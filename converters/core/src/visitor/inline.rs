@@ -44,9 +44,11 @@ pub trait InlineVisitor<'doc> {
         context: &mut TraversalContext<'doc>,
         content: ContentRef<'_>,
     ) -> Result<(), Self::Error> {
+        // The iterator specializes find_map to select one reader for the whole field.
         content
             .inlines()
-            .try_for_each(|node| self.visit_inline_node(context, node))
+            .find_map(|node| self.visit_inline_node(context, node).err())
+            .map_or(Ok(()), Err)
     }
 
     /// Handle one inline, selecting any children or displayable attributes.

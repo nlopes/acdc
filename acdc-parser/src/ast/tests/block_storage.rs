@@ -1,6 +1,9 @@
 use crate::{
     Block, CompatibilityMode, Document, Location, Options, Section, SectionKind, TitleSlot,
-    ast::SectionRef, editable::parse, extensions::Registry, parse as parse_direct, parse_inline,
+    ast::{ContentRef, SectionRef},
+    editable::parse,
+    extensions::Registry,
+    parse as parse_direct, parse_inline,
     storage::Body,
 };
 use rstest::rstest;
@@ -669,5 +672,142 @@ fn sparse_preparation_preserves_unedited_blocks_and_numbered_sections(
     let unchanged = before.pointer("/blocks/0").ok_or("first section")?;
     assert_eq!(json.pointer("/blocks/0"), Some(unchanged));
     assert_eq!(json, to_value(Document::from(doc))?);
+    Ok(())
+}
+
+fn check_inline_search(content: ContentRef<'_>) -> Result<(), Error> {
+    let len = content.inlines().len();
+    for stop in 0..=len {
+        let mut reference = content.inlines();
+        let mut nodes = content.inlines();
+        let mut visited = 0;
+        let found = nodes.find_map(|node| {
+            assert!(
+                reference
+                    .next()
+                    .is_some_and(|expected| node.same_value(expected))
+            );
+            visited += 1;
+            (visited > stop).then_some(visited)
+        });
+        assert_eq!(found, (stop < len).then_some(stop + 1));
+        assert_eq!(visited, (stop + 1).min(len));
+        assert_eq!(nodes.len(), reference.len());
+        for node in nodes.rev() {
+            assert!(node.same_value(reference.next_back().ok_or("missing inline")?));
+        }
+        assert_eq!(reference.len(), 0);
+    }
+    Ok(())
+}
+
+#[test]
+fn inline_search_stops_at_the_match_and_resumes_after_it() -> Result<(), Error> {
+    use crate::ast::BlockKind;
+
+    let options = Options::default();
+    let fragment = parse_inline("First *bold* last.", &options)?;
+    check_inline_search(fragment.content())?;
+    let parsed = parse_direct(
+        "First *bold* last.\n\nText footnote:[note] after.",
+        &options,
+    )?;
+    for block in parsed.document().blocks() {
+        let BlockKind::Paragraph(p) = block.kind() else {
+            return Err("expected paragraph".into());
+        };
+        check_inline_search(p.content())?;
+    }
+    Ok(())
+}
+
+#[rstest]
+fn shared_paragraph_reads_match_the_editable_document(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> Result<(), Error> {
+    use crate::{
+        ast::{BlockKind, DocumentRef},
+        extensions::{
+            DisplayLabel, Extension, InlineConversionContext, InlineInvocation, InlineMatcher,
+            InlineSpec, PrepareOptions, PreparedDocument,
+        },
+    };
+    let mut builder = Registry::builder();
+    builder.register(Extension::inline_macro(
+        "mark",
+        InlineMatcher::Short,
+        |call: &InlineInvocation<'_>, context: &mut InlineConversionContext<'_>| {
+            let count = context.increment("marks");
+            context.warn(format!("{count} {}", call.body));
+            Ok(if call.body.is_empty() {
+                InlineSpec::Sequence(Vec::new())
+            } else {
+                InlineSpec::from([
+                    InlineSpec::Strong(format!("{count} {}", call.body)),
+                    InlineSpec::LineBreak,
+                    InlineSpec::Emphasis("end".into()),
+                ])
+            })
+        },
+    ))?;
+    let registry = builder.build();
+    let options = Options::builder()
+        .with_compatibility_mode(mode)
+        .with_extension_registry(registry.clone())
+        .build()?;
+    let source = "mark:[]\n\nπ *bold* mark:[one] mark:[] _after_ mark:[two].\n\n[#named]\nAnchor mark:[three].\n\nBefore *nested mark:[four]* after.\n\nmark:[]mark:[five]mark:[]mark:[]mark:[six]mark:[]";
+    let parsed = parse_direct(source, &options)?;
+    let original = parsed.document();
+    let before = to_value(original)?;
+    // The editable model runs the ordinary recursive expansion on every call.
+    let model = Document::from(original);
+    let settings = PrepareOptions::new("html").with_registry(&registry);
+    let (expected, known) =
+        PreparedDocument::prepare(DocumentRef::from(&model), &settings, |_| {
+            DisplayLabel::Title
+        })?;
+    let (prepared, warnings) =
+        PreparedDocument::prepare(original, &settings, |_| DisplayLabel::Title)?;
+    let doc = prepared.document();
+    assert_eq!(warnings.len(), 12);
+    assert_eq!(warnings, known);
+    assert_eq!(to_value(doc)?, to_value(expected.document())?);
+    assert_eq!(to_value(Document::from(doc))?, to_value(doc)?);
+    assert_eq!(to_value(original)?, before);
+    assert_eq!(doc.blocks().count(), 5);
+    for (actual, reference) in doc.blocks().zip(expected.document().blocks()) {
+        let (BlockKind::Paragraph(p), BlockKind::Paragraph(q)) = (actual.kind(), reference.kind())
+        else {
+            return Err("expected paragraphs".into());
+        };
+        assert_eq!(p.source_text(), q.source_text());
+        assert_eq!(p.location(), q.location());
+        assert_eq!(p.content(), q.content());
+        check_inline_search(p.content())?;
+        let inlines = p.content().inlines();
+        assert_eq!(inlines.len(), q.content().inlines().len());
+        for (index, node) in q.content().inlines().enumerate() {
+            let forward = inlines.clone().nth(index).ok_or("forward")?;
+            let back = inlines
+                .clone()
+                .nth_back(inlines.len() - index - 1)
+                .ok_or("backward")?;
+            assert!(forward.same_value(node) && back.same_value(node));
+            assert_eq!(forward.location(), node.location());
+        }
+        let mut both = inlines.clone();
+        let mut expected = q.content().inlines();
+        while both.len() > 0 {
+            assert!(
+                both.next()
+                    .ok_or("first")?
+                    .same_value(expected.next().ok_or("first")?)
+            );
+            if let Some(last) = both.next_back() {
+                assert!(last.same_value(expected.next_back().ok_or("last")?));
+            }
+        }
+        assert_eq!(expected.len(), 0);
+    }
     Ok(())
 }

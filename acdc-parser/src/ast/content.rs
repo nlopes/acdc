@@ -1,17 +1,18 @@
-use std::{borrow::Cow, slice::Iter};
+use std::{borrow::Cow, ops::Range, slice::Iter};
 
 use crate::{
     Content, InlineNode,
     storage::{InlineRow, RowStore, Rows, Tokens},
 };
 
-use super::{InlineRef, inlines::StoredInline};
+use super::{InlineRef, PreparedParagraph, inlines::StoredInline};
 
 #[derive(Clone, Copy, Debug)]
 enum Nodes<'doc> {
     Stored(&'doc [InlineNode<'doc>]),
     Packed(&'doc RowStore<'doc>, Rows),
     Short(Tokens<'doc>),
+    Prepared(&'doc PreparedParagraph<'doc>),
 }
 
 /// Inline content, which may be empty.
@@ -68,6 +69,12 @@ impl<'doc> ContentRef<'doc> {
         }
     }
 
+    pub(super) fn prepared(p: &'doc PreparedParagraph<'doc>) -> Self {
+        Self {
+            nodes: Nodes::Prepared(p),
+        }
+    }
+
     pub(super) fn short(tokens: Tokens<'doc>) -> Self {
         Self {
             nodes: Nodes::Short(tokens),
@@ -76,14 +83,17 @@ impl<'doc> ContentRef<'doc> {
 
     fn len(self) -> usize {
         match self.nodes {
+            Nodes::Prepared(p) => p.len,
             Nodes::Stored(nodes) => nodes.len(),
             Nodes::Packed(_, rows) => rows.range().len(),
             Nodes::Short(tokens) => tokens.len(),
         }
     }
 
+    #[inline]
     pub(super) fn iter(self) -> Inlines<'doc> {
         match self.nodes {
+            Nodes::Prepared(p) => Inlines::Prepared(p, 0..p.len),
             Nodes::Stored(nodes) => Inlines::Stored(nodes.iter()),
             Nodes::Short(tokens) => Inlines::Short(tokens),
             Nodes::Packed(store, rows) => Inlines::Packed(store, store.inlines(rows).iter()),
@@ -93,7 +103,7 @@ impl<'doc> ContentRef<'doc> {
     pub(crate) fn as_inlines(self) -> Cow<'doc, [InlineNode<'doc>]> {
         match self.nodes {
             Nodes::Stored(nodes) => Cow::Borrowed(nodes),
-            Nodes::Packed(_, _) | Nodes::Short(_) => {
+            Nodes::Prepared(_) | Nodes::Packed(_, _) | Nodes::Short(_) => {
                 Cow::Owned(self.inlines().map(|n| n.model().into_owned()).collect())
             }
         }
@@ -120,6 +130,7 @@ pub(super) enum Inlines<'doc> {
     Stored(Iter<'doc, InlineNode<'doc>>),
     Packed(&'doc RowStore<'doc>, Iter<'doc, InlineRow>),
     Short(Tokens<'doc>),
+    Prepared(&'doc PreparedParagraph<'doc>, Range<usize>),
 }
 
 impl<'doc> Iterator for Inlines<'doc> {
@@ -128,6 +139,7 @@ impl<'doc> Iterator for Inlines<'doc> {
     #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
+            Self::Prepared(p, range) => p.inline(range.next()?),
             Self::Stored(iter) => iter.next().map(InlineRef::from),
             Self::Short(t) => t
                 .pop(false)
@@ -136,11 +148,37 @@ impl<'doc> Iterator for Inlines<'doc> {
         }
     }
 
+    // Select the reader once per search. Advance the original iterator so
+    // callers can resume immediately after a match.
+    #[inline]
+    fn find_map<B, F>(&mut self, mut visit: F) -> Option<B>
+    where
+        F: FnMut(Self::Item) -> Option<B>,
+    {
+        match self {
+            Self::Stored(iter) => iter.find_map(|node| visit(InlineRef::from(node))),
+            Self::Packed(store, iter) => iter.find_map(|row| visit(InlineRef::packed(store, row))),
+            Self::Short(tokens) => {
+                while let Some((span, token)) = tokens.pop(false) {
+                    if let Some(value) = visit(InlineRef::short(tokens.store, span, token)) {
+                        return Some(value);
+                    }
+                }
+                None
+            }
+            Self::Prepared(paragraph, range) => range
+                .by_ref()
+                .map_while(|i| paragraph.inline(i))
+                .find_map(visit),
+        }
+    }
+
     // Typography readers take a short window on either side of each
     // sibling. Jump directly to that window in fixed-width storage.
     #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
         match self {
+            Self::Prepared(p, range) => p.inline(range.nth(n)?),
             Self::Stored(iter) => iter.nth(n).map(InlineRef::from),
             Self::Packed(store, iter) => iter.nth(n).map(|row| InlineRef::packed(store, row)),
             Self::Short(t) => {
@@ -155,6 +193,7 @@ impl<'doc> Iterator for Inlines<'doc> {
     #[inline]
     fn size_hint(&self) -> (usize, Option<usize>) {
         match self {
+            Self::Prepared(_, range) => range.size_hint(),
             Self::Stored(iter) => iter.size_hint(),
             Self::Packed(_, iter) => iter.size_hint(),
             Self::Short(t) => (t.len(), Some(t.len())),
@@ -166,6 +205,7 @@ impl DoubleEndedIterator for Inlines<'_> {
     #[inline]
     fn nth_back(&mut self, n: usize) -> Option<Self::Item> {
         match self {
+            Self::Prepared(p, range) => p.inline(range.nth_back(n)?),
             Self::Stored(iter) => iter.nth_back(n).map(InlineRef::from),
             Self::Packed(store, iter) => iter.nth_back(n).map(|row| InlineRef::packed(store, row)),
             Self::Short(t) => {
@@ -180,6 +220,7 @@ impl DoubleEndedIterator for Inlines<'_> {
     #[inline]
     fn next_back(&mut self) -> Option<Self::Item> {
         match self {
+            Self::Prepared(p, range) => p.inline(range.next_back()?),
             Self::Stored(iter) => iter.next_back().map(InlineRef::from),
             Self::Short(t) => t
                 .pop(true)
@@ -292,7 +333,7 @@ impl serde::Serialize for ContentRef<'_> {
     {
         match self.nodes {
             Nodes::Stored(nodes) => serde::Serialize::serialize(nodes, serializer),
-            Nodes::Packed(_, _) | Nodes::Short(_) => {
+            Nodes::Prepared(_) | Nodes::Packed(_, _) | Nodes::Short(_) => {
                 serializer.collect_seq(self.inlines().map(StoredInline))
             }
         }

@@ -93,6 +93,39 @@ fn sparse_display(mode: CompatibilityMode) -> Result<(), Error> {
     Ok(())
 }
 
+fn dense_inline_preparation(mode: CompatibilityMode) -> Result<(), Error> {
+    let mut builder = Registry::builder();
+    builder.register(Extension::inline_macro(
+        "tag",
+        InlineMatcher::Short,
+        |call: &InlineInvocation<'_>, _: &mut InlineConversionContext<'_>| {
+            Ok(InlineSpec::Strong(call.body.to_owned()))
+        },
+    ))?;
+    let registry = builder.build();
+    let options = Options::builder()
+        .with_compatibility_mode(mode)
+        .with_extension_registry(registry.clone())
+        .build()?;
+    let source = "Before *bold* tag:[one] and _italic_ after.\n\n".repeat(512);
+    let parsed = parse(&source, &options)?;
+    let settings = PrepareOptions::new("html").with_registry(&registry);
+    assert!(parsed.document().has_inline_macros());
+    let region = Region::new(ALLOCATOR);
+    let (prepared, _) =
+        PreparedDocument::prepare(parsed.document(), &settings, |_| DisplayLabel::Title)?;
+    let stats = region.change();
+    assert_eq!(prepared.document().blocks().count(), 512);
+    assert!(!prepared.document().has_inline_macros());
+    // Each paragraph needs new bold text. Keep the existing formatted spans
+    // and their surrounding text in the parsed document.
+    assert!(
+        stats.allocations < 3500 && stats.bytes_allocated < 256 * 1024,
+        "{stats:?}"
+    );
+    Ok(())
+}
+
 pub(super) fn trials() -> Vec<libtest_mimic::Trial> {
-    trials! { modes: [sparse_preparation, sparse_display], }
+    trials! { modes: [sparse_preparation, sparse_display, dense_inline_preparation], }
 }
