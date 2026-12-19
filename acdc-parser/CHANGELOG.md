@@ -375,6 +375,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An anchor that ends a heading, as in `== Title [[id]]`, now sets the
   heading's ID, as in Asciidoctor. This works with or without `sectids`, and
   for discrete headings. `[[id,text]]` also sets the reference text.
+- As in Asciidoctor, inline anchors such as `[[alt]]` in `== [[alt]]Title`
+  provide URL fragments only. In document titles, subtitles, section titles
+  and discrete headings, these anchors no longer supply cross-reference
+  targets or labels. Use the primary ID for cross-references.
 - A document title such as `= Guide [[top]]` now sets the document ID.
   As in Asciidoctor, a preceding ID wins and `<<top>>` uses the document
   title or header reference text, ignoring a label in the trailing anchor.

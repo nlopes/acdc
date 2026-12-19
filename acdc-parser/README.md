@@ -110,6 +110,13 @@ otherwise, select the final `metadata.anchors` entry. The named acdc ASG profile
 writes the selected identity as `id`. Reads and exports do not register anchors
 or invent source locations.
 
+In `= Doc [[top]]`, the space before the trailing anchor makes `top` the
+document ID unless a preceding ID takes priority. In `= [[top]]Doc` and
+`= Doc[[top]]`, `top` is an auxiliary anchor. Both modes keep it in the
+title for URL fragments such as `#top` and exclude it from `references()`.
+The same rule applies to section titles and discrete headings. Use the
+primary ID for cross-references.
+
 Thematic breaks also select the last authored ID. Their native JSON keeps IDs
 in the `anchors` array, including a surviving named `id`. The selected anchor
 owns its reference text; read it through `AnchorRef::reftext()`. Inherited labels
