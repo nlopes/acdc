@@ -2488,20 +2488,24 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
         xref: CrossReferenceRef<'_>,
     ) -> Result<(), Error> {
         let target = xref.target();
-        if !xref.text().is_empty() {
-            if !xref.target_is_local()
-                && let Some((destination, _)) =
-                    InterdocumentLinks::at(traversal, MARKDOWN_BACKEND.outfilesuffix())
-                        .resolve(xref)
-            {
-                return self.write_link(&destination, |visitor| {
-                    visitor.write_content(traversal, xref.text())?;
+        let site = self.converter.options.resolve_site_reference(
+            xref,
+            self.converter.references,
+            &self.converter.xref_guard,
+        );
+        if site.is_some() || !xref.text().is_empty() {
+            let result = site.unwrap_or_default().with_defaults(
+                xref,
+                InterdocumentLinks::at(traversal, MARKDOWN_BACKEND.outfilesuffix()),
+            );
+            let url = result.url.unwrap_or_else(|| format!("#{target}"));
+            return self.write_link(&url, |visitor| {
+                if let Some(text) = result.text {
+                    write!(visitor.writer, "{}", Self::escape_literal(&text))?;
                     Ok(())
-                });
-            }
-            return self.write_anchor_link(target, |visitor| {
-                visitor.write_content(traversal, xref.text())?;
-                Ok(())
+                } else {
+                    visitor.write_content(traversal, xref.text())
+                }
             });
         }
 

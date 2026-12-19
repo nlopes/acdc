@@ -5,7 +5,7 @@ use std::{
 
 use acdc_converters_core::{
     Converter as _, Diagnostics, GeneratorMetadata, Options as ConverterOptions, Warning,
-    WarningSource,
+    WarningSource, xref::ReferenceResolution,
 };
 use acdc_converters_dev::output::remove_lines_trailing_whitespace;
 use acdc_converters_html as html;
@@ -1678,5 +1678,61 @@ fn resolved_reference_display_text_preserves_escaped_literals() -> Result<(), Er
             assert_eq!(titles, 2, "{mode:?} {variant:?}: {output}");
         }
     }
+    Ok(())
+}
+
+#[test]
+fn site_references_keep_author_labels_and_literal_text() -> Result<(), Error> {
+    let parsed = parse(
+        "See <<knuth84>> and xref:guide.adoc[Chosen].",
+        &ParserOptions::default(),
+    )?;
+    let options = ConverterOptions::builder()
+        .embedded(true)
+        .reference_resolver(|_| {
+            Some(ReferenceResolution {
+                url: Some("https://example.org/books".into()),
+                text: Some("*Knuth* &amp;".into()),
+            })
+        })
+        .build();
+    let converter = Converter::new(options, ParserOptions::builder())?;
+    let mut output = Vec::new();
+    let mut warnings = Vec::new();
+    converter.write_to(
+        parsed.document(),
+        &mut output,
+        None,
+        None,
+        &mut Diagnostics::new(&WarningSource::new("markdown"), &mut warnings),
+    )?;
+
+    let output = String::from_utf8(output)?;
+    let events = parse_markdown(&output, MarkdownVariant::CommonMark);
+    let links: Vec<_> = events
+        .iter()
+        .filter_map(|event| {
+            if let Event::Start(Tag::Link { dest_url, .. }) = event {
+                Some(dest_url.as_ref())
+            } else {
+                None
+            }
+        })
+        .collect();
+    assert_eq!(
+        links,
+        ["https://example.org/books", "https://example.org/books"]
+    );
+    let text = events
+        .iter()
+        .filter_map(|event| {
+            if let Event::Text(text) = event {
+                Some(text.as_ref())
+            } else {
+                None
+            }
+        })
+        .collect::<String>();
+    assert_eq!(text, "See *Knuth* &amp; and Chosen.");
     Ok(())
 }

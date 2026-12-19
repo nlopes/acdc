@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Use `OptionsBuilder::reference_resolver` to supply literal text for
+  missing and interdocument references. Manpages still omit the URL.
+
 ### Changed
 
 - Rendering paragraphs with a mix of plain and formatted text takes less time.

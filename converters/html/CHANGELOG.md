@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A site can supply published URLs and literal cross-reference text through
+  `OptionsBuilder::reference_resolver` in both HTML variants. Local targets
+  and explicit link text take precedence.
+
 - Pipeline timings report renderer selection, rendering and docinfo calls.
   A renderer that delegates a block or renders its children only receives
   credit for the time it spends outside that traversal.

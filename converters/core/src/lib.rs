@@ -305,6 +305,7 @@ pub struct Options {
     timings: bool,
     timing_format: TimingFormat,
     embedded: bool,
+    reference_resolver: Option<xref::ReferenceResolver>,
     /// Output destination for conversion.
     output_destination: OutputDestination,
 }
@@ -326,6 +327,7 @@ impl Options {
             timings: self.timings,
             timing_format: self.timing_format,
             embedded: self.embedded,
+            reference_resolver: self.reference_resolver,
             output_destination: self.output_destination,
         }
     }
@@ -389,6 +391,7 @@ pub struct OptionsBuilder {
     timings: bool,
     timing_format: TimingFormat,
     embedded: bool,
+    reference_resolver: Option<xref::ReferenceResolver>,
     output_destination: OutputDestination,
 }
 
@@ -457,6 +460,7 @@ impl OptionsBuilder {
             timings: self.timings,
             timing_format: self.timing_format,
             embedded: self.embedded,
+            reference_resolver: self.reference_resolver,
             output_destination: self.output_destination,
         }
     }

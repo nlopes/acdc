@@ -11,7 +11,7 @@ use std::{
 use acdc_converters_core::{
     Diagnostics, Doctype, InlineTextTransform, TraversalContext,
     code::{
-        CodeLinkTarget, SourceLineOptions, code_inline_content, resolve_code_link,
+        CodeLink, CodeLinkTarget, SourceLineOptions, code_inline_content, resolve_code_link,
         source_line_count,
     },
     document_attribute_text,
@@ -1361,9 +1361,8 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
             } else if let Some(children) = code_inline_content(node) {
                 let child = self.inline_verbatim_text(traversal, children)?;
                 code.append(self.format_code_text(node, child));
-            } else if let Some(link) = resolve_code_link(
+            } else if let Some(link) = self.code_link(
                 node,
-                self.document.references(),
                 InterdocumentLinks::at(traversal, PDF_BACKEND.outfilesuffix()),
             ) {
                 let mut child = if let Some(children) =
@@ -2528,7 +2527,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
                     boundaries,
                 )?;
                 code.append(self.format_code_text(node, child));
-            } else if let Some(link) = resolve_code_link(node, self.document.references(), links) {
+            } else if let Some(link) = self.code_link(node, links) {
                 let mut child = if let Some(children) =
                     code_link_content(node).filter(|nodes| !nodes.is_empty())
                 {
@@ -4774,6 +4773,26 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         Ok(())
     }
 
+    fn code_link(&self, node: InlineRef<'_>, links: InterdocumentLinks<'_>) -> Option<CodeLink> {
+        let references = self.document.references();
+        let mut link = resolve_code_link(node, references, links)?;
+        if let InlineKind::CrossReference(xref) = node.kind()
+            && let Some(result) = self.converter.options().resolve_site_reference(
+                xref,
+                Some(references),
+                &self.xref_guard,
+            )
+        {
+            if let Some(url) = result.url {
+                link.target = Some(CodeLinkTarget::External(url));
+            }
+            if let Some(text) = result.text {
+                link.text = text;
+            }
+        }
+        Some(link)
+    }
+
     /// Write a cross-reference as a Typst link to the target's label.
     ///
     /// Typst requires a destination for every link. A heading's auxiliary
@@ -4793,6 +4812,30 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
 
         if xref.target_is_local() && target.is_empty() {
             return self.write_document_top_reference(traversal, xref.text());
+        }
+
+        if let Some(result) =
+            self.converter
+                .options()
+                .resolve_site_reference(xref, Some(references), &guard)
+        {
+            let result = result.with_defaults(
+                xref,
+                InterdocumentLinks::at(traversal, PDF_BACKEND.outfilesuffix()),
+            );
+            let content = |visitor: &mut Self| {
+                if let Some(text) = result.text {
+                    visitor.write_text_expr(&text);
+                    Ok(())
+                } else {
+                    visitor.write_content(traversal, xref.text())
+                }
+            };
+            return if let Some(url) = result.url {
+                self.write_external_link(&url, content)
+            } else {
+                content(self)
+            };
         }
 
         if xref.text().is_empty()
