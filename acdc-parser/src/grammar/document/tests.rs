@@ -645,9 +645,9 @@ fn test_document_title() -> Result<(), Error> {
     let input = "= Document Title";
     let mut state = ParserState::new_for_test(input);
     let result = document_parser::document_title(input, &mut state)?;
-    assert_eq!(result.0.as_inlines().len(), 1);
+    assert_eq!(result.title.as_inlines().len(), 1);
     assert_eq!(
-        result.0.as_inlines()[0],
+        result.title.as_inlines()[0],
         InlineNode::Plain(Plain {
             content: "Document Title".into(),
             location: Location {
@@ -669,7 +669,7 @@ fn test_document_title_and_subtitle() -> Result<(), Error> {
     let mut state = ParserState::new_for_test(input);
     let result = document_parser::document_title(input, &mut state)?;
     assert_eq!(
-        result,
+        (result.title, result.subtitle),
         (
             TitleSlot::new(vec![InlineNode::Plain(Plain {
                 content: "Document Title".into(),

@@ -1,6 +1,6 @@
 use crate::{
     Anchor, Block, BlockMetadata, Caption, ColumnStyle, Content, CrossReference, DiscreteHeading,
-    Header, InlineMetadata, InlineNode, Location, Plain, Section, TitleSlot,
+    ElementId, Header, InlineMetadata, InlineNode, Location, Plain, Section, TitleSlot,
 };
 
 use super::marked_text::MarkedText;
@@ -38,16 +38,29 @@ pub(crate) trait ReferenceVisitor<'a> {
         Ok(())
     }
 
-    fn untitled(
-        &mut self,
-        _id: &crate::ElementId<'a>,
-        _location: &Location,
-    ) -> Result<(), Self::Error> {
+    fn untitled(&mut self, _id: &ElementId<'a>, _location: &Location) -> Result<(), Self::Error> {
         Ok(())
     }
 
     fn cross_reference(&mut self, _reference: &CrossReference<'a>) -> Result<(), Self::Error> {
         Ok(())
+    }
+}
+
+/// Inline anchors in headings provide URL fragments only. Leave the default
+/// no-op anchor visitor in place even inside formatting, while forwarding
+/// cross-references and IDs on inline elements.
+struct HeadingInlines<'v, V>(&'v mut V);
+
+impl<'a, V: ReferenceVisitor<'a>> ReferenceVisitor<'a> for HeadingInlines<'_, V> {
+    type Error = V::Error;
+
+    fn untitled(&mut self, id: &ElementId<'a>, location: &Location) -> Result<(), Self::Error> {
+        self.0.untitled(id, location)
+    }
+
+    fn cross_reference(&mut self, reference: &CrossReference<'a>) -> Result<(), Self::Error> {
+        self.0.cross_reference(reference)
     }
 }
 
@@ -96,9 +109,9 @@ pub(crate) fn header<'a, V: ReferenceVisitor<'a>>(
     header: &Header<'a>,
 ) -> Result<(), V::Error> {
     visitor.header(header)?;
-    inlines(visitor, header.title.as_inlines())?;
+    inlines(&mut HeadingInlines(visitor), header.title.as_inlines())?;
     if let Some(subtitle) = &header.subtitle {
-        inlines(visitor, subtitle.inlines())?;
+        inlines(&mut HeadingInlines(visitor), subtitle.inlines())?;
     }
     metadata(visitor, &header.metadata)
 }
@@ -143,7 +156,11 @@ pub(crate) fn blocks<'a, V: ReferenceVisitor<'a>>(
             )?;
         }
         if let Some(title) = block.title() {
-            inlines(visitor, title.as_inlines())?;
+            if matches!(block, Block::Section(_) | Block::DiscreteHeading(_)) {
+                inlines(&mut HeadingInlines(visitor), title.as_inlines())?;
+            } else {
+                inlines(visitor, title.as_inlines())?;
+            }
         }
         if let Some(value) = block.metadata() {
             metadata(visitor, value)?;

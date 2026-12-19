@@ -147,6 +147,24 @@ fn trailing_anchor(title: &str) -> Option<TrailingAnchor<'_>> {
     None
 }
 
+/// The document title uses the same trailing syntax as a section, but the
+/// document takes its reference text from the header, never from this label.
+pub(super) fn split_document_anchor<'a>(
+    state: &ParserState<'a>,
+    title: &'a str,
+    start: usize,
+) -> (&'a str, Option<Anchor<'a>>) {
+    let Some(found) = trailing_anchor(title) else {
+        return (title, None);
+    };
+    let anchor = Anchor {
+        id: found.id.into(),
+        location: state.create_block_location(found.span.start, found.span.end, start),
+        ..Anchor::default()
+    };
+    (&title[..found.title_len], Some(anchor))
+}
+
 /// A heading's parsed title and the anchor that ended its line.
 pub(super) struct HeadingTitle<'a> {
     pub(super) title: TitleSlot<'a>,

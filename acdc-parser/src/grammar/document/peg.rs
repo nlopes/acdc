@@ -4,10 +4,10 @@
 
 use crate::{
     Anchor, Audio, Author, Block, BlockMetadata, CalloutListItem, Comment, CommentKind,
-    CompatibilityMode, Content, DescriptionListItem, DiscreteHeading, DocumentAttribute,
-    DocumentAttributes, Error, Header, Image, InlineNode, ListItem, ListItemCheckedStatus,
-    Location, PageBreak, Paragraph, Plain, Section, Source, TableOfContents, ThematicBreak,
-    TitleSlot, Video, Warning, WarningKind,
+    CompatibilityMode, DescriptionListItem, DiscreteHeading, DocumentAttribute, DocumentAttributes,
+    Error, Header, Image, InlineNode, ListItem, ListItemCheckedStatus, Location, PageBreak,
+    Paragraph, Plain, Section, Source, TableOfContents, ThematicBreak, TitleSlot, Video, Warning,
+    WarningKind,
     document_attribute::{
         AttributeDeclaration, RawAttributeValue, join_wrapped_value, starts_like_entry_name,
     },
@@ -26,7 +26,10 @@ use crate::{
             coordinator::{BlockParent, BlockStep, BlockStepKind, DocumentPrefix, NestedPrefix},
             delimited::{DelimitedKind, DelimitedParams, block_content, build_delimited_block},
             doctype::{is_book_doctype, is_manpage_doctype},
-            header::{ParsedHeader, header_span, merge_header_metadata},
+            header::{
+                DocumentTitle, ParsedHeader, header_span, merge_header_metadata,
+                parse_document_title,
+            },
             lists::{
                 CalloutItem, CalloutItemHead, CalloutScope, DescriptionItemHead,
                 DescriptionItemSource, DescriptionListScope, DescriptionStep,
@@ -336,8 +339,11 @@ peg::parser! {
             entries:untitled_header_entries(titled.is_none())
             (eol()*<,2> / ![_])
         {
-            if let Some(((title, subtitle, authors), end)) = titled {
+            if let Some(((DocumentTitle { title, subtitle, anchor }, authors), end)) = titled {
                 let mut metadata = metadata?;
+                if metadata.heading_anchor().is_none() {
+                    attach_heading_anchor(&mut metadata, anchor);
+                }
                 crate::grammar::reference_text::resolve_metadata(state, &mut metadata)?;
                 let location = header_span(state, start, end);
                 let mut header = Header {
@@ -492,23 +498,23 @@ peg::parser! {
             / comment_block_match() (eol() / ![_])
             / attribute_or_anchor_line_match()
 
-        rule title_authors() -> (TitleSlot<'input>, Option<Content<'input>>, Vec<Author<'input>>)
+        rule title_authors() -> (DocumentTitle<'input>, Vec<Author<'input>>)
         // Attribute entries and comments keep each metadata slot open. Consume
         // them outside optional metadata parsing so backtracking cannot assign
         // an entry twice; a blank line still ends the header.
-        = title_and_subtitle:document_title()
+        = title:document_title()
           (eol() (document_attribute() / header_comment()))*
           authors:(eol() authors:authors_and_revision() { authors })?
           &(eol() / ![_])
         {
-            let (title, subtitle) = title_and_subtitle;
             tracing::debug!("Found title and authors in the document header.");
-            (title, subtitle, authors.unwrap_or_default())
+            (title, authors.unwrap_or_default())
         }
 
-        pub(in crate::grammar::document) rule document_title() -> (TitleSlot<'input>, Option<Content<'input>>)
-        = document_title_atx()
-        / document_title_setext()
+        pub(in crate::grammar::document) rule document_title() -> DocumentTitle<'input>
+        = raw:(document_title_atx() / document_title_setext()) {?
+            parse_document_title(state, raw.0, raw.1).map_err(|_| "could not process document title")
+        }
 
         // Match a document title without processing its inlines. Lookaheads use
         // this because inline processing registers footnotes and other state.
@@ -521,46 +527,9 @@ peg::parser! {
         }
 
         /// ATX-style document title: `= Title` or `# Title`
-        rule document_title_atx() -> (TitleSlot<'input>, Option<Content<'input>>)
-        = &atx_heading_prefix() document_title_token() whitespace() start:position!() title:$([^'\n']*) end:position!()
-        {?
-            tracing::debug!("Processing ATX document title");
-            let block_metadata = BlockParsingMetadata::new(state.options.compatibility_mode);
-
-            let (title_inlines, subtitle) = if let Some(colon_pos) = title.rfind(": ") {
-                let subtitle_raw = &title[colon_pos + 1..];
-                let subtitle_text = subtitle_raw.trim();
-                if subtitle_text.is_empty() {
-                    // Empty subtitle after colon, treat whole text as title
-                    let inlines = process_inlines(state, &block_metadata, start, end, 0, title)
-                        .map_err(|_| "could not process document title")?;
-                    (inlines, None)
-                } else {
-                    let title_raw = &title[..colon_pos];
-                    let title_text = title_raw.trim_end();
-                    let title_end = start + title_text.len();
-                    let inlines = process_inlines(state, &block_metadata, start, title_end, 0, title_text)
-                        .map_err(|_| "could not process document title")?;
-
-                    let sub_leading = subtitle_raw.len() - subtitle_raw.trim_start().len();
-                    let sub_start_offset = start + colon_pos + 1 + sub_leading;
-                    let subtitle_start = PositionWithOffset {
-                        offset: sub_start_offset,
-                        position: state.source_position(sub_start_offset),
-                    };
-                    let sub_end = sub_start_offset + subtitle_text.len();
-                    let subtitle_inlines = process_inlines(state, &block_metadata, subtitle_start.offset, sub_end, 0, subtitle_text)
-                        .map_err(|_| "could not process document subtitle")?;
-
-                    (inlines, Some(Content::new(subtitle_inlines)))
-                }
-            } else {
-                let inlines = process_inlines(state, &block_metadata, start, end, 0, title)
-                    .map_err(|_| "could not process document title")?;
-                (inlines, None)
-            };
-
-            Ok((TitleSlot::new(title_inlines), subtitle))
+        rule document_title_atx() -> (usize, &'input str)
+        = &atx_heading_prefix() document_title_token() whitespace() start:position!() title:$([^'\n']*) {
+            (start, title)
         }
 
         rule setext_title_text() -> &'input str
@@ -596,47 +565,11 @@ peg::parser! {
             }
         }
 
-        rule document_title_setext() -> (TitleSlot<'input>, Option<Content<'input>>)
-        = title:setext_title_text() end:position!() eol()
-          document_title_underline(title.trim().chars().count())
-        {?
-            let title_text = title.trim();
+        rule document_title_setext() -> (usize, &'input str)
+        = start:position!() title:setext_title_text() eol()
+          document_title_underline(title.trim().chars().count()) {
             tracing::debug!("Processing setext document title");
-            let block_metadata = BlockParsingMetadata::new(state.options.compatibility_mode);
-
-            let (title_inlines, subtitle) = if let Some(colon_pos) = title.rfind(": ") {
-                let subtitle_raw = &title[colon_pos + 1..];
-                let subtitle_text = subtitle_raw.trim();
-                if subtitle_text.is_empty() {
-                    let inlines = process_inlines(state, &block_metadata, span_start, end, 0, title)
-                        .map_err(|_| "could not process setext document title")?;
-                    (inlines, None)
-                } else {
-                    let title_raw = &title[..colon_pos];
-                    let title_text = title_raw.trim_end();
-                    let title_end = span_start + title_text.len();
-                    let inlines = process_inlines(state, &block_metadata, span_start, title_end, 0, title_text)
-                        .map_err(|_| "could not process setext document title")?;
-
-                    let sub_leading = subtitle_raw.len() - subtitle_raw.trim_start().len();
-                    let sub_start_offset = span_start + colon_pos + 1 + sub_leading;
-                    let subtitle_start = PositionWithOffset {
-                        offset: sub_start_offset,
-                        position: state.source_position(sub_start_offset),
-                    };
-                    let sub_end = sub_start_offset + subtitle_text.len();
-                    let subtitle_inlines = process_inlines(state, &block_metadata, subtitle_start.offset, sub_end, 0, subtitle_text)
-                        .map_err(|_| "could not process setext document subtitle")?;
-
-                    (inlines, Some(Content::new(subtitle_inlines)))
-                }
-            } else {
-                let inlines = process_inlines(state, &block_metadata, span_start, end, 0, title)
-                    .map_err(|_| "could not process setext document title")?;
-                (inlines, None)
-            };
-
-            Ok((TitleSlot::new(title_inlines), subtitle))
+            (start, title)
         }
 
         rule document_title_token() = "=" / "#"

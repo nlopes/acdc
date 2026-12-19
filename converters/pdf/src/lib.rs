@@ -11,6 +11,7 @@ use std::{
     borrow::Cow,
     cell::LazyCell,
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    convert::Infallible,
     fmt::Write as _,
     fs::{File, write},
     io::Read,
@@ -30,12 +31,12 @@ use acdc_converters_core::{
     visitor::{BlockVisitor, DocumentVisitor},
 };
 use acdc_parser::{
-    DocumentAttributes, Location, Options as ParserOptions, SafeMode, SourceLocation,
+    DocumentAttributes, Location, Options as ParserOptions, SafeMode, SectionKind, SourceLocation,
     ast::{
         AdmonitionRef, AttributeValueRef, AttributesRef, BlockKind, BlockRef, CaptionRef,
         ContentRef, ContentRole, DocumentAttributesRef, DocumentRef, IndexTermRef,
-        IndexTermRelationshipRef, InlineKind, InlineRef, LocationRef, ParagraphRef, SourceKind,
-        SourceRef, TableRowRef,
+        IndexTermRelationshipRef, InlineKind, InlineRef, LocationRef, ParagraphRef, SectionRef,
+        SourceKind, SourceRef, TableRowRef,
     },
 };
 use acdc_pdf_images::{
@@ -562,15 +563,15 @@ impl Converter {
             TypstSourceConfig::new(theme, &emit_options, page_numbering),
             diagnostics,
         )?;
-        drop(preparation);
         self.write_debug_typst(&typst)?;
         let emit_duration = emit_start.elapsed();
 
         let render_start = Instant::now();
         let config = RenderConfig {
             font_dirs,
-            named_destinations: named_destinations(doc),
+            named_destinations: named_destinations(doc, &preparation.auxiliary_ids),
         };
+        drop(preparation);
         let rendered = render_generated_pdf(
             typst,
             &assets,
@@ -1367,7 +1368,10 @@ fn has_automatic_toc(doc: DocumentRef<'_>, placement: &str) -> bool {
         && matches!(placement, "auto" | "left" | "right" | "top" | "bottom")
 }
 
-fn named_destinations(document: DocumentRef<'_>) -> Vec<NamedDestination> {
+fn named_destinations<'doc>(
+    document: DocumentRef<'doc>,
+    auxiliary_ids: &HashSet<&'doc str>,
+) -> Vec<NamedDestination> {
     // Public PDF names use AsciiDoc IDs, not the encoded labels used by Typst.
     // The renderer omits catalog entries whose labels were not actually emitted.
     // Caller-built document titles may have an ID without a reference catalog entry.
@@ -1380,6 +1384,7 @@ fn named_destinations(document: DocumentRef<'_>) -> Vec<NamedDestination> {
         .iter()
         .map(|(id, _)| id)
         .chain(header_id)
+        .chain(auxiliary_ids.iter().copied())
         .collect::<Vec<_>>();
     ids.sort_unstable();
     ids.dedup();
@@ -1392,13 +1397,13 @@ fn collect_pdf_preparation(doc: DocumentRef<'_>) -> PdfPreparation<'_> {
     let mut preparation = PdfPreparation::default();
     let Ok(()) = heading_index::visit_terms(doc, |_, _| {
         preparation.has_index_terms = true;
-        Ok::<(), std::convert::Infallible>(())
+        Ok::<(), Infallible>(())
     });
     let document = doc;
     let mut traversal = TraversalContext::new(document.attributes());
     if let Some(header) = document.header() {
         for content in header.title().into_iter().chain(header.subtitle()) {
-            collect_inline_preparation(content, &traversal, &mut preparation);
+            collect_content_preparation(content, &traversal, &mut preparation, true);
         }
     }
     let mut visitor = PreparationVisitor { preparation };
@@ -1423,6 +1428,8 @@ struct PdfPreparation<'doc> {
     has_unbreakable_blocks: bool,
     has_autofit_blocks: bool,
     needs_admonition_label_helper: bool,
+    // Heading anchors are PDF destinations even though they have no reference text.
+    auxiliary_ids: HashSet<&'doc str>,
     populated_index_sections: HashSet<SectionKey<'doc>>,
 }
 
@@ -1517,11 +1524,35 @@ struct PreparationVisitor<'doc> {
 }
 
 impl<'doc> PreparationVisitor<'doc> {
+    fn collect_section(
+        &mut self,
+        traversal: &mut TraversalContext<'doc>,
+        section: SectionRef<'doc>,
+    ) -> Result<(), Infallible> {
+        let is_index = section.kind() == SectionKind::Index;
+        if let Some(title) = section.title() {
+            // An omitted index heading cannot provide a Typst destination.
+            let rendered = !is_index
+                || (self.preparation.has_index_terms
+                    && !section.metadata().options().contains("notitle"));
+            collect_content_preparation(title, traversal, &mut self.preparation, rendered);
+        }
+        if !is_index {
+            return traversal.visit_blocks(self, section.blocks());
+        }
+        if self.preparation.has_index_terms {
+            self.preparation
+                .populated_index_sections
+                .insert(SectionKey::of(section));
+        }
+        Ok(())
+    }
+
     fn collect_description_list(
         &mut self,
         traversal: &mut TraversalContext<'doc>,
         list: acdc_parser::ast::DescriptionListRef<'doc>,
-    ) -> Result<(), std::convert::Infallible> {
+    ) -> Result<(), Infallible> {
         for item in list.items() {
             for term in item.terms() {
                 collect_inline_preparation(term.content(), traversal, &mut self.preparation);
@@ -1538,7 +1569,7 @@ impl<'doc> PreparationVisitor<'doc> {
 }
 
 impl<'doc> BlockVisitor<'doc> for PreparationVisitor<'doc> {
-    type Error = std::convert::Infallible;
+    type Error = Infallible;
 
     fn before_block(
         &mut self,
@@ -1651,18 +1682,7 @@ impl<'doc> BlockVisitor<'doc> for PreparationVisitor<'doc> {
     ) -> Result<(), Self::Error> {
         let metadata = block.metadata();
         match block.kind() {
-            BlockKind::Section(section) => {
-                collect_optional_preparation(section.title(), traversal, &mut self.preparation);
-                if section.kind() == acdc_parser::SectionKind::Index {
-                    if self.preparation.has_index_terms {
-                        self.preparation
-                            .populated_index_sections
-                            .insert(SectionKey::of(section));
-                    }
-                } else {
-                    traversal.visit_blocks(self, section.blocks())?;
-                }
-            }
+            BlockKind::Section(section) => self.collect_section(traversal, section)?,
             BlockKind::Paragraph(paragraph) => {
                 collect_optional_preparation(metadata.title(), traversal, &mut self.preparation);
                 collect_inline_preparation(paragraph.content(), traversal, &mut self.preparation);
@@ -1723,7 +1743,9 @@ impl<'doc> BlockVisitor<'doc> for PreparationVisitor<'doc> {
                 }
             }
             BlockKind::DiscreteHeading(header) => {
-                collect_optional_preparation(header.title(), traversal, &mut self.preparation);
+                if let Some(title) = header.title() {
+                    collect_content_preparation(title, traversal, &mut self.preparation, true);
+                }
             }
             BlockKind::TableOfContents(_)
             | BlockKind::DocumentAttribute(_)
@@ -1861,6 +1883,15 @@ fn collect_inline_preparation<'doc>(
     attributes: &TraversalContext<'_>,
     preparation: &mut PdfPreparation<'doc>,
 ) {
+    collect_content_preparation(content, attributes, preparation, false);
+}
+
+fn collect_content_preparation<'doc>(
+    content: ContentRef<'doc>,
+    attributes: &TraversalContext<'_>,
+    preparation: &mut PdfPreparation<'doc>,
+    in_heading: bool,
+) {
     for node in content.inlines() {
         // Prepare display attributes before macro bodies to retain warning order.
         for field in node.content_fields().filter(|field| {
@@ -1905,6 +1936,9 @@ fn collect_inline_preparation<'doc>(
                 }
                 IconMode::Text | _ => {}
             },
+            InlineKind::Anchor(anchor) if in_heading => {
+                preparation.auxiliary_ids.insert(anchor.id());
+            }
             InlineKind::IndexTerm(_) => preparation.has_index_terms = true,
             InlineKind::Plain(_)
             | InlineKind::Raw(_)
@@ -1942,7 +1976,7 @@ fn collect_inline_preparation<'doc>(
                     | ContentRole::IndexSeeAlso
             )
         }) {
-            collect_inline_preparation(field.content(), attributes, preparation);
+            collect_content_preparation(field.content(), attributes, preparation, in_heading);
         }
     }
 }

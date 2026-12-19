@@ -13,6 +13,8 @@ fn text(content: ContentRef<'_>) -> String {
         .map(|node| {
             if let InlineKind::Plain(plain) = node.kind() {
                 plain.text().to_owned()
+            } else if let InlineKind::Raw(raw) = node.kind() {
+                raw.text().to_owned()
             } else if let InlineKind::Formatted(span) = node.kind()
                 && span.kind() == FormatKind::Bold
             {
@@ -210,5 +212,58 @@ fn natural_references_use_the_document_label_without_reserving_the_header_label(
         })
         .collect::<Vec<_>>();
     assert_eq!(targets, ["guide", "other"]);
+    Ok(())
+}
+
+#[test]
+fn document_title_anchor_precedes_subtitle_parsing_and_uses_document_reftext() -> Result<(), Error>
+{
+    for mode in MODES {
+        for (prefix, id, label) in [
+            ("", "top", None),
+            ("[#other]\n", "other", None),
+            ("[id=other]\n", "other", None),
+            ("[[other,Prior]]\n", "other", Some("Prior")),
+            ("[reftext=Short]\n", "top", Some("Short")),
+        ] {
+            let source = format!(
+                "{prefix}= Main: Subtitle [[top, Ignored: Label]]\n:id: custom\n\nSee <<{id}>>.\n"
+            );
+            let parsed = parse(
+                &source,
+                &Options::builder().with_compatibility_mode(mode).build()?,
+            )?;
+            let document = parsed.document();
+            assert!(parsed.warnings().is_empty(), "{:?}", parsed.warnings());
+            assert_eq!(document.id().ok_or("document ID")?.as_str(), id);
+            let header = document.header().ok_or("header")?;
+            assert_eq!(text(header.title().ok_or("title")?), "Main");
+            assert_eq!(text(header.subtitle().ok_or("subtitle")?), "Subtitle");
+            let entry = document.references().get(id).ok_or("document reference")?;
+            assert_eq!(
+                text(entry.title().ok_or("reference title")?),
+                "Main: Subtitle"
+            );
+            assert_eq!(entry.xreflabel().map(text).as_deref(), label);
+            assert_eq!(document.references().get("top").is_some(), id == "top");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn document_title_anchor_is_recognized_in_setext_titles() -> Result<(), Error> {
+    let source = "Doc [[top]]\n===========\n\nSee <<top>>.\n";
+    let parsed = parse(source, &Options::default())?;
+    let document = parsed.document();
+    let anchor = document
+        .header()
+        .ok_or("header")?
+        .primary_anchor()
+        .ok_or("anchor")?;
+    assert_eq!(anchor.id(), "top");
+    assert_eq!(text(document.title().ok_or("title")?), "Doc");
+    assert_eq!(anchor.location().absolute_start(), 4);
+    assert_eq!(anchor.location().absolute_end(), 10);
     Ok(())
 }
