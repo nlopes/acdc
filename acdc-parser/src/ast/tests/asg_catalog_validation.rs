@@ -41,7 +41,7 @@ mod footnotes {
         set_footnotes(&mut document, notes);
         document
             .blocks
-            .nodes_mut()
+            .editable_nodes_mut()
             .push(Block::Paragraph(Paragraph::new(
                 occurrences
                     .into_iter()
@@ -169,7 +169,7 @@ mod icons {
         );
         document
             .blocks
-            .nodes_mut()
+            .editable_nodes_mut()
             .push(Block::Paragraph(Paragraph::new(
                 vec![InlineNode::Footnote(Box::new(Footnote::reference(
                     1,
@@ -214,7 +214,7 @@ mod integration {
         let mut document = Document::default();
         document
             .blocks
-            .nodes_mut()
+            .editable_nodes_mut()
             .push(Block::Paragraph(Paragraph::new(
                 content,
                 Location::default(),
@@ -315,7 +315,10 @@ mod integration {
                 .with_reftext(Some(Content::new(vec![note(9, Some("missing"))]))),
         ];
         let mut value = Document::default();
-        value.blocks.nodes_mut().push(Block::Paragraph(paragraph));
+        value
+            .blocks
+            .editable_nodes_mut()
+            .push(Block::Paragraph(paragraph));
         let result = export(&value);
         assert!(
             matches!(&result, Err(asg::Error::Unsupported{path,..}) if path == "/footnotes"),
@@ -396,7 +399,7 @@ mod reference_graph {
         let mut document = Document::default();
         document
             .blocks
-            .nodes_mut()
+            .editable_nodes_mut()
             .push(Block::DescriptionList(DescriptionList::new(
                 vec![DescriptionListItem::new(vec![term], Location::default())],
                 Location::default(),

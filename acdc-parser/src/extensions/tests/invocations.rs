@@ -40,7 +40,7 @@ fn extensions_invocations_preserve_source_before_target_expansion() -> TestResul
             .finish()?;
         assert_eq!(result.warnings(), []);
         let document = crate::Document::from(result.document());
-        let block = document.blocks.nodes().first().ok_or("output")?;
+        let block = document.blocks.editable_nodes().first().ok_or("output")?;
         assert_eq!(paragraph_text(block), CALL);
     }
     Ok(())
@@ -124,7 +124,11 @@ fn local_macro_target_uses_include_provider_origin_and_shared_budget() -> TestRe
         .start_session("include::nested/part.adoc[]\n\nread::next.txt[]", &options)?
         .finish()?;
     assert_eq!(
-        paragraph_text(&crate::Document::from(result.document()).blocks.nodes()[0]),
+        paragraph_text(
+            &crate::Document::from(result.document())
+                .blocks
+                .editable_nodes()[0]
+        ),
         "data"
     );
     let [warning] = result.warnings() else {

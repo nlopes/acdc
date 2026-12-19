@@ -7,6 +7,7 @@ use crate::{
         BlockMacroOutput, BlockMacroProcessor, Extension, MacroInvocation, ProcessorError, Registry,
     },
     grammar::SourceHandler,
+    parsed::EditableDocument,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -280,7 +281,7 @@ fn nested_list_id_keeps_its_authored_position_in_a_compound_body() -> TestResult
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         let parsed = crate::editable::parse(input, &options)?;
         let Some(Block::DelimitedExample(example)) =
-            parsed.document_storage().blocks.nodes().get(1)
+            parsed.document_storage().blocks.editable_nodes().get(1)
         else {
             return Err("missing example".into());
         };
@@ -324,7 +325,7 @@ pub(crate) fn assert_equivalent(input: &str, mode: CompatibilityMode) -> TestRes
             warnings,
             crate::timing::ProcessorTimer::default(),
         )?;
-        let mut actual = crate::parse_ordered_source(
+        let actual = crate::parse_ordered_source(
             &input,
             prepared,
             None,
@@ -339,7 +340,7 @@ pub(crate) fn assert_equivalent(input: &str, mode: CompatibilityMode) -> TestRes
         );
         // The ordered driver returns the editable tree. Compare both after
         // finalization, including fields omitted from serialized documents.
-        actual.finish_edits();
+        let actual = EditableDocument::new(actual).finish();
         let ordered = crate::Document::from(actual.document());
         let ordinary = crate::Document::from(expected.document());
         assert!(

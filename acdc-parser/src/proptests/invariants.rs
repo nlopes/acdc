@@ -167,7 +167,7 @@ fn check_bounds(input: &str) {
 
 fn check_positions(input: &str, context: &str) {
     if let Some(model) = checked_model(input) {
-        verify_monotonic_positions(context, model.document_storage().blocks.nodes());
+        verify_monotonic_positions(context, model.document_storage().blocks.editable_nodes());
     }
 }
 
@@ -209,7 +209,7 @@ fn read_locations(doc: DocumentRef<'_>) -> impl Iterator<Item = LocationRef<'_>>
 /// Walk all locations in a document, calling `visitor` for each one.
 fn walk_document_locations(doc: &Document, visitor: &mut impl FnMut(&Location, &str)) {
     visitor(&doc.location, "document");
-    for block in doc.blocks.nodes() {
+    for block in doc.blocks.editable_nodes() {
         walk_block_locations(block, visitor);
     }
     if let Some(header) = &doc.header {

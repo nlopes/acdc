@@ -1179,7 +1179,7 @@ mod tests {
         let image = parsed
             .document_storage()
             .blocks
-            .nodes()
+            .editable_nodes()
             .iter()
             .filter_map(|block| {
                 if let Block::Paragraph(paragraph) = block {
@@ -1212,7 +1212,7 @@ mod tests {
         let first_block = parsed
             .document_storage()
             .blocks
-            .nodes()
+            .editable_nodes()
             .first()
             .ok_or("expected at least one block")?;
         let Block::Paragraph(para) = first_block else {
@@ -1280,7 +1280,7 @@ mod tests {
                 let source = format!("{prefix}+0+\t \\#{character}");
                 let parsed = parse(&source, &Options::default())?;
                 let Some(Block::Paragraph(paragraph)) =
-                    parsed.document_storage().blocks.nodes().last()
+                    parsed.document_storage().blocks.editable_nodes().last()
                 else {
                     return Err("expected a paragraph".into());
                 };

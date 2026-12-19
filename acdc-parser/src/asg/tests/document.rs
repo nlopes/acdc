@@ -37,7 +37,7 @@ fn asg_omits_unknown_optional_locations_and_rejects_partial_ones() -> Result<(),
     assert!(value.pointer("/blocks/0/location").is_none());
     let Block::Paragraph(paragraph) = document
         .blocks
-        .nodes_mut()
+        .editable_nodes_mut()
         .first_mut()
         .ok_or("missing paragraph")?
     else {

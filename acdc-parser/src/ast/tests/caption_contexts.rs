@@ -36,7 +36,7 @@ fn caption_context_uses_the_current_form_and_style(
     let mut block = parsed
         .document_storage()
         .blocks
-        .nodes()
+        .editable_nodes()
         .first()
         .ok_or("block")?
         .clone();
@@ -79,7 +79,7 @@ fn current_caption_context_does_not_replace_the_stored_caption() -> Result<(), E
     let block = parsed
         .document_storage()
         .blocks
-        .nodes()
+        .editable_nodes()
         .first()
         .ok_or("listing")?
         .clone();

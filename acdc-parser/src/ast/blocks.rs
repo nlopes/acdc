@@ -19,7 +19,7 @@ use std::{
 use crate::{
     Admonition, Block, Document, OrderedList, Paragraph, Section, UnorderedList,
     model::Delimited,
-    storage::{BlockRow, BlockRows, Body, RowStore, Rows, Span, TextBlock, Tokens},
+    storage::{BlockRow, BlockRows, Body, Heading, RowStore, Rows, Span, TextBlock, Tokens},
 };
 
 use super::{AttributesRef, BlockMetadataRef, ContentRef, ImageRef, LocationRef, TableRef};
@@ -1062,32 +1062,29 @@ impl<'doc> BlockRef<'doc> {
 impl<'doc> From<DocumentRef<'doc>> for Document<'doc> {
     fn from(document: DocumentRef<'doc>) -> Self {
         let toc_entries: Vec<_> = document.toc_entries().map(crate::TocEntry::from).collect();
-        let (blocks, references) = if let Some(store) = document.store() {
-            let mut references = document.node.references.clone();
-            if store.indexed_headings() {
-                references.extend(toc_entries.iter().map(|entry| {
+        let (blocks, references) = match &document.node.blocks {
+            Body::Nodes(nodes) => (nodes.clone(), document.node.references.clone()),
+            Body::Indexed(store) => {
+                let mut references = document.node.references.clone();
+                if store.indexed_headings() {
+                    references.extend(
+                        toc_entries
+                            .iter()
+                            .map(|entry| (entry.id.clone(), Heading::section_target(entry))),
+                    );
+                }
+                references.extend(store.headings.iter().map(|(key, heading)| {
+                    #[expect(
+                        clippy::indexing_slicing,
+                        reason = "heading indices refer to immutable TOC order"
+                    )]
                     (
-                        entry.id.clone(),
-                        crate::storage::Heading::section_target(entry),
+                        Cow::Borrowed(*key),
+                        heading.expand(&toc_entries[heading.index()]),
                     )
                 }));
+                (document.blocks().map(Block::from).collect(), references)
             }
-            references.extend(store.headings.iter().map(|(key, heading)| {
-                #[expect(
-                    clippy::indexing_slicing,
-                    reason = "heading indices refer to immutable TOC order"
-                )]
-                (
-                    std::borrow::Cow::Borrowed(*key),
-                    heading.expand(&toc_entries[heading.index()]),
-                )
-            }));
-            (document.blocks().map(Block::from).collect(), references)
-        } else {
-            (
-                document.node.blocks.nodes().clone(),
-                document.node.references.clone(),
-            )
         };
         let footnotes = if document
             .store()

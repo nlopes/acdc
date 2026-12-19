@@ -574,7 +574,7 @@ impl Registry {
             parse(&options, session, timer)
         });
         timer.finish(result, |session, timings| {
-            session.parsed.timings = Some(timings);
+            session.parsed.set_timings(timings);
         })
     }
 

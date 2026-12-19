@@ -12,7 +12,7 @@ fn named_gaps_preserve_slots_and_draft_empty_slots_preserve_values() -> Result<(
         let metadata = parsed
             .document_storage()
             .blocks
-            .nodes()
+            .editable_nodes()
             .first()
             .and_then(Block::metadata)
             .ok_or("missing metadata")?;

@@ -63,7 +63,7 @@ fn block_inventories_project_the_retained_content_owners(
     let owner = parsed
         .document_storage()
         .blocks
-        .nodes()
+        .editable_nodes()
         .first()
         .ok_or("block")?;
     let metadata = owner.metadata().ok_or("block metadata")?;
@@ -126,7 +126,7 @@ fn captions_and_anchor_labels_do_not_fabricate_named_attributes(
     let paragraph = parsed
         .document_storage()
         .blocks
-        .nodes()
+        .editable_nodes()
         .last()
         .ok_or("paragraph")?;
     assert!(

@@ -5,7 +5,7 @@ use crate::{
 type Error = Box<dyn std::error::Error>;
 
 fn first_image<'a, 'b>(document: &'b crate::Document<'a>) -> Result<&'b InlineImage<'a>, Error> {
-    let Some(Block::Paragraph(paragraph)) = document.blocks.nodes().first() else {
+    let Some(Block::Paragraph(paragraph)) = document.blocks.editable_nodes().first() else {
         return Err("expected a paragraph".into());
     };
     let Some(InlineNode::Image(image)) = paragraph.content.inlines().first() else {

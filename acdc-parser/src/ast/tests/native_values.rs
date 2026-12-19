@@ -6,7 +6,7 @@ type TestError = Box<dyn std::error::Error>;
 #[test]
 fn block_image_alt_cannot_reappear_from_the_scalar_map() -> Result<(), TestError> {
     let parsed = parse("image::photo.png[Alt]", &Options::default())?;
-    let [Block::Image(owner)] = parsed.document_storage().blocks.nodes().as_slice() else {
+    let [Block::Image(owner)] = parsed.document_storage().blocks.editable_nodes() else {
         return Err("image".into());
     };
     let mut owner = owner.clone();
@@ -19,7 +19,7 @@ fn block_image_alt_cannot_reappear_from_the_scalar_map() -> Result<(), TestError
 #[test]
 fn content_replacement_and_removal_do_not_resurrect_old_values() -> Result<(), TestError> {
     let parsed = parse("image::photo.png[Alt,title=Title]", &Options::default())?;
-    let [Block::Image(owner)] = parsed.document_storage().blocks.nodes().as_slice() else {
+    let [Block::Image(owner)] = parsed.document_storage().blocks.editable_nodes() else {
         return Err("image".into());
     };
     let mut owner = owner.clone();
@@ -43,7 +43,7 @@ fn content_replacement_and_removal_do_not_resurrect_old_values() -> Result<(), T
             parsed
                 .document_storage()
                 .blocks
-                .nodes()
+                .editable_nodes()
                 .first()
                 .ok_or("original image")?
         )?
@@ -60,7 +60,7 @@ fn content_metadata_has_the_same_presence_rules_without_its_owner() -> Result<()
     let owner = parsed
         .document_storage()
         .blocks
-        .nodes()
+        .editable_nodes()
         .first()
         .ok_or("quote")?;
     let mut metadata = owner.metadata().ok_or("metadata")?.clone();

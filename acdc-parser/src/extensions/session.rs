@@ -1,9 +1,13 @@
+#[cfg(test)]
+use crate::ast::DocumentRef;
 use std::{
     cell::{Cell, OnceCell},
     fmt,
 };
 
-use crate::{Block, Error, ParseResult, Warning, WarningKind, grammar::ParserState};
+use crate::{
+    Block, Error, ParseResult, Warning, WarningKind, grammar::ParserState, parsed::EditableDocument,
+};
 
 use super::{
     BlockMacroOutput, BlockMacroProcessor, BlockStyleOutput, CompoundBlockProcessor, DeferredBlock,
@@ -38,7 +42,7 @@ impl fmt::Debug for Session {
 pub struct ExtensionParseResult {
     pub(super) mode: crate::CompatibilityMode,
     pub(super) nesting_limits: crate::NestingLimits,
-    pub(super) parsed: ParseResult,
+    pub(super) parsed: EditableDocument,
     pub(super) session: Session,
     // Keep unqueried extension results small.
     pub(super) targets: OnceCell<Box<TargetIndex>>,
@@ -49,7 +53,7 @@ impl ExtensionParseResult {
         Self {
             mode: options.compatibility_mode,
             nesting_limits: options.nesting_limits,
-            parsed,
+            parsed: EditableDocument::new(parsed),
             session,
             targets: OnceCell::new(),
         }
@@ -63,6 +67,16 @@ impl ExtensionParseResult {
 
     /// Finish this session for conversion.
     ///
+    /// Finishing consumes the session, even when the document keeps its original nodes.
+    ///
+    /// ```compile_fail,E0382
+    /// use acdc_parser::{Options, extensions::Registry};
+    ///
+    /// let session = Registry::default().start_session("<<<", &Options::default()).unwrap();
+    /// let parsed = session.finish().unwrap();
+    /// let query = session.query();
+    /// ```
+    ///
     /// # Errors
     /// Returns a located error if a deferred request remains unresolved.
     pub fn finish(mut self) -> Result<ParseResult, Error> {
@@ -75,18 +89,22 @@ impl ExtensionParseResult {
             self.bind_displays()
         };
         if let Err(error) = result {
-            return Err(match self.parsed.timings {
+            return Err(match self.parsed.into_timings() {
                 Some(timings) => error.with_timings(*timings),
                 None => error,
             });
         }
-        self.parsed.finish_edits();
-        Ok(self.parsed)
+        Ok(self.parsed.finish())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn unfinished_document(&self) -> DocumentRef<'_> {
+        self.parsed.document()
     }
 
     #[cfg(test)]
     pub(crate) fn into_unfinished(self) -> ParseResult {
-        self.parsed
+        self.parsed.into_unfinished()
     }
 
     #[cfg(test)]
@@ -110,10 +128,7 @@ impl ExtensionParseResult {
     /// does not allocate an index.
     #[must_use]
     pub fn query(&self) -> DocumentQuery<'_> {
-        DocumentQuery {
-            parsed: &self.parsed,
-            index: self.target_index(),
-        }
+        DocumentQuery::new(&self.parsed, self.target_index())
     }
 
     pub(super) fn target_index(&self) -> &TargetIndex {

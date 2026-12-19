@@ -165,7 +165,7 @@ fn section_driver_executes_accepted_handlers_once_in_source_order()
         )??;
         assert_eq!(accepted.len(), 6);
         assert!(accepted.windows(2).all(|pair| pair[0] < pair[1]));
-        let [Block::Section(parent), Block::Section(sibling)] = document.blocks.nodes().as_slice()
+        let [Block::Section(parent), Block::Section(sibling)] = document.blocks.editable_nodes()
         else {
             return Err("expected parent and sibling sections".into());
         };
@@ -247,8 +247,8 @@ fn markdown_quote_maps_nested_blocks_and_inlines_to_their_marked_lines() -> Resu
     let input = ".Quoted\n> first\n>\n> > ****\n> > café\n> > *雪*\n> > ****\n";
     let result = parse(input, &Options::default())?;
     let doc = result.document_storage();
-    let [Block::DelimitedQuote(quote)] = doc.blocks.nodes().as_slice() else {
-        unreachable!("{:?}", doc.blocks.nodes());
+    let [Block::DelimitedQuote(quote)] = doc.blocks.editable_nodes() else {
+        unreachable!("{:?}", doc.blocks.editable_nodes());
     };
     let [Block::Paragraph(first), Block::DelimitedQuote(inner)] = quote.0.body.as_slice() else {
         unreachable!("{:?}", quote.0.body);
@@ -318,7 +318,7 @@ fn markdown_quote_recovery_points_to_the_heading_in_the_included_file()
 fn markdown_quote_attached_to_a_list_has_its_own_list_scope() -> Result<(), Error> {
     let input = "* Outside\n+\n> ** First\n> * Child\n> ** Second\n\n* After\n";
     let result = parse(input, &Options::default())?;
-    let [Block::UnorderedList(outer)] = result.document_storage().blocks.nodes().as_slice() else {
+    let [Block::UnorderedList(outer)] = result.document_storage().blocks.editable_nodes() else {
         unreachable!()
     };
     let [first, _] = outer.items.as_slice() else {
@@ -764,9 +764,9 @@ fn test_title_only_document_is_doctitle() -> Result<(), Error> {
         })
     );
     assert!(
-        doc.blocks.nodes().is_empty(),
+        doc.blocks.editable_nodes().is_empty(),
         "title-only doc should have no body blocks, got: {:?}",
-        doc.blocks.nodes()
+        doc.blocks.editable_nodes()
     );
     Ok(())
 }
@@ -1018,7 +1018,7 @@ fn test_section_kind_classifies_special_sections() -> Result<(), Error> {
             }
         }
     }
-    collect(result.blocks.nodes(), &mut sections);
+    collect(result.blocks.editable_nodes(), &mut sections);
     assert_eq!(sections.len(), 3);
     assert_eq!(sections[0].kind, SectionKind::Preface); // Introduction
     assert_eq!(sections[1].kind, SectionKind::Normal); // Features (plain subsection)
@@ -1087,7 +1087,7 @@ Content.
     let mut state = ParserState::new_for_test(input);
     let result = parse_document(input, &mut state)??;
 
-    let section = result.blocks.nodes().iter().find_map(|b| {
+    let section = result.blocks.editable_nodes().iter().find_map(|b| {
         if let Block::Section(s) = b {
             Some(s)
         } else {
@@ -1135,7 +1135,7 @@ Content here.
 
     let section = result
         .blocks
-        .nodes()
+        .editable_nodes()
         .iter()
         .find_map(|b| {
             if let Block::Section(s) = b {
@@ -1187,7 +1187,7 @@ Content C.
     // All three sections should be at the top level (siblings, not nested)
     let sections: Vec<&Section> = result
         .blocks
-        .nodes()
+        .editable_nodes()
         .iter()
         .filter_map(|b| {
             if let Block::Section(s) = b {
@@ -1237,7 +1237,7 @@ fn test_setext_all_underline_characters() -> Result<(), Error> {
     let result = parse_document(input, &mut state)??;
     let section = result
         .blocks
-        .nodes()
+        .editable_nodes()
         .iter()
         .find_map(|b| {
             if let Block::Section(s) = b {
@@ -1255,7 +1255,7 @@ fn test_setext_all_underline_characters() -> Result<(), Error> {
     let result = parse_document(input, &mut state)??;
     let section = result
         .blocks
-        .nodes()
+        .editable_nodes()
         .iter()
         .find_map(|b| {
             if let Block::Section(s) = b {
@@ -1273,7 +1273,7 @@ fn test_setext_all_underline_characters() -> Result<(), Error> {
     let result = parse_document(input, &mut state)??;
     let section = result
         .blocks
-        .nodes()
+        .editable_nodes()
         .iter()
         .find_map(|b| {
             if let Block::Section(s) = b {
@@ -1291,7 +1291,7 @@ fn test_setext_all_underline_characters() -> Result<(), Error> {
     let result = parse_document(input, &mut state)??;
     let section = result
         .blocks
-        .nodes()
+        .editable_nodes()
         .iter()
         .find_map(|b| {
             if let Block::Section(s) = b {
@@ -1321,7 +1321,7 @@ fn test_setext_manpage_style_document() -> Result<(), Error> {
     // Verify NAME and SYNOPSIS are level-1 sections
     let sections: Vec<&Section> = result
         .blocks
-        .nodes()
+        .editable_nodes()
         .iter()
         .filter_map(|b| {
             if let Block::Section(s) = b {
@@ -1389,7 +1389,7 @@ References.
 
     let sections: Vec<&Section> = result
         .blocks
-        .nodes()
+        .editable_nodes()
         .iter()
         .filter_map(|b| {
             if let Block::Section(s) = b {
@@ -1421,7 +1421,7 @@ fn test_index_term_flow() -> Result<(), Error> {
 
     let paragraph = result
         .blocks
-        .nodes()
+        .editable_nodes()
         .iter()
         .find_map(|b| {
             if let Block::Paragraph(p) = b {
@@ -1458,7 +1458,7 @@ fn test_index_term_concealed() -> Result<(), Error> {
 
     let paragraph = result
         .blocks
-        .nodes()
+        .editable_nodes()
         .iter()
         .find_map(|b| {
             if let Block::Paragraph(p) = b {
@@ -1499,7 +1499,7 @@ fn test_index_term_concealed() -> Result<(), Error> {
 fn test_macro_attributes_allow_literal_special_chars() -> Result<(), Error> {
     fn get_image<'a>(doc: &'a Document<'a>) -> &'a Image<'a> {
         doc.blocks
-            .nodes()
+            .editable_nodes()
             .iter()
             .find_map(|b| {
                 if let Block::Image(img) = b {
@@ -1592,7 +1592,7 @@ fn test_block_macro_uses_last_closing_bracket() -> Result<(), Error> {
     let mut state = ParserState::new_for_test(input);
     let result = parse_document(input, &mut state)??;
 
-    let image = result.blocks.nodes().iter().find_map(|block| {
+    let image = result.blocks.editable_nodes().iter().find_map(|block| {
         if let Block::Image(image) = block {
             Some(image)
         } else {
@@ -1610,7 +1610,7 @@ fn test_block_macro_uses_last_closing_bracket() -> Result<(), Error> {
     assert!(
         result
             .blocks
-            .nodes()
+            .editable_nodes()
             .iter()
             .any(|b| matches!(b, Block::Paragraph(_))),
         "document should contain a paragraph block"
@@ -1873,13 +1873,13 @@ fn test_comment_style_block_dropped() -> Result<(), Error> {
         "[comment]\n--\nhidden\n\n== Hidden heading\n--\n\n[comment]\nhidden para.\n\nVisible.\n";
     let mut state = ParserState::new_for_test(input);
     let doc = parse_document(input, &mut state)??;
-    assert_eq!(doc.blocks.nodes().len(), 3);
+    assert_eq!(doc.blocks.editable_nodes().len(), 3);
 
     // The open block: a `--`-delimited DelimitedComment (no leftover
     // `comment` style) retaining its raw inner text.
     assert!(
         matches!(
-            &doc.blocks.nodes()[0],
+            &doc.blocks.editable_nodes()[0],
             Block::DelimitedComment(crate::model::DelimitedComment(delimited))
             if matches!(&delimited.body.inlines()[0], InlineNode::Plain(text)
                     if text.content.contains("Hidden heading"))
@@ -1891,13 +1891,13 @@ fn test_comment_style_block_dropped() -> Result<(), Error> {
 
     // The paragraph: a `Comment` of kind `Paragraph`.
     assert!(
-        matches!(&doc.blocks.nodes()[1], Block::Comment(comment) if comment.kind == CommentKind::Paragraph),
+        matches!(&doc.blocks.editable_nodes()[1], Block::Comment(comment) if comment.kind == CommentKind::Paragraph),
         "the [comment] paragraph should be a Comment of kind Paragraph"
     );
 
     // The trailing blank-separated paragraph is normal content.
     assert!(
-        matches!(&doc.blocks.nodes()[2], Block::Paragraph(para)
+        matches!(&doc.blocks.editable_nodes()[2], Block::Paragraph(para)
             if matches!(para.content.inlines(), [InlineNode::Plain(text)]
                 if text.content == "Visible.")),
         "the trailing paragraph should survive"
@@ -1913,9 +1913,9 @@ fn test_comment_style_on_listing_renders() -> Result<(), Error> {
     let input = "[comment]\n----\nvisible\n----\n";
     let mut state = ParserState::new_for_test(input);
     let doc = parse_document(input, &mut state)??;
-    assert_eq!(doc.blocks.nodes().len(), 1);
+    assert_eq!(doc.blocks.editable_nodes().len(), 1);
     assert!(
-        matches!(doc.blocks.nodes()[0], Block::DelimitedListing(_)),
+        matches!(doc.blocks.editable_nodes()[0], Block::DelimitedListing(_)),
         "a [comment]-styled listing must still render as a listing"
     );
     Ok(())
@@ -2077,7 +2077,7 @@ fn test_callout_item_explicit_continuation_attaches_block() -> Result<(), Error>
     let doc = parse_document(input, &mut state)??;
     let list = doc
         .blocks
-        .nodes()
+        .editable_nodes()
         .iter()
         .find_map(|block| {
             if let Block::CalloutList(list) = block {
@@ -2112,7 +2112,7 @@ fn list_principals_keep_plus_prefixed_text(
         &source,
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
-    let principal = match parsed.document_storage().blocks.nodes().as_slice() {
+    let principal = match parsed.document_storage().blocks.editable_nodes() {
         [Block::UnorderedList(list)] => {
             assert_eq!(list.items.len(), 2);
             assert_eq!(list.items[0].blocks, []);
@@ -2170,7 +2170,7 @@ fn standalone_plus_still_attaches_a_list_block(
         &source,
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
-    let blocks = match parsed.document_storage().blocks.nodes().as_slice() {
+    let blocks = match parsed.document_storage().blocks.editable_nodes() {
         [Block::UnorderedList(list)] => {
             assert_eq!(list.items.len(), 2);
             &list.items[0].blocks
@@ -2207,7 +2207,7 @@ fn nested_list_principals_keep_plus_prefixed_text(
         &source,
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
-    let items = match parsed.document_storage().blocks.nodes().as_slice() {
+    let items = match parsed.document_storage().blocks.editable_nodes() {
         [Block::UnorderedList(list)] => &list.items,
         [Block::OrderedList(list)] => &list.items,
         blocks => unreachable!("expected a single outer list, got {blocks:?}"),
@@ -2256,7 +2256,7 @@ fn natural_title_cross_references_resolve_to_section_ids() -> Result<(), Error> 
     let doc = parse_document(input, &mut state)??;
     let xrefs = doc
         .blocks
-        .nodes()
+        .editable_nodes()
         .iter()
         .filter_map(|block| {
             let Block::Paragraph(paragraph) = block else {
@@ -2305,7 +2305,7 @@ fn natural_title_cross_references_resolve_to_discrete_heading_ids() -> Result<()
     let doc = parse_document(input, &mut state)??;
     let xrefs = doc
         .blocks
-        .nodes()
+        .editable_nodes()
         .iter()
         .filter_map(|block| {
             let Block::Paragraph(paragraph) = block else {
@@ -2445,7 +2445,7 @@ fn compat_mode_skips_natural_title_cross_reference_resolution() -> Result<(), Er
     let doc = parse_document(input, &mut state)??;
     let targets = doc
         .blocks
-        .nodes()
+        .editable_nodes()
         .iter()
         .filter_map(|block| {
             let Block::Paragraph(paragraph) = block else {
@@ -2486,7 +2486,7 @@ fn compat_mode_natural_reference_resolution_follows_source_position() -> Result<
     let doc = parse_document(input, &mut state)??;
     let targets = doc
         .blocks
-        .nodes()
+        .editable_nodes()
         .iter()
         .filter_map(|block| {
             let Block::Paragraph(paragraph) = block else {
@@ -2529,7 +2529,7 @@ fn interdocument_xref_macro_targets_are_not_naturally_resolved() -> Result<(), E
     let doc = parse_document(input, &mut state)??;
     let targets = doc
         .blocks
-        .nodes()
+        .editable_nodes()
         .iter()
         .filter_map(|block| {
             let Block::Paragraph(paragraph) = block else {
@@ -2562,7 +2562,7 @@ fn natural_title_cross_references_resolve_setext_section_ids() -> Result<(), Err
     let doc = parse_document(input, &mut state)??;
     let xrefs = doc
         .blocks
-        .nodes()
+        .editable_nodes()
         .iter()
         .filter_map(|block| {
             let Block::Paragraph(paragraph) = block else {
@@ -2588,7 +2588,7 @@ fn captioned_references_keep_source_order_xrefstyle_and_target_caption() -> Resu
     let doc = parse_document(input, &mut state)??;
     let xrefs = doc
         .blocks
-        .nodes()
+        .editable_nodes()
         .iter()
         .filter_map(|block| {
             let Block::Paragraph(paragraph) = block else {
@@ -2795,7 +2795,7 @@ fn test_nested_passthrough_retains_substitution_policy() -> Result<(), Error> {
     let doc = parse_document(input, &mut state)??;
     assert!(
         matches!(
-            &doc.blocks.nodes()[..],
+            doc.blocks.editable_nodes(),
             [Block::Paragraph(paragraph)]
                 if matches!(
                     paragraph.content.inlines(),
@@ -2812,7 +2812,7 @@ fn test_nested_passthrough_retains_substitution_policy() -> Result<(), Error> {
                 )
         ),
         "{:?}",
-        doc.blocks.nodes()
+        doc.blocks.editable_nodes()
     );
     Ok(())
 }
@@ -2981,7 +2981,7 @@ fn test_unterminated_pipe_table_emits_warning() -> Result<(), Error> {
 
     let has_table = doc
         .blocks
-        .nodes()
+        .editable_nodes()
         .iter()
         .any(|b| matches!(b, Block::DelimitedTable(_)));
     assert!(has_table, "expected a table block in the document");
@@ -3169,11 +3169,11 @@ fn test_unterminated_delimited_blocks_emit_warning() -> Result<(), Error> {
         // closing delimiter location).
         assert!(
             doc.blocks
-                .nodes()
+                .editable_nodes()
                 .iter()
                 .any(|b| close_delimiter_location(b).is_some_and(Option::is_none)),
             "expected an unterminated delimited block for input {input:?}, got: {:?}",
-            doc.blocks.nodes(),
+            doc.blocks.editable_nodes(),
         );
     }
     Ok(())

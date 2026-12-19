@@ -16,7 +16,9 @@ fn cloned_owners_preserve_empty_lists_items_and_anchor_content() -> Result<(), E
         "[title=\"\"]\n* Text\n\n[]\n\nTerm:: Value\n",
         &Options::default(),
     )?;
-    let Some(Block::UnorderedList(list)) = parsed.document_storage().blocks.nodes().first() else {
+    let Some(Block::UnorderedList(list)) =
+        parsed.document_storage().blocks.editable_nodes().first()
+    else {
         return Err("list".into());
     };
     let mut list = list.clone();
@@ -33,7 +35,7 @@ fn cloned_owners_preserve_empty_lists_items_and_anchor_content() -> Result<(), E
     let owner = parsed
         .document_storage()
         .blocks
-        .nodes()
+        .editable_nodes()
         .iter()
         .find_map(|b| {
             if let Block::DescriptionList(list) = b {
@@ -63,8 +65,8 @@ fn cloned_owners_preserve_empty_lists_items_and_anchor_content() -> Result<(), E
 fn list_owners_convert_to_the_same_public_handles() -> Result<(), Error> {
     for source in [". Ordered\n", "Term:: Value\n", "<1> Callout\n"] {
         let parsed = parse(source, &Options::default())?;
-        assert_eq!(parsed.document_storage().blocks.nodes().len(), 1);
-        for block in parsed.document_storage().blocks.nodes() {
+        assert_eq!(parsed.document_storage().blocks.editable_nodes().len(), 1);
+        for block in parsed.document_storage().blocks.editable_nodes() {
             if let Block::OrderedList(list) = block {
                 assert_eq!(OrderedListRef::new(list).items().count(), list.items.len());
             } else if let Block::DescriptionList(list) = block {

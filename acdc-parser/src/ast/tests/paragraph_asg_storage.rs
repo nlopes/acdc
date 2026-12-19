@@ -11,7 +11,7 @@ fn dedicated_metadata_cannot_be_shadowed_by_scalar_attributes() {
     let mut document = Document::default();
     document
         .blocks
-        .nodes_mut()
+        .editable_nodes_mut()
         .push(Block::Paragraph(paragraph));
     assert!(
         matches!(asg::export_document((&document).into()), Err(asg::Error::Unsupported {path, ..}) if path == "/blocks/0/metadata/attributes/style")

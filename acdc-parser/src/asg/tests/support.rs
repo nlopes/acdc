@@ -62,7 +62,7 @@ fn supported_metadata_preserves_presence_and_rejects_extra_meaning() -> Result<(
         let mut paragraph = Paragraph::new(Vec::new(), Location::default());
         let metadata = paragraph.metadata_mut();
         metadata.set_attribute(property.into(), attribute)?;
-        *document.blocks.nodes_mut() = vec![Block::Paragraph(paragraph)];
+        *document.blocks.editable_nodes_mut() = vec![Block::Paragraph(paragraph)];
         assert!(
             matches!(asg::export_document((&document).into()), Err(asg::Error::Unsupported {path, ..})
             if path == format!("/blocks/0/metadata/attributes/{property}"))
@@ -71,7 +71,7 @@ fn supported_metadata_preserves_presence_and_rejects_extra_meaning() -> Result<(
     for (property, edit) in EXTRA_MEANING {
         let mut paragraph = Paragraph::new(Vec::new(), Location::default());
         edit(paragraph.metadata_mut());
-        *document.blocks.nodes_mut() = vec![Block::Paragraph(paragraph)];
+        *document.blocks.editable_nodes_mut() = vec![Block::Paragraph(paragraph)];
         assert!(
             matches!(asg::export_document((&document).into()), Err(asg::Error::Unsupported {path, ..})
             if path == format!("/blocks/0/metadata/{property}"))

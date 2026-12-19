@@ -17,7 +17,7 @@ fn section_policy_errors_identify_the_native_property() {
         let mut document = Document::default();
         document
             .blocks
-            .nodes_mut()
+            .editable_nodes_mut()
             .push(Block::Section(Box::new(section)));
         assert!(
             matches!(asg::export_document((&document).into()), Err(asg::Error::Unsupported {

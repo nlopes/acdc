@@ -58,7 +58,7 @@ fn content_presence_and_caption_variants_do_not_collapse() -> Result<(), Error> 
     ] {
         metadata.caption = caption;
         *paragraph.metadata_mut() = metadata.clone();
-        *document.blocks.nodes_mut() = vec![Block::Paragraph(paragraph.clone())];
+        *document.blocks.editable_nodes_mut() = vec![Block::Paragraph(paragraph.clone())];
         let value = export((&document).into())?;
         assert_eq!(value.pointer("/blocks/0/title"), Some(&json!([])));
         assert_eq!(value.pointer("/blocks/0/attribution"), Some(&json!([])));

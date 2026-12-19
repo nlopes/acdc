@@ -1,6 +1,6 @@
 use crate::{
     Block, CompatibilityMode, Location, Options, Section, SectionKind, TitleSlot, ast::SectionRef,
-    editable::parse,
+    editable::parse, extensions::Registry,
 };
 
 type Error = Box<dyn std::error::Error>;
@@ -13,7 +13,9 @@ fn typed_section_numbers_read_stored_values_without_renumbering(
     let number = {
         let source = String::from("= Manual\n:sectnums:\n\n== First\n");
         let parsed = parse(&source, &options)?;
-        let Some(Block::Section(section)) = parsed.document_storage().blocks.nodes().first() else {
+        let Some(Block::Section(section)) =
+            parsed.document_storage().blocks.editable_nodes().first()
+        else {
             return Err("expected section".into());
         };
         let mut section = section.as_ref().clone();
@@ -43,7 +45,7 @@ fn typed_heading_ids_preserve_assigned_collisions_and_owner_edits(
     let parsed = parse("= Manual\n\n== Same\n\n== Same\n", &options)?;
     let before = serde_json::to_value(parsed.document_storage())?;
     let mut ids = Vec::new();
-    for block in parsed.document_storage().blocks.nodes() {
+    for block in parsed.document_storage().blocks.editable_nodes() {
         let Block::Section(section) = block else {
             return Err("expected section".into());
         };
@@ -77,7 +79,8 @@ fn typed_heading_ids_keep_constructed_fallbacks_and_heading_precedence(
 ) -> Result<(), Error> {
     let options = Options::builder().with_compatibility_mode(mode).build()?;
     let parsed = parse("[discrete]\n== Heading\n", &options)?;
-    let Some(Block::DiscreteHeading(original)) = parsed.document_storage().blocks.nodes().first()
+    let Some(Block::DiscreteHeading(original)) =
+        parsed.document_storage().blocks.editable_nodes().first()
     else {
         return Err("expected discrete heading".into());
     };
@@ -338,7 +341,7 @@ fn direct_inlines_match_the_full_grammar(
     let native = builder().build()?;
     // Even an empty extension registry selects the extensible grammar.
     let grammar = builder()
-        .with_extension_registry(crate::extensions::Registry::builder().build())
+        .with_extension_registry(Registry::builder().build())
         .build()?;
     for text in [
         "Normal *strong* text _and_ #marked# text. `Code`!",
@@ -456,7 +459,7 @@ fn short_documents_use_rows_with_or_without_extensions() -> Result<(), Error> {
     for source in ["short", "----\ncode\n----\n"] {
         let options = Options::default();
         let direct = crate::parse(source, &options)?;
-        let session = crate::extensions::Registry::default().start_session(source, &options)?;
+        let session = Registry::default().start_session(source, &options)?;
         let finished = session.finish()?;
         for parsed in [&direct, &finished] {
             let doc = parsed.document();
@@ -569,7 +572,7 @@ fn document_body_preserves_the_public_walk_through_finalization(
         "* item\n+\n----\ncode\n----\n\n|===\n|A |B\n|===\n",
     ] {
         let direct = crate::parse(source, &options)?;
-        let mut edited = parse(source, &options)?;
+        let session = Registry::default().start_session(source, &options)?;
         let check = |doc: DocumentRef<'_>| -> Result<(), Error> {
             let expected = direct.document();
             let walk = |doc: DocumentRef<'_>| {
@@ -604,8 +607,8 @@ fn document_body_preserves_the_public_walk_through_finalization(
             }
             Ok(())
         };
-        check(edited.document())?;
-        edited.finish_edits();
+        check(session.unfinished_document())?;
+        let edited = session.finish()?;
         check(edited.document())?;
         assert_eq!(direct.warnings(), edited.warnings());
         if source == "<<<\n" {

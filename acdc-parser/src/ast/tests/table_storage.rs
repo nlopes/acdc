@@ -21,7 +21,7 @@ fn tables_store_source_defaults_and_new_tables_use_builtins(
     let tables = parsed
         .document_storage()
         .blocks
-        .nodes()
+        .editable_nodes()
         .iter()
         .filter_map(|block| {
             if let crate::Block::DelimitedTable(block) = block {

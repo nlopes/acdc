@@ -362,7 +362,8 @@ fn extensions_reference_repair_failure_restores_each_splice() -> TestResult {
         .clone();
     // Simulate a prepared section whose reference membership cannot be rebuilt.
     result.parsed.with_document_mut(|_, document| {
-        if let Some(acdc_parser::Block::Section(section)) = document.blocks.nodes_mut().first_mut()
+        if let Some(acdc_parser::Block::Section(section)) =
+            document.blocks.editable_nodes_mut().first_mut()
         {
             section.id = None;
         }

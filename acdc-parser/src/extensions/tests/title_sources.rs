@@ -207,7 +207,7 @@ fn extensions_setext_titles_retain_source_and_ordinary_parsing_stays_equivalent(
     assert!(
         native
             .blocks
-            .nodes()
+            .editable_nodes()
             .iter()
             .filter_map(crate::Block::title)
             .all(|title| title.source().is_none())

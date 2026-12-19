@@ -39,17 +39,17 @@ impl<'a> Body<'a> {
     /// Only the grammar and unfinished extension sessions work on model nodes.
     /// Readers of a finished document go through `DocumentRef::blocks`.
     #[expect(clippy::unreachable, reason = "only the editable model exposes nodes")]
-    pub(crate) fn nodes(&self) -> &Vec<Block<'a>> {
+    pub(crate) fn editable_nodes(&self) -> &[Block<'a>] {
         let Self::Nodes(nodes) = self else {
-            unreachable!("cannot edit indexed blocks")
+            unreachable!("indexed blocks must be read through DocumentRef::blocks")
         };
         nodes
     }
 
     #[expect(clippy::unreachable, reason = "only the editable model exposes nodes")]
-    pub(crate) fn nodes_mut(&mut self) -> &mut Vec<Block<'a>> {
+    pub(crate) fn editable_nodes_mut(&mut self) -> &mut Vec<Block<'a>> {
         let Self::Nodes(nodes) = self else {
-            unreachable!("cannot edit indexed blocks")
+            unreachable!("indexed blocks must be read through DocumentRef::blocks")
         };
         nodes
     }
@@ -59,7 +59,7 @@ impl<'a> Document<'a> {
     // An extension can replace any block until its last processor finishes.
     // Once edits settle, use the same row writer as nested block bodies.
     pub(crate) fn finish_edits(&mut self, source: &'a str) {
-        if self.blocks.nodes().is_empty() || u32::try_from(source.len()).is_err() {
+        if self.blocks.editable_nodes().is_empty() || u32::try_from(source.len()).is_err() {
             return;
         }
         let mut packed = RowStore {
@@ -68,7 +68,10 @@ impl<'a> Document<'a> {
             ..RowStore::default()
         };
         let mut counts = Counts::default();
-        if counts.blocks(self.blocks.nodes(), &packed).is_none() {
+        if counts
+            .blocks(self.blocks.editable_nodes(), &packed)
+            .is_none()
+        {
             return;
         }
         packed.blocks.reserve_exact(counts.blocks as usize);
@@ -78,7 +81,7 @@ impl<'a> Document<'a> {
         packed.rich_inlines.reserve_exact(counts.rich_inlines);
         packed.other_inlines.reserve_exact(counts.other_inlines);
         packed.nested.reserve_exact(counts.nested);
-        packed.root = packed.push_blocks(mem::take(self.blocks.nodes_mut()));
+        packed.root = packed.push_blocks(mem::take(self.blocks.editable_nodes_mut()));
         self.install(packed);
     }
 

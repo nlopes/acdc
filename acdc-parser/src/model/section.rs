@@ -1245,7 +1245,7 @@ mod tests {
         let ids: Vec<_> = parsed
             .document_storage()
             .blocks
-            .nodes()
+            .editable_nodes()
             .iter()
             .filter_map(|block| {
                 if let Block::Section(section) = block {

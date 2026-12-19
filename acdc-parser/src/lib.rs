@@ -863,7 +863,7 @@ mod tests {
         assert!(!doc.attributes.contains_key("source-highlighter"));
         let event = doc
             .blocks
-            .nodes()
+            .editable_nodes()
             .iter()
             .find_map(|block| {
                 if let Block::DocumentAttribute(attribute) = block {
@@ -933,7 +933,7 @@ mod tests {
                 "{input}: {:?}",
                 parsed.warnings()
             );
-            assert!(parsed.document_storage().blocks.nodes().iter().any(|block| matches!(
+            assert!(parsed.document_storage().blocks.editable_nodes().iter().any(|block| matches!(
                 block, Block::Paragraph(paragraph) if paragraph.content.inlines().iter().any(|inline| matches!(inline,
                     InlineNode::Plain(text) if text.content == "Body."))
             )));
@@ -953,7 +953,7 @@ mod tests {
             let attribute = parsed
                 .document_storage()
                 .blocks
-                .nodes()
+                .editable_nodes()
                 .iter()
                 .find_map(|block| {
                     if let Block::DocumentAttribute(attribute) = block {
@@ -985,7 +985,7 @@ mod tests {
             let paragraph = parsed
                 .document_storage()
                 .blocks
-                .nodes()
+                .editable_nodes()
                 .first()
                 .and_then(|block| {
                     if let Block::Paragraph(paragraph) = block {
@@ -1054,7 +1054,7 @@ mod tests {
         let doc = result.document_storage();
         let inlines = doc
             .blocks
-            .nodes()
+            .editable_nodes()
             .iter()
             .find_map(|b| {
                 if let Block::DelimitedListing(model::Listing(d)) = b {
@@ -1114,7 +1114,7 @@ mod tests {
         let doc = result.document_storage();
         let metadata = doc
             .blocks
-            .nodes()
+            .editable_nodes()
             .iter()
             .find_map(|b| {
                 if let Block::DelimitedQuote(model::Quote(d)) = b
@@ -1381,7 +1381,7 @@ mod tests {
         let metadata: Vec<_> = parsed
             .document_storage()
             .blocks
-            .nodes()
+            .editable_nodes()
             .iter()
             .filter_map(Block::metadata)
             .collect();
@@ -1453,7 +1453,7 @@ mod tests {
         ] {
             let parsed = parse(source, &Options::default())?;
             let Some(Block::Paragraph(paragraph)) =
-                parsed.document_storage().blocks.nodes().first()
+                parsed.document_storage().blocks.editable_nodes().first()
             else {
                 panic!("expected a paragraph");
             };
@@ -1486,7 +1486,7 @@ mod tests {
         let section = result
             .document_storage()
             .blocks
-            .nodes()
+            .editable_nodes()
             .iter()
             .find_map(|b| {
                 if let Block::Section(s) = b {
@@ -1530,7 +1530,7 @@ mod tests {
         let section = result
             .document_storage()
             .blocks
-            .nodes()
+            .editable_nodes()
             .iter()
             .find_map(|b| {
                 if let Block::Section(s) = b {
@@ -1568,7 +1568,7 @@ mod tests {
         let paragraphs = result
             .document_storage()
             .blocks
-            .nodes()
+            .editable_nodes()
             .iter()
             .filter_map(|block| {
                 if let Block::Paragraph(para) = block {

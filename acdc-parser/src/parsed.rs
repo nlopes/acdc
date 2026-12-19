@@ -14,6 +14,8 @@ use std::{
     borrow::Cow,
     cell::RefCell,
     collections::HashMap,
+    mem,
+    ops::Deref,
     path::{Path, PathBuf},
     rc::Rc,
     sync::{Arc, OnceLock},
@@ -24,8 +26,8 @@ use self_cell::MutBorrow;
 use thread_local::ThreadLocal;
 
 use crate::{
-    Document, InlineNode, Location, SourceLocation, Warning, WarningKind, model::SourceRange,
-    warning::WarningCollection,
+    Block, Document, InlineNode, Location, ParseTimings, SourceLocation, Warning, WarningKind,
+    model::SourceRange, storage::Body, warning::WarningCollection,
 };
 
 #[derive(Debug, Default)]
@@ -233,7 +235,7 @@ impl ConditionalEvaluation {
 #[derive(Debug)]
 #[must_use = "ignoring a ParseResult drops any warnings the parser produced"]
 pub struct ParseResult {
-    pub(crate) timings: Option<Box<crate::ParseTimings>>,
+    pub(crate) timings: Option<Box<ParseTimings>>,
     cell: ParsedDocumentCell,
     warnings: Vec<Warning>,
     source_recovery: Option<Box<Warning>>,
@@ -241,11 +243,108 @@ pub struct ParseResult {
     conditionals: Vec<ConditionalEvaluation>,
 }
 
+/// The document owned by an unfinished extension session. Shared reads can
+/// borrow the result, but only the session can edit it. Finishing consumes
+/// the wrapper even when the final body stays in node form.
+#[derive(Debug)]
+pub(crate) struct EditableDocument {
+    result: ParseResult,
+}
+
+impl Deref for EditableDocument {
+    type Target = ParseResult;
+
+    fn deref(&self) -> &ParseResult {
+        &self.result
+    }
+}
+
+impl EditableDocument {
+    pub(crate) fn new(parsed: ParseResult) -> Self {
+        assert!(
+            matches!(parsed.document_storage().blocks, Body::Nodes(_)),
+            "extension sessions must start with editable blocks"
+        );
+        Self { result: parsed }
+    }
+
+    pub(crate) fn blocks(&self) -> &[Block<'_>] {
+        self.document_storage().blocks.editable_nodes()
+    }
+
+    pub(crate) fn with_document_mut<R>(
+        &mut self,
+        edit: impl for<'a> FnOnce(&'a OwnedInput, &mut Document<'a>) -> R,
+    ) -> R {
+        self.result.cell.with_dependent_mut(edit)
+    }
+
+    pub(crate) fn finish(mut self) -> ParseResult {
+        self.with_document_mut(|owner, document| {
+            document.finish_edits(owner.preprocessed_source());
+        });
+        self.result
+    }
+
+    #[cfg(test)]
+    pub(crate) fn into_unfinished(self) -> ParseResult {
+        self.result
+    }
+
+    pub(crate) fn into_timings(self) -> Option<Box<ParseTimings>> {
+        self.result.timings
+    }
+
+    pub(crate) fn set_timings(&mut self, timings: Box<ParseTimings>) {
+        self.result.timings = Some(timings);
+    }
+
+    pub(crate) fn replace_reference_warnings(&mut self, warnings: Vec<Warning>) {
+        self.result.warnings.retain(|warning| {
+            !matches!(
+                warning.kind,
+                WarningKind::UnresolvedReference { .. } | WarningKind::DuplicateId { .. }
+            )
+        });
+        let mut combined = WarningCollection::default();
+        for warning in mem::take(&mut self.result.warnings) {
+            combined.push(warning);
+        }
+        for mut warning in warnings {
+            if let WarningKind::DuplicateId { first, .. } = &mut warning.kind {
+                **first = self.source_files.duplicate_id_location(&first.location);
+                if let Some(source) = &mut warning.location {
+                    *source = self.source_files.duplicate_id_location(&source.location);
+                }
+            } else if let Some(source) = &mut warning.location {
+                *source = self.source_location(&source.location);
+            }
+            combined.push_unique_from(warning, 0);
+        }
+        self.result.warnings = combined.into_vec();
+    }
+
+    pub(crate) fn extension_warnings_mut(&mut self) -> &mut [Warning] {
+        &mut self.result.warnings
+    }
+
+    pub(crate) fn append_extension_warnings(&mut self, warnings: Vec<Warning>) {
+        let mut combined = WarningCollection::default();
+        for warning in mem::take(&mut self.result.warnings)
+            .into_iter()
+            .chain(warnings)
+        {
+            combined.push_unique_from(warning, 0);
+        }
+        self.result.warnings = combined.into_vec();
+    }
+}
+
 impl ParseResult {
     /// Elapsed times when enabled with [`crate::OptionsBuilder::with_timings`]
     /// and supported by the host.
     #[must_use]
-    pub fn timings(&self) -> Option<&crate::ParseTimings> {
+    pub fn timings(&self) -> Option<&ParseTimings> {
         self.timings.as_deref()
     }
 
@@ -329,12 +428,6 @@ impl ParseResult {
         }
     }
 
-    pub(crate) fn finish_edits(&mut self) {
-        self.cell.with_dependent_mut(|owner, document| {
-            document.finish_edits(owner.preprocessed_source());
-        });
-    }
-
     /// Read the document through typed handles and iterators.
     ///
     /// The document cannot outlive this parse result:
@@ -355,59 +448,6 @@ impl ParseResult {
 
     pub(crate) fn document_storage(&self) -> &Document<'_> {
         self.cell.borrow_dependent()
-    }
-
-    pub(crate) fn with_document_mut<R>(
-        &mut self,
-        edit: impl for<'a> FnOnce(&'a OwnedInput, &mut Document<'a>) -> R,
-    ) -> R {
-        self.cell.with_dependent_mut(|owner, document| {
-            debug_assert!(
-                matches!(document.blocks, crate::storage::Body::Nodes(_)),
-                "only unfinished extension sessions may edit"
-            );
-            edit(owner, document)
-        })
-    }
-
-    pub(crate) fn replace_reference_warnings(&mut self, warnings: Vec<Warning>) {
-        self.warnings.retain(|warning| {
-            !matches!(
-                warning.kind,
-                WarningKind::UnresolvedReference { .. } | WarningKind::DuplicateId { .. }
-            )
-        });
-        let mut combined = WarningCollection::default();
-        for warning in std::mem::take(&mut self.warnings) {
-            combined.push(warning);
-        }
-        for mut warning in warnings {
-            if let WarningKind::DuplicateId { first, .. } = &mut warning.kind {
-                **first = self.source_files.duplicate_id_location(&first.location);
-                if let Some(source) = &mut warning.location {
-                    *source = self.source_files.duplicate_id_location(&source.location);
-                }
-            } else if let Some(source) = &mut warning.location {
-                *source = self.source_location(&source.location);
-            }
-            combined.push_unique_from(warning, 0);
-        }
-        self.warnings = combined.into_vec();
-    }
-
-    pub(crate) fn extension_warnings_mut(&mut self) -> &mut [Warning] {
-        &mut self.warnings
-    }
-
-    pub(crate) fn append_extension_warnings(&mut self, warnings: Vec<Warning>) {
-        let mut combined = WarningCollection::default();
-        for warning in std::mem::take(&mut self.warnings)
-            .into_iter()
-            .chain(warnings)
-        {
-            combined.push_unique_from(warning, 0);
-        }
-        self.warnings = combined.into_vec();
     }
 
     /// Borrow the preprocessed source the AST was parsed from.
@@ -468,7 +508,7 @@ impl ParseResult {
     ///
     /// The document and [`Self::source_recovery`] remain available.
     pub fn take_warnings(&mut self) -> Vec<Warning> {
-        std::mem::take(&mut self.warnings)
+        mem::take(&mut self.warnings)
     }
 }
 
@@ -485,7 +525,7 @@ impl ParseResult {
 #[derive(Debug)]
 #[must_use = "ignoring a ParseInlineResult drops any warnings the parser produced"]
 pub struct ParseInlineResult {
-    pub(crate) timings: Option<Box<crate::ParseTimings>>,
+    pub(crate) timings: Option<Box<ParseTimings>>,
     cell: ParsedInlineCell,
     warnings: Vec<Warning>,
 }
@@ -494,7 +534,7 @@ impl ParseInlineResult {
     /// Elapsed times when enabled with [`crate::OptionsBuilder::with_timings`]
     /// and supported by the host.
     #[must_use]
-    pub fn timings(&self) -> Option<&crate::ParseTimings> {
+    pub fn timings(&self) -> Option<&ParseTimings> {
         self.timings.as_deref()
     }
 
@@ -553,7 +593,7 @@ impl ParseInlineResult {
     /// Take the warnings out of this result, leaving an empty slice
     /// behind. See [`ParseResult::take_warnings`].
     pub fn take_warnings(&mut self) -> Vec<Warning> {
-        std::mem::take(&mut self.warnings)
+        mem::take(&mut self.warnings)
     }
 }
 
@@ -565,7 +605,7 @@ impl ParseInlineResult {
 fn recover_warnings(handle: Rc<RefCell<WarningCollection>>) -> Vec<Warning> {
     Rc::try_unwrap(handle)
         .map_or_else(
-            |shared| std::mem::take(&mut *shared.borrow_mut()),
+            |shared| mem::take(&mut *shared.borrow_mut()),
             RefCell::into_inner,
         )
         .into_vec()

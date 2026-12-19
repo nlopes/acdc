@@ -47,11 +47,7 @@ impl DocumentEditor<'_> {
         self.result.session.deferred.retain(|request| {
             index
                 .entry(request.target())
-                .and_then(|entry| {
-                    entry
-                        .path
-                        .get(self.result.parsed.document_storage().blocks.nodes())
-                })
+                .and_then(|entry| entry.path.get(self.result.parsed.blocks()))
                 .is_some_and(|block| matches!(block, Block::Extension(_)))
         });
         self.result
@@ -88,7 +84,7 @@ fn prepare<'a>(
         Edit::Remove => return Ok(None),
     };
     let original = path
-        .get(document.blocks.nodes())
+        .get(document.blocks.editable_nodes())
         .ok_or_else(|| failure(origin, "target is absent"))?;
     if original.metadata().is_none() {
         return Err(failure(origin, "target has no block construction context"));
@@ -256,7 +252,7 @@ fn transact<'a>(
         caption(&mut prepared.block, prepared.kind, index, origin)?;
     }
     let (blocks, position) = path
-        .container_mut(document.blocks.nodes_mut())
+        .container_mut(document.blocks.editable_nodes_mut())
         .ok_or_else(|| failure(origin, "target container is absent"))?;
     let warnings = prepared
         .as_mut()
@@ -299,7 +295,7 @@ fn transact<'a>(
         Err(error) => {
             // Repair is atomic and cannot move the parent container.
             let (blocks, position) = path
-                .container_mut(document.blocks.nodes_mut())
+                .container_mut(document.blocks.editable_nodes_mut())
                 .ok_or_else(|| failure(origin, "target container is absent"))?;
             let inserted = usize::from(!matches!(edit, Edit::Remove));
             blocks.splice(position..position + inserted, previous);

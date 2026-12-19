@@ -140,6 +140,11 @@ handles for checked edits. Reference and footnote repair reuse the shared prepar
 content services. Extension edits preserve surviving numbering. The host allocates
 generated text; builders do not reparse it or store backend markup.
 
+An extension session owns an internal `EditableDocument`.
+Calling `finish()` consumes it and returns a `ParseResult`.
+The session controls when edits are allowed. A finished page break can still use `Body::Nodes`,
+so always use `DocumentRef::blocks()` to read a finished document.
+
 The working session retains deferred requests and document-local processors.
 A tree processor registered with `Extension::deferred_processor` receives
 its macro's surviving requests in source order. Only that processor can resolve

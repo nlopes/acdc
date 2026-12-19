@@ -27,7 +27,7 @@ fn prepared_cells_reject_foreign_bindings_and_duplicate_global_numbers() -> Resu
     let mut document = Document::from(parsed.document());
     document
         .blocks
-        .nodes_mut()
+        .editable_nodes_mut()
         .push(Block::Paragraph(Paragraph::new(
             vec![InlineNode::Footnote(Box::new(
                 Footnote::reference(1, Location::default()).with_id("same"),
@@ -39,7 +39,7 @@ fn prepared_cells_reject_foreign_bindings_and_duplicate_global_numbers() -> Resu
     assert_eq!(serde_json::to_value(&document)?, before);
 
     let cell = cell.model();
-    *document.blocks.nodes_mut() = vec![Block::DelimitedTable(Table::new(
+    *document.blocks.editable_nodes_mut() = vec![Block::DelimitedTable(Table::new(
         vec![TableRow::new(vec![cell.clone(), cell])],
         Location::default(),
     ))];

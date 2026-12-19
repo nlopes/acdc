@@ -66,7 +66,7 @@ fn edited_tree_captions_drive_the_highest_numbers(
     ] {
         let image = document
             .blocks
-            .nodes_mut()
+            .editable_nodes_mut()
             .iter_mut()
             .find_map(|block| {
                 if let Block::Image(image) = block {
@@ -103,8 +103,9 @@ fn captioned_blocks_in_table_header_rows_are_read_back() -> Result<(), Error> {
         &Options::default(),
     )?;
     let mut document = Document::default();
-    *document.blocks.nodes_mut() = parsed.document().blocks().map(Block::from).collect();
-    let Some(Block::DelimitedTable(table)) = document.blocks.nodes_mut().first_mut() else {
+    *document.blocks.editable_nodes_mut() = parsed.document().blocks().map(Block::from).collect();
+    let Some(Block::DelimitedTable(table)) = document.blocks.editable_nodes_mut().first_mut()
+    else {
         return Err("expected a table".into());
     };
     let mut header = table.take_header().ok_or("expected header content")?;

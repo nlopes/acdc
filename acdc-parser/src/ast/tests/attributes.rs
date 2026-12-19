@@ -49,7 +49,8 @@ fn parser_tokens_and_identity_follow_existing_mode_semantics(
     let Some(BlockKind::Paragraph(paragraph)) = blocks.next().map(BlockRef::kind) else {
         return Err("missing paragraph".into());
     };
-    let Some(Block::Paragraph(owner)) = parsed.document_storage().blocks.nodes().first() else {
+    let Some(Block::Paragraph(owner)) = parsed.document_storage().blocks.editable_nodes().first()
+    else {
         return Err("missing paragraph owner".into());
     };
     assert_eq!(
@@ -72,7 +73,7 @@ fn parser_tokens_and_identity_follow_existing_mode_semantics(
     let Some(BlockKind::Image(image)) = blocks.next().map(BlockRef::kind) else {
         return Err("missing image".into());
     };
-    let Some(Block::Image(owner)) = parsed.document_storage().blocks.nodes().get(1) else {
+    let Some(Block::Image(owner)) = parsed.document_storage().blocks.editable_nodes().get(1) else {
         return Err("missing image owner".into());
     };
     assert_eq!(

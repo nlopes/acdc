@@ -99,7 +99,7 @@ pub(super) fn has_footnotes(document: &mut Document<'_>) -> bool {
     {
         return true;
     }
-    walker.blocks(document.blocks.nodes_mut()).is_err()
+    walker.blocks(document.blocks.editable_nodes_mut()).is_err()
 }
 
 /// Visit a single inline node's location and recurse into any inline children.
@@ -408,7 +408,7 @@ where
         if let Some(location) = &mut doc.untitled_header_location {
             (self.visit_location)(location)?;
         }
-        self.blocks(doc.blocks.nodes_mut())?;
+        self.blocks(doc.blocks.editable_nodes_mut())?;
 
         // `footnotes`, `toc_entries`, and `references` are independent owned copies (not
         // aliases of block-tree nodes), so each location is visited exactly once here. They
@@ -962,7 +962,8 @@ mod tests {
         #[case] source: &str,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let parsed = parse(source, &Options::default())?;
-        let Some(Block::Paragraph(paragraph)) = parsed.document_storage().blocks.nodes().first()
+        let Some(Block::Paragraph(paragraph)) =
+            parsed.document_storage().blocks.editable_nodes().first()
         else {
             return Err("expected a paragraph".into());
         };

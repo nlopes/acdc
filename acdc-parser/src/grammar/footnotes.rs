@@ -332,7 +332,7 @@ impl Document<'_> {
             return Ok(None);
         }
         let mut header = self.header.clone();
-        let mut blocks = self.blocks.nodes().clone();
+        let mut blocks = self.blocks.editable_nodes().to_vec();
         let mut footnotes = self.footnotes.clone();
         let last_number = Cell::new(0);
         let bindings = RefCell::new(Bindings::default());
@@ -407,7 +407,7 @@ mod tests {
                 Location::default(),
             )))
         });
-        *document.blocks.nodes_mut() = vec![Block::Paragraph(Paragraph::new(
+        *document.blocks.editable_nodes_mut() = vec![Block::Paragraph(Paragraph::new(
             notes
                 .into_iter()
                 .chain([InlineNode::IndexTerm(Box::new(outer))])

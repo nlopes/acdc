@@ -1902,7 +1902,7 @@ Body";
         let parsed = crate::editable::parse(input, &Options::default())?;
         assert!(parsed.document_storage().header.is_some());
         assert!(matches!(
-            parsed.document_storage().blocks.nodes().as_slice(),
+            parsed.document_storage().blocks.editable_nodes(),
             [crate::Block::Section(_)]
         ));
         Ok(())

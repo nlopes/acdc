@@ -112,7 +112,7 @@ pub(super) fn repair_document(
     if let Some(header) = &document.header {
         reference_walk::header(&mut uses, header).unwrap_or_else(|never| match never {});
     }
-    reference_walk::blocks(&mut uses, document.blocks.nodes_mut(), true)
+    reference_walk::blocks(&mut uses, document.blocks.editable_nodes_mut(), true)
         .unwrap_or_else(|never| match never {});
     let ids: std::collections::HashSet<_> = document.references.keys().cloned().collect();
     crate::grammar::walk_document_inline_nodes_mut(document, &mut |inline| {

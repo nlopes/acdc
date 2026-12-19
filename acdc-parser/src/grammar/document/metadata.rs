@@ -1399,7 +1399,7 @@ mod tests {
             let first = parsed
                 .document_storage()
                 .blocks
-                .nodes()
+                .editable_nodes()
                 .first()
                 .and_then(Block::metadata)
                 .ok_or("missing first metadata")?;
@@ -1431,7 +1431,7 @@ mod tests {
             let second = parsed
                 .document_storage()
                 .blocks
-                .nodes()
+                .editable_nodes()
                 .last()
                 .and_then(Block::metadata)
                 .ok_or("missing second metadata")?;

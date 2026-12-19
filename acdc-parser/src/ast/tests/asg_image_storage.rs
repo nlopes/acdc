@@ -17,7 +17,7 @@ fn image_support_composes_through_every_supported_content_owner() -> Result<(), 
     let Block::Paragraph(source) = parsed
         .document_storage()
         .blocks
-        .nodes()
+        .editable_nodes()
         .first()
         .ok_or("paragraph")?
     else {
@@ -43,7 +43,7 @@ fn image_support_composes_through_every_supported_content_owner() -> Result<(), 
     };
     document
         .blocks
-        .nodes_mut()
+        .editable_nodes_mut()
         .push(Block::Paragraph(paragraph));
     let value = export(&document)?;
     for path in [
@@ -80,7 +80,7 @@ fn unsupported_image_content_and_scalar_states_fail_by_property() -> Result<(), 
         let mut document = Document::default();
         document
             .blocks
-            .nodes_mut()
+            .editable_nodes_mut()
             .push(Block::Paragraph(Paragraph::new(
                 vec![InlineNode::Image(Box::new(image))],
                 Location::default(),
@@ -95,7 +95,7 @@ fn unsupported_image_content_and_scalar_states_fail_by_property() -> Result<(), 
         let mut document = Document::default();
         document
             .blocks
-            .nodes_mut()
+            .editable_nodes_mut()
             .push(Block::Paragraph(Paragraph::new(
                 vec![InlineNode::Image(Box::new(image))],
                 Location::default(),
@@ -118,7 +118,7 @@ fn block_image_metadata_cannot_shadow_promoted_content() {
         let mut document = Document::default();
         document
             .blocks
-            .nodes_mut()
+            .editable_nodes_mut()
             .push(Block::Image(Box::new(image)));
         for profile in [asg::Profile::Upstream, asg::Profile::Acdc] {
             assert!(

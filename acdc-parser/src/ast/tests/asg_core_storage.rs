@@ -23,8 +23,8 @@ fn owned_blocks(parsed: &crate::ParseResult) -> Document<'_> {
     };
     document
         .blocks
-        .nodes_mut()
-        .clone_from(parsed.document_storage().blocks.nodes());
+        .editable_nodes_mut()
+        .extend_from_slice(parsed.document_storage().blocks.editable_nodes());
     document
         .references
         .clone_from(&parsed.document_storage().references);
@@ -41,7 +41,7 @@ fn asg_reads_retained_positional_slots() -> Result<(), Error> {
         let mut document = owned_blocks(&parsed);
         let Block::Paragraph(paragraph) = document
             .blocks
-            .nodes_mut()
+            .editable_nodes_mut()
             .first_mut()
             .ok_or("missing paragraph")?
         else {

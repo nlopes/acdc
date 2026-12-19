@@ -73,7 +73,7 @@ pub(super) fn finish<'a>(
     }
     collect_references(
         state,
-        document.blocks.nodes_mut(),
+        document.blocks.editable_nodes_mut(),
         &mut references,
         &mut xrefs,
     );
@@ -84,7 +84,7 @@ pub(super) fn finish<'a>(
         ..
     } = references;
     section::number_parsed_sections(
-        document.blocks.nodes_mut(),
+        document.blocks.editable_nodes_mut(),
         &mut document.toc_entries,
         &mut entries,
         &mut headings,
@@ -113,7 +113,7 @@ pub(super) fn finish<'a>(
         direct.set_headings(headings);
     }
     if state.options.unknown_block_macro_warnings {
-        super::block_macros::warn_unknown_block_macros(state, document.blocks.nodes());
+        super::block_macros::warn_unknown_block_macros(state, document.blocks.editable_nodes());
     }
     Ok(document)
 }

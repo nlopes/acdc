@@ -11,7 +11,7 @@ fn document(anchor: Anchor<'static>) -> Document<'static> {
     let mut document = Document::default();
     document
         .blocks
-        .nodes_mut()
+        .editable_nodes_mut()
         .push(Block::Paragraph(Paragraph::new(
             vec![InlineNode::Anchor(Box::new(anchor))],
             Location::default(),

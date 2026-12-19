@@ -375,7 +375,7 @@ pub(super) fn document(value: &Document<'_>, profile: Profile) -> Result<Value, 
     }
     result.insert(
         "blocks".into(),
-        export.blocks(value.blocks.nodes(), "/blocks")?,
+        export.blocks(value.blocks.editable_nodes(), "/blocks")?,
     );
     if profile == Profile::Acdc {
         for field in crate::ast::DocumentRef::from(value).content_occurrences() {
@@ -415,7 +415,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
             && value.header.is_none()
             && value.references.contains_key("")
         {
-            let title = value.blocks.nodes().iter().find_map(|block| {
+            let title = value.blocks.editable_nodes().iter().find_map(|block| {
                 if let Block::Section(section) = block {
                     Some(&section.title)
                 } else {

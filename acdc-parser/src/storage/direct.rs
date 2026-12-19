@@ -260,7 +260,7 @@ impl<'a> Direct<'a> {
         packed.other_blocks.reserve_exact(others - text_blocks);
         packed.text_blocks.reserve_exact(text_blocks);
         packed.locations_remapped = true;
-        packed.resolve(packed.root, mem::take(document.blocks.nodes_mut()));
+        packed.resolve(packed.root, mem::take(document.blocks.editable_nodes_mut()));
         document.install(packed);
     }
 }
