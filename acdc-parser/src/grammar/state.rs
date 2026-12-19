@@ -1167,7 +1167,24 @@ impl<'a> ParserState<'a> {
     /// `include::`d content and after preprocessor edits in line with the resolved
     /// AST node locations and the PEG-error path.
     pub(super) fn add_inline_preprocessor_warning(&self, mut warning: Warning) {
-        if let Some(source_location) = warning.location.take() {
+        if let Some(mut source_location) = warning.location.take() {
+            if matches!(warning.kind, WarningKind::MissingAttribute { .. })
+                && let Some(range) = SourceRange::find_containing(
+                    &self.source_ranges,
+                    self.document_offset(source_location.location.absolute_start),
+                )
+            {
+                // Recovery text repeats a directive the preprocessor already diagnosed.
+                if range.include_fallback {
+                    return;
+                }
+                // A reference cannot span multiple include targets.
+                if !range.file_chain.is_empty() {
+                    let chain = Arc::new(range.file_chain.clone());
+                    source_location.location.start.file = Some(Arc::clone(&chain));
+                    source_location.location.end.file = Some(chain);
+                }
+            }
             warning.location = Some(self.create_error_source_location(source_location.location));
         }
         self.add_warning(warning);
@@ -1607,6 +1624,7 @@ mod tests {
         let mut state = ParserState::new_for_test(input);
         state.current_file = Some(PathBuf::from("main.adoc").into());
         state.source_ranges.push(SourceRange {
+            include_fallback: false,
             start_offset: 6, // "inc_line1\n..." starts at byte 6
             end_offset: 25,
             file: Some(PathBuf::from("/tmp/included.adoc")),
@@ -1649,6 +1667,7 @@ mod tests {
         ] {
             let mut state = ParserState::new_for_test(input);
             state.source_ranges.push(SourceRange {
+                include_fallback: false,
                 start_offset: 0,
                 end_offset: input.len(),
                 file: Some(PathBuf::from("inner.adoc")),
@@ -1678,6 +1697,7 @@ mod tests {
         let mut state = ParserState::new_for_test(input);
         state.source_ranges = vec![
             SourceRange {
+                include_fallback: false,
                 start_offset: 0,
                 end_offset: 4,
                 file: file.map(PathBuf::from),
@@ -1687,6 +1707,7 @@ mod tests {
                 column_shift: 0,
             },
             SourceRange {
+                include_fallback: false,
                 start_offset: 4,
                 end_offset: 8,
                 file: Some(PathBuf::from("b.adoc")),

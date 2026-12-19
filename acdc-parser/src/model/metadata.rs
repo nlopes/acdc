@@ -95,6 +95,9 @@ impl Serialize for BlockMetadata<'_> {
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename = "BlockMetadata")]
 pub(crate) struct BlockMetadataFields<'a> {
+    /// Discard this media block after retaining any preceding attribute entries.
+    #[serde(skip)]
+    pub(crate) drop_line: bool,
     #[serde(skip)]
     pub(crate) source_context: Option<std::sync::Arc<crate::extensions::SourceContext<'a>>>,
     #[serde(skip)]
@@ -189,6 +192,7 @@ impl DerefMut for BlockMetadataFields<'_> {
 impl PartialEq for BlockMetadata<'_> {
     fn eq(&self, other: &Self) -> bool {
         let BlockMetadataFields {
+            drop_line: _,
             source_context: _,
             attribute_positions: _,
             prefix_events,
@@ -463,6 +467,10 @@ impl<'a> BlockMetadata<'a> {
         if fields.retained_positional_attributes.is_none() {
             fields.retained_positional_attributes = Some(positional_attributes);
         }
+    }
+
+    pub(crate) fn needs_ordering(&self) -> bool {
+        self.drop_line || self.has_prefix_events()
     }
 
     pub(crate) fn has_prefix_events(&self) -> bool {

@@ -19,6 +19,25 @@ use crate::{
     DocumentAttributes, Error, OptionsError, SafeMode, SourceLocation, model::RawAttributes,
 };
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AttributeMissingPolicy {
+    Drop,
+    DropLine,
+    Skip,
+    Warn,
+}
+
+impl AttributeMissingPolicy {
+    pub(crate) fn from_attributes(attributes: &DocumentAttributes<'_>) -> Self {
+        match attributes.text("attribute-missing") {
+            Some("drop") => Self::Drop,
+            Some("drop-line") => Self::DropLine,
+            Some("warn") => Self::Warn,
+            Some(_) | None => Self::Skip,
+        }
+    }
+}
+
 pub(crate) fn parse_ruby_integer_magnitude(value: &str) -> usize {
     let value = value.trim_start_matches(|ch: char| ch.is_ascii_whitespace());
     let value = value

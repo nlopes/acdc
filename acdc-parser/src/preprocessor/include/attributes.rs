@@ -1,21 +1,4 @@
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum AttributeMissingPolicy {
-    Drop,
-    DropLine,
-    Skip,
-    Warn,
-}
-
-impl AttributeMissingPolicy {
-    pub(super) fn from_attributes(attributes: &crate::DocumentAttributes<'_>) -> Self {
-        match attributes.text("attribute-missing") {
-            Some("drop") => Self::Drop,
-            Some("drop-line") => Self::DropLine,
-            Some("warn") => Self::Warn,
-            Some(_) | None => Self::Skip,
-        }
-    }
-}
+use crate::document_attribute::AttributeMissingPolicy;
 
 pub(super) struct AttributeSubstitution {
     pub(super) value: String,

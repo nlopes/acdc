@@ -642,6 +642,35 @@ const SECTION_WARNING: &str = "section title out of sequence";
 
 #[cfg(feature = "html")]
 #[test]
+fn missing_body_attribute_can_fail_conversion() -> Result<(), Box<dyn Error>> {
+    let output = run_acdc(
+        &[
+            "convert",
+            "--stdin",
+            "--embedded",
+            "-o",
+            "-",
+            "--fail-on-warnings",
+            "-a",
+            "attribute-missing=warn",
+        ],
+        Some("A {typo} body reference.\n"),
+    )?;
+    let stderr = output_text(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    assert!(output_text(&output.stdout).contains("A {typo} body reference."));
+    assert_eq!(
+        stderr
+            .matches("skipping reference to missing attribute: typo")
+            .count(),
+        1,
+        "{stderr}"
+    );
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
 fn fail_on_warnings_handles_stdin_and_remains_independent_of_strict() -> Result<(), Box<dyn Error>>
 {
     for flags in [

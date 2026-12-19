@@ -397,3 +397,89 @@ fn missing_attributes_in_raw_attribute_list_follow_policy() -> TestResult {
     }
     Ok(())
 }
+
+#[test]
+fn missing_body_attribute_warning_tracks_the_included_file() -> TestResult {
+    let tree = IncludeTree::nested(
+        "= T\n:attribute-missing: warn\n\ninclude::chapters/outer.adoc[]\n",
+        "First.\n\nA {missing} ref.\n",
+    )?;
+    let parsed = parse_file(
+        &tree.main,
+        &Options::builder()
+            .with_safe_mode(acdc_parser::SafeMode::Safe)
+            .build()?,
+    )?;
+    assert_missing_warning(
+        &parsed,
+        "skipping reference to missing attribute: missing",
+        tree.nested.as_deref().ok_or("nested file")?,
+        3,
+    )?;
+    let warning = parsed.warnings().first().ok_or("missing warning")?;
+    let span = &warning
+        .source_location()
+        .ok_or("missing location")?
+        .location;
+    assert_eq!(
+        span.start.file.as_deref().ok_or("missing chain")?,
+        &["chapters/outer.adoc"]
+    );
+    assert_eq!(span.end.file, span.start.file);
+    Ok(())
+}
+
+#[test]
+fn missing_body_attributes_warn_only_when_substituted() -> TestResult {
+    let options = Options::builder()
+        .with_attribute("attribute-missing", "warn")
+        .build()?;
+    let parsed = acdc_parser::parse(
+        "A {bad} {bad} \\{escaped} pass:[{pass}] ++{literal}++.\n\n----\n{code}\n----\n\nimage::{static}/page.png[]\n\nSee image:{icon}/page.png[].\n",
+        &options,
+    )?;
+    let mut sites = Vec::new();
+    for warning in parsed.warnings() {
+        let acdc_parser::WarningKind::MissingAttribute { name } = &warning.kind else {
+            return Err(format!("unexpected warning {warning}").into());
+        };
+        let start = &warning
+            .source_location()
+            .ok_or("missing location")?
+            .location
+            .start;
+        sites.push((name.as_str(), start.line, start.column));
+    }
+    assert_eq!(
+        sites,
+        [
+            ("bad", 1, 3),
+            ("bad", 1, 9),
+            ("static", 7, 8),
+            ("icon", 9, 11)
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn missing_body_attributes_drop_media_blocks_but_keep_defined_empty_values() -> TestResult {
+    let options = Options::builder()
+        .with_attribute("attribute-missing", "drop-line")
+        .build()?;
+    let parsed = acdc_parser::parse(
+        "image::{static}/page.png[]\n\naudio::{static}/sound.mp3[]\n\nvideo::{static}/intro.mp4[]\n\nimage::{empty}[]\n\nAfter.\n",
+        &options,
+    )?;
+    let mut blocks = parsed.document().blocks();
+    assert!(matches!(
+        blocks.next().map(BlockRef::kind),
+        Some(BlockKind::Image(_))
+    ));
+    assert!(matches!(
+        blocks.next().map(BlockRef::kind),
+        Some(BlockKind::Paragraph(_))
+    ));
+    assert!(blocks.next().is_none());
+    Ok(())
+}

@@ -1617,6 +1617,7 @@ fn test_grammar_warning_resolves_source_range() {
     let mut state = ParserState::new_for_test(&input);
     state.current_file = Some(PathBuf::from("/docs/main.adoc").into());
     state.source_ranges = vec![SourceRange {
+        include_fallback: false,
         start_offset: 28, // byte 28 starts the included region
         end_offset: 60,
         file: Some(PathBuf::from("/docs/sponsor.adoc")),
@@ -1658,6 +1659,7 @@ fn test_grammar_warning_falls_back_to_entry_file() {
     let mut state = ParserState::new_for_test(input);
     state.current_file = Some(PathBuf::from("/docs/main.adoc").into());
     state.source_ranges = vec![SourceRange {
+        include_fallback: false,
         start_offset: 100, // well beyond input - shouldn't match
         end_offset: 200,
         file: Some(PathBuf::from("/docs/other.adoc")),

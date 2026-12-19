@@ -137,6 +137,7 @@ fn windows_preserve_included_diagnostic_ranges_and_final_separator_clipping() ->
     let last_start = index.append(last);
     let complete = format!("{first}{included}{last}");
     let range = SourceRange {
+        include_fallback: false,
         start_offset: included_start,
         end_offset: complete.len(),
         file: Some("/virtual/part.adoc".into()),

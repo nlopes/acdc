@@ -1377,6 +1377,7 @@ peg::parser! {
                 state.source_view(),
                 state.arena,
             );
+            inline_state.set_initial_position(start);
             let processed = inline_preprocessing::run(target, &state.document_attributes, &inline_state)
                 .map_err(|_| "could not preprocess link target")?;
             for warning in inline_state.drain_warnings() {
@@ -2485,13 +2486,14 @@ peg::parser! {
         ///
         /// ASCII input uses a conservative filename set. Non-ASCII Unicode characters
         /// are accepted unchanged, and `{`/`}` permit `AsciiDoc` attribute substitution.
-        rule path() -> Cow<'input, str> = path:$(path_char()+)
+        rule path() -> Cow<'input, str> = start:position!() path:$(path_char()+)
         {?
             let inline_state = InlinePreprocessorParserState::new_all_enabled(
                 path,
                 state.source_view(),
                 state.arena,
             );
+            inline_state.set_initial_position(start);
             let processed = inline_preprocessing::run(path, &state.document_attributes, &inline_state)
             .map_err(|_| {
                 tracing::error!("could not preprocess path");
@@ -2505,13 +2507,14 @@ peg::parser! {
 
         /// Filesystem path for an inline media target.
         /// Existing percent escapes and internal spaces are preserved.
-        rule media_path() -> Cow<'input, str> = path:$((['A'..='Z' | 'a'..='z'] ":" &['/' | '\\'])? media_path_char() (media_path_char() / internal_media_path_spaces())*)
+        rule media_path() -> Cow<'input, str> = start:position!() path:$((['A'..='Z' | 'a'..='z'] ":" &['/' | '\\'])? media_path_char() (media_path_char() / internal_media_path_spaces())*)
         {?
             let inline_state = InlinePreprocessorParserState::new_all_enabled(
                 path,
                 state.source_view(),
                 state.arena,
             );
+            inline_state.set_initial_position(start);
             let processed = inline_preprocessing::run(path, &state.document_attributes, &inline_state)
             .map_err(|_| {
                 tracing::error!("could not preprocess media path");

@@ -23,7 +23,7 @@ use std::{
 use crate::{
     DocumentAttributes, Error, InlinePassthrough, Location, PassthroughKind, Position,
     SourceLocation, Substitution, Warning, WarningKind,
-    document_attribute::reference_name_len,
+    document_attribute::{AttributeMissingPolicy, reference_name_len},
     grammar::{source::SourceView, utf8_utils::RoundDirection},
     model::substitution::parse_passthrough_substitutions,
     warning::WarningCollection,
@@ -177,7 +177,7 @@ impl<'a> InlinePreprocessorParserState<'a> {
     }
 
     /// Set the initial position for parsing a substring within the document.
-    pub(super) fn set_initial_position(&mut self, _location: &Location, absolute_offset: usize) {
+    pub(super) fn set_initial_position(&self, absolute_offset: usize) {
         self.substring_start_offset.set(absolute_offset);
         self.current_offset.set(absolute_offset);
     }
@@ -444,6 +444,26 @@ impl<'a> InlinePreprocessorParserState<'a> {
         ) && !document_attributes.is_explicit(attribute_name);
 
         let Some(resolved) = document_attributes.get(attribute_name) else {
+            let policy = AttributeMissingPolicy::from_attributes(document_attributes);
+            match policy {
+                AttributeMissingPolicy::Skip => {}
+                AttributeMissingPolicy::Warn => self.add_warning(Warning::new(
+                    WarningKind::MissingAttribute {
+                        name: attribute_name.to_owned(),
+                    },
+                    Some(self.source_location_for(location.absolute_start, location.absolute_end)),
+                )),
+                AttributeMissingPolicy::Drop | AttributeMissingPolicy::DropLine => {
+                    let kind = ProcessedKind::Missing(policy);
+                    self.source_map.borrow_mut().add_replacement(
+                        location.absolute_start,
+                        location.absolute_end,
+                        0,
+                        kind,
+                    );
+                    return String::new();
+                }
+            }
             return format!("{{{attribute_name}}}");
         };
 
@@ -557,6 +577,9 @@ pub(super) enum ProcessedKind {
     Escape,
     /// Removed leading whitespace maps to the first retained byte.
     Indentation,
+    /// Temporary marker consumed when the inline pass finishes.
+    Missing(AttributeMissingPolicy),
+    DroppedLine,
     Passthrough,
 }
 
@@ -586,6 +609,70 @@ fn to_unsigned(value: i32, context: &str) -> Result<usize, Error> {
 }
 
 impl SourceMap {
+    pub(in crate::grammar) fn dropped_line(&self) -> bool {
+        self.replacements
+            .iter()
+            .any(|r| r.kind == ProcessedKind::DroppedLine)
+    }
+
+    /// Drop complete lines after passthrough recognition. Walk the sorted
+    /// replacements once so earlier expansions still map to their source.
+    fn drop_missing_lines(&mut self, input: &str, text: &mut Cow<'_, str>, base: usize) {
+        if !self
+            .replacements
+            .iter()
+            .any(|r| matches!(r.kind, ProcessedKind::Missing(_)))
+        {
+            return;
+        }
+
+        let mut output = String::new();
+        let mut replacements = take(&mut self.replacements).into_iter().peekable();
+        let mut original = base;
+        let mut processed = 0;
+        let mut lines = input.split_inclusive('\n');
+        while let Some(line) = lines.next() {
+            let mut end = original + line.len();
+            let mut len = line.len();
+            let first = self.replacements.len();
+            let mut missing = None;
+            while let Some(mut rep) = replacements.next_if(|r| r.absolute_start < end) {
+                // A multiline passthrough is a single token in the processed text.
+                while end < rep.absolute_end {
+                    let Some(next) = lines.next() else { break };
+                    end += next.len();
+                    len += next.len();
+                }
+                len = len + rep.byte_len - (rep.absolute_end - rep.absolute_start);
+                if let ProcessedKind::Missing(policy) = rep.kind {
+                    missing = Some(policy);
+                    rep.kind = ProcessedKind::Attribute;
+                }
+                self.replacements.push(rep);
+            }
+            let expanded = &text[processed..processed + len];
+            if missing == Some(AttributeMissingPolicy::DropLine)
+                || (missing.is_some() && matches!(expanded, "" | "\n"))
+            {
+                self.replacements.truncate(first);
+                let kind = if missing == Some(AttributeMissingPolicy::DropLine) {
+                    ProcessedKind::DroppedLine
+                } else {
+                    ProcessedKind::Indentation
+                };
+                self.add_replacement(original, end, 0, kind);
+            } else {
+                output.push_str(expanded);
+            }
+            processed += len;
+            original = end;
+        }
+        if !input.ends_with('\n') && output.ends_with('\n') {
+            output.pop();
+        }
+        *text = Cow::Owned(output);
+    }
+
     pub(super) fn append_origin(&mut self, map: Self) {
         if let Some(origin) = &mut self.origin {
             origin.map.append_origin(map);
@@ -775,7 +862,10 @@ impl SourceMap {
             if signed_pos < rep_processed_start
                 || (signed_pos == rep_processed_start
                     && !end_bias
-                    && rep.kind != ProcessedKind::Indentation)
+                    && !matches!(
+                        rep.kind,
+                        ProcessedKind::Indentation | ProcessedKind::DroppedLine
+                    ))
             {
                 break;
             }
@@ -792,7 +882,10 @@ impl SourceMap {
                         // All inserted characters map to the left-most original position
                         Ok(rep.absolute_start)
                     }
-                    ProcessedKind::Escape | ProcessedKind::Indentation => Ok(rep.absolute_start),
+                    ProcessedKind::Escape
+                    | ProcessedKind::Indentation
+                    | ProcessedKind::DroppedLine
+                    | ProcessedKind::Missing(_) => Ok(rep.absolute_start),
                     ProcessedKind::Passthrough => {
                         let mapped_pos = signed_pos - adjustment;
                         if mapped_pos >= rep_end {

@@ -27,6 +27,8 @@ peg::parser! {
                 source_map
                     .replacements
                     .sort_by_key(|replacement| replacement.absolute_start);
+                let mut content = content;
+                source_map.drop_missing_lines(&state.input.borrow(), &mut content, state.substring_start_offset.get());
                 ProcessedContent {
                     text: content,
                     passthroughs: take(&mut *state.passthroughs.borrow_mut()),
