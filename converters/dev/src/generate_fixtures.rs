@@ -7,12 +7,18 @@
 //!
 //! ```ignore
 //! use acdc_converters_dev::generate_fixtures::FixtureGenerator;
+//! use acdc_parser::CompatibilityMode;
 //!
 //! // Simple: process top-level files and auto-discover subdirectories
 //! FixtureGenerator::new("manpage", "man")
 //!     .generate(|subdir, source, output| {
 //!         // Use the same backend adapter as the fixture tests.
-//!         output.extend(fixture_support::render(source, subdir == Some("embedded"))?.output);
+//!         let mode = if subdir == Some("draft") {
+//!             CompatibilityMode::Draft
+//!         } else {
+//!             CompatibilityMode::Asciidoctor
+//!         };
+//!         output.extend(fixture_support::render(source, subdir == Some("embedded"), mode)?.output);
 //!         Ok(())
 //!     })?;
 //!

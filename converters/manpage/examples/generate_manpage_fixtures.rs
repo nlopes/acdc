@@ -2,6 +2,7 @@
 //! Optional arguments select fixture stems; omit them to generate all fixtures.
 
 use acdc_converters_dev::generate_fixtures::FixtureGenerator;
+use acdc_parser::CompatibilityMode;
 
 #[path = "../tests/support/mod.rs"]
 mod fixture_support;
@@ -16,7 +17,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         generator.with_fixtures(&names)
     };
     generator.generate(|subdir, path, output| {
-        output.extend(fixture_support::render(path, subdir == Some("embedded"))?.output);
+        let mode = if subdir == Some("draft") {
+            CompatibilityMode::Draft
+        } else {
+            CompatibilityMode::Asciidoctor
+        };
+        output.extend(fixture_support::render(path, subdir == Some("embedded"), mode)?.output);
         Ok(())
     })
 }

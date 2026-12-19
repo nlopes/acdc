@@ -1,3 +1,4 @@
+mod asciidoctor;
 mod peg;
 
 use peg::conditional_parser;
@@ -20,6 +21,7 @@ pub(super) struct Conditional<'input> {
 enum Condition<'input> {
     Ifdef(AttributeCondition<'input>),
     Ifndef(AttributeCondition<'input>),
+    AsciidoctorEval(asciidoctor::Expression<'input>),
     Ifeval(EvalCondition),
     Unevaluable(Option<AttributeCondition<'input>>),
 }
@@ -66,6 +68,29 @@ enum Operator {
     GreaterThan,
     LessThanOrEqual,
     GreaterThanOrEqual,
+}
+
+impl Operator {
+    fn equality(&self, equal: bool) -> bool {
+        match self {
+            Self::Equal => equal,
+            Self::NotEqual => !equal,
+            Self::LessThan
+            | Self::GreaterThan
+            | Self::LessThanOrEqual
+            | Self::GreaterThanOrEqual => false,
+        }
+    }
+
+    fn compare(&self, order: Option<Ordering>) -> bool {
+        match self {
+            Self::Equal | Self::NotEqual => self.equality(order == Some(Ordering::Equal)),
+            Self::LessThan => order.is_some_and(Ordering::is_lt),
+            Self::GreaterThan => order.is_some_and(Ordering::is_gt),
+            Self::LessThanOrEqual => order.is_some_and(Ordering::is_le),
+            Self::GreaterThanOrEqual => order.is_some_and(Ordering::is_ge),
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -148,6 +173,7 @@ impl<'input> Conditional<'input> {
                 attributes,
                 true,
             ),
+            Condition::AsciidoctorEval(expression) => expression.evaluate(attributes),
             Condition::Ifeval(ifeval) => {
                 ifeval.evaluate(attributes, line_number, current_offset, file_parent)?
             }
@@ -174,7 +200,7 @@ impl<'input> Conditional<'input> {
     fn attribute_condition(&self) -> Option<&AttributeCondition<'_>> {
         match &self.condition {
             Condition::Ifdef(condition) | Condition::Ifndef(condition) => Some(condition),
-            Condition::Ifeval(_) => None,
+            Condition::Ifeval(_) | Condition::AsciidoctorEval(_) => None,
             Condition::Unevaluable(condition) => condition.as_ref(),
         }
     }
@@ -327,14 +353,13 @@ pub(super) fn parse_line<'input>(
 ) -> Result<Conditional<'input>, Error> {
     let result = if line.starts_with("ifeval::") {
         match mode {
-            CompatibilityMode::Asciidoctor | CompatibilityMode::Draft => {
-                conditional_parser::ifeval(line)
-            }
+            CompatibilityMode::Asciidoctor => asciidoctor::parse(line),
+            CompatibilityMode::Draft => conditional_parser::ifeval(line).ok(),
         }
     } else {
-        conditional_parser::conditional(line)
+        conditional_parser::conditional(line).ok()
     };
-    result.map_err(|_| {
+    result.ok_or_else(|| {
         Error(Detail::InvalidConditionalDirective(Box::new(
             SourceLocation {
                 file: file_parent.map(Path::to_path_buf),

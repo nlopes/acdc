@@ -279,7 +279,12 @@ fn temp_output_path(name: &str, extension: &str) -> PathBuf {
     std::env::temp_dir().join(format!("acdc-{name}-{}.{extension}", std::process::id()))
 }
 
-fn run_manpage_fixture(path: &Path, expected_dir: &Path, embedded: bool) -> Result<(), Error> {
+fn run_manpage_fixture(
+    path: &Path,
+    expected_dir: &Path,
+    embedded: bool,
+    mode: CompatibilityMode,
+) -> Result<(), Error> {
     let file_name = path
         .file_stem()
         .and_then(|s| s.to_str())
@@ -287,7 +292,7 @@ fn run_manpage_fixture(path: &Path, expected_dir: &Path, embedded: bool) -> Resu
 
     let expected_path = expected_dir.join(file_name).with_extension("man");
 
-    let rendered = support::render(path, embedded)?;
+    let rendered = support::render(path, embedded, mode)?;
 
     // Read expected output
     let expected = std::fs::read_to_string(&expected_path)?;
@@ -310,7 +315,25 @@ fn run_manpage_fixture(path: &Path, expected_dir: &Path, embedded: bool) -> Resu
 #[rstest::rstest]
 #[tracing_test::traced_test]
 fn test_with_fixtures(#[files("tests/fixtures/source/*.adoc")] path: PathBuf) -> Result<(), Error> {
-    run_manpage_fixture(&path, Path::new("tests/fixtures/expected"), false)
+    run_manpage_fixture(
+        &path,
+        Path::new("tests/fixtures/expected"),
+        false,
+        CompatibilityMode::Asciidoctor,
+    )
+}
+
+#[rstest::rstest]
+#[tracing_test::traced_test]
+fn draft_manpage_fixtures(
+    #[files("tests/fixtures/source/draft/*.adoc")] path: PathBuf,
+) -> Result<(), Error> {
+    run_manpage_fixture(
+        &path,
+        Path::new("tests/fixtures/expected/draft"),
+        false,
+        CompatibilityMode::Draft,
+    )
 }
 
 /// Parses the input `.adoc` file, converts to embedded manpage output, and compares with expected.
@@ -319,7 +342,12 @@ fn test_with_fixtures(#[files("tests/fixtures/source/*.adoc")] path: PathBuf) ->
 fn test_embedded_with_fixtures(
     #[files("tests/fixtures/source/embedded/*.adoc")] path: PathBuf,
 ) -> Result<(), Error> {
-    run_manpage_fixture(&path, Path::new("tests/fixtures/expected/embedded"), true)
+    run_manpage_fixture(
+        &path,
+        Path::new("tests/fixtures/expected/embedded"),
+        true,
+        CompatibilityMode::Asciidoctor,
+    )
 }
 
 #[test]
