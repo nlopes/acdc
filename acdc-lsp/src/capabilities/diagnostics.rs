@@ -3,7 +3,7 @@
 use std::{collections::HashMap, hash::BuildHasher, path::Path};
 
 use acdc_parser::{
-    Error, ErrorKind, Location, SourceLocation, Warning,
+    DiagnosticSeverity as ParserSeverity, Error, ErrorKind, Location, SourceLocation, Warning,
     ast::{BlockKind, DocumentRef, SectionRef},
 };
 use tower_lsp_server::ls_types::{Diagnostic, DiagnosticSeverity, DiagnosticTag, Range};
@@ -51,7 +51,12 @@ pub(crate) fn error_message(error: &Error) -> DiagnosticMessage {
 }
 
 pub(crate) fn warning_message(warning: &Warning) -> DiagnosticMessage {
-    DiagnosticMessage::new(warning.kind.to_string(), DiagnosticSeverity::WARNING)
+    let severity = if warning.severity() == ParserSeverity::Error {
+        DiagnosticSeverity::ERROR
+    } else {
+        DiagnosticSeverity::WARNING
+    };
+    DiagnosticMessage::new(warning.kind.to_string(), severity)
 }
 
 /// Check local targets and use the resolver for cross-file references when available.

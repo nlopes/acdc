@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- In Asciidoctor mode, rejected `ifeval` and unmatched `endif` directives
+  now appear as errors.
+
 - PDF previews open faster after small edits and can use less memory
   when you replace words throughout a document or add and remove
   paragraphs in several places. The preview can also refresh faster

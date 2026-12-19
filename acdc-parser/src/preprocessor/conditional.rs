@@ -1,6 +1,7 @@
 mod asciidoctor;
 mod peg;
 
+pub(super) use asciidoctor::{directive_parts, rejection};
 use peg::conditional_parser;
 
 use std::{cmp::Ordering, path::Path};

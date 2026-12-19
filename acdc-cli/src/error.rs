@@ -20,10 +20,10 @@ use std::{
 use acdc_converters_core::Warning as ConverterWarning;
 #[cfg(feature = "lint")]
 use acdc_lint::{LintDiagnostic, LintLevel};
-use acdc_parser::{SourceLocation, Warning as ParserWarning};
-use miette::{Diagnostic, NamedSource, Report, SourceSpan};
-#[cfg(feature = "lint")]
-use miette::{LabeledSpan, Severity};
+use acdc_parser::{DiagnosticSeverity, SourceLocation, Warning as ParserWarning};
+use miette::{
+    Diagnostic, LabeledSpan, MietteDiagnostic, NamedSource, Report, Severity, SourceSpan,
+};
 
 mod source;
 use source::{IndexedSource, SourceIndex};
@@ -373,6 +373,19 @@ fn build_warning_report(
 
 impl WarningReport for ParserWarning {
     fn to_report(&self, context: &mut WarningReportContext<'_>) -> Report {
+        if self.severity() == DiagnosticSeverity::Error {
+            let level = Severity::Error;
+            let diagnostic = MietteDiagnostic::new(self.kind.to_string()).with_severity(level);
+            if let Some(loc) = self.source_location()
+                && let Some(path) = loc.file.as_deref().or(context.file)
+                && let Some(source) = context.sources.load(path)
+            {
+                let label = LabeledSpan::new_primary_with_span(None, source.span(loc));
+                return Report::new(diagnostic.with_label(label))
+                    .with_source_code(NamedSource::new(path.display().to_string(), source));
+            }
+            return Report::new(diagnostic);
+        }
         build_warning_report(
             self.kind.to_string(),
             self.advice().map(str::to_string),

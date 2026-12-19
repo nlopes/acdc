@@ -182,11 +182,8 @@ enum ConditionalLine<'input> {
 /// directive: if the fast path misses one the slow path would have rewritten, the
 /// directive is silently left as literal content.
 ///
-/// Including `endif::` costs a little performance. A stray `endif::` with no open
-/// conditional forces the slow path, which then keeps it as content, the same
-/// output the fast path would give. And every line in the fast-path scan pays one
-/// more prefix check. The fast path has to stop at `endif::` once a stray `endif`
-/// is dropped with an error, as asciidoctor does.
+/// In Asciidoctor mode an unmatched endif is consumed with an error, even
+/// when no opening directive triggered the slow path.
 const DIRECTIVE_PREFIXES: [&str; 5] = ["include::", "ifdef::", "ifndef::", "ifeval::", "endif::"];
 
 // The separator after :name: is required and is outside the value, so
@@ -809,6 +806,18 @@ impl Preprocessor {
         }
     }
 
+    fn conditional_error(&self, message: &'static str, ctx: &DirectiveContext<'_>) {
+        let diagnostic = Warning::new(
+            WarningKind::ConditionalError { message },
+            Some(Self::create_source_location(
+                ctx.source_line,
+                ctx.current_file(),
+            )),
+        );
+        diagnostic.emit_trace();
+        self.warnings.borrow_mut().push(diagnostic);
+    }
+
     fn recover_content_at(&self, message: impl Into<Cow<'static, str>>, location: SourceLocation) {
         let warning = Warning::new(
             WarningKind::ContentRecovery {
@@ -1279,6 +1288,7 @@ impl Preprocessor {
             || line.starts_with("ifndef::")
             || line.starts_with("ifeval::")
         {
+            let parent_active = stack.last().is_none_or(|frame| frame.active);
             let mut content = String::new();
             let conditional = match conditional::parse_line(
                 attributes.reference_mode(),
@@ -1288,6 +1298,19 @@ impl Preprocessor {
                 ctx.current_file(),
             ) {
                 Ok(conditional) => conditional,
+                Err(Error(Detail::InvalidConditionalDirective(_)))
+                    if attributes.reference_mode() == CompatibilityMode::Asciidoctor
+                        && line.starts_with("ifeval::") =>
+                {
+                    let Some(reason) = conditional::rejection(line) else {
+                        return Ok(ConditionalLine::NotConditional);
+                    };
+                    if parent_active {
+                        self.conditional_error(reason, ctx);
+                    }
+                    // Ruby consumes the invalid opener without pushing a frame.
+                    return Ok(ConditionalLine::Handled);
+                }
                 Err(Error(Detail::InvalidConditionalDirective(_))) => {
                     self.recover_content_at(
                         "invalid conditional directive; excluding unevaluable content",
@@ -1297,7 +1320,6 @@ impl Preprocessor {
                 }
                 Err(error) => return Err(error),
             };
-            let parent_active = stack.last().is_none_or(|frame| frame.active);
             let is_inline = conditional.has_inline_content();
             let active = parent_active
                 && match conditional.is_true(
@@ -1342,6 +1364,25 @@ impl Preprocessor {
             return Ok(ConditionalLine::Handled);
         }
 
+        self.process_endif(line, ctx, attributes.reference_mode(), stack, out)
+    }
+
+    fn process_endif<'input>(
+        &self,
+        line: &'input str,
+        ctx: &DirectiveContext<'_>,
+        mode: CompatibilityMode,
+        stack: &mut Vec<ConditionalFrame<'input>>,
+        out: &mut PreprocessorState<'_>,
+    ) -> Result<ConditionalLine<'input>, Error> {
+        if stack.is_empty()
+            && mode == CompatibilityMode::Asciidoctor
+            && line.starts_with("endif::")
+            && conditional::directive_parts(line).is_some()
+        {
+            self.conditional_error("unmatched preprocessor directive: endif", ctx);
+            return Ok(ConditionalLine::Handled);
+        }
         if line.starts_with("endif::")
             && let Some(frame) = stack.last()
         {

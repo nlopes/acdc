@@ -223,7 +223,7 @@ pub use source_provider::{
 };
 use timing::Timer;
 pub use timing::{ParseTimings, ProcessorTiming};
-pub use warning::{Warning, WarningKind};
+pub use warning::{DiagnosticSeverity, Warning, WarningKind};
 
 /// Parse `AsciiDoc` content from a reader.
 ///
