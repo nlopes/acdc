@@ -122,6 +122,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Use `OptionsBuilder::with_conceal_paths(true)` to hide host paths in
+  `user-home`, `docdir` and `docfile` without changing include resolution.
+  This option is specific to acdc.
+
 - Documents with many short paragraphs, formatting spans, non-ASCII text,
   list items or code listings can use less memory while you keep the result.
   Lists with long lines can also parse faster. The read API and converters

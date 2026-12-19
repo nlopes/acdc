@@ -965,7 +965,7 @@ fn initialize_safe_mode(attributes: &mut DocumentAttributes<'_>, safe_mode: Safe
 fn initialize_source_metadata(
     attributes: &mut DocumentAttributes<'_>,
     path: &Path,
-    safe_mode: SafeMode,
+    conceal_paths: bool,
 ) {
     let absolute = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
     let parent = absolute.parent().unwrap_or(Path::new(""));
@@ -973,12 +973,12 @@ fn initialize_source_metadata(
         .file_name()
         .and_then(|name| name.to_str())
         .unwrap_or("");
-    let docfile = if safe_mode >= SafeMode::Server {
+    let docfile = if conceal_paths {
         file_name.to_string()
     } else {
         absolute.to_string_lossy().into_owned()
     };
-    let docdir = if safe_mode >= SafeMode::Server {
+    let docdir = if conceal_paths {
         String::new()
     } else {
         parent.to_string_lossy().into_owned()
@@ -1036,8 +1036,12 @@ pub(crate) fn initialize_intrinsics(
     attributes: &mut DocumentAttributes<'_>,
     safe_mode: SafeMode,
     input_kind: InputKind<'_>,
+    conceal_paths: bool,
 ) {
     initialize_safe_mode(attributes, safe_mode);
+    if conceal_paths && safe_mode < SafeMode::Server && !attributes.is_explicit("user-home") {
+        attributes.set_intrinsic("user-home".into(), ".".into());
+    }
     initialize_filetype(attributes, input_kind);
 
     match input_kind {
@@ -1048,7 +1052,7 @@ pub(crate) fn initialize_intrinsics(
             }
         }
         InputKind::File(path) => {
-            initialize_source_metadata(attributes, path, safe_mode);
+            initialize_source_metadata(attributes, path, conceal_paths);
         }
     }
 }
