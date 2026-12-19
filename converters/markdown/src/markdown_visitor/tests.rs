@@ -3,9 +3,11 @@ use std::borrow::Cow;
 use acdc_converters_core::{
     Converter as _, Diagnostics, Options as ConverterOptions, TraversalContext, WarningSource,
 };
-use acdc_parser::{Options as ParserOptions, parse, parse_inline};
+use acdc_parser::{Options as ParserOptions, ast::BlockKind, parse, parse_inline};
 
-use super::{code_fence, escape_link_destination, single_plain_text};
+use super::{
+    code_fence, escape_link_destination, flatten_table_cell, plain_cell_text, single_plain_text,
+};
 use crate::{Converter, MarkdownVisitor};
 
 type Error = Box<dyn std::error::Error>;
@@ -114,4 +116,28 @@ fn link_destinations_preserve_utf8_and_existing_percent_escapes() {
         escape_link_destination("a b\t\\(x)<é>\u{7f}文"),
         r"a%20b%09%5C\(x\)%3Cé%3E%7F文"
     );
+}
+
+#[test]
+fn gfm_table_cells_keep_blank_lines_and_escape_only_unquoted_pipes() {
+    assert!(matches!(
+        flatten_table_cell("  plain \r\n"),
+        Cow::Borrowed("plain")
+    ));
+    assert_eq!(flatten_table_cell(" é | \r\n\r\n 文\n"), "é \\|<br><br>文");
+    assert_eq!(flatten_table_cell(r"a\|b\\|c\\\|d|"), r"a\|b\\\|c\\\|d\|");
+}
+
+#[test]
+fn only_single_line_plain_cells_skip_capture() -> Result<(), Error> {
+    let source = "[cols=\"3*\"]\n|===\n|café |*bold* |line one\nline two\n|===\n";
+    let parsed = parse(source, &ParserOptions::default())?;
+    let block = parsed.document().blocks().next().ok_or("missing table")?;
+    let BlockKind::DelimitedTable(table) = block.kind() else {
+        return Err("expected a table".into());
+    };
+    let row = table.rows().next().ok_or("missing body row")?;
+    let text: Vec<_> = row.cells().map(plain_cell_text).collect();
+    assert_eq!(text, [Some("café"), None, None]);
+    Ok(())
 }
