@@ -1,6 +1,9 @@
 use crate::{
     Block, CompatibilityMode, Document, Location, Options, Section, SectionKind, TitleSlot,
-    ast::SectionRef, editable::parse, extensions::Registry, parse as parse_direct, parse_inline,
+    ast::{ContentRef, SectionRef},
+    editable::parse,
+    extensions::Registry,
+    parse as parse_direct, parse_inline,
     storage::Body,
 };
 use rstest::rstest;
@@ -672,6 +675,52 @@ fn sparse_preparation_preserves_unedited_blocks_and_numbered_sections(
     Ok(())
 }
 
+fn check_inline_search(content: ContentRef<'_>) -> Result<(), Error> {
+    let len = content.inlines().len();
+    for stop in 0..=len {
+        let mut reference = content.inlines();
+        let mut nodes = content.inlines();
+        let mut visited = 0;
+        let found = nodes.find_map(|node| {
+            assert!(
+                reference
+                    .next()
+                    .is_some_and(|expected| node.same_value(expected))
+            );
+            visited += 1;
+            (visited > stop).then_some(visited)
+        });
+        assert_eq!(found, (stop < len).then_some(stop + 1));
+        assert_eq!(visited, (stop + 1).min(len));
+        assert_eq!(nodes.len(), reference.len());
+        for node in nodes.rev() {
+            assert!(node.same_value(reference.next_back().ok_or("missing inline")?));
+        }
+        assert_eq!(reference.len(), 0);
+    }
+    Ok(())
+}
+
+#[test]
+fn inline_search_stops_at_the_match_and_resumes_after_it() -> Result<(), Error> {
+    use crate::ast::BlockKind;
+
+    let options = Options::default();
+    let fragment = parse_inline("First *bold* last.", &options)?;
+    check_inline_search(fragment.content())?;
+    let parsed = parse_direct(
+        "First *bold* last.\n\nText footnote:[note] after.",
+        &options,
+    )?;
+    for block in parsed.document().blocks() {
+        let BlockKind::Paragraph(p) = block.kind() else {
+            return Err("expected paragraph".into());
+        };
+        check_inline_search(p.content())?;
+    }
+    Ok(())
+}
+
 #[rstest]
 fn shared_paragraph_reads_match_the_editable_document(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
@@ -734,6 +783,7 @@ fn shared_paragraph_reads_match_the_editable_document(
         assert_eq!(p.source_text(), q.source_text());
         assert_eq!(p.location(), q.location());
         assert_eq!(p.content(), q.content());
+        check_inline_search(p.content())?;
         let inlines = p.content().inlines();
         assert_eq!(inlines.len(), q.content().inlines().len());
         for (index, node) in q.content().inlines().enumerate() {

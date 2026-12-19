@@ -148,6 +148,31 @@ impl<'doc> Iterator for Inlines<'doc> {
         }
     }
 
+    // Select the reader once per search. Advance the original iterator so
+    // callers can resume immediately after a match.
+    #[inline]
+    fn find_map<B, F>(&mut self, mut visit: F) -> Option<B>
+    where
+        F: FnMut(Self::Item) -> Option<B>,
+    {
+        match self {
+            Self::Stored(iter) => iter.find_map(|node| visit(InlineRef::from(node))),
+            Self::Packed(store, iter) => iter.find_map(|row| visit(InlineRef::packed(store, row))),
+            Self::Short(tokens) => {
+                while let Some((span, token)) = tokens.pop(false) {
+                    if let Some(value) = visit(InlineRef::short(tokens.store, span, token)) {
+                        return Some(value);
+                    }
+                }
+                None
+            }
+            Self::Prepared(paragraph, range) => range
+                .by_ref()
+                .map_while(|i| paragraph.inline(i))
+                .find_map(visit),
+        }
+    }
+
     // Typography readers take a short window on either side of each
     // sibling. Jump directly to that window in fixed-width storage.
     #[inline]
