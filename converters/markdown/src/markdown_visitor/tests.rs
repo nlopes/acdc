@@ -3,6 +3,7 @@ use acdc_converters_core::{
 };
 use acdc_parser::{Options as ParserOptions, parse};
 
+use super::code_fence;
 use crate::{Converter, MarkdownVisitor};
 
 type Error = Box<dyn std::error::Error>;
@@ -74,5 +75,19 @@ fn prose_escapes_only_markdown_delimiters_and_literal_ampersands() {
             assert_eq!(Visitor::escape_markdown(&text), markdown);
             assert_eq!(Visitor::escape_literal(&text), literal);
         }
+    }
+}
+
+#[test]
+fn code_fences_are_longer_than_every_run_of_backticks() {
+    for (text, span, block) in [
+        ("plain", "`", "```"),
+        ("one ` here", "``", "```"),
+        ("中``é`", "```", "```"),
+        ("```x`", "````", "````"),
+        ("a``b````", "`````", "`````"),
+    ] {
+        assert_eq!(code_fence(text, "`"), span);
+        assert_eq!(code_fence(text, "```"), block);
     }
 }
