@@ -111,16 +111,6 @@ const EXAMPLES: &[(&str, Outcome, Outcome)] = &[
     ("ifeval::whatever[{level} = high]", Rejected, InfoWarn),
 ];
 
-// Temporary observations for outstanding SC-569 rows. Remove each group as
-// its fix lands. All rows run, so unrelated changes cannot drift silently.
-fn observed(mode: CompatibilityMode, row: usize, expected: Outcome) -> Outcome {
-    match (mode, row) {
-        (CompatibilityMode::Draft, 21..=25 | 28 | 35..=39 | 48..=53) => Warn,
-        (CompatibilityMode::Draft, 26 | 27) => Keep,
-        _ => expected,
-    }
-}
-
 #[rstest]
 fn ifeval_worked_examples(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
@@ -157,7 +147,6 @@ fn ifeval_worked_examples(
         } else {
             draft
         };
-        let expected = observed(mode, row, expected);
         let input = format!("{header}{opener}\nSelected.\nendif::[]\n\nAfter.\n");
         let parsed = parse(&input, &options)?;
         let text = parsed.preprocessed_source();
@@ -234,15 +223,20 @@ fn asciidoctor_coercion() -> Result<(), Box<dyn Error>> {
         ("-000 == +0", true),
         ("1+1 == 2", false),
     ] {
-        let input = format!("ifeval::[{expression}]\nSelected.\nendif::[]");
-        let parsed = parse(&input, &options)?;
-        assert!(parsed.warnings().is_empty(), "{expression}");
-        assert_eq!(
-            parsed.preprocessed_source().contains("Selected."),
-            kept,
-            "{expression}"
-        );
+        check_expression(&options, expression, kept)?;
     }
+    Ok(())
+}
+
+fn check_expression(options: &Options, expression: &str, kept: bool) -> Result<(), Box<dyn Error>> {
+    let input = format!("ifeval::[{expression}]\nSelected.\nendif::[]");
+    let parsed = parse(&input, options)?;
+    assert_eq!(parsed.warnings(), [], "{expression}");
+    assert_eq!(
+        parsed.preprocessed_source().contains("Selected."),
+        kept,
+        "{expression}"
+    );
     Ok(())
 }
 
@@ -346,6 +340,84 @@ fn draft_ifeval_syntax() -> Result<(), Box<dyn Error>> {
         let parsed = parse(&input, &options)?;
         assert_eq!(parsed.warnings(), [], "{expression}");
         assert_eq!(parsed.preprocessed_source(), "Selected.", "{expression}");
+    }
+    Ok(())
+}
+
+#[test]
+fn draft_ifeval_text_and_decimal_edges() -> Result<(), Box<dyn Error>> {
+    let options = Options::builder()
+        .with_compatibility_mode(CompatibilityMode::Draft)
+        .with_attribute("operator", "a<b")
+        .with_attribute("quoted", "\"abc\"")
+        .with_attribute("padded", " 02 ")
+        .with_attribute("blank", "  ")
+        .build()?;
+    for (expression, kept) in [
+        ("+1 == 1", false),
+        ("1. == 1", false),
+        ("0x10 == 0", false),
+        ("Infinity > 9", false),
+        ("NaN == NaN", true),
+        ("1.0000000000000001 > 1", true),
+        ("9007199254740993.0 != 9007199254740992", true),
+        (
+            "170141183460469231731687303715884105728 < 170141183460469231731687303715884105729",
+            true,
+        ),
+        ("-1.110 < -1.11", false),
+        ("-1.11001 < -1.11", true),
+        ("-000.000 == 0", true),
+        (r#"02 == "02""#, true),
+        (r#"3 != "3.0""#, true),
+        (r#"true == "true""#, true),
+        ("false < true", true),
+        ("true > a", true),
+        ("true != 1", true),
+        ("\"é\" == \"e\u{301}\"", false),
+        ("🚀 > a", true),
+        ("1+1 == 2", false),
+        (r#"{operator} == "a<b""#, true),
+        (r#"{quoted} == "abc""#, false),
+        ("{padded} == 2", true),
+        (r#""{padded}" == " 02 ""#, true),
+        (r#"{blank} == """#, true),
+    ] {
+        check_expression(&options, expression, kept)?;
+    }
+    for op in ["<", "<=", ">", ">="] {
+        check_expression(&options, &format!("1 {op} '2'"), false)?;
+        check_expression(&options, &format!("'2' {op} 1"), false)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn ifeval_missing_reference_policy_is_independent_of_content_settings() -> Result<(), Box<dyn Error>>
+{
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        for policy in ["skip", "drop", "drop-line", "warn"] {
+            let options = Options::builder()
+                .with_compatibility_mode(mode)
+                .with_attribute("attribute-missing", policy)
+                .build()?;
+            check_expression(
+                &options,
+                r#""{missing}" == """#,
+                mode == CompatibilityMode::Asciidoctor,
+            )?;
+            check_expression(&options, "{missing} != false", true)?;
+            check_expression(
+                &options,
+                r#""abc{missing}" == "abc""#,
+                mode == CompatibilityMode::Asciidoctor,
+            )?;
+            check_expression(
+                &options,
+                "abc{missing} == abc",
+                mode == CompatibilityMode::Asciidoctor,
+            )?;
+        }
     }
     Ok(())
 }

@@ -212,9 +212,6 @@ pub(crate) enum Detail {
     #[error("Tree processor {0} failed")]
     TreeProcessor(String, #[source] ProcessorError),
 
-    #[error("Invalid ifeval directive, position: {0}")]
-    InvalidIfEvalDirectiveMismatchedTypes(Box<SourceLocation>),
-
     #[error("Unrecognized encoding in file: {0}")]
     UnrecognizedEncodingInFile(String),
 
@@ -383,7 +380,6 @@ impl Error {
             | Detail::MismatchedDelimiters(..)
             | Detail::InvalidAdmonitionVariant(..)
             | Detail::InvalidConditionalDirective(_)
-            | Detail::InvalidIfEvalDirectiveMismatchedTypes(_)
             | Detail::NonConformingManpageTitle(..)
             | Detail::ParseGrammar(_)
             | Detail::TryFromIntError(_) => ErrorKind::Syntax,
@@ -419,7 +415,6 @@ impl Error {
             | Detail::InvalidLineRange(detail, ..)
             | Detail::InvalidConditionalDirective(detail)
             | Detail::IncludeExpansionTooLarge(detail, ..)
-            | Detail::InvalidIfEvalDirectiveMismatchedTypes(detail)
             | Detail::NonConformingManpageTitle(detail, ..) => Some(detail),
             Detail::InvalidDocumentAttribute { location, .. } => location.as_deref(),
             Detail::TreeProcessor(_, source) => {
@@ -454,9 +449,6 @@ impl Error {
             Detail::InvalidAdmonitionVariant(..) => {
                 Some("Valid admonition types are: NOTE, TIP, IMPORTANT, WARNING, CAUTION")
             }
-            Detail::InvalidIfEvalDirectiveMismatchedTypes(..) => Some(
-                "ifeval expressions must compare values of the same type (both numbers or both strings)",
-            ),
             Detail::InvalidConditionalDirective(..) => Some(
                 "Valid conditional directives are: ifdef, ifndef, ifeval, endif. Check the syntax of your conditional block.",
             ),

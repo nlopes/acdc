@@ -237,6 +237,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Draft `ifeval` compares decimal numbers exactly. Quote either operand to
+  compare the text for equality. Unset references stay literal, so
+  `ifeval::[{missing} != false]` now includes the guarded lines.
 - In Draft mode, `ifeval` ignores a target and reports it as information.
   Quote values containing `&`, `|`, `(` or `)` to keep the expression valid.
 

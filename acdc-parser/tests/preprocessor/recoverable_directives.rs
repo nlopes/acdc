@@ -147,7 +147,6 @@ fn nested_recovery_retains_original_file_and_line(
 
 #[rstest::rstest]
 #[case(CompatibilityMode::Draft, "ifeval::[1 = 1]")]
-#[case(CompatibilityMode::Draft, "ifeval::[1 == \"1\"]")]
 #[case(CompatibilityMode::Draft, "ifeval::[1 == 1")]
 #[case(CompatibilityMode::Draft, "ifdef::a,b+c[]")]
 #[case(CompatibilityMode::Draft, "ifndef::a[")]

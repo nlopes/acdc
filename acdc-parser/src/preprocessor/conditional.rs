@@ -4,7 +4,7 @@ mod peg;
 pub(super) use asciidoctor::{directive_parts, rejection};
 use peg::conditional_parser;
 
-use std::{cmp::Ordering, path::Path};
+use std::{borrow::Cow, cmp::Ordering, path::Path};
 
 use crate::{
     CompatibilityMode, DocumentAttributes, Location,
@@ -50,21 +50,6 @@ struct EvalCondition<'input> {
 enum Operand<'a> {
     Quoted(&'a str),
     Bare(&'a str),
-}
-
-#[derive(Debug, Clone, PartialEq, PartialOrd)]
-enum EvalValue {
-    String(String),
-    Number(Number),
-    Boolean(bool),
-}
-
-/// Integers stay exact instead of rounding to `f64`, so values beyond 2^53
-/// still compare correctly, as with Asciidoctor's arbitrary-precision integers.
-#[derive(Debug, Clone, Copy)]
-enum Number {
-    Integer(i128),
-    Float(f64),
 }
 
 #[derive(Debug, PartialEq)]
@@ -163,14 +148,7 @@ impl<'input> Conditional<'input> {
         if negate { !result } else { result }
     }
 
-    pub(super) fn is_true(
-        &self,
-        attributes: &DocumentAttributes,
-        content: &mut String,
-        line_number: usize,
-        current_offset: usize,
-        file_parent: Option<&Path>,
-    ) -> Result<bool, Error> {
+    pub(super) fn is_true(&self, attributes: &DocumentAttributes, content: &mut String) -> bool {
         let is_true = match &self.condition {
             Condition::Ifdef(condition) => Self::evaluate_attributes(
                 &condition.attributes,
@@ -185,15 +163,13 @@ impl<'input> Conditional<'input> {
                 true,
             ),
             Condition::AsciidoctorEval(expression) => expression.evaluate(attributes),
-            Condition::Ifeval(ifeval) => {
-                ifeval.evaluate(attributes, line_number, current_offset, file_parent)?
-            }
+            Condition::Ifeval(ifeval) => ifeval.evaluate(attributes),
             Condition::Unevaluable(_) => false,
         };
         if is_true && let Some(if_content) = &self.content {
             content.push_str(if_content);
         }
-        Ok(is_true)
+        is_true
     }
 
     pub(super) fn has_inline_content(&self) -> bool {
@@ -229,115 +205,91 @@ impl Endif<'_> {
 }
 
 impl EvalCondition<'_> {
-    #[tracing::instrument(level = "trace", skip_all, fields(line_number = line_number, current_offset = current_offset))]
-    fn evaluate(
-        &self,
-        attributes: &DocumentAttributes,
-        line_number: usize,
-        current_offset: usize,
-        file_parent: Option<&Path>,
-    ) -> Result<bool, Error> {
-        let left = self.left.convert(attributes);
-        let right = self.right.convert(attributes);
-
-        // TOOD(nlopes): There are a few better ways to do this, but for now, this is
-        // fine. I'm just going for functionality.
-        match (&left, &right) {
-            (EvalValue::Number(_), EvalValue::Number(_))
-            | (EvalValue::Boolean(_), EvalValue::Boolean(_))
-            | (EvalValue::String(_), EvalValue::String(_)) => {}
-            _ => {
-                return Err(Error(Detail::InvalidIfEvalDirectiveMismatchedTypes(
-                    Box::new(SourceLocation {
-                        file: file_parent.map(Path::to_path_buf),
-                        location: Location::point(Position::from_line_col(line_number, 1)),
-                    }),
-                )));
-            }
+    fn evaluate(&self, attributes: &DocumentAttributes) -> bool {
+        let left = self.left.expand(attributes);
+        let right = self.right.expand(attributes);
+        let a = self.left.text(&left);
+        let b = self.right.text(&right);
+        match (self.left.number(a), self.right.number(b)) {
+            (Some(x), Some(y)) => self.operator.compare(Some(x.compare(&y))),
+            (None, None) => self.operator.compare(Some(a.cmp(b))),
+            // Mixed equality uses the author's text, including leading and
+            // trailing zeros. Mixed ordering is always false.
+            _ => self.operator.equality(a == b),
         }
+    }
+}
 
-        Ok(match self.operator {
-            Operator::Equal => left == right,
-            Operator::NotEqual => left != right,
-            Operator::LessThan => left < right,
-            Operator::GreaterThan => left > right,
-            Operator::LessThanOrEqual => left <= right,
-            Operator::GreaterThanOrEqual => left >= right,
+impl<'a> Operand<'a> {
+    fn expand(&self, attributes: &DocumentAttributes) -> Cow<'a, str> {
+        match self {
+            Self::Quoted(s) | Self::Bare(s) => attributes.substitute_attributes(s),
+        }
+    }
+
+    fn text<'v>(&self, value: &'v str) -> &'v str {
+        match self {
+            Self::Quoted(_) => value,
+            Self::Bare(_) => value.trim(),
+        }
+    }
+
+    fn number<'v>(&self, text: &'v str) -> Option<Decimal<'v>> {
+        match self {
+            Self::Quoted(_) => None,
+            Self::Bare(_) => Decimal::parse(text),
+        }
+    }
+}
+
+/// Normalized digit slices keep comparisons exact at any precision.
+struct Decimal<'a> {
+    negative: bool,
+    whole: &'a str,
+    fraction: &'a str,
+}
+
+impl<'a> Decimal<'a> {
+    fn parse(text: &'a str) -> Option<Self> {
+        let unsigned = text.strip_prefix('-').unwrap_or(text);
+        let (whole, fraction) = match unsigned.split_once('.') {
+            Some((_, "")) => return None,
+            Some(parts) => parts,
+            None => (unsigned, ""),
+        };
+        if whole.is_empty()
+            || !whole
+                .bytes()
+                .chain(fraction.bytes())
+                .all(|b| b.is_ascii_digit())
+        {
+            return None;
+        }
+        let whole = whole.trim_start_matches('0');
+        let fraction = fraction.trim_end_matches('0');
+        Some(Self {
+            negative: text.starts_with('-') && !(whole.is_empty() && fraction.is_empty()),
+            whole,
+            fraction,
         })
     }
-}
 
-impl Operand<'_> {
-    fn convert(&self, attributes: &DocumentAttributes) -> EvalValue {
-        match self {
-            Self::Quoted(text) => {
-                EvalValue::String(attributes.substitute_attributes(text).into_owned())
-            }
-            Self::Bare(text) => {
-                let expanded = attributes.substitute_attributes(text);
-                let value = expanded.trim();
-                if let Ok(value) = value.parse::<bool>() {
-                    return EvalValue::Boolean(value);
-                }
-                Number::parse(value)
-                    .map_or_else(|| EvalValue::String(value.to_owned()), EvalValue::Number)
-            }
+    fn compare(&self, other: &Self) -> Ordering {
+        if self.negative != other.negative {
+            return other.negative.cmp(&self.negative);
         }
-    }
-}
-
-impl Number {
-    /// 2^127 is exactly representable and is the first value above `i128::MAX`.
-    const I128_BOUND: f64 = 170_141_183_460_469_231_731_687_303_715_884_105_728.0;
-
-    /// Integer text stays an exact integer; other numbers parse as `f64`.
-    /// Arithmetic isn't evaluated, so an operand such as `1 + 1` stays text.
-    fn parse(text: &str) -> Option<Self> {
-        text.parse()
-            .map(Self::Integer)
-            .or_else(|_| text.parse().map(Self::Float))
-            .ok()
-    }
-
-    /// Compares exactly instead of rounding the integer to the nearest `f64`.
-    fn compare_integer_to_float(integer: i128, float: f64) -> Option<Ordering> {
-        if float.is_nan() {
-            None
-        } else if float >= Self::I128_BOUND {
-            Some(Ordering::Less)
-        } else if float < -Self::I128_BOUND {
-            Some(Ordering::Greater)
+        // Once trailing zeros are gone, a longer fraction sharing a prefix
+        // always contributes a strictly positive remainder.
+        let magnitude = self
+            .whole
+            .len()
+            .cmp(&other.whole.len())
+            .then_with(|| self.whole.cmp(other.whole))
+            .then_with(|| self.fraction.cmp(other.fraction));
+        if self.negative {
+            magnitude.reverse()
         } else {
-            // The truncated value is an integer within range, so the cast is exact.
-            #[allow(clippy::cast_possible_truncation)]
-            let whole = float.trunc() as i128;
-            let ordering = integer.cmp(&whole);
-            if ordering.is_eq() {
-                0.0_f64.partial_cmp(&float.fract())
-            } else {
-                Some(ordering)
-            }
-        }
-    }
-}
-
-impl PartialEq for Number {
-    fn eq(&self, other: &Self) -> bool {
-        self.partial_cmp(other) == Some(Ordering::Equal)
-    }
-}
-
-impl PartialOrd for Number {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        match (*self, *other) {
-            (Self::Integer(left), Self::Integer(right)) => Some(left.cmp(&right)),
-            (Self::Float(left), Self::Float(right)) => left.partial_cmp(&right),
-            (Self::Integer(left), Self::Float(right)) => {
-                Self::compare_integer_to_float(left, right)
-            }
-            (Self::Float(left), Self::Integer(right)) => {
-                Self::compare_integer_to_float(right, left).map(Ordering::reverse)
-            }
+            magnitude
         }
     }
 }
@@ -491,8 +443,8 @@ mod tests {
             None,
         )?;
 
-        assert!(defined.is_true(&attributes, &mut String::new(), 1, 0, None)?);
-        assert!(!undefined.is_true(&attributes, &mut String::new(), 1, 0, None)?);
+        assert!(defined.is_true(&attributes, &mut String::new()));
+        assert!(!undefined.is_true(&attributes, &mut String::new()));
         Ok(())
     }
 
@@ -506,13 +458,7 @@ mod tests {
             None,
         )?;
 
-        assert!(conditional.is_true(
-            &DocumentAttributes::default(),
-            &mut String::new(),
-            1,
-            0,
-            None
-        )?);
+        assert!(conditional.is_true(&DocumentAttributes::default(), &mut String::new()));
 
         let mut attributes = DocumentAttributes::default();
         assert!(
@@ -527,7 +473,7 @@ mod tests {
             0,
             None,
         )?;
-        assert!(explicit_condition.is_true(&attributes, &mut String::new(), 1, 0, None)?);
+        assert!(explicit_condition.is_true(&attributes, &mut String::new()));
         Ok(())
     }
 
@@ -539,13 +485,9 @@ mod tests {
             matches!(&conditional, Conditional { condition: Condition::Ifeval(ifeval), content: None } if ifeval.left == Operand::Bare("1 + 1") && ifeval.operator == Operator::Equal && ifeval.right == Operand::Bare("2"))
         );
 
-        // Arithmetic and functions stay text, which doesn't compare with a number.
         for expression in ["1 + 1 == 2", "7 / 2 == 3"] {
             assert!(
-                matches!(
-                    evaluate_ifeval(expression, &DocumentAttributes::default()),
-                    Err(Error(Detail::InvalidIfEvalDirectiveMismatchedTypes(..)))
-                ),
+                !evaluate_ifeval(expression, &DocumentAttributes::default())?,
                 "{expression}"
             );
         }
@@ -557,10 +499,7 @@ mod tests {
 
         let mut attributes = DocumentAttributes::default();
         assert!(attributes.set("power".into(), "2^10".into()).is_ok());
-        assert!(matches!(
-            evaluate_ifeval("{power} > 1000", &attributes),
-            Err(Error(Detail::InvalidIfEvalDirectiveMismatchedTypes(..)))
-        ));
+        assert!(!evaluate_ifeval("{power} > 1000", &attributes)?);
         assert!(evaluate_ifeval("{power} == 2^10", &attributes)?);
         Ok(())
     }
@@ -572,13 +511,7 @@ mod tests {
         assert!(
             matches!(&conditional, Conditional { condition: Condition::Ifeval(ifeval), content: None } if ifeval.left == Operand::Quoted("ASDF") && ifeval.operator == Operator::Equal && ifeval.right == Operand::Bare("ASDF"))
         );
-        assert!(conditional.is_true(
-            &DocumentAttributes::default(),
-            &mut String::new(),
-            1,
-            0,
-            None
-        )?);
+        assert!(conditional.is_true(&DocumentAttributes::default(), &mut String::new()));
         Ok(())
     }
 
@@ -590,16 +523,7 @@ mod tests {
             matches!(&conditional, Conditional { condition: Condition::Ifeval(ifeval), content: None } if ifeval.left == Operand::Quoted("1+1") && ifeval.operator == Operator::GreaterThanOrEqual && ifeval.right == Operand::Bare("2"))
         );
 
-        assert!(matches!(
-            conditional.is_true(
-                &DocumentAttributes::default(),
-                &mut String::new(),
-                1,
-                0,
-                None
-            ),
-            Err(Error(Detail::InvalidIfEvalDirectiveMismatchedTypes(..)))
-        ));
+        assert!(!conditional.is_true(&DocumentAttributes::default(), &mut String::new()));
         Ok(())
     }
 
@@ -624,32 +548,22 @@ mod tests {
     }
 
     #[test]
-    fn quoted_ifeval_retains_mismatched_type_errors() -> Result<(), Error> {
-        for line in ["ifeval::[\"2\" > 1]", "ifeval::['true' == true]"] {
-            let conditional = parse_line(CompatibilityMode::Draft, line, 1, 0, None)?;
-            assert!(matches!(
-                conditional.is_true(
-                    &DocumentAttributes::default(),
-                    &mut String::new(),
-                    1,
-                    0,
-                    None
-                ),
-                Err(Error(Detail::InvalidIfEvalDirectiveMismatchedTypes(..)))
-            ));
-        }
+    fn quoted_ifeval_uses_text_for_mixed_equality() -> Result<(), Error> {
+        let attributes = DocumentAttributes::default();
+        assert!(!evaluate_ifeval("'2' > 1", &attributes)?);
+        assert!(evaluate_ifeval("'true' == true", &attributes)?);
         Ok(())
     }
 
     fn evaluate_ifeval(expression: &str, attributes: &DocumentAttributes) -> Result<bool, Error> {
-        parse_line(
+        Ok(parse_line(
             CompatibilityMode::Draft,
             &format!("ifeval::[{expression}]"),
             1,
             0,
             None,
         )?
-        .is_true(attributes, &mut String::new(), 1, 0, None)
+        .is_true(attributes, &mut String::new()))
     }
 
     #[rstest::rstest]
@@ -690,36 +604,6 @@ mod tests {
         assert!(!evaluate_ifeval("{big} == 9007199254740992", &attributes)?);
         assert!(evaluate_ifeval("{big} > 9007199254740992", &attributes)?);
         Ok(())
-    }
-
-    #[test]
-    fn integer_float_comparison_handles_i128_limits() {
-        let bound = Number::I128_BOUND;
-        assert_eq!(
-            Number::compare_integer_to_float(i128::MIN, -bound),
-            Some(Ordering::Equal)
-        );
-        assert_eq!(
-            Number::compare_integer_to_float(i128::MAX, bound),
-            Some(Ordering::Less)
-        );
-        assert_eq!(
-            Number::compare_integer_to_float(i128::MAX, bound.next_down()),
-            Some(Ordering::Greater)
-        );
-        assert_eq!(
-            Number::compare_integer_to_float(i128::MIN, (-bound).next_down()),
-            Some(Ordering::Greater)
-        );
-        assert_eq!(
-            Number::compare_integer_to_float(i128::MAX, f64::INFINITY),
-            Some(Ordering::Less)
-        );
-        assert_eq!(
-            Number::compare_integer_to_float(i128::MIN, f64::NEG_INFINITY),
-            Some(Ordering::Greater)
-        );
-        assert_eq!(Number::compare_integer_to_float(0, f64::NAN), None);
     }
 
     #[test]
