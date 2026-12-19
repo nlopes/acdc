@@ -202,34 +202,49 @@ fn table_cells(table: TableRef<'_>) -> impl Iterator<Item = TableCellRef<'_>> {
         .flat_map(TableRowRef::cells)
 }
 
-fn escape_unescaped_table_pipes(text: &str) -> String {
-    let mut output = String::with_capacity(text.len());
-    let mut preceding_backslashes = 0;
-    for character in text.chars() {
-        if character == '|' {
-            if preceding_backslashes % 2 == 0 {
-                output.push('\\');
-            }
-            output.push(character);
-            preceding_backslashes = 0;
-        } else {
-            output.push(character);
-            if character == '\\' {
-                preceding_backslashes += 1;
-            } else {
-                preceding_backslashes = 0;
-            }
-        }
+/// A single line of plain text needs only the usual Markdown escapes.
+/// Keep scoped content, block decorations and line breaks on the visitor path.
+fn plain_cell_text(cell: TableCellRef<'_>) -> Option<&str> {
+    let mut blocks = cell.blocks();
+    let BlockKind::Paragraph(paragraph) = blocks.next()?.kind() else {
+        return None;
+    };
+    let metadata = paragraph.metadata();
+    if blocks.next().is_some()
+        || metadata.style().is_some()
+        || metadata.primary_anchor().is_some()
+        || metadata.title().is_some()
+    {
+        return None;
     }
-    output
+    single_plain_text(paragraph.content()).filter(|text| !text.contains('\n'))
 }
 
-fn flatten_table_cell(text: &str) -> String {
-    text.lines()
-        .map(str::trim)
-        .map(escape_unescaped_table_pipes)
-        .collect::<Vec<_>>()
-        .join("<br>")
+fn flatten_table_cell(text: &str) -> Cow<'_, str> {
+    let mut lines = text.lines();
+    let first = lines.next().unwrap_or_default().trim();
+    if lines.next().is_none() && !first.contains('|') {
+        return Cow::Borrowed(first);
+    }
+    let mut output = String::with_capacity(text.len());
+    for (index, line) in text.lines().enumerate() {
+        if index != 0 {
+            output.push_str("<br>");
+        }
+        let line = line.trim();
+        let mut start = 0;
+        for (i, _) in line.match_indices('|') {
+            // An odd run of backslashes already quotes the pipe.
+            let slashes = line[..i].bytes().rev().take_while(|&b| b == b'\\').count();
+            if slashes.is_multiple_of(2) {
+                output.push_str(&line[start..i]);
+                output.push('\\');
+                start = i;
+            }
+        }
+        output.push_str(&line[start..]);
+    }
+    Cow::Owned(output)
 }
 
 fn attribute_content<'doc>(
@@ -3121,16 +3136,24 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
         style: Option<ColumnStyle>,
     ) -> Result<(), Error> {
         let scoped = style == Some(ColumnStyle::AsciiDoc);
-        let rendered = self.capture(|visitor| {
-            if scoped {
-                traversal.with_table_cell(cell, |traversal| {
+        let rendered;
+        let content = if !scoped
+            && !cell.owns_footnotes()
+            && let Some(text) = plain_cell_text(cell)
+        {
+            Self::escape_literal(text.trim())
+        } else {
+            rendered = self.capture(|visitor| {
+                if scoped {
+                    traversal.with_table_cell(cell, |traversal| {
+                        visitor.visit_separated_blocks(traversal, cell.blocks(), Follows::Nothing)
+                    })
+                } else {
                     visitor.visit_separated_blocks(traversal, cell.blocks(), Follows::Nothing)
-                })
-            } else {
-                visitor.visit_separated_blocks(traversal, cell.blocks(), Follows::Nothing)
-            }
-        })?;
-        let content = flatten_table_cell(&rendered);
+                }
+            })?;
+            flatten_table_cell(&rendered)
+        };
         match style {
             Some(ColumnStyle::Strong | ColumnStyle::Header) => {
                 write!(self.writer, "<strong>{content}</strong>")?;

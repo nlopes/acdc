@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Tables with plain text cells convert faster and allocate less temporary
+  memory in GitHub Flavored Markdown.
+
 - Documents with many links convert faster and use fewer temporary allocations.
 
 - Rendering formatted text and inline code takes less time. Inline code
