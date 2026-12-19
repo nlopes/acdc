@@ -1281,6 +1281,7 @@ impl Preprocessor {
         {
             let mut content = String::new();
             let conditional = match conditional::parse_line(
+                attributes.reference_mode(),
                 line,
                 ctx.source_line,
                 ctx.current_offset,

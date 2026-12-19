@@ -2,6 +2,7 @@
 
 mod diagnostic_source_offsets;
 mod front_matter;
+mod ifeval;
 mod ifeval_quoted;
 mod include_base_dir;
 mod include_encoding;
