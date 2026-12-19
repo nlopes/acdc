@@ -5,7 +5,7 @@ use peg::conditional_parser;
 use std::{cmp::Ordering, path::Path};
 
 use crate::{
-    DocumentAttributes, Location,
+    CompatibilityMode, DocumentAttributes, Location,
     error::{Detail, Error, SourceLocation},
     model::Position,
 };
@@ -319,12 +319,22 @@ impl PartialOrd for Number {
 
 #[tracing::instrument(level = "trace", skip_all, fields(line_number = line_number, current_offset = current_offset))]
 pub(super) fn parse_line<'input>(
+    mode: CompatibilityMode,
     line: &'input str,
     line_number: usize,
     current_offset: usize,
     file_parent: Option<&Path>,
 ) -> Result<Conditional<'input>, Error> {
-    conditional_parser::conditional(line).map_err(|_| {
+    let result = if line.starts_with("ifeval::") {
+        match mode {
+            CompatibilityMode::Asciidoctor | CompatibilityMode::Draft => {
+                conditional_parser::ifeval(line)
+            }
+        }
+    } else {
+        conditional_parser::conditional(line)
+    };
+    result.map_err(|_| {
         Error(Detail::InvalidConditionalDirective(Box::new(
             SourceLocation {
                 file: file_parent.map(Path::to_path_buf),
@@ -358,7 +368,7 @@ mod tests {
     #[test]
     fn test_ifdef_single_attribute() -> Result<(), Error> {
         let line = "ifdef::attribute[]";
-        let conditional = parse_line(line, 1, 0, None)?;
+        let conditional = parse_line(CompatibilityMode::Draft, line, 1, 0, None)?;
         assert!(
             matches!(conditional, Conditional { condition: Condition::Ifdef(condition), content: None } if condition.attributes == vec!["attribute"] && condition.operation.is_none())
         );
@@ -368,7 +378,7 @@ mod tests {
     #[test]
     fn test_ifdef_or_attributes() -> Result<(), Error> {
         let line = "ifdef::attr1,attr2[]";
-        let conditional = parse_line(line, 1, 0, None)?;
+        let conditional = parse_line(CompatibilityMode::Draft, line, 1, 0, None)?;
         assert!(
             matches!(conditional, Conditional { condition: Condition::Ifdef(condition), content: None } if condition.attributes == vec!["attr1", "attr2"] && condition.operation == Some(Operation::Or))
         );
@@ -378,7 +388,7 @@ mod tests {
     #[test]
     fn test_ifdef_and_attributes() -> Result<(), Error> {
         let line = "ifdef::attr1+attr2[]";
-        let conditional = parse_line(line, 1, 0, None)?;
+        let conditional = parse_line(CompatibilityMode::Draft, line, 1, 0, None)?;
         assert!(
             matches!(conditional, Conditional { condition: Condition::Ifdef(condition), content: None } if condition.attributes == vec!["attr1", "attr2"] && condition.operation == Some(Operation::And))
         );
@@ -387,7 +397,13 @@ mod tests {
 
     #[test]
     fn test_ifdef_three_or_attributes() -> Result<(), Error> {
-        let conditional = parse_line("ifdef::attr1,attr2,attr3[]", 1, 0, None)?;
+        let conditional = parse_line(
+            CompatibilityMode::Draft,
+            "ifdef::attr1,attr2,attr3[]",
+            1,
+            0,
+            None,
+        )?;
         assert!(
             matches!(conditional, Conditional { condition: Condition::Ifdef(condition), .. } if condition.attributes == vec!["attr1", "attr2", "attr3"] && condition.operation == Some(Operation::Or))
         );
@@ -396,7 +412,13 @@ mod tests {
 
     #[test]
     fn test_ifdef_three_and_attributes() -> Result<(), Error> {
-        let conditional = parse_line("ifdef::attr1+attr2+attr3[]", 1, 0, None)?;
+        let conditional = parse_line(
+            CompatibilityMode::Draft,
+            "ifdef::attr1+attr2+attr3[]",
+            1,
+            0,
+            None,
+        )?;
         assert!(
             matches!(conditional, Conditional { condition: Condition::Ifdef(condition), .. } if condition.attributes == vec!["attr1", "attr2", "attr3"] && condition.operation == Some(Operation::And))
         );
@@ -406,7 +428,13 @@ mod tests {
     #[test]
     fn test_ifdef_rejects_mixed_attribute_operators() {
         assert!(matches!(
-            parse_line("ifdef::attr1,attr2+attr3[]", 1, 0, None),
+            parse_line(
+                CompatibilityMode::Draft,
+                "ifdef::attr1,attr2+attr3[]",
+                1,
+                0,
+                None
+            ),
             Err(Error(Detail::InvalidConditionalDirective(..)))
         ));
     }
@@ -414,7 +442,7 @@ mod tests {
     #[test]
     fn test_ifndef() -> Result<(), Error> {
         let line = "ifndef::attribute[]";
-        let conditional = parse_line(line, 1, 0, None)?;
+        let conditional = parse_line(CompatibilityMode::Draft, line, 1, 0, None)?;
         assert!(
             matches!(conditional, Conditional { condition: Condition::Ifndef(condition), content: None } if condition.attributes == vec!["attribute"] && condition.operation.is_none())
         );
@@ -424,8 +452,20 @@ mod tests {
     #[test]
     fn effective_defaults_are_defined_for_conditionals() -> Result<(), Error> {
         let attributes = DocumentAttributes::default();
-        let defined = parse_line("ifdef::max-include-depth[]", 1, 0, None)?;
-        let undefined = parse_line("ifndef::max-include-depth[]", 1, 0, None)?;
+        let defined = parse_line(
+            CompatibilityMode::Draft,
+            "ifdef::max-include-depth[]",
+            1,
+            0,
+            None,
+        )?;
+        let undefined = parse_line(
+            CompatibilityMode::Draft,
+            "ifndef::max-include-depth[]",
+            1,
+            0,
+            None,
+        )?;
 
         assert!(defined.is_true(&attributes, &mut String::new(), 1, 0, None)?);
         assert!(!undefined.is_true(&attributes, &mut String::new(), 1, 0, None)?);
@@ -434,7 +474,13 @@ mod tests {
 
     #[test]
     fn ifeval_uses_typed_default_text_presentation() -> Result<(), Error> {
-        let conditional = parse_line("ifeval::[{max-include-depth} == 64]", 1, 0, None)?;
+        let conditional = parse_line(
+            CompatibilityMode::Draft,
+            "ifeval::[{max-include-depth} == 64]",
+            1,
+            0,
+            None,
+        )?;
 
         assert!(conditional.is_true(
             &DocumentAttributes::default(),
@@ -450,7 +496,13 @@ mod tests {
                 .set("max-include-depth".into(), "03".into())
                 .is_ok()
         );
-        let explicit_condition = parse_line("ifeval::[{max-include-depth} == 3]", 1, 0, None)?;
+        let explicit_condition = parse_line(
+            CompatibilityMode::Draft,
+            "ifeval::[{max-include-depth} == 3]",
+            1,
+            0,
+            None,
+        )?;
         assert!(explicit_condition.is_true(&attributes, &mut String::new(), 1, 0, None)?);
         Ok(())
     }
@@ -458,7 +510,7 @@ mod tests {
     #[test]
     fn ifeval_does_not_evaluate_arithmetic() -> Result<(), Error> {
         let line = "ifeval::[1 + 1 == 2]";
-        let conditional = parse_line(line, 1, 0, None)?;
+        let conditional = parse_line(CompatibilityMode::Draft, line, 1, 0, None)?;
         assert!(
             matches!(&conditional, Conditional { condition: Condition::Ifeval(ifeval), content: None } if ifeval.left == EvalValue::String("1 + 1".to_string()) && ifeval.operator == Operator::Equal && ifeval.right == EvalValue::String("2".to_string()))
         );
@@ -492,7 +544,7 @@ mod tests {
     #[test]
     fn test_ifeval_str_equality() -> Result<(), Error> {
         let line = "ifeval::['ASDF' == ASDF]";
-        let conditional = parse_line(line, 1, 0, None)?;
+        let conditional = parse_line(CompatibilityMode::Draft, line, 1, 0, None)?;
         assert!(
             matches!(&conditional, Conditional { condition: Condition::Ifeval(ifeval), content: None } if ifeval.left == EvalValue::String("'ASDF'".to_string()) && ifeval.operator == Operator::Equal && ifeval.right == EvalValue::String("ASDF".to_string()))
         );
@@ -509,7 +561,7 @@ mod tests {
     #[test]
     fn test_ifeval_greater_than_string_vs_number() -> Result<(), Error> {
         let line = "ifeval::['1+1' >= 2]";
-        let conditional = parse_line(line, 1, 0, None)?;
+        let conditional = parse_line(CompatibilityMode::Draft, line, 1, 0, None)?;
         assert!(
             matches!(&conditional, Conditional { condition: Condition::Ifeval(ifeval), content: None } if ifeval.left == EvalValue::String("'1+1'".to_string()) && ifeval.operator == Operator::GreaterThanOrEqual && ifeval.right == EvalValue::String("2".to_string()))
         );
@@ -538,7 +590,7 @@ mod tests {
         ] {
             assert!(
                 matches!(
-                    parse_line(line, 1, 0, None),
+                    parse_line(CompatibilityMode::Draft, line, 1, 0, None),
                     Err(Error(Detail::InvalidConditionalDirective(..)))
                 ),
                 "unexpected result for {line:?}"
@@ -549,7 +601,7 @@ mod tests {
     #[test]
     fn quoted_ifeval_retains_mismatched_type_errors() -> Result<(), Error> {
         for line in ["ifeval::[\"2\" > 1]", "ifeval::['true' == true]"] {
-            let conditional = parse_line(line, 1, 0, None)?;
+            let conditional = parse_line(CompatibilityMode::Draft, line, 1, 0, None)?;
             assert!(matches!(
                 conditional.is_true(
                     &DocumentAttributes::default(),
@@ -565,13 +617,14 @@ mod tests {
     }
 
     fn evaluate_ifeval(expression: &str, attributes: &DocumentAttributes) -> Result<bool, Error> {
-        parse_line(&format!("ifeval::[{expression}]"), 1, 0, None)?.is_true(
-            attributes,
-            &mut String::new(),
+        parse_line(
+            CompatibilityMode::Draft,
+            &format!("ifeval::[{expression}]"),
             1,
             0,
             None,
-        )
+        )?
+        .is_true(attributes, &mut String::new(), 1, 0, None)
     }
 
     #[rstest::rstest]
@@ -647,7 +700,7 @@ mod tests {
     #[test]
     fn test_ifdef_with_content() -> Result<(), Error> {
         let line = "ifdef::attribute[Some content here]";
-        let conditional = parse_line(line, 1, 0, None)?;
+        let conditional = parse_line(CompatibilityMode::Draft, line, 1, 0, None)?;
         assert!(
             matches!(conditional, Conditional { condition: Condition::Ifdef(condition), content: Some(content) } if condition.attributes == vec!["attribute"] && condition.operation.is_none() && content == "Some content here")
         );
@@ -669,7 +722,7 @@ mod tests {
             ),
             ("ifdef::a[[[anchor]]]", "[[anchor]]", None),
         ] {
-            let conditional = parse_line(line, 1, 0, None)?;
+            let conditional = parse_line(CompatibilityMode::Draft, line, 1, 0, None)?;
             assert_eq!(conditional.content, Some(expected), "{line}");
             assert_eq!(conditional.inline_include(), include, "{line}");
         }
@@ -700,7 +753,13 @@ mod tests {
 
     #[test]
     fn test_endif_matches_complete_condition_case_insensitively() -> Result<(), Error> {
-        let conditional = parse_line("ifdef::Backend-PDF,Backend-DocBook5[]", 1, 0, None)?;
+        let conditional = parse_line(
+            CompatibilityMode::Draft,
+            "ifdef::Backend-PDF,Backend-DocBook5[]",
+            1,
+            0,
+            None,
+        )?;
         let endif = parse_endif("endif::backend-pdf,backend-docbook5[]", 2, 0, None)?;
         assert!(endif.closes(&conditional));
         Ok(())
@@ -708,7 +767,13 @@ mod tests {
 
     #[test]
     fn test_endif_rejects_partial_or_reordered_condition() -> Result<(), Error> {
-        let conditional = parse_line("ifdef::backend-pdf,backend-docbook5[]", 1, 0, None)?;
+        let conditional = parse_line(
+            CompatibilityMode::Draft,
+            "ifdef::backend-pdf,backend-docbook5[]",
+            1,
+            0,
+            None,
+        )?;
         let partial = parse_endif("endif::backend-pdf[]", 2, 0, None)?;
         let reordered = parse_endif("endif::backend-docbook5,backend-pdf[]", 2, 0, None)?;
         let different_operation = parse_endif("endif::backend-pdf+backend-docbook5[]", 2, 0, None)?;

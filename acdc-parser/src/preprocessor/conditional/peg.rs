@@ -6,7 +6,7 @@ use super::{
 peg::parser! {
     pub(super) grammar conditional_parser() for str {
         pub(in crate::preprocessor::conditional) rule conditional() -> Conditional<'input>
-            = ifdef() / ifndef() / ifeval()
+            = ifdef() / ifndef()
 
         pub(in crate::preprocessor::conditional) rule endif() -> Endif<'input>
             = "endif::" condition:attribute_condition()? "[]" {
@@ -31,7 +31,7 @@ peg::parser! {
                 }
             }
 
-        rule ifeval() -> Conditional<'input>
+        pub(in crate::preprocessor::conditional) rule ifeval() -> Conditional<'input>
             = "ifeval::[" left:eval_value() operator:operator() right:eval_value() "]" {
 
                 // Keep operands as text until attribute substitution determines their types.

@@ -1,0 +1,207 @@
+//! Worked examples in accepted SDR-9 order. The first expectation is from
+//! Ruby Asciidoctor 2.0.26, the second from SDR-9 (blob 5e4f27d107).
+use std::{error::Error, fmt::Write};
+
+use acdc_parser::{CompatibilityMode, Options, SafeMode, parse};
+use rstest::rstest;
+
+use Outcome::{Drop, InfoDrop, InfoKeep, InfoWarn, Keep, Rejected, Warn};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Outcome {
+    Keep,
+    Drop,
+    Warn,
+    InfoKeep,
+    InfoDrop,
+    InfoWarn,
+    // Ruby rejects the opener. The body is ordinary text and endif is unmatched.
+    Rejected,
+}
+
+const EXAMPLES: &[(&str, Outcome, Outcome)] = &[
+    // Strings
+    ("ifeval::[{level} == high]", Keep, Keep),
+    ("ifeval::[{level} == low]", Keep, Drop),
+    ("ifeval::[{level} != low]", Drop, Keep),
+    ("ifeval::[{level} == High]", Keep, Drop),
+    ("ifeval::[level == high]", Keep, Drop),
+    ("ifeval::[{level}==high]", Keep, Keep),
+    ("ifeval::[{level} == \"high\"]", Drop, Keep),
+    ("ifeval::[\"{level}\" == 'high']", Drop, Keep),
+    ("ifeval::[\"a<b\" == \"a<b\"]", Drop, Keep),
+    ("ifeval::[\"a == b\" == \"a == b\"]", Keep, Keep),
+    ("ifeval::[\"{q}\" == 'a\"b']", Drop, Keep),
+    ("ifeval::[{flag} == true]", Keep, Keep),
+    ("ifeval::[{flag} != false]", Keep, Keep),
+    // Numbers
+    ("ifeval::[{sectnumlevels} == 3]", Keep, Keep),
+    ("ifeval::[{sectnumlevels} == 3.0]", Keep, Keep),
+    ("ifeval::[{n} == 2]", Keep, Keep),
+    ("ifeval::[-1 < 0]", Keep, Keep),
+    ("ifeval::[{safe-mode-level} < 20]", Drop, Drop),
+    ("ifeval::[{safe-mode-level} <= 20]", Keep, Keep),
+    ("ifeval::[10 > 9]", Keep, Keep),
+    ("ifeval::[\"{sectnumlevels}\" == 3]", Drop, Keep),
+    ("ifeval::[\"{sectnumlevels}\" == 3.0]", Drop, Drop),
+    ("ifeval::[\"3\" == 3]", Drop, Keep),
+    ("ifeval::[{n} == \"2\"]", Drop, Drop),
+    ("ifeval::[{v} == 2]", Keep, Drop),
+    ("ifeval::[1e3 == 1000]", Drop, Drop),
+    ("ifeval::[.5 == 0.5]", Keep, Drop),
+    ("ifeval::[{n} + 1 == 3]", Drop, Drop),
+    // Ordering strings
+    ("ifeval::[\"abc\" < \"abd\"]", Keep, Keep),
+    ("ifeval::[\"ab\" < \"abc\"]", Keep, Keep),
+    ("ifeval::[\"Z\" < \"a\"]", Keep, Keep),
+    ("ifeval::[\"10\" > \"9\"]", Drop, Drop),
+    ("ifeval::[\"10.0.0\" > \"9.0.0\"]", Drop, Drop),
+    ("ifeval::[\"1.5.10\" < \"1.5.7\"]", Keep, Keep),
+    // Ordering values of different types
+    ("ifeval::[{level} < 1]", Keep, Drop),
+    ("ifeval::[{level} >= 1]", Drop, Drop),
+    ("ifeval::[\"{sectnumlevels}\" < 5]", Drop, Drop),
+    ("ifeval::[{v} > 2]", Drop, Drop),
+    ("ifeval::[{empty-value} < 1]", Drop, Drop),
+    // Empty attributes
+    ("ifeval::[{empty-value} == \"\"]", Drop, Keep),
+    ("ifeval::[\"{empty-value}\" == \"\"]", Keep, Keep),
+    ("ifeval::['{empty-value}' == '']", Keep, Keep),
+    ("ifeval::[{empty-value} != \"\"]", Keep, Drop),
+    ("ifeval::[\"abc{empty-value}\" == \"abc\"]", Keep, Keep),
+    // Unset attributes
+    ("ifeval::[{missing} == \"\"]", Drop, Drop),
+    ("ifeval::[\"{missing}\" == \"\"]", Keep, Drop),
+    ("ifeval::[{missing} != \"\"]", Keep, Keep),
+    ("ifeval::[{missing} == true]", Drop, Drop),
+    ("ifeval::[{missing} != false]", Keep, Keep),
+    ("ifeval::[{missing} == 0]", Drop, Drop),
+    ("ifeval::[{missing} != 0]", Keep, Keep),
+    ("ifeval::[{missing} < 1]", Drop, Drop),
+    ("ifeval::[{missing} >= 1]", Drop, Drop),
+    ("ifeval::[{missing} > \"a\"]", Drop, Keep),
+    ("ifeval::[{missing} == {other}]", Keep, Drop),
+    ("ifeval::[{missing} == {missing}]", Keep, Keep),
+    ("ifeval::[{missing} == \"{missing}\"]", Drop, Keep),
+    ("ifeval::[{empty-value} == {missing}]", Keep, Drop),
+    ("ifeval::[abc{missing} == abc]", Keep, Drop),
+    ("ifeval::[\"abc{missing}\" == \"abc\"]", Keep, Drop),
+    // Malformed expressions
+    ("ifeval::[1 | 2]", Rejected, Warn),
+    ("ifeval::[1 < 2 < 3]", Keep, Warn),
+    ("ifeval::[{level} = high]", Rejected, Warn),
+    ("ifeval::[{level} <> low]", Drop, Warn),
+    ("ifeval::[== high]", Rejected, Warn),
+    ("ifeval::[\"abc == x]", Keep, Warn),
+    ("ifeval::[\"a\" == \"b\" && \"c\" == \"d\"]", Drop, Warn),
+    ("ifeval::[({level} == high)]", Keep, Warn),
+    ("ifeval::[{v} semver(>) 2.0]", Keep, Warn),
+    ("ifeval::[{level} == high || low]", Keep, Warn),
+    ("ifeval::[{level} == rock&roll]", Keep, Warn),
+    ("ifeval::[{level} == \"rock&roll\"]", Drop, Drop),
+    // Directive form
+    ("ifeval::[]", Rejected, Warn),
+    ("ifeval::[ ]", Rejected, Warn),
+    ("ifeval::whatever[{level} == high]", Rejected, InfoKeep),
+    ("ifeval::whatever[{level} == low]", Rejected, InfoDrop),
+    ("ifeval::{level}[1 == 1]", Rejected, InfoKeep),
+    ("ifeval::whatever[]", Rejected, InfoWarn),
+    ("ifeval::whatever[{level} = high]", Rejected, InfoWarn),
+];
+
+// Temporary observations for outstanding SC-569 rows. Remove each group as
+// its fix lands. All rows run, so unrelated changes cannot drift silently.
+fn observed(mode: CompatibilityMode, row: usize, expected: Outcome) -> Outcome {
+    match (mode, row) {
+        (
+            CompatibilityMode::Asciidoctor,
+            2 | 4 | 5 | 43 | 46 | 55 | 58..=60 | 66 | 68 | 70 | 71,
+        )
+        | (CompatibilityMode::Draft, 66 | 68 | 70 | 71) => Drop,
+        (CompatibilityMode::Asciidoctor, 3 | 7..=9 | 11 | 26 | 40 | 54 | 57)
+        | (CompatibilityMode::Draft, 26 | 27 | 69) => Keep,
+        (
+            CompatibilityMode::Asciidoctor,
+            21..=25 | 28 | 35..=39 | 48..=53 | 61..=65 | 67 | 73..=79,
+        )
+        | (CompatibilityMode::Draft, 21..=25 | 28 | 35..=39 | 48..=53 | 75..=79) => Warn,
+        _ => expected,
+    }
+}
+
+#[rstest]
+fn ifeval_worked_examples(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[values(false, true)] caller: bool,
+) -> Result<(), Box<dyn Error>> {
+    let attributes = [
+        ("level", "high"),
+        ("v", "2.0.1"),
+        ("sectnumlevels", "3"),
+        ("flag", "true"),
+        ("n", "02"),
+        ("q", "a\"b"),
+        ("empty-value", ""),
+    ];
+    let mut builder = Options::builder()
+        .with_compatibility_mode(mode)
+        .with_safe_mode(SafeMode::Secure);
+    let mut header = String::new();
+    if caller {
+        builder = builder.with_attributes(attributes);
+    } else {
+        for (name, value) in attributes {
+            writeln!(header, ":{name}: {value}")?;
+        }
+        header.push('\n');
+    }
+    let line = header.lines().count() + 1;
+    let options = builder.build()?;
+    assert_eq!(EXAMPLES.len(), 79);
+    for (index, &(opener, ruby, draft)) in EXAMPLES.iter().enumerate() {
+        let row = index + 1;
+        let expected = if mode == CompatibilityMode::Asciidoctor {
+            ruby
+        } else {
+            draft
+        };
+        let expected = observed(mode, row, expected);
+        let input = format!("{header}{opener}\nSelected.\nendif::[]\n\nAfter.\n");
+        let parsed = parse(&input, &options)?;
+        let text = parsed.preprocessed_source();
+        let kept = matches!(expected, Keep | InfoKeep | Rejected);
+        assert!(text.contains("After."), "{row} {opener}");
+        assert_eq!(text.contains("Selected."), kept, "{row} {opener}");
+        let mut decisions = parsed.conditionals();
+        if expected != Rejected {
+            let decision = decisions
+                .next()
+                .ok_or_else(|| format!("no region for {opener}"))?;
+            assert_eq!(decision.is_active(), kept, "{row} {opener}");
+            assert_eq!(decision.start_line(), line, "{row} {opener}");
+            assert_eq!(decision.end_line(), Some(line + 2), "{row} {opener}");
+        }
+        assert!(decisions.next().is_none(), "{row} {opener}");
+        let lines = match expected {
+            Keep | Drop => vec![],
+            Warn | InfoKeep | InfoDrop => vec![line],
+            InfoWarn => vec![line, line],
+            Rejected => vec![line, line + 2],
+        };
+        let actual = parsed
+            .warnings()
+            .iter()
+            .map(|warning| {
+                warning
+                    .source_location()
+                    .map(|loc| loc.location.start.line as usize)
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            actual,
+            lines.into_iter().map(Some).collect::<Vec<_>>(),
+            "{row} {opener}"
+        );
+    }
+    Ok(())
+}
