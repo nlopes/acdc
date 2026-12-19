@@ -2070,6 +2070,35 @@ fn named_pdf_destinations_preserve_positions_and_first_ownership() -> Result<(),
 }
 
 #[test]
+fn auxiliary_heading_anchors_remain_pdf_destinations() -> Result<(), Error> {
+    let source = concat!(
+        "= [[top,Extra]]Guide\n\n",
+        "See <<top>>, <<alias,Jump>> and <<hidden>>.\n\n",
+        "See `xref:alias[Inline]`.\n\n",
+        "[source,text,subs=+macros]\n----\nxref:alias[Code]\n----\n\n",
+        "<<<\n\n== Setup[[alias,Other]]\n\n",
+        "[index]\n== [[hidden]]Index\n",
+    );
+    let parsed = parse(source, &Options::default())?;
+    let pdf = render_parsed(&parsed)?;
+    let destinations = named_destinations(&pdf)?;
+    for id in ["top", "alias"] {
+        assert!(!parsed.document().references().contains(id));
+        assert!(
+            destinations.contains_key(id),
+            "missing PDF destination {id}"
+        );
+    }
+    assert!(!destinations.contains_key("hidden"));
+    let text = pdf.extract_text(&[1])?;
+    assert!(text.contains("[top]"), "{text}");
+    let mut pages = internal_link_pages(&pdf, 1)?;
+    pages.sort_unstable();
+    assert_eq!(pages, [1, 2, 2, 2]);
+    Ok(())
+}
+
+#[test]
 fn named_pdf_destinations_omit_unrendered_targets_and_copied_titles() -> Result<(), Error> {
     let source = include_str!("fixtures/source/subs_named_destinations.adoc");
     let parsed = parse(source, &Options::default())?;

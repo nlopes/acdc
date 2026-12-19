@@ -1,0 +1,6 @@
+= [[top,Extra]]Guide [[book]]
+:stylesheet!:
+
+== [[start]]Install[[end,Finish]]
+
+See <<book>>, <<top>>, <<_install>>, <<start>> and <<end>>.

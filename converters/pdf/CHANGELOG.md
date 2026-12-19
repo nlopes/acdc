@@ -104,6 +104,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Auxiliary anchors in headings keep their PDF destinations. As in
+  Asciidoctor PDF, `<<alt>>` links to `== [[alt,Extra]]Title` with the
+  text `[alt]`.
+
 - A table header with a footnote definition can no longer keep adding
   pages until the converter runs out of memory. Headers with multiple
   blocks in one cell can span pages without losing text. Unlike

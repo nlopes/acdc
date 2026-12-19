@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 
 use acdc_parser::{
-    CompatibilityMode, Options, ParseResult, SafeMode,
+    CompatibilityMode, Options, ParseResult, SafeMode, WarningKind,
     ast::{
         BlockKind, BlockRef, ContentRef, DocumentRef, ElementIdRef, IdOrigin, InlineKind,
         ReferenceTargetRef, StructuralRef, TocEntryRef,
@@ -612,6 +612,80 @@ fn block_ids_include_generated_discrete_heading_ids() -> Result<(), Error> {
         );
     }
 
+    Ok(())
+}
+
+#[test]
+fn auxiliary_anchors_stay_in_headings_and_out_of_the_catalog() -> Result<(), Error> {
+    let source = concat!(
+        "= [[top,Extra]]Doc: Subtitle[[end]] [[book]]\n\n",
+        "See <<book>>, <<top>>, <<primary>>, <<_generated>> and <<body>>.\n\n",
+        "== [[first]][[second]]Generated\n\n",
+        "[#primary]\n== Section[[alias,Other]]\n\n",
+        "[discrete]\n== **[[nested]]Aside**\n\n",
+        "An inline [[body,Body]] anchor.\n",
+    );
+    for mode in MODES {
+        let options = Options::builder().with_compatibility_mode(mode).build()?;
+        for parsed in [
+            parse(source, &options)?,
+            edit(source, &options, InsertBefore(BlockContext::Paragraph))?,
+        ] {
+            let document = parsed.document();
+            let anchors: Vec<_> = document
+                .content_occurrences()
+                .flat_map(|field| field.content().inlines())
+                .filter_map(|inline| {
+                    let InlineKind::Anchor(anchor) = inline.kind() else {
+                        return None;
+                    };
+                    Some(anchor.id())
+                })
+                .collect();
+            assert_eq!(
+                anchors,
+                ["top", "end", "first", "second", "alias", "nested", "body"]
+            );
+            let refs = document.references();
+            for id in ["top", "end", "first", "second", "alias", "nested"] {
+                assert!(!refs.contains(id), "{mode:?} registered auxiliary ID {id}");
+            }
+            for id in ["book", "_generated", "primary", "_aside", "body"] {
+                assert!(refs.contains(id), "{mode:?} missing {id}");
+            }
+            assert!(
+                matches!(parsed.warnings(), [warning]
+                    if matches!(&warning.kind, WarningKind::UnresolvedReference { target } if target == "top")
+                ),
+                "{mode:?} {:?}",
+                parsed.warnings()
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn auxiliary_anchors_do_not_hide_cross_references_in_headings() -> Result<(), Error> {
+    let source = "= [[top]]Doc\n\n== [[alias,Extra]]See <<missing>>\n\nSee <<Extra>>.\n";
+    for mode in MODES {
+        let parsed = parse(
+            source,
+            &Options::builder().with_compatibility_mode(mode).build()?,
+        )?;
+        let missing: Vec<_> = parsed
+            .warnings()
+            .iter()
+            .filter_map(|warning| {
+                if let WarningKind::UnresolvedReference { target } = &warning.kind {
+                    Some(target.as_str())
+                } else {
+                    None
+                }
+            })
+            .collect();
+        assert_eq!(missing, ["missing", "Extra"], "{mode:?}");
+    }
     Ok(())
 }
 

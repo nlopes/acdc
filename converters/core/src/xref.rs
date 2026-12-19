@@ -46,8 +46,8 @@ pub enum XrefDisplay<'r, Content> {
     /// no reference text. A link to the target still resolves.
     Fallback(String),
     /// The literal `[id]` fallback for a target that is absent from the
-    /// catalog. No anchor exists for it, so a backend whose links must resolve
-    /// to a real anchor (a Typst label) renders the text alone.
+    /// catalog. A backend can still link to a known destination, such as an
+    /// auxiliary anchor in a heading.
     Unresolved(String),
     /// The literal `[id]` fallback for a cross-reference inside another
     /// cross-reference's text. Links do not nest, so no backend links this.

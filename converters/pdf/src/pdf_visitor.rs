@@ -276,6 +276,7 @@ pub(crate) struct PdfVisitor<'a, 'd, 'm> {
     toc_written: bool,
     pub(crate) body_flow: BodyFlow,
     pub(crate) page_numbering: PageNumberingState,
+    auxiliary_ids: HashSet<&'a str>,
     populated_index_sections: HashSet<SectionKey<'a>>,
     index_ids: OnceCell<IndexIds>,
     anonymous_footnote_references: OnceCell<HashSet<u32>>,
@@ -602,6 +603,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
             page_numbering: PageNumberingState::new(config.page_numbering),
             anonymous_footnote_references: OnceCell::new(),
             cross_reference_targets: OnceCell::new(),
+            auxiliary_ids: HashSet::new(),
             populated_index_sections: HashSet::new(),
             index_ids: OnceCell::new(),
             bibliography_backlinks_written: HashSet::new(),
@@ -625,6 +627,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         traversal: &TraversalContext<'a>,
     ) -> Self {
         self.anchors.may_repeat = preparation.has_repeatable_labels;
+        self.auxiliary_ids.clone_from(&preparation.auxiliary_ids);
         self.populated_index_sections
             .clone_from(&preparation.populated_index_sections);
         // Page commands and footnotes need the outer page flow. In particular,
@@ -1378,7 +1381,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
                     target: if self.anchors.suspended {
                         None
                     } else {
-                        link.target
+                        link.target.or_else(|| self.auxiliary_code_target(node))
                     },
                     anchor: link.anchor,
                     ..CodeSpan::default()
@@ -1490,6 +1493,18 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         if let Some(label) = self.anchors.claim(id) {
             let _ = writeln!(self.writer, "#metadata(none) <{label}>");
         }
+    }
+
+    fn can_link_to_auxiliary(&self, id: &str) -> bool {
+        !self.xref_guard.is_resolving() && self.auxiliary_ids.contains(id)
+    }
+
+    fn auxiliary_code_target(&self, node: InlineRef<'_>) -> Option<CodeLinkTarget> {
+        let InlineKind::CrossReference(xref) = node.kind() else {
+            return None;
+        };
+        (xref.target_is_local() && self.can_link_to_auxiliary(xref.target()))
+            .then(|| CodeLinkTarget::Internal(xref.target().to_owned()))
     }
 
     /// Whether a cross-reference links to this ID.
@@ -2532,7 +2547,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
                     }
                 };
                 child.wrap_span(CodeSpan {
-                    target: link.target,
+                    target: link.target.or_else(|| self.auxiliary_code_target(node)),
                     anchor: link.anchor,
                     ..CodeSpan::default()
                 });
@@ -4761,13 +4776,10 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
 
     /// Write a cross-reference as a Typst link to the target's label.
     ///
-    /// Typst fails the whole compilation on a link to a label that no element
-    /// defines, so a target that is absent from the reference catalog — or a
-    /// reference nested inside another one's text — renders as `[id]` text
-    /// alone. Every cataloged target gets a label from `write_block_anchor`,
-    /// `write_anchor_target` or the section heading, except targets inside an
-    /// index or an index without entries; references to those keep their text
-    /// without a link.
+    /// Typst requires a destination for every link. A heading's auxiliary
+    /// anchor supplies a destination even though its label falls back to
+    /// `[id]`. Missing and nested references render as text alone.
+    /// Omitted index content also has no destination.
     fn write_cross_reference(
         &mut self,
         traversal: &mut TraversalContext<'a>,
@@ -4803,7 +4815,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
                 self.write_external_link(&external_target, |visitor| {
                     visitor.write_content(traversal, xref.text())
                 })?;
-            } else if references.contains(target) {
+            } else if references.contains(target) || self.can_link_to_auxiliary(target) {
                 self.write_labelled_link(target, |visitor| {
                     if xref.has_links_in_generated_label() {
                         visitor
@@ -4885,6 +4897,11 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
                 visitor.write_text_expr(&text);
                 Ok(())
             }),
+            XrefDisplay::Unresolved(text) if self.can_link_to_auxiliary(target) => self
+                .write_labelled_link(target, |visitor| {
+                    visitor.write_text_expr(&text);
+                    Ok(())
+                }),
             XrefDisplay::Unresolved(text) | XrefDisplay::Nested(text) => {
                 self.write_text_expr(&text);
                 Ok(())
