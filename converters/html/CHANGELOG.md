@@ -28,9 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Inline and block images keep an authored `data:` URI as their `src`,
-  even with `imagesdir` or `data-uri` set. If you omit the alt text,
-  acdc leaves it empty. Asciidoctor can use part of the payload as alt text.
+- Inline and block images accept `data:` URIs without setting `data-uri`.
 - In Asciidoctor mode, headings omit matching closing markers. Links to
   anchors just before those markers now reach the heading.
 - A trailing anchor in `= Guide [[top]]` now puts `id="top"` on the body
