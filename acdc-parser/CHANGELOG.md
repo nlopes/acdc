@@ -276,6 +276,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A caller-supplied `user-home` now takes precedence in all safe modes, as in Asciidoctor.
+
 - Extension edits and normalization preserve both source locations in duplicate ID
   warnings, including conflicts with generated discrete heading IDs. Removing a
   conflicting definition clears its warning.
