@@ -176,15 +176,14 @@ enum ConditionalLine<'input> {
     Include(&'input str),
 }
 
-/// Line prefixes of the preprocessor directives that `process_inner` rewrites.
-///
-/// `try_pass_through` and `process_directive_line` must agree on what counts as a
-/// directive: if the fast path misses one the slow path would have rewritten, the
-/// directive is silently left as literal content.
-///
-/// In Asciidoctor mode an unmatched endif is consumed with an error, even
-/// when no opening directive triggered the slow path.
-const DIRECTIVE_PREFIXES: [&str; 5] = ["include::", "ifdef::", "ifndef::", "ifeval::", "endif::"];
+/// Keep the fast path, escaped directives and the reader in sync. A directive
+/// can still be malformed or lack its closing bracket at this point.
+fn has_conditional_prefix(line: &str) -> bool {
+    line.starts_with("ifdef::")
+        || line.starts_with("ifndef::")
+        || line.starts_with("ifeval::")
+        || line.starts_with("endif::")
+}
 
 // The separator after :name: is required and is outside the value, so
 // `:name:text \` is not an attribute entry. A lone backslash value must not
@@ -226,9 +225,7 @@ fn is_escaped_directive(line: &str) -> bool {
         if rest.starts_with("include::") {
             has_include_directive_shape(rest)
         } else {
-            DIRECTIVE_PREFIXES[1..]
-                .iter()
-                .any(|prefix| rest.starts_with(prefix))
+            has_conditional_prefix(rest)
         }
     })
 }
@@ -968,11 +965,7 @@ impl Preprocessor {
                 return None;
             }
             // Directive lines: include::, ifdef::, ifndef::, ifeval::, endif::
-            if has_include_directive_shape(line)
-                || DIRECTIVE_PREFIXES[1..]
-                    .iter()
-                    .any(|prefix| line.starts_with(prefix))
-            {
+            if has_include_directive_shape(line) || has_conditional_prefix(line) {
                 return None;
             }
             if let Some(options) = style_options.as_mut()
@@ -1306,12 +1299,8 @@ impl Preprocessor {
         out: &mut PreprocessorState<'_>,
         scanner: &mut CommentScanner,
     ) -> Result<ConditionalLine<'input>, Error> {
-        // The `::` is required: a similarly prefixed block macro such as
-        // `ifdefs::x[]` is ordinary content, not a malformed directive.
-        if line.starts_with("ifdef::")
-            || line.starts_with("ifndef::")
-            || line.starts_with("ifeval::")
-        {
+        debug_assert!(has_conditional_prefix(line));
+        if !line.starts_with("endif::") {
             let parent_active = stack.last().is_none_or(|frame| frame.active);
             let expression = if attributes.reference_mode() == CompatibilityMode::Draft {
                 self.draft_ifeval_column(line, ctx)
@@ -1396,15 +1385,12 @@ impl Preprocessor {
     ) -> Result<ConditionalLine<'input>, Error> {
         if stack.is_empty()
             && mode == CompatibilityMode::Asciidoctor
-            && line.starts_with("endif::")
             && conditional::directive_parts(line).is_some()
         {
             self.conditional_error("unmatched preprocessor directive: endif", ctx);
             return Ok(ConditionalLine::Handled);
         }
-        if line.starts_with("endif::")
-            && let Some(frame) = stack.last()
-        {
+        if let Some(frame) = stack.last() {
             let endif = match conditional::parse_endif(
                 line,
                 ctx.source_line,
@@ -1905,9 +1891,12 @@ ifevals::x[]
 
         let result = Preprocessor::process(input, &Options::default(), Rc::default())?;
 
-        // Only an exact `ifdef::` (etc.) is a directive; a similarly prefixed block
-        // macro stays literal, and its backslash escapes nothing.
+        // The same names must stay literal when a real opener forces the slow path.
         assert_eq!(result.text, input);
+        let wrapped = format!("ifeval::[1 == 1]\n{input}\nendif::[]");
+        let slow = Preprocessor::process(&wrapped, &Options::default(), Rc::default())?;
+        assert_eq!(slow.text, input);
+        assert_eq!(slow.conditionals.len(), 1);
         Ok(())
     }
 

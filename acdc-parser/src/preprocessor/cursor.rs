@@ -8,7 +8,7 @@ use super::{
     CommentScanner, ConditionalFrame, ConditionalLine, DirectiveContext, Preprocessor,
     PreprocessorResult, PreprocessorState, SkimmedFrontMatter, SourceLineOrigin, SourceOrigin,
     attribute, consume_front_matter, has_attribute_continuation, has_attribute_driven_styles,
-    has_include_directive_shape,
+    has_conditional_prefix, has_include_directive_shape,
     include::{IncludeInput, IncludeResult, IncludeScope},
     is_escaped_directive, normalized_lines, skim_front_matter,
 };
@@ -489,27 +489,31 @@ impl<'input> InputCursor<'input> {
             self.scanner.record(line, &options.document_attributes);
             return Ok(());
         }
-        let origin = self.out.origin_of_line(self.line_number);
-        let ctx = DirectiveContext {
-            input_line: self.line_number,
-            source_line: origin.line,
-            current_offset: origin.offset,
-            source_origin: self.source_origin.as_ref(),
-        };
-        match self.preprocessor.process_conditional_line(
-            line,
-            &ctx,
-            &options.document_attributes,
-            &mut self.conditionals,
-            &mut self.out,
-            &mut self.scanner,
-        )? {
-            ConditionalLine::Handled => return Ok(()),
-            ConditionalLine::Include(include) => {
-                self.out.record_leveloffset(options);
-                return self.process_include_line(include, options, mode);
+        // Position lookup and stack handling are only needed for a possible
+        // directive. Skipped bodies still need to recognize nested directives.
+        if has_conditional_prefix(line) {
+            let origin = self.out.origin_of_line(self.line_number);
+            let ctx = DirectiveContext {
+                input_line: self.line_number,
+                source_line: origin.line,
+                current_offset: origin.offset,
+                source_origin: self.source_origin.as_ref(),
+            };
+            match self.preprocessor.process_conditional_line(
+                line,
+                &ctx,
+                &options.document_attributes,
+                &mut self.conditionals,
+                &mut self.out,
+                &mut self.scanner,
+            )? {
+                ConditionalLine::Handled => return Ok(()),
+                ConditionalLine::Include(include) => {
+                    self.out.record_leveloffset(options);
+                    return self.process_include_line(include, options, mode);
+                }
+                ConditionalLine::NotConditional => {}
             }
-            ConditionalLine::NotConditional => {}
         }
         if self.conditionals.last().is_some_and(|frame| !frame.active) {
             return Ok(());
