@@ -22,7 +22,7 @@ use acdc_converters_core::{
     },
     substitutions::{Replacements, TextBoundaries, apply_passthrough_replacements_iter},
     subtree::LocatedSubtree,
-    table::{CellKind, GridRow, column_count, grid_rows, has_spans},
+    table::{CellKind, GridRow, column_count, grid_rows},
     toc::{Config as TocConfig, NumberingConfig, entry_level, has_parts, number_prefixes},
     visitor::{BlockVisitor, DocumentVisitor},
     xref::{CaptionPrefix, CaptionTail, InterdocumentLinks, XrefDisplay, resolve_reference},
@@ -200,6 +200,21 @@ fn table_cells(table: TableRef<'_>) -> impl Iterator<Item = TableCellRef<'_>> {
         .chain(table.rows())
         .chain(table.footer())
         .flat_map(TableRowRef::cells)
+}
+
+/// Yield one slot per column. Covered and missing cells are empty in GFM.
+fn gfm_row_cells<'doc>(
+    row: TableRowRef<'doc>,
+    width: usize,
+    layout: Option<&[CellKind]>,
+) -> impl Iterator<Item = Option<TableCellRef<'doc>>> {
+    let mut cells = row.cells();
+    (0..width).map(
+        move |index| match layout.and_then(|slots| slots.get(index)) {
+            Some(CellKind::HSpan | CellKind::VSpan) => None,
+            Some(CellKind::Content { .. }) | None => cells.next(),
+        },
+    )
 }
 
 /// A single line of plain text needs only the usual Markdown escapes.
@@ -2956,11 +2971,17 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
             return Ok(());
         }
 
-        self.warn_gfm_table_fallbacks(table, attributes);
-        self.render_gfm_table(traversal, table)
+        self.render_gfm_table(traversal, table, attributes)
     }
 
-    fn warn_gfm_table_fallbacks(&mut self, table: TableRef<'a>, attributes: AttributesRef<'_>) {
+    /// Check the cells once and emit diagnostics in their usual order. Only
+    /// spans need a grid to position cells in subsequent rows or columns.
+    fn gfm_table_layout(
+        &mut self,
+        table: TableRef<'a>,
+        attributes: AttributesRef<'_>,
+        width: usize,
+    ) -> Option<Vec<GridRow<TableRowRef<'a>>>> {
         if table.header().is_none() && (table.rows().next().is_some() || table.footer().is_some()) {
             self.warn_once(
                 "gfm-headerless-tables",
@@ -2975,33 +2996,41 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
                 "Use an HTML-capable backend when the footer must remain structurally distinct.",
             );
         }
-        if has_spans(table) {
+        let mut spans = false;
+        let mut styled = table
+            .columns()
+            .any(|column| column.style() != ColumnStyle::Default);
+        let mut nested = false;
+        let mut aligned = false;
+        for cell in table_cells(table) {
+            spans |= cell.colspan() > 1 || cell.rowspan() > 1;
+            styled |= cell
+                .style()
+                .is_some_and(|style| style != ColumnStyle::Default);
+            aligned |= cell.halign().is_some() || cell.valign().is_some();
+            if !nested {
+                let mut blocks = cell.blocks();
+                nested = blocks
+                    .next()
+                    .is_some_and(|block| !matches!(block.kind(), BlockKind::Paragraph(_)))
+                    || blocks.next().is_some();
+            }
+        }
+        if spans {
             self.warn_once(
                 "gfm-table-spans",
                 "table cell spans are not supported by GFM; leaving spanned positions empty while preserving cell text",
                 "Use an HTML-capable backend when merged cells are required.",
             );
         }
-        if table
-            .columns()
-            .any(|column| column.style() != ColumnStyle::Default)
-            || table_cells(table).any(|cell| {
-                cell.style()
-                    .is_some_and(|style| style != ColumnStyle::Default)
-            })
-        {
+        if styled {
             self.warn_once(
                 "gfm-table-cell-styles",
                 "non-default table cell styles are not fully supported by GFM; preserving supported emphasis and code styling",
                 "Use an HTML-capable backend when table cell styling must remain exact.",
             );
         }
-        if table_cells(table).any(|cell| {
-            cell.blocks().count() > 1
-                || cell
-                    .blocks()
-                    .any(|block| !matches!(block.kind(), BlockKind::Paragraph(_)))
-        }) {
+        if nested {
             self.warn_once(
                 "gfm-nested-table-blocks",
                 "nested table cell blocks are not supported by GFM; flattening block boundaries with HTML line breaks",
@@ -3025,7 +3054,7 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
             || table
                 .columns()
                 .any(|column| column.valign() != VerticalAlignment::Top)
-            || table_cells(table).any(|cell| cell.halign().is_some() || cell.valign().is_some())
+            || aligned
         {
             self.warn_once(
                 "gfm-table-local-alignment",
@@ -3033,21 +3062,25 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
                 "Use column alignment for GFM, or an HTML-capable backend for table-level and per-cell alignment.",
             );
         }
+        spans.then(|| grid_rows(table, width))
     }
 
     fn render_gfm_table(
         &mut self,
         traversal: &mut TraversalContext<'a>,
         table: TableRef<'a>,
+        attributes: AttributesRef<'_>,
     ) -> Result<(), Error> {
+        let column_count = column_count(table);
+        let grid = self.gfm_table_layout(table, attributes, column_count);
         if table.header().is_none() && table.rows().next().is_none() && table.footer().is_none() {
             return Ok(());
         }
 
-        let column_count = column_count(table);
-        let grid = grid_rows(table, column_count);
-        if let Some(header) = grid.iter().find(|row| row.is_header) {
-            self.write_gfm_table_row(traversal, header, table)?;
+        let mut layouts = grid.iter().flatten().map(|row| row.cells.as_slice());
+        let mut cells = |row| gfm_row_cells(row, column_count, layouts.next());
+        if let Some(header) = table.header() {
+            self.write_gfm_table_row(traversal, cells(header), table)?;
         } else {
             write!(self.writer, "|")?;
             for _ in 0..column_count {
@@ -3071,8 +3104,8 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
         }
         writeln!(self.writer)?;
 
-        for row in grid.iter().filter(|row| !row.is_header) {
-            self.write_gfm_table_row(traversal, row, table)?;
+        for row in table.rows().chain(table.footer()) {
+            self.write_gfm_table_row(traversal, cells(row), table)?;
         }
         Ok(())
     }
@@ -3080,18 +3113,15 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
     fn write_gfm_table_row(
         &mut self,
         traversal: &mut TraversalContext<'a>,
-        row: &GridRow<TableRowRef<'a>>,
+        cells: impl Iterator<Item = Option<TableCellRef<'a>>>,
         table: TableRef<'a>,
     ) -> Result<(), Error> {
         write!(self.writer, "|")?;
         let mut columns = table.columns();
-        let mut cells = row.ast_row.cells().enumerate();
-        for cell_kind in &row.cells {
+        for cell in cells {
             let column = columns.next();
             write!(self.writer, " ")?;
-            if let CellKind::Content { cell_index } = cell_kind
-                && let Some((_, cell)) = cells.find(|(index, _)| index == cell_index)
-            {
+            if let Some(cell) = cell {
                 let style = cell.style().or_else(|| {
                     column.and_then(|column| {
                         (column.style() != ColumnStyle::Default).then_some(column.style())
