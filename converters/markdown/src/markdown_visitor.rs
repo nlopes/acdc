@@ -124,11 +124,26 @@ fn escape_link_title(title: &str) -> String {
         .replace('"', "\\\"")
 }
 
-fn max_backtick_run(text: &str) -> usize {
-    text.split(|character| character != '`')
-        .map(str::len)
-        .max()
-        .unwrap_or(0)
+fn code_fence(content: &str, minimum: &'static str) -> Cow<'static, str> {
+    if !content.as_bytes().contains(&b'`') {
+        return Cow::Borrowed(minimum);
+    }
+
+    let mut longest = 0;
+    let mut current = 0;
+    for byte in content.bytes() {
+        if byte == b'`' {
+            current += 1;
+            longest = longest.max(current);
+        } else {
+            current = 0;
+        }
+    }
+    if longest < minimum.len() {
+        Cow::Borrowed(minimum)
+    } else {
+        Cow::Owned("`".repeat(longest + 1))
+    }
 }
 
 fn suppresses_list_marker(style: Option<&str>, ordered: bool) -> bool {
@@ -636,11 +651,7 @@ impl<'a, 'd, W: Write> MarkdownVisitor<'a, 'd, W> {
         language: Option<&str>,
         content: &str,
     ) -> Result<(), Error> {
-        let fence = if content.contains("```") {
-            Cow::Owned("`".repeat(max_backtick_run(content).saturating_add(1)))
-        } else {
-            Cow::Borrowed("```")
-        };
+        let fence = code_fence(content, "```");
         writeln!(self.writer, "{fence}{}", language.unwrap_or_default())?;
         write!(self.writer, "{content}")?;
         if !content.ends_with('\n') {
@@ -752,7 +763,7 @@ impl<'a, 'd, W: Write> MarkdownVisitor<'a, 'd, W> {
             return Ok(());
         }
 
-        let fence = "`".repeat(max_backtick_run(content).saturating_add(1));
+        let fence = code_fence(content, "`");
         let padded = content.starts_with('`') || content.ends_with('`');
         write!(self.writer, "{fence}")?;
         if padded {
