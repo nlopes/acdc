@@ -279,8 +279,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sets `toc`. References, conditionals and lookups ignore case. Draft mode
   keeps names as written. In both modes, unnormalized names add a
   `WarningKind::AttributeNameNotNormalized` warning.
-- `ifeval` no longer evaluates arithmetic or functions, as in Asciidoctor. It
-  compares integers exactly, within the signed 128-bit range.
+- In Asciidoctor mode, `ifeval` follows Asciidoctor 2.0.26 for quotes,
+  missing attributes and numeric conversions. Use matching quotes for strings
+  because unquoted words such as `high` and `low` both become zero.
+  Neither mode evaluates arithmetic or functions.
 - Recoverable include, directive and conditional problems now report located
   warnings and keep a usable document. Non-conforming manpage titles add a
   `WarningKind::NonConformingManpageTitle` warning.

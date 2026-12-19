@@ -166,8 +166,12 @@ fn unevaluable_conditionals_exclude_bodies_and_keep_nesting(
     );
     let parsed = parse(&source, &options)?;
     assert_eq!(parsed.preprocessed_source(), "Before.\n\n\nAfter.");
-    assert_recovery(&parsed, "unevaluable content", 3)?;
-    assert_eq!(parsed.warnings().len(), 1);
+    if mode == CompatibilityMode::Asciidoctor && opening == r#"ifeval::[1 == "1"]"# {
+        assert_eq!(parsed.warnings(), []);
+    } else {
+        assert_recovery(&parsed, "unevaluable content", 3)?;
+        assert_eq!(parsed.warnings().len(), 1);
+    }
     let decisions = parsed.conditionals().collect::<Vec<_>>();
     let [outer, inner] = decisions.as_slice() else {
         return Err("expected two conditional decisions".into());

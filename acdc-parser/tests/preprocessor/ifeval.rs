@@ -113,18 +113,10 @@ const EXAMPLES: &[(&str, Outcome, Outcome)] = &[
 // its fix lands. All rows run, so unrelated changes cannot drift silently.
 fn observed(mode: CompatibilityMode, row: usize, expected: Outcome) -> Outcome {
     match (mode, row) {
-        (
-            CompatibilityMode::Asciidoctor,
-            2 | 4 | 5 | 43 | 46 | 55 | 58..=60 | 66 | 68 | 70 | 71,
-        )
-        | (CompatibilityMode::Draft, 66 | 68 | 70 | 71) => Drop,
-        (CompatibilityMode::Asciidoctor, 3 | 7..=9 | 11 | 26 | 40 | 54 | 57)
-        | (CompatibilityMode::Draft, 26 | 27 | 69) => Keep,
-        (
-            CompatibilityMode::Asciidoctor,
-            21..=25 | 28 | 35..=39 | 48..=53 | 61..=65 | 67 | 73..=79,
-        )
-        | (CompatibilityMode::Draft, 21..=25 | 28 | 35..=39 | 48..=53 | 75..=79) => Warn,
+        (CompatibilityMode::Draft, 21..=25 | 28 | 35..=39 | 48..=53 | 75..=79)
+        | (CompatibilityMode::Asciidoctor, 61 | 63 | 65 | 73..=79) => Warn,
+        (CompatibilityMode::Draft, 26 | 27 | 69) => Keep,
+        (CompatibilityMode::Draft, 66 | 68 | 70 | 71) => Drop,
         _ => expected,
     }
 }
@@ -201,6 +193,44 @@ fn ifeval_worked_examples(
             actual,
             lines.into_iter().map(Some).collect::<Vec<_>>(),
             "{row} {opener}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn asciidoctor_coercion() -> Result<(), Box<dyn Error>> {
+    let options = Options::builder()
+        .with_compatibility_mode(CompatibilityMode::Asciidoctor)
+        .build()?;
+    for (expression, kept) in [
+        ("false < true", false),
+        ("false <= false", false),
+        ("true != 1", true),
+        (r#"true == "true""#, false),
+        ("3 != \"3.0\"", true),
+        ("+1 == 1", true),
+        ("123abc == 123", true),
+        ("1_234 == 1234", true),
+        ("1.25e2 == 125", true),
+        ("1.0000000000000001 > 1", false),
+        ("-1.2 < -1", true),
+        ("1.e1000 > 999", true),
+        ("9007199254740993 > 9007199254740992.0", true),
+        (
+            "170141183460469231731687303715884105728 < 170141183460469231731687303715884105729",
+            true,
+        ),
+        ("-000 == +0", true),
+        ("1+1 == 2", false),
+    ] {
+        let input = format!("ifeval::[{expression}]\nSelected.\nendif::[]");
+        let parsed = parse(&input, &options)?;
+        assert!(parsed.warnings().is_empty(), "{expression}");
+        assert_eq!(
+            parsed.preprocessed_source().contains("Selected."),
+            kept,
+            "{expression}"
         );
     }
     Ok(())

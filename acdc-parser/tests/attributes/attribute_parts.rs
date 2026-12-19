@@ -128,7 +128,7 @@ fn attribute_parts_uses_neutral_text_for_conditions_and_paths() -> Result<(), Er
         .with_safe_mode(acdc_parser::SafeMode::Unsafe)
         .build()?;
     let parsed = parse(
-        ":label: pass:c[A & <B>]\n:chapter: pass:c[A & B]\n\nifeval::[\"{label}\" == \"A & <B>\"]\nMatched.\nendif::[]\n\ninclude::{chapter}.adoc[]\n",
+        ":label: pass:c[A & <B>]\n:expected: A & <B>\n:chapter: pass:c[A & B]\n\nifeval::[\"{label}\" == \"{expected}\"]\nMatched.\nendif::[]\n\ninclude::{chapter}.adoc[]\n",
         &options,
     )?;
     assert!(parsed.preprocessed_source().contains("Matched."));

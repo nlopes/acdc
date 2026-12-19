@@ -1252,7 +1252,12 @@ other column controls. Table row, column, span, and cell expansion limits remain
 fatal. List markers whose recognized depth exceeds 255 warn and remain literal
 text.
 
-Malformed conditionals and `ifeval` comparisons between different operand types
+In Asciidoctor mode, quote both `ifeval` strings with the same delimiter.
+As in Asciidoctor 2.0.26, bare words become numbers, missing references expand
+to nothing, and an operator inside quotes can split the expression. Draft
+respects quoted boundaries and preserves missing references.
+
+Malformed conditionals and Draft `ifeval` comparisons between different operand types
 exclude their unevaluable content. Block forms retain an inactive frame, including
 nested conditionals, until a matching `endif`. Invalid or mismatched `endif`
 directives warn and leave the current frame open; an unclosed frame also warns at
@@ -2188,9 +2193,6 @@ differs. These choices do not imply complete draft-specification conformance.
   HTML or roff. Output-dependent substitution lists stay literal with a warning.
   Escaped attribute names remain protected from formatting. Unused values and
   discarded titles do not register footnotes, anchors, or index terms.
-* **Quoted conditions**: `ifeval` respects operators inside quoted strings and
-  removes both quote delimiters. Asciidoctor 2.0.26 can split at an operator inside
-  a quoted value or retain its closing quote.
 * **Callouts**: Enabled callouts are recognized without special-character
   substitution. Nested callout lists keep their outer validation context.
 * **References**: Link IDs enter the reference catalog. Anchors retain labels in

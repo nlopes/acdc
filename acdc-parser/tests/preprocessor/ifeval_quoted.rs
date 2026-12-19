@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use acdc_parser::{
-    Options,
+    CompatibilityMode, Options,
     ast::{BlockKind, BlockRef, InlineKind, InlineRef},
     parse,
 };
@@ -85,7 +85,7 @@ fn quoted_ifeval_keeps_caller_attribute_precedence(
     #[values(false, true)] locked: bool,
 ) -> Result<(), Error> {
     let source = include_str!("../../fixtures/tests/ifeval_quoted_contexts.adoc");
-    let builder = Options::builder();
+    let builder = Options::builder().with_compatibility_mode(CompatibilityMode::Draft);
     let options = if locked {
         builder.with_attribute("state", "<early>").build()?
     } else {
