@@ -3,8 +3,8 @@ use std::borrow::Cow;
 use acdc_parser::{
     CompatibilityMode, Options, ParseResult, SafeMode, WarningKind,
     ast::{
-        BlockKind, BlockRef, ContentRef, DocumentRef, ElementIdRef, IdOrigin, InlineKind,
-        ReferenceTargetRef, StructuralRef, TocEntryRef,
+        BlockKind, BlockRef, ContentRef, DocumentRef, ElementIdRef, HeaderRef, IdOrigin,
+        InlineKind, ReferenceTargetRef, StructuralRef, TocEntryRef,
     },
     extensions::{
         BlockBuilder, BlockContext, DocumentEditor, Extension, ProcessorError, Registry,
@@ -840,5 +840,125 @@ fn trailing_anchors_name_setext_headings() -> Result<(), Error> {
         ["setext"]
     );
     assert!(parsed.warnings().is_empty(), "{:?}", parsed.warnings());
+    Ok(())
+}
+
+#[test]
+fn symmetric_headings_follow_compatibility_mode() -> Result<(), Error> {
+    let source = "= Doc =\n\n[discrete]\n== Aside ==\n\n\
+                  == Closing Title  ==\n\n## Hash\t##\n\n\
+                  == Longer ===\n\n== Shorter =\n\n== Other ##\n\n== Joined==\n\n\
+                  == ==\n\n== Anchored [[an]] ==\n\nSee <<an>>.\n";
+    for mode in MODES {
+        let parsed = parse(
+            source,
+            &Options::builder().with_compatibility_mode(mode).build()?,
+        )?;
+        let document = parsed.document();
+        let compatible = mode == CompatibilityMode::Asciidoctor;
+        check_closing_markers(source, &parsed, mode)?;
+        let title = document
+            .header()
+            .and_then(HeaderRef::title)
+            .ok_or("title")?;
+        assert_eq!(plain_text(title), if compatible { "Doc" } else { "Doc =" });
+        let Some(BlockKind::DiscreteHeading(discrete)) =
+            document.blocks().next().map(BlockRef::kind)
+        else {
+            return Err("expected discrete heading".into());
+        };
+        assert_eq!(
+            plain_text(discrete.title().ok_or("discrete title")?),
+            if compatible { "Aside" } else { "Aside ==" }
+        );
+        let titles: Vec<_> = toc_titles_and_numbers(document)
+            .into_iter()
+            .map(|(title, _)| title)
+            .collect();
+        assert_eq!(
+            titles,
+            [
+                if compatible {
+                    "Closing Title"
+                } else {
+                    "Closing Title  =="
+                },
+                if compatible { "Hash" } else { "Hash\t##" },
+                "Longer ===",
+                "Shorter =",
+                "Other ##",
+                "Joined==",
+                "==",
+                if compatible {
+                    "Anchored"
+                } else {
+                    "Anchored  =="
+                },
+            ],
+            "{mode:?}"
+        );
+        let last = document.toc_entries().last().ok_or("anchored section")?;
+        assert_eq!(last.id(), if compatible { "an" } else { "_anchored" });
+        assert_eq!(document.references().contains("an"), compatible, "{mode:?}");
+    }
+    Ok(())
+}
+
+fn check_closing_markers(
+    source: &str,
+    parsed: &ParseResult,
+    mode: CompatibilityMode,
+) -> Result<(), Error> {
+    let mut markers = Vec::new();
+    let mut unresolved = Vec::new();
+    for warning in parsed.warnings() {
+        if let WarningKind::UnresolvedReference { target } = &warning.kind {
+            unresolved.push(target.as_str());
+            continue;
+        }
+        let location = &warning
+            .source_location()
+            .ok_or("missing marker location")?
+            .location;
+        let marker = source
+            .get(location.absolute_start..=location.absolute_end)
+            .ok_or("marker span")?;
+        markers.push((location.start.line, location.start.column, marker));
+        assert_eq!(warning.kind, WarningKind::DeprecatedHeadingMarker { mode });
+        let message = warning.kind.to_string();
+        if mode == CompatibilityMode::Asciidoctor {
+            assert!(
+                message.contains("unnecessary") && message.contains("stabilizes"),
+                "{message}"
+            );
+        } else {
+            assert!(
+                message.contains("deprecated") && message.contains("title text"),
+                "{message}"
+            );
+        }
+        assert!(
+            warning
+                .advice()
+                .is_some_and(|advice| advice.contains("Remove"))
+        );
+    }
+    // Draft keeps the closing marker, so [[an]] remains inside the title.
+    if mode == CompatibilityMode::Draft {
+        assert_eq!(unresolved, ["an"]);
+    } else {
+        assert!(unresolved.is_empty(), "{unresolved:?}");
+    }
+    assert_eq!(
+        markers,
+        [
+            (1, 7, "="),
+            (4, 10, "=="),
+            (6, 19, "=="),
+            (8, 9, "##"),
+            (20, 20, "==")
+        ],
+        "{mode:?}"
+    );
     Ok(())
 }

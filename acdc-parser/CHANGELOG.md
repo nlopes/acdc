@@ -284,6 +284,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Deprecated
 
+- Both modes warn about closing heading markers. Use `== Title` instead
+  of `== Title ==`. Draft shows the markers as text. Asciidoctor mode will
+  stop stripping them when the AsciiDoc draft stabilizes.
+
 - `toc2` now reports a deprecation warning. Use `toc=left` instead.
 
 ### Fixed
@@ -381,6 +385,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A document title such as `= Guide [[top]]` now sets the document ID.
   As in Asciidoctor, a preceding ID wins and `<<top>>` uses the document
   title or header reference text, ignoring a label in the trailing anchor.
+- In Asciidoctor mode, `== Heading [[id]] ==` now has the title `Heading`
+  and ID `id`. Draft keeps closing markers as title text.
 - Equivalent constrained and unconstrained formatting in a title reference
   matches the same heading. For example, `<<Using **Tools**>>` reaches
   `== Using *Tools*`. Plain text and formatted text remain distinct.

@@ -7,7 +7,10 @@
 
 use std::{borrow::Cow, fmt};
 
-use crate::{IncludeSourceError, IncludeSourceErrorKind, IncludeSourceTarget, SourceLocation};
+use crate::{
+    CompatibilityMode, IncludeSourceError, IncludeSourceErrorKind, IncludeSourceTarget,
+    SourceLocation,
+};
 
 mod collection;
 pub(crate) use collection::WarningCollection;
@@ -47,6 +50,7 @@ impl Warning {
             WarningKind::DuplicateId { .. } => "duplicate-id",
             WarningKind::ConflictingFootnote { .. } => "conflicting-footnote",
             WarningKind::LegacyFloatDiscreteHeading => "legacy-float-discrete-heading",
+            WarningKind::DeprecatedHeadingMarker { .. } => "deprecated-heading-marker",
             WarningKind::DeprecatedToc2Attribute => "deprecated-toc2-attribute",
             WarningKind::UnsupportedCompatMode => "unsupported-compat-mode",
             WarningKind::UnsupportedCounter { .. } => "unsupported-counter",
@@ -144,6 +148,9 @@ impl Warning {
             WarningKind::LegacyFloatDiscreteHeading => Some(
                 "Replace the `float` attribute with `discrete` (e.g. `[discrete]`). `float` here does not control layout; it is an older name for a discrete (free-floating) heading.",
             ),
+            WarningKind::DeprecatedHeadingMarker { .. } => {
+                Some("Remove the closing marker. Write `== Title` instead of `== Title ==`.")
+            }
             WarningKind::DeprecatedToc2Attribute => {
                 Some("Use `:toc: left` in the document or `-a toc=left` on the command line.")
             }
@@ -357,6 +364,13 @@ pub enum WarningKind {
     #[error("`float` is a legacy alias for a discrete heading; prefer `discrete`")]
     LegacyFloatDiscreteHeading,
 
+    /// A heading ends with a whitespace-separated copy of its opening marker.
+    #[error("{}", heading_marker_message(*.mode))]
+    DeprecatedHeadingMarker {
+        /// Asciidoctor mode strips the marker. Draft keeps it in the title.
+        mode: CompatibilityMode,
+    },
+
     /// An explicit `toc2` setting uses the deprecated left-sidebar TOC alias.
     #[error("`toc2` is deprecated; use `:toc: left` instead")]
     DeprecatedToc2Attribute,
@@ -468,6 +482,17 @@ pub enum WarningKind {
     /// Ad-hoc message not yet categorized into a typed variant.
     #[error("{0}")]
     Other(Cow<'static, str>),
+}
+
+fn heading_marker_message(mode: CompatibilityMode) -> &'static str {
+    match mode {
+        CompatibilityMode::Asciidoctor => {
+            "closing heading markers are unnecessary. acdc will remove support for them when the AsciiDoc draft stabilizes."
+        }
+        CompatibilityMode::Draft => {
+            "closing heading markers are deprecated. Draft mode displays them as title text."
+        }
+    }
 }
 
 fn include_source_message(target: &IncludeSourceTarget, error: &IncludeSourceError) -> String {

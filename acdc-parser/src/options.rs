@@ -49,7 +49,7 @@ impl Default for NestingLimits {
 /// mode or output format.
 /// Explicit block `subs=` controls are shared; Draft supports them as an acdc extension.
 /// String parsing, display, and Serde use `asciidoctor` and `draft`.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 #[non_exhaustive]
 pub enum CompatibilityMode {

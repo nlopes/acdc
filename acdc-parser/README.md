@@ -377,8 +377,10 @@ text in both modes. This policy also applies to inline-image attributes.
 The attribute-list differences follow SDR-2 and SDR-6 at revision
 `68ed0b22e8d9b919897542d8ae14f03e7dbdd2e4`; Draft does not mean complete draft
 specification conformance. Both modes honor explicit block `subs=` settings.
-Asciidoctor mode recognizes legacy underlined headings; Draft requires ATX
-headings. Safe mode, network access, and output format stay separate.
+Asciidoctor mode recognizes legacy underlined headings and strips matching
+closing markers in ATX headings such as `== Title ==`. Draft requires ATX
+headings and keeps closing markers in the title. Safe mode, network
+access, and output format stay separate.
 
 The former `Options::setext` field and `OptionsBuilder::with_setext()` method
 have been removed. Select `CompatibilityMode::Asciidoctor` for legacy
@@ -1417,6 +1419,16 @@ text, but it does not change the converter that the API or CLI already selected.
 not available to source substitution.
 
 ## Recoverable document warnings
+
+Both modes report `WarningKind::DeprecatedHeadingMarker` at a matching
+closing marker in a heading such as `== Title ==`. Asciidoctor mode ignores
+the closing marker for compatibility. acdc will remove that support when
+the AsciiDoc draft stabilizes. Draft mode already displays the marker as
+title text. Write `== Title` to get the same heading in both modes.
+
+In `=== Title ====`, the opening marker has three equals signs and the
+trailing marker has four. Both modes keep all four as part of the title
+(`Title ====`) and issue no marker warning. This matches Asciidoctor.
 
 An accepted `toc2` setting produces one `WarningKind::DeprecatedToc2Attribute`
 warning per parse. Use `:toc: left` in the document or set `toc` to `left`

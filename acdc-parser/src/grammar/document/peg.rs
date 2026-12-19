@@ -528,7 +528,7 @@ peg::parser! {
 
         /// ATX-style document title: `= Title` or `# Title`
         rule document_title_atx() -> (usize, &'input str)
-        = &atx_heading_prefix() document_title_token() whitespace() start:position!() title:$([^'\n']*) {
+        = &atx_heading_prefix() marker:$(document_title_token()) whitespace() start:position!() title:atx_title(marker, 0) {
             (start, title)
         }
 
@@ -1078,7 +1078,7 @@ peg::parser! {
             Ok(bm)
         })
         section_level:section_level(offset, None) whitespace()
-        title_start:position!() title:section_title(offset, &block_metadata) title_end:position!() &(eol()*<1,2> / ![_])
+        title_start:position!() title:section_title(offset, &block_metadata, section_level.0) title_end:position!() &(eol()*<1,2> / ![_])
         {
             let HeadingTitle { title, natural, anchor } = title?;
             tracing::debug!(title_start, title_end, "parsing discrete header block");
@@ -1142,7 +1142,7 @@ peg::parser! {
         section_level_end:position!()
         whitespace()
         title_start:position!()
-        section_header:(title:section_title(offset, &block_metadata) title_end:position!() &(eol()*<1,2> / ![_]) {
+        section_header:(title:section_title(offset, &block_metadata, section_level.0) title_end:position!() &(eol()*<1,2> / ![_]) {
             let location = state.create_block_location(section_level_start, title_end, offset);
             Ok::<ParsedSectionHeader<'input>, Error>(register_section_header(
                 state,
@@ -1540,9 +1540,32 @@ peg::parser! {
             Ok(())
         }
 
+        // A matching closing marker must follow horizontal whitespace and a
+        // nonempty title. Only Asciidoctor mode strips it before the anchor check.
+        rule atx_title(marker: &str, offset: usize) -> &'input str
+        = title:$([^'\n']*) {
+            if !(marker.contains('#') && marker.contains('='))
+                && let Some(prefix) = title.strip_suffix(marker)
+            {
+                let text = prefix.trim_end_matches([' ', '\t']);
+                if !text.is_empty() && text.len() < prefix.len() {
+                    let mode = state.options.compatibility_mode;
+                    let location = state.create_block_location(span_end - marker.len(), span_end, offset);
+                    state.add_warning(Warning::new(
+                        WarningKind::DeprecatedHeadingMarker { mode },
+                        Some(state.create_error_source_location(location)),
+                    ));
+                    if mode == CompatibilityMode::Asciidoctor {
+                        return text;
+                    }
+                }
+            }
+            title
+        }
+
         // An anchor that ends the line becomes the heading's ID.
-        rule section_title(offset: usize, block_metadata: &BlockParsingMetadata<'input>) -> Result<HeadingTitle<'input>, Error>
-        = title:$([^'\n']*)
+        rule section_title(offset: usize, block_metadata: &BlockParsingMetadata<'input>, marker: &str) -> Result<HeadingTitle<'input>, Error>
+        = title:atx_title(marker, offset)
         {
             tracing::debug!(title_start = span_start, title_end = span_end, "Found section title");
             parse_heading_title(state, block_metadata, title, span_start, offset)
