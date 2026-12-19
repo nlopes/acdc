@@ -70,6 +70,10 @@ pub(crate) enum BuilderBody {
 }
 
 impl BlockBuilder {
+    pub(crate) fn has_attribute_edits(&self) -> bool {
+        self.defaults.is_some() || !self.attributes.is_empty() || !self.unsets.is_empty()
+    }
+
     pub(crate) fn is_image(&self) -> bool {
         matches!(self.content, BuilderBody::Image(_))
     }
@@ -316,16 +320,7 @@ impl BlockBuilder {
                 title,
             ),
             BuilderBody::ParagraphInlines(content) => {
-                let mut block = Paragraph::new(
-                    content
-                        .into_iter()
-                        .map(&mut inline)
-                        .collect::<Result<Vec<_>, _>>()?
-                        .into_iter()
-                        .flatten()
-                        .collect::<crate::Content<'_>>(),
-                    location,
-                );
+                let mut block = Paragraph::new(inline(InlineSpec::Sequence(content))?, location);
                 block.metadata = metadata;
                 block.title = title;
                 Block::Paragraph(block)

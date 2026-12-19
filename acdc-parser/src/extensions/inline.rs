@@ -57,11 +57,14 @@ impl InlineSpec {
         mut display: impl FnMut(DisplayRequest, &mut Vec<InlineNode<'a>>) -> Result<(), E>,
     ) -> Result<Vec<InlineNode<'a>>, E> {
         // The usual single-node result stays alive until conversion ends.
-        let mut nodes = if matches!(self, Self::Sequence(_)) {
-            Vec::new()
-        } else {
-            Vec::with_capacity(1)
-        };
+        let mut nodes = Vec::with_capacity(match &self {
+            Self::Sequence(content) => content.len(),
+            Self::Text(_)
+            | Self::Strong(_)
+            | Self::Emphasis(_)
+            | Self::LineBreak
+            | Self::Display(_) => 1,
+        });
         self.build_into(arena, location, &mut display, &mut nodes)?;
         Ok(nodes)
     }

@@ -1,4 +1,4 @@
-use super::{TestResult, support};
+use super::{TestResult, paragraph_text, support};
 use crate::FormatKind;
 use acdc_parser::{
     Block, CaptionKind, CompatibilityMode, Options, WarningKind,
@@ -979,5 +979,33 @@ fn extensions_plain_edit_after_id_assignment_refreshes_the_section_reference() -
     let entry = document.toc_entries().next().ok_or("TOC entry")?;
     let reference = document.references().get(&id).ok_or("reference")?;
     assert!(reference.matches_toc_entry(entry));
+    Ok(())
+}
+
+#[test]
+fn extensions_plain_edits_keep_the_attribute_context_for_later_source_edits() -> TestResult {
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        let options = Options::builder().with_compatibility_mode(mode).build()?;
+        let mut result = support::registry().start_session(
+            "= Document\n:label: Early\n\nOriginal.\n\n:label: Late\n\nLater.",
+            &options,
+        )?;
+        let original = result
+            .query()
+            .select(BlockContext::Paragraph)
+            .next()
+            .ok_or("paragraph")?
+            .target()
+            .clone();
+        let mut editor = DocumentEditor::new(&mut result, None);
+        editor.replace_block(&original, BlockBuilder::paragraph("Replaced."))?;
+        let inserted = editor.insert_before(&original, BlockBuilder::paragraph("Inserted."))?;
+        for target in [&inserted, &original] {
+            editor.replace_source(target, "{label}")?;
+            let query = editor.query();
+            let view = query.get(target).ok_or("missing target")?;
+            assert_eq!(paragraph_text(view.storage()), "Early");
+        }
+    }
     Ok(())
 }

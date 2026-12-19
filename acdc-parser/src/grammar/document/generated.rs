@@ -52,6 +52,18 @@ pub(crate) struct Prepared<'a> {
     pub(crate) warnings: Vec<Warning>,
 }
 
+impl<'a> Prepared<'a> {
+    fn inherited(metadata: BlockMetadata<'a>, title: TitleSlot<'a>) -> Self {
+        Self {
+            metadata,
+            title,
+            alt: None,
+            explicit_alt: false,
+            warnings: Vec::new(),
+        }
+    }
+}
+
 impl<'a> ParserState<'a> {
     pub(crate) fn prepare_block_output(
         &self,
@@ -61,18 +73,9 @@ impl<'a> ParserState<'a> {
         let metadata = std::mem::take(&mut extension.metadata);
         let title = std::mem::take(&mut extension.title);
         // The invocation's metadata has already been interpreted in source order.
-        if builder.defaults.is_none()
-            && builder.attributes.is_empty()
-            && builder.unsets.is_empty()
-            && !(builder.is_image() && metadata.alt_source.is_some())
-        {
-            return Ok(Prepared {
-                metadata,
-                title,
-                alt: None,
-                explicit_alt: false,
-                warnings: Vec::new(),
-            });
+        let needs_alt = builder.is_image() && metadata.alt_source.is_some();
+        if !builder.has_attribute_edits() && !needs_alt {
+            return Ok(Prepared::inherited(metadata, title));
         }
         prepare(
             self.arena,
@@ -95,6 +98,16 @@ pub(crate) fn prepare<'a>(
     location: &Location,
     make_state: impl FnOnce(&'a str) -> Result<ParserState<'a>, Error>,
 ) -> Result<Prepared<'a>, Error> {
+    // A plain edit has no attributes to parse or route. The editor restores
+    // the source context after preparation, just as for generated attributes.
+    if !builder.has_attribute_edits()
+        && !builder.is_image()
+        && inherited.alt_source.is_none()
+        && inherited.first_source.is_none()
+        && inherited == BlockMetadata::default()
+    {
+        return Ok(Prepared::inherited(BlockMetadata::default(), title));
+    }
     let sources: Vec<_> = builder
         .defaults
         .as_deref()
