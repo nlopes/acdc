@@ -955,8 +955,17 @@ This content is included.
 endif::[]
 ----
 
-Both modes compare unquoted integers exactly through the signed 128-bit range.
-Asciidoctor mode also compares larger integers exactly.
+Draft leaves unset references literal, even inside quotes.
+It preserves quoted spaces and trims unquoted values after resolving references.
+Only unquoted integers and decimals with digits on both sides of the decimal point are numbers.
+A leading minus is allowed. Values such as `+1`, `1e3`, `false` and `2.0.1` are strings.
+
+Draft compares two numbers exactly and orders strings by Unicode code point.
+For equality between a number and a string, the original digits matter.
+For example, `02 == "02"` is true and `02 == "2"` is false.
+Ordering a number against a string is always false and produces no warning.
+
+Both modes compare unquoted integers of any length exactly.
 Neither mode evaluates arithmetic or functions.
 
 == Formatting escapes

@@ -1262,6 +1262,12 @@ active in the surrounding context. This can expose text or process an include.
 An unmatched `endif` reports a second error. Both errors are nonfatal.
 Check `Warning::severity()` on the diagnostics returned by `ParseResult::warnings()`.
 
+In Draft mode, unset references stay literal. Quotes preserve spaces and force
+text. Unquoted values are trimmed after expansion. Draft compares two numbers
+exactly, including decimal fractions. It compares all other values for equality
+as written, so `02 == "02"` is true and `02 == "2"` is false. Strings sort by
+Unicode code point. Ordering a number against a string is silently false.
+
 In Draft mode, write one comparison and quote values containing operators or
 `&`, `|`, `(` or `)`. A target on `ifeval` produces an informational diagnostic
 and the expression still runs. A malformed expression warns and excludes its

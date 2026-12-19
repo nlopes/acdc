@@ -23,7 +23,7 @@
 
 use std::{fmt::Write as _, fs, hint::black_box};
 
-use acdc_parser::{Options, parse, parse_file, parse_inline};
+use acdc_parser::{CompatibilityMode, Options, parse, parse_file};
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 
 const LINE_COUNTS: [usize; 2] = [1_000, 10_000];
@@ -127,5 +127,38 @@ fn conditional_benchmark(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, conditional_benchmark);
+#[allow(
+    clippy::expect_used,
+    reason = "Invalid benchmark setup must fail the run"
+)]
+fn ifeval_benchmark(c: &mut Criterion) {
+    // Empty bodies isolate the cost of parsing and comparing operands. Both
+    // modes make the same decisions for this mix of strings and decimals.
+    let mut group = c.benchmark_group("ifeval");
+    let expressions = concat!(
+        "ifeval::[\"{level}\" == \"high\"]\nendif::[]\n",
+        "ifeval::[{number} < 2.5]\nendif::[]\n",
+    )
+    .repeat(500);
+    for (name, mode) in [
+        ("asciidoctor", CompatibilityMode::Asciidoctor),
+        ("draft", CompatibilityMode::Draft),
+    ] {
+        let options = Options::builder()
+            .with_compatibility_mode(mode)
+            .with_attributes([("level", "high"), ("number", "3.25")])
+            .build()
+            .expect("valid ifeval attributes");
+        let result = parse(&expressions, &options).expect("valid ifeval input");
+        assert_eq!(result.conditionals().len(), 1000);
+        assert_eq!(result.conditionals().filter(|d| d.is_active()).count(), 500);
+        assert!(result.warnings().is_empty());
+        group.bench_function(name, |b| {
+            b.iter(|| black_box(parse(black_box(&expressions), &options)));
+        });
+    }
+    group.finish();
+}
+
+criterion_group!(benches, conditional_benchmark, ifeval_benchmark);
 criterion_main!(benches);

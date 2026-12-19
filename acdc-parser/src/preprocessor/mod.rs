@@ -1357,24 +1357,7 @@ impl Preprocessor {
                 Err(error) => return Err(error),
             };
             let is_inline = conditional.has_inline_content();
-            let active = parent_active
-                && match conditional.is_true(
-                    attributes,
-                    &mut content,
-                    ctx.source_line,
-                    ctx.current_offset,
-                    ctx.current_file(),
-                ) {
-                    Ok(active) => active,
-                    Err(Error(Detail::InvalidIfEvalDirectiveMismatchedTypes(_))) => {
-                        self.recover_content_at(
-                            "ifeval operands have different types; excluding unevaluable content",
-                            Self::create_source_location(ctx.source_line, ctx.current_file()),
-                        );
-                        false
-                    }
-                    Err(error) => return Err(error),
-                };
+            let active = parent_active && conditional.is_true(attributes, &mut content);
 
             let evaluation = out.conditionals.len();
             out.conditionals.push(ConditionalEvaluation {
