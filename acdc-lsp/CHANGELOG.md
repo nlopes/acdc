@@ -46,6 +46,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Previews keep a line containing only a no-break space in its paragraph,
+  even in CRLF files and `lines=` includes.
+
 - Images embedded as `data:` URLs no longer produce a “File not found”
   warning containing the entire image. This saves memory and reduces
   the amount of data sent to the editor on each edit.

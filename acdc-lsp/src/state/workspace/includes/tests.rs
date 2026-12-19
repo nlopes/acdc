@@ -1,7 +1,7 @@
 use std::{
     error::Error,
     fs,
-    io::Write,
+    io::{Seek, SeekFrom, Write},
     path::PathBuf,
     sync::{
         Arc,
@@ -282,7 +282,9 @@ fn line_selection_accepts_large_files_and_size_failures_can_recover() -> TestRes
     let project = Project::new()?;
     let mut file = fs::File::create(project.0.join("large.adoc"))?;
     file.write_all(b"== Selected\n")?;
-    file.set_len(MAX_INDEXABLE_FILE_BYTES + 1024)?;
+    // Keep the sparse file over the limit after Asciidoctor mode trims trailing NULs.
+    file.seek(SeekFrom::Start(MAX_INDEXABLE_FILE_BYTES + 1024))?;
+    file.write_all(b"x")?;
     drop(file);
     let workspace = Workspace::new();
     let book = project.uri("book.adoc")?;

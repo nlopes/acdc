@@ -1,10 +1,11 @@
 use std::{
     error::Error,
+    fs,
     path::{Path, PathBuf},
 };
 
 use acdc_parser::{
-    Options, ParseResult, SafeMode, WarningKind,
+    CompatibilityMode, Options, ParseResult, SafeMode, WarningKind,
     ast::{
         AttributeValueRef, BlockKind, BlockRef, ListItemRef, ListingRef, TableCellRef, TableRowRef,
     },
@@ -30,6 +31,114 @@ fn listing(parsed: &ParseResult) -> Result<ListingRef<'_>, Box<dyn Error>> {
 
 fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/preprocessor")
+}
+
+#[rstest::rstest]
+#[case::empty("", "", "")]
+#[case::space(" ", "", "")]
+#[case::tab("\t", "", "")]
+#[case::no_break_space("\u{a0}", "\u{a0}", "\u{a0}")]
+#[case::narrow_no_break_space("\u{202f}", "\u{202f}", "\u{202f}")]
+#[case::em_space("\u{2003}", "\u{2003}", "\u{2003}")]
+#[case::thin_space("\u{2009}", "\u{2009}", "\u{2009}")]
+#[case::ideographic_space("\u{3000}", "\u{3000}", "\u{3000}")]
+#[case::zero_width_space("\u{200b}", "\u{200b}", "\u{200b}")]
+#[case::line_separator("\u{2028}", "\u{2028}", "\u{2028}")]
+#[case::next_line("\u{85}", "\u{85}", "\u{85}")]
+#[case::form_feed("\x0c", "", "\x0c")]
+#[case::vertical_tab("\x0b", "", "\x0b")]
+#[case::nul("\0", "", "\0")]
+#[case::extra_cr("\r", "", "\r")]
+fn line_end_normalization_by_mode(
+    #[case] symbol: &str,
+    #[case] asciidoctor: &str,
+    #[case] draft: &str,
+) -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let input = format!("a\r\n{symbol}\r\nb");
+    fs::write(dir.path().join("part.adoc"), &input)?;
+    fs::write(
+        dir.path().join("tagged.adoc"),
+        format!("// tag::x[]\r\n{input}\r\n// end::x[]"),
+    )?;
+    for (mode, middle) in [
+        (CompatibilityMode::Asciidoctor, asciidoctor),
+        (CompatibilityMode::Draft, draft),
+    ] {
+        let options = Options::builder()
+            .with_base_dir(dir.path())
+            .with_safe_mode(SafeMode::Safe)
+            .with_compatibility_mode(mode)
+            .build()?;
+        let expected = format!("a\n{middle}\nb");
+        for source in [
+            input.as_str(),
+            "include::part.adoc[]",
+            "include::tagged.adoc[tag=x]",
+            "include::part.adoc[lines=1..3]",
+            "include::part.adoc[lines=1..-1]",
+            "include::part.adoc[indent=0]",
+        ] {
+            let parsed = parse(source, &options)?;
+            assert_eq!(parsed.preprocessed_source(), expected, "{mode} {source:?}");
+            let blocks = parsed.document().blocks().collect::<Vec<_>>();
+            assert_eq!(
+                blocks.len(),
+                if middle.is_empty() { 2 } else { 1 },
+                "{mode} {source:?}"
+            );
+            for block in blocks {
+                assert!(matches!(block.kind(), BlockKind::Paragraph(_)));
+            }
+        }
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case::form_feed("a\n\x0c\nb", "a\n\nb", "a\n\x0c\nb")]
+#[case::vertical_tab("a\n\x0b\nb", "a\n\nb", "a\n\x0b\nb")]
+#[case::nul("a\n\0\nb", "a\n\nb", "a\n\0\nb")]
+#[case::cr_at_eof("a\r", "a", "a\r")]
+#[case::cr_before_space("a\r \nb", "a\nb", "a\r\nb")]
+#[case::mixed_endings("a\n\r\nb", "a\n\nb", "a\n\nb")]
+#[case::embedded("a\r\x0b\x0c\0b", "a\r\x0b\x0c\0b", "a\r\x0b\x0c\0b")]
+#[case::conditional("ifndef::absent[]\na\r\n\r\r\nb\nendif::[]", "a\n\nb", "a\n\r\nb")]
+fn line_end_normalization_preserves_content(
+    #[case] input: &str,
+    #[case] asciidoctor: &str,
+    #[case] draft: &str,
+) -> TestResult {
+    for (mode, expected) in [
+        (CompatibilityMode::Asciidoctor, asciidoctor),
+        (CompatibilityMode::Draft, draft),
+    ] {
+        let options = Options::builder().with_compatibility_mode(mode).build()?;
+        let parsed = parse(input, &options)?;
+        assert_eq!(parsed.preprocessed_source(), expected, "{mode}");
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case::lf("a\n\u{a0}\nb")]
+#[case::crlf("a\r\n\u{a0}\r\nb")]
+#[case::space_before("a \n\u{a0}\nb")]
+#[case::tab_after("a\n\u{a0}\nb\t")]
+#[case::mixed("a\n\u{a0} \t\nb")]
+fn normalization_preserves_no_break_spaces(#[case] input: &str) -> TestResult {
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        let options = Options::builder().with_compatibility_mode(mode).build()?;
+        let parsed = parse(input, &options)?;
+        assert_eq!(parsed.preprocessed_source(), "a\n\u{a0}\nb", "{mode}");
+        let mut blocks = parsed.document().blocks();
+        assert!(matches!(
+            blocks.next().map(BlockRef::kind),
+            Some(BlockKind::Paragraph(_))
+        ));
+        assert!(blocks.next().is_none());
+    }
+    Ok(())
 }
 
 #[rstest::rstest]

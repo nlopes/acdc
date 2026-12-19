@@ -1553,8 +1553,12 @@ attribute, including one supplied by defaults.
 == Source text and diagnostics
 
 `ParagraphRef::source_text()` and each delimited kind's `source_text()` return the body
-after preprocessing and before inline substitutions. Preprocessing normalizes
-line endings, removes trailing whitespace, and processes includes and conditionals.
+after preprocessing and before inline substitutions. Preprocessing handles
+includes and conditionals. It converts CRLF to LF and removes trailing spaces
+and tabs from each line. Asciidoctor mode also removes trailing carriage returns,
+vertical tabs, form feeds, and NUL characters. Draft preserves these characters.
+Both modes preserve Unicode spaces such as the no-break space (U+00A0).
+These rules apply to the main document and to all include selections.
 Delimited text excludes metadata and delimiters but retains the newline before
 the closing delimiter. Blocks an extension builds return `None` unless they
 have retained text. This text does not change JSON or semantic equality.
@@ -2111,8 +2115,8 @@ Document attributes cannot change this setting, and it does not change safe-mode
 The CLI exposes this setting as `--max-total-include-bytes BYTES` on `convert`, `lint`, `inspect`, and `execute`.
 The LSP uses the default 64 MiB budget.
 
-Line selections remove trailing whitespace from each line independently.
-This includes Unicode whitespace such as U+2003, which Asciidoctor preserves.
+Line selections use the same trimming rules as the main document.
+Earlier versions also removed trailing Unicode spaces such as U+2003 from selected lines.
 Later text cannot change the selected text or its source locations.
 A selected blank final line counts the same whether more lines follow or not.
 Earlier versions normalized the whole source, which made this count depend on later lines.

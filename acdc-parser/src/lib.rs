@@ -118,7 +118,10 @@
 //!
 //! A finite `lines=` selection stops at its highest requested line.
 //! Errors after that line do not affect the result.
-//! The parser removes trailing whitespace from each line independently.
+//! All include selections use the same line endings and trimming rules as the
+//! main document. Both modes recognize LF and CRLF and trim trailing spaces
+//! and tabs. Asciidoctor mode also trims trailing carriage returns, vertical
+//! tabs, form feeds, and NUL characters. Draft preserves them.
 //! Full includes, open-ended ranges, and tag selections read to the end of the source.
 //!
 //! The built-in HTTP(S) loader has a separate 10 MiB limit for bytes read after decompression.
@@ -601,8 +604,11 @@ fn parse_ordered_source(
     handler: &mut dyn grammar::SourceHandler,
     processors: timing::ProcessorTimer,
 ) -> Result<ParseResult, Error> {
-    let owner =
-        parsed::OwnedInput::new(Preprocessor::normalize(input).into_owned().into_boxed_str());
+    let owner = parsed::OwnedInput::new(
+        Preprocessor::normalize(input, options.compatibility_mode)
+            .into_owned()
+            .into_boxed_str(),
+    );
     let warnings_for_state = Rc::clone(&warnings_handle);
     ParseResult::try_new_with_metadata(
         owner,

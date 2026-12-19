@@ -35,8 +35,8 @@ pub(super) fn substitute_include_attributes(
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub(super) enum ParsedAttribute {
-    Named(String, String),
+pub(super) enum ParsedAttribute<'a> {
+    Named(&'a str, String),
     Option(String),
 }
 
@@ -97,7 +97,7 @@ fn parse_attribute_value(value: &str) -> String {
     format!("{quote}{parsed}")
 }
 
-pub(super) fn parse_include_attributes(input: &str) -> Vec<ParsedAttribute> {
+pub(super) fn parse_include_attributes(input: &str) -> Vec<ParsedAttribute<'_>> {
     let mut parsed = Vec::new();
     for field in split_attribute_fields(input) {
         let field = field.trim();
@@ -118,7 +118,7 @@ pub(super) fn parse_include_attributes(input: &str) -> Vec<ParsedAttribute> {
                     .map(|option| ParsedAttribute::Option(option.to_string())),
             );
         } else {
-            parsed.push(ParsedAttribute::Named(name.to_string(), value));
+            parsed.push(ParsedAttribute::Named(name, value));
         }
     }
     parsed

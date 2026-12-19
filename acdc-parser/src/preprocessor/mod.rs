@@ -7,15 +7,16 @@ use std::{
     ops::Range,
     path::{Component, Path, PathBuf},
     rc::Rc,
+    str::SplitTerminator,
     sync::Arc,
 };
 
 use encoding_rs::{Encoding, UTF_8, UTF_16BE, UTF_16LE};
 
 use crate::{
-    ConditionalEvaluation, DocumentAttributeValue, DocumentAttributes, IncludeSource,
-    IncludeSourceError, IncludeSourceErrorKind, IncludeSourceProvider, IncludeSourceTarget,
-    Location, Options, Warning, WarningKind,
+    CompatibilityMode, ConditionalEvaluation, DocumentAttributeValue, DocumentAttributes,
+    IncludeSource, IncludeSourceError, IncludeSourceErrorKind, IncludeSourceProvider,
+    IncludeSourceTarget, Location, Options, Warning, WarningKind,
     error::{Detail, Error, SourceLocation},
     model::{LeveloffsetRange, Position, SourceRange},
     warning::WarningCollection,
@@ -237,9 +238,7 @@ fn is_escaped_directive(line: &str) -> bool {
 
 fn has_attribute_driven_styles(text: &str) -> bool {
     text.contains('{')
-        && text
-            .lines()
-            .any(|line| line.starts_with('[') && line.contains('{'))
+        && normalized_lines(text).any(|line| line.starts_with('[') && line.contains('{'))
 }
 
 /// Caller permissions, include limits, and block state for one parse.
@@ -822,6 +821,21 @@ impl Preprocessor {
     }
 }
 
+// CRLF has already been consumed. Any remaining CR belongs to the text in Draft.
+fn normalized_lines(text: &str) -> SplitTerminator<'_, char> {
+    text.split_terminator('\n')
+}
+
+// Keep these sets in sync with the bytes that trigger a rebuild in `normalize`.
+fn trim_line_end(line: &str, mode: CompatibilityMode) -> &str {
+    match mode {
+        CompatibilityMode::Asciidoctor => {
+            line.trim_end_matches([' ', '\t', '\r', '\x0b', '\x0c', '\0'])
+        }
+        CompatibilityMode::Draft => line.trim_end_matches([' ', '\t']),
+    }
+}
+
 impl Preprocessor {
     /// Helper to create a `SourceLocation` from preprocessor context (line-level precision).
     ///
@@ -836,36 +850,31 @@ impl Preprocessor {
         }
     }
 
-    /// Normalize line endings and trailing whitespace.
-    ///
-    /// Fast path: when the input already uses LF line endings, has no trailing
-    /// whitespace on any line, and no embedded CR characters, return
-    /// `Cow::Borrowed` (optionally trimming a single trailing newline to match
-    /// `str::lines`'s drop-trailing-empty behavior). Slow path: rebuild the
-    /// buffer line-by-line as before.
-    pub(crate) fn normalize(input: &str) -> Cow<'_, str> {
+    /// Normalize line endings and trim each line according to the mode. Borrow the
+    /// input when only the final line ending needs to be removed.
+    pub(crate) fn normalize(input: &str, mode: CompatibilityMode) -> Cow<'_, str> {
         // Match the original behavior of `input.lines()`: a single trailing
         // newline (`\n` or `\r\n`) is dropped.
         let trimmed = input
             .strip_suffix("\r\n")
             .or_else(|| input.strip_suffix('\n'))
             .unwrap_or(input);
-        // Any `\r` (including inside `\r\n` pairs) or trailing whitespace on a
-        // line forces a rebuild.
         let bytes = trimmed.as_bytes();
         let needs_rebuild = matches!(bytes.last(), Some(b' ' | b'\t'))
             || memchr::memchr(b'\r', bytes).is_some()
+            || (mode == CompatibilityMode::Asciidoctor
+                && memchr::memchr3(b'\x0b', b'\x0c', b'\0', bytes).is_some())
             || memchr::memmem::find(bytes, b" \n").is_some()
             || memchr::memmem::find(bytes, b"\t\n").is_some();
         if !needs_rebuild {
             return Cow::Borrowed(trimmed);
         }
         let mut result = String::with_capacity(input.len());
-        for (i, line) in input.lines().map(str::trim_end).enumerate() {
+        for (i, line) in input.lines().enumerate() {
             if i > 0 {
                 result.push('\n');
             }
-            result.push_str(line);
+            result.push_str(trim_line_end(line, mode));
         }
         Cow::Owned(result)
     }
@@ -904,7 +913,7 @@ impl Preprocessor {
             options.compatibility_mode,
         );
         let mut style_options = has_attribute_driven_styles(text).then(|| options.clone());
-        for line in text.lines() {
+        for line in normalized_lines(text) {
             if scanner.preserves_comment_line(line) {
                 scanner.record(line, attributes);
                 continue;
@@ -1186,9 +1195,6 @@ impl Preprocessor {
         let mut content = include_result.content;
         let has_content = !content.is_empty();
         // An empty buffer emits no lines; a single newline emits one empty line.
-        if content.contains("\r\n") {
-            content = content.replace("\r\n", "\n");
-        }
         if content.ends_with('\n') {
             content.pop();
         }
@@ -1378,12 +1384,12 @@ impl Preprocessor {
         source_origin: Option<&SourceOrigin>,
         options: &mut Options,
     ) -> Result<PreprocessorResult<'input>, Error> {
-        let normalized = Preprocessor::normalize(input);
+        let normalized = Preprocessor::normalize(input, options.compatibility_mode);
         let setext = crate::grammar::setext::is_enabled(options.compatibility_mode);
         let front_matter = options
             .document_attributes
             .contains_key("skip-front-matter")
-            .then(|| skim_front_matter(normalized.lines()))
+            .then(|| skim_front_matter(normalized_lines(&normalized)))
             .flatten();
 
         // Fast path: no triggers means the slow rebuild would produce byte-identical
@@ -1477,7 +1483,7 @@ impl Preprocessor {
     }
 
     fn nested_attributes_must_propagate(&self, text: &str) -> bool {
-        self.include_context.depth > 0 && text.lines().any(|line| line.starts_with(':'))
+        self.include_context.depth > 0 && normalized_lines(text).any(|line| line.starts_with(':'))
     }
 }
 
@@ -1633,7 +1639,7 @@ mod tests {
             ("é\r\nb\r\n", "é\nb"),
         ] {
             let arena = bumpalo::Bump::new();
-            let normalized = Preprocessor::normalize(input);
+            let normalized = Preprocessor::normalize(input, options.compatibility_mode);
             let result = cursor::InputCursor::new(
                 preprocessor.clone(),
                 &normalized,
@@ -1658,7 +1664,7 @@ mod tests {
             ("a", "a\nafter", 2),
             ("a\n", "a\nafter", 2),
             ("a\n\n", "a\n\nafter", 3),
-            ("a\r\nb\n", "a\nb\nafter", 4),
+            ("a\r\nb\n", "a\r\nb\nafter", 5),
             ("a\rb", "a\rb\nafter", 4),
             ("é\n", "é\nafter", 3),
         ] {

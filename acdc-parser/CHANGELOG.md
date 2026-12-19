@@ -283,6 +283,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Both modes preserve Unicode spaces at line ends in the main document and
+  all include selections, including `lines=`. Changing LF to CRLF no longer
+  splits a paragraph at a line that contains only a no-break space.
+  Asciidoctor mode trims trailing carriage returns, vertical tabs, form feeds,
+  and NUL characters. Draft preserves them. Both modes treat CRLF as one line ending.
+
 - A caller-supplied `user-home` now takes precedence in all safe modes, as in Asciidoctor.
 
 - Extension edits and normalization preserve both source locations in duplicate ID
