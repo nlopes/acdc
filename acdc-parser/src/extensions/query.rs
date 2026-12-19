@@ -14,7 +14,7 @@ use crate::{
 use super::{
     Session, TargetId,
     target::DocumentIdentity,
-    traversal::{BlockPath, Children, visit_children},
+    traversal::{BlockPath, Children, highest_footnote, visit_children},
 };
 
 /// The semantic context used to select blocks, independent of their Rust representation.
@@ -155,9 +155,17 @@ impl CaptionNumbers {
     }
 }
 
+/// Only valid after a successful repair. Independent edits preserve the
+/// catalogs and the maximum footnote number across all scopes, including cells.
+#[derive(Debug)]
+pub(super) struct RepairedCatalogs {
+    pub(super) highest_footnote: u32,
+}
+
 #[derive(Debug)]
 pub(super) struct TargetIndex {
-    document: DocumentIdentity,
+    pub(super) document: DocumentIdentity,
+    pub(super) repaired_catalogs: Option<RepairedCatalogs>,
     entries: Vec<Entry>,
     slots: Vec<Option<usize>>,
     unresolved_targets: HashSet<String>,
@@ -166,6 +174,16 @@ pub(super) struct TargetIndex {
 }
 
 impl TargetIndex {
+    pub(super) fn next_footnote(&self, document: &Document<'_>) -> Option<u32> {
+        self.repaired_catalogs
+            .as_ref()
+            .map_or_else(
+                || highest_footnote(document),
+                |catalogs| catalogs.highest_footnote,
+            )
+            .checked_add(1)
+    }
+
     pub(super) fn replace(&mut self, site: &EditSite) {
         // Children follow their parent in depth-first order. A leaf keeps its slot.
         let start = site.position + 1;
@@ -309,6 +327,7 @@ impl TargetIndex {
             slots: vec![None; session.deferred.len()],
             unresolved_targets,
             caption_high_water: None,
+            repaired_catalogs: None,
             section_references: HashMap::new(),
         };
         for (position, block) in parsed.blocks().iter().enumerate() {

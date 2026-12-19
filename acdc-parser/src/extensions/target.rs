@@ -181,6 +181,11 @@ impl ExtensionParseResult {
                 document.references.insert(id.into(), reference);
                 Ok(())
             })?;
+            // This new reference has not gone through full repair yet. For
+            // example, a section needs its occurrence linked to the TOC.
+            if let Some(index) = self.targets.get_mut() {
+                index.repaired_catalogs = None;
+            }
         }
         self.query()
             .get(target)

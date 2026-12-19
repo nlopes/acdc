@@ -884,3 +884,100 @@ fn extensions_reject_invalid_typed_attributes_before_editing() -> TestResult {
     );
     Ok(())
 }
+
+#[test]
+fn extensions_local_edits_preserve_catalogs_until_an_inline_anchor_changes() -> TestResult {
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        let options = Options::builder().with_compatibility_mode(mode).build()?;
+        let mut result = support::registry().start_session(
+            "= Document\n:sectnums:\n\n[#chapter]\n== Chapter\n\nFirst.\n\nSome *bold* text.\n\nA [[here]]target.\n\nSee <<here>>.\n\n[cols=a]\n|===\n|Cell footnote:shared[Local].\n|===",
+            &options,
+        )?;
+        let targets = result
+            .query()
+            .select(BlockContext::Paragraph)
+            .map(|view| view.target().clone())
+            .collect::<Vec<_>>();
+        let [first, second, anchor, ..] = targets.as_slice() else {
+            return Err("paragraphs".into());
+        };
+        let mut editor = DocumentEditor::new(&mut result, None);
+        editor.replace_block(first, BlockBuilder::paragraph("First change."))?;
+        let inserted = editor.insert_before(second, BlockBuilder::paragraph("Inserted."))?;
+        editor.replace_source(second, "More *bold* text.")?;
+        assert!(
+            editor
+                .replace_block(&inserted, BlockBuilder::paragraph("Bad").with_id("chapter"))
+                .is_err()
+        );
+        assert!(editor.query().get(&inserted).is_some());
+        assert!(result.warnings().is_empty(), "{:?}", result.warnings());
+        let document = result.parsed.document();
+        assert_eq!(document.toc_entries().len(), 1);
+        assert_eq!(
+            document
+                .references()
+                .get("chapter")
+                .ok_or("chapter")?
+                .section_number(),
+            Some("1")
+        );
+        assert!(document.references().contains("here"));
+        let before = serde_json::to_value(document)?;
+        result.normalize()?;
+        assert_eq!(serde_json::to_value(result.parsed.document())?, before);
+        assert_eq!(result.warnings(), []);
+
+        DocumentEditor::new(&mut result, None)
+            .replace_block(anchor, BlockBuilder::paragraph("Gone."))?;
+        assert!(!result.parsed.document().references().contains("here"));
+        assert!(
+            result
+                .warnings()
+                .iter()
+                .any(|warning| matches!(&warning.kind,
+            WarningKind::UnresolvedReference { target } if target == "here"))
+        );
+        let mut editor = DocumentEditor::new(&mut result, None);
+        editor.replace_source(second, "New [[here]]target with footnote:shared[Outer].")?;
+        assert!(result.warnings().is_empty(), "{:?}", result.warnings());
+        assert!(result.parsed.document().references().contains("here"));
+        assert_eq!(result.parsed.document().footnotes().count(), 1);
+        let before = serde_json::to_value(result.parsed.document())?;
+        result.normalize()?;
+        assert_eq!(serde_json::to_value(result.parsed.document())?, before);
+        assert_eq!(result.warnings(), []);
+    }
+    Ok(())
+}
+
+#[test]
+fn extensions_plain_edit_after_id_assignment_refreshes_the_section_reference() -> TestResult {
+    let mut result = support::registry().start_session(
+        "= Document\n:sectids!:\n\n== Heading\n\nText.",
+        &Options::default(),
+    )?;
+    let section = result
+        .query()
+        .select(BlockContext::Section)
+        .next()
+        .ok_or("section")?
+        .target()
+        .clone();
+    let paragraph = result
+        .query()
+        .select(BlockContext::Paragraph)
+        .next()
+        .ok_or("paragraph")?
+        .target()
+        .clone();
+    let mut editor = DocumentEditor::new(&mut result, None);
+    editor.replace_block(&paragraph, BlockBuilder::paragraph("First."))?;
+    let id = editor.ensure_id(&section)?.to_owned();
+    editor.replace_block(&paragraph, BlockBuilder::paragraph("Second."))?;
+    let document = result.parsed.document();
+    let entry = document.toc_entries().next().ok_or("TOC entry")?;
+    let reference = document.references().get(&id).ok_or("reference")?;
+    assert!(reference.matches_toc_entry(entry));
+    Ok(())
+}
