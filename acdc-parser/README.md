@@ -1419,6 +1419,10 @@ the closing marker for compatibility. acdc will remove that support when
 the AsciiDoc draft stabilizes. Draft mode already displays the marker as
 title text. Write `== Title` to get the same heading in both modes.
 
+In `=== Title ====`, the opening marker has three equals signs and the
+trailing marker has four. Both modes keep all four as part of the title
+(`Title ====`) and issue no marker warning. This matches Asciidoctor.
+
 An accepted `toc2` setting produces one `WarningKind::DeprecatedToc2Attribute`
 warning per parse. Use `:toc: left` in the document or set `toc` to `left`
 through the API or CLI. TOC behavior is unchanged. The warning identifies the
