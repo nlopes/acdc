@@ -9,7 +9,7 @@ use std::{
 
 use acdc_converters_core::{
     Converter as _, Diagnostics, Options as ConverterOptions, OutputDestination, Warning,
-    WarningSource, pipeline::Pipeline,
+    WarningSource, pipeline::Pipeline, xref::ReferenceResolution,
 };
 use acdc_converters_pdf::{
     Converter, PageMargins, PageOrientation, PageSize, PdfOptions, ThemeFormat,
@@ -4702,5 +4702,47 @@ fn raw_html_stays_literal_without_creating_pdf_links_or_destinations(
     assert!(destinations.contains_key("native"));
     assert!(destinations.contains_key("block-anchor"));
     assert!(!destinations.contains_key("html-only"));
+    Ok(())
+}
+
+#[test]
+fn site_references_keep_author_labels_and_literal_text() -> Result<(), Error> {
+    let parsed = parse(
+        "See <<knuth84>> and xref:guide.adoc[Chosen].\n\n[listing,subs=+macros]\n----\nSee <<knuth84>>.\n----\n",
+        &Options::default(),
+    )?;
+    let options = ConverterOptions::builder()
+        .embedded(true)
+        .reference_resolver(|_| {
+            Some(ReferenceResolution {
+                url: Some("https://example.org/books".into()),
+                text: Some("*Knuth* &amp;".into()),
+            })
+        })
+        .build();
+    let converter = Converter::new(options, Options::builder())?;
+    let mut output = Vec::new();
+    let mut warnings = Vec::new();
+    converter.write_to(
+        parsed.document(),
+        &mut output,
+        None,
+        None,
+        &mut Diagnostics::new(&WarningSource::new("pdf"), &mut warnings),
+    )?;
+
+    let pdf = PdfDocument::load_mem(&output)?;
+    let links = external_link_rects(&pdf, 1)?;
+    assert_eq!(
+        links
+            .iter()
+            .filter(|(url, _)| url == "https://example.org/books")
+            .count(),
+        3,
+        "{links:?}"
+    );
+    let text = pdf.extract_text(&[1])?;
+    assert!(text.contains("Chosen"), "{text}");
+    assert_eq!(text.matches("*Knuth*").count(), 2, "{text}");
     Ok(())
 }

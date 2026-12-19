@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 
 use acdc_converters_core::{
     Converter as _, Diagnostics, Options as ConverterOptions, WarningSource,
+    xref::ReferenceResolution,
 };
 use acdc_converters_dev::output::remove_lines_trailing_whitespace;
 use acdc_converters_manpage::Converter;
@@ -765,5 +766,40 @@ fn character_references_render_in_plain_and_formatted_content() -> Result<(), Er
     let output = String::from_utf8(output)?;
     assert!(output.contains(r"\(co&&unknown;"), "{output}");
     assert!(warnings.is_empty(), "{warnings:?}");
+    Ok(())
+}
+
+#[test]
+fn site_references_keep_author_labels_and_literal_text() -> Result<(), Error> {
+    let parsed = parse(
+        "= tool(1)\n:doctype: manpage\n\n== Name\n\ntool - demo\n\n== Synopsis\n\nSee <<knuth84>> and xref:guide.adoc[Chosen].",
+        &ParserOptions::default(),
+    )?;
+    let options = ConverterOptions::builder()
+        .embedded(true)
+        .reference_resolver(|_| {
+            Some(ReferenceResolution {
+                url: Some("https://example.org/books".into()),
+                text: Some("*Knuth* &amp;".into()),
+            })
+        })
+        .build();
+    let converter = Converter::new(options, ParserOptions::builder())?;
+    let mut output = Vec::new();
+    let mut warnings = Vec::new();
+    converter.write_to(
+        parsed.document(),
+        &mut output,
+        None,
+        None,
+        &mut Diagnostics::new(&WarningSource::new("manpage"), &mut warnings),
+    )?;
+
+    let output = String::from_utf8(output)?;
+    assert!(
+        output.contains(r"See *Knuth* &amp; and Chosen\&."),
+        "{output}"
+    );
+    assert!(!output.contains("example.org"), "{output}");
     Ok(())
 }

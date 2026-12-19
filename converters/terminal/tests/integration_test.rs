@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use acdc_converters_core::{
     Converter as _, Diagnostics, Options as ConverterOptions, WarningSource,
+    xref::ReferenceResolution,
 };
 use acdc_converters_dev::output::remove_lines_trailing_whitespace;
 use acdc_converters_terminal::{Capabilities, Converter};
@@ -925,5 +926,46 @@ fn character_references_render_in_plain_and_formatted_content() -> Result<(), Er
     assert_eq!(output.matches(r"©&&unknown;").count(), 2, "{output}");
     assert!(output.contains(r"©&&unknown;"), "{output}");
     assert!(warnings.is_empty(), "{warnings:?}");
+    Ok(())
+}
+
+#[test]
+fn site_references_keep_author_labels_and_literal_text() -> Result<(), Error> {
+    let parsed = parse(
+        "See <<knuth84>> and xref:guide.adoc[Chosen].",
+        &ParserOptions::default(),
+    )?;
+    let options = ConverterOptions::builder()
+        .embedded(true)
+        .reference_resolver(|_| {
+            Some(ReferenceResolution {
+                url: Some("https://example.org/books".into()),
+                text: Some("*Knuth* &amp;".into()),
+            })
+        })
+        .build();
+    let converter = Converter::new(options, ParserOptions::builder())?
+        .with_terminal_width(120)
+        .with_terminal_capabilities(OSC8_TERMINAL);
+    let mut output = Vec::new();
+    let mut warnings = Vec::new();
+    converter.write_to(
+        parsed.document(),
+        &mut output,
+        None,
+        None,
+        &mut Diagnostics::new(&WarningSource::new("terminal"), &mut warnings),
+    )?;
+
+    let output = String::from_utf8(output)?;
+    assert_eq!(
+        output.matches("https://example.org/books").count(),
+        2,
+        "{output:?}"
+    );
+    assert!(
+        strip_terminal_sequences(&output).contains("See *Knuth* &amp; and Chosen."),
+        "{output:?}"
+    );
     Ok(())
 }

@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Use `Options::builder().reference_resolver(...)` to look up other documents
+  and missing local IDs at conversion time. A site can supply a URL, literal
+  link text or both, based on the target and the source include chain.
+
 - Use `Options::into_builder()` to change converter settings while preserving the other options.
 
 - Use `TimingFormat::Nanoseconds` to print exact durations in backend

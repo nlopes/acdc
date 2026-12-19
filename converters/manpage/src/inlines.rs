@@ -682,6 +682,19 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         xref: CrossReferenceRef<'_>,
     ) -> Result<(), Error> {
+        if let Some(text) = self
+            .converter
+            .options
+            .resolve_site_reference(xref, self.converter.references, &self.converter.xref_guard)
+            .and_then(|result| result.text)
+        {
+            write!(
+                self.writer_mut(),
+                "{}",
+                manify(&text, EscapeMode::Normalize)
+            )?;
+            return Ok(());
+        }
         if !xref.text().is_empty() {
             return self.write_content(traversal, xref.text());
         }

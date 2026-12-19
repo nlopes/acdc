@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Use `OptionsBuilder::reference_resolver` to supply literal labels and
+  URLs for missing and interdocument references. Terminals with OSC 8
+  support make these URLs clickable.
+
 ### Changed
 
 - Rendering section headings and footnote numbers uses fewer temporary strings.

@@ -383,12 +383,43 @@ impl<'a, W: Write> crate::TerminalVisitor<'a, '_, W> {
         Ok(())
     }
 
+    fn render_site_reference(
+        &mut self,
+        traversal: &mut TraversalContext<'a>,
+        xref: CrossReferenceRef<'_>,
+    ) -> Result<bool, Error> {
+        let converter = self.converter;
+        let Some(result) = converter.options.resolve_site_reference(
+            xref,
+            converter.references,
+            &converter.xref_guard,
+        ) else {
+            return Ok(false);
+        };
+        let text = if let Some(text) = result.text {
+            text
+        } else if xref.text().is_empty() {
+            format!("[{}]", xref.target())
+        } else {
+            self.render_inline_nodes_to_owned(traversal, xref.text().inlines())?
+        };
+        if let Some(url) = result.url {
+            maybe_render_osc8_link(&url, &text, self.writer_mut(), converter)?;
+        } else {
+            self.write_link_styled(converter, |visitor| visitor.write_plain_text(&text))?;
+        }
+        Ok(true)
+    }
+
     fn render_cross_reference(
         &mut self,
         traversal: &mut TraversalContext<'a>,
         xref: CrossReferenceRef<'_>,
         converter: &Converter<'a>,
     ) -> Result<(), Error> {
+        if self.render_site_reference(traversal, xref)? {
+            return Ok(());
+        }
         if !xref.text().is_empty() {
             return self.write_link_styled(converter, |visitor| {
                 visitor.write_content(traversal, xref.text())
@@ -901,6 +932,9 @@ impl<'a, W: Write> crate::TerminalVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         xref: CrossReferenceRef<'_>,
     ) -> Result<(), Error> {
+        if self.render_site_reference(traversal, xref)? {
+            return Ok(());
+        }
         let converter = self.converter;
         let text = if xref.text().is_empty() {
             match resolve_reference(

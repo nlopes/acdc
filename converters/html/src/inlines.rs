@@ -1219,6 +1219,26 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         if !xref.target_is_local() {
             class.push_str(&link_control_attributes(xref.attributes()));
         }
+        let links = || {
+            InterdocumentLinks::at(
+                traversal,
+                self.converter.variant().backend_profile().outfilesuffix(),
+            )
+        };
+        let site_url = if let Some(result) = self.converter.options.resolve_site_reference(
+            xref,
+            self.converter.references,
+            &self.converter.xref_guard,
+        ) {
+            let result = result.with_defaults(xref, links());
+            let url = result.url.unwrap_or_else(|| format!("#{target}"));
+            if let Some(text) = result.text {
+                return self.render_literal_xref(&url, &text, &class, options);
+            }
+            Some(url)
+        } else {
+            None
+        };
         if xref.text().is_empty() {
             // Resolve via the id -> reference map (sections + titled blocks):
             // xreflabel (from [[id,Custom Text]]) > caption style or target title >
@@ -1242,25 +1262,11 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
             );
 
             if let XrefDisplay::External(target) = &display {
-                let Some((target, text)) = InterdocumentLinks::at(
-                    traversal,
-                    self.converter.variant().backend_profile().outfilesuffix(),
-                )
-                .resolve(xref) else {
+                let Some((url, text)) = links().resolve(xref) else {
                     write!(self.writer_mut(), "{}", escape_pcdata(target))?;
                     return Ok(());
                 };
-                if options.inlines_basic || options.toc_mode {
-                    write!(self.writer_mut(), "{}", escape_pcdata(&text))?;
-                } else {
-                    write!(
-                        self.writer_mut(),
-                        "<a href=\"{}\"{class}>{}</a>",
-                        escape_href(&target),
-                        escape_pcdata(&text)
-                    )?;
-                }
-                return Ok(());
+                return self.render_literal_xref(&url, &text, &class, options);
             }
 
             // A cross-reference inside another one's text cannot be a link: an
@@ -1288,17 +1294,10 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
             return Ok(());
         }
 
-        let href = if !xref.target_is_local()
-            && let Some((external_target, _)) = InterdocumentLinks::at(
-                traversal,
-                self.converter.variant().backend_profile().outfilesuffix(),
-            )
-            .resolve(xref)
-        {
-            escape_href(&external_target)
-        } else {
-            escape_href(&format!("#{target}"))
-        };
+        let url = site_url
+            .or_else(|| links().resolve(xref).map(|(url, _)| url))
+            .unwrap_or_else(|| format!("#{target}"));
+        let href = escape_href(&url);
         if xref.has_links_in_generated_label() {
             write!(self.writer_mut(), "<a href=\"{href}\"{class}>")?;
             self.visit_link_title(traversal, Some(xref.text()))?;
@@ -1311,6 +1310,26 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
             }
             Ok(())
         })
+    }
+
+    fn render_literal_xref(
+        &mut self,
+        url: &str,
+        text: &str,
+        class: &str,
+        options: &RenderOptions,
+    ) -> Result<(), Error> {
+        if options.inlines_basic || options.toc_mode {
+            write!(self.writer_mut(), "{}", escape_pcdata(text))?;
+        } else {
+            write!(
+                self.writer_mut(),
+                "<a href=\"{}\"{class}>{}</a>",
+                escape_href(url),
+                escape_pcdata(text)
+            )?;
+        }
+        Ok(())
     }
 
     fn render_xref_display(

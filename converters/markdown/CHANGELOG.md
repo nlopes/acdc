@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Use `OptionsBuilder::reference_resolver` to link to a site's published
+  pages and show literal labels in both Markdown variants.
+
 ### Changed
 
 - Converting documents with many source listings takes less time and

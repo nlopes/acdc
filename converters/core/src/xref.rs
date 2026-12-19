@@ -1,16 +1,133 @@
 //! Automatic cross-reference display-text resolution.
 
-use std::{borrow::Cow, cell::Cell, rc::Rc};
+use std::{borrow::Cow, cell::Cell, fmt, rc::Rc, sync::Arc};
 
 use acdc_parser::{
     DocumentAttributeValue, XrefCaptionLabel, XrefSignifier, XrefStyle,
     ast::{
         CaptionRef, ContentRef, CrossReferenceRef, InlineKind, InlineRef, PlainRef, RawRef,
-        ReferenceTargetRef, TextPartRef,
+        ReferenceTargetRef, ReferencesRef, TextPartRef,
     },
 };
 
-use crate::{TraversalContext, document_attribute_text, substitutions::TextBoundaries};
+use crate::{
+    Options, OptionsBuilder, TraversalContext, document_attribute_text,
+    substitutions::TextBoundaries,
+};
+
+/// A site's destination and automatic link text for one cross-reference.
+///
+/// Supply either field or both. Omitted values keep the backend's defaults.
+/// Author-written link text always wins.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ReferenceResolution {
+    /// Published URL, including any fragment. The converter handles escaping.
+    pub url: Option<String>,
+    /// Literal text. Markup and character references are displayed as written.
+    pub text: Option<String>,
+}
+
+type Lookup = dyn Fn(CrossReferenceRef<'_>) -> Option<ReferenceResolution> + Send + Sync;
+
+#[derive(Clone)]
+pub(super) struct ReferenceResolver(Arc<Lookup>);
+
+impl fmt::Debug for ReferenceResolver {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("ReferenceResolver")
+    }
+}
+
+impl OptionsBuilder {
+    /// Look up interdocument references and missing local IDs during conversion.
+    ///
+    /// The callback sees the parsed target and the occurrence's source location.
+    /// Use `xref.location().start().include_chain()` to distinguish occurrences
+    /// in included files. Return `None` for normal backend behavior. The lookup
+    /// can run more than once for the same occurrence, for example in a TOC.
+    /// It does not modify the document or any parser diagnostics.
+    ///
+    /// ```
+    /// use acdc_converters_core::{Options, xref::ReferenceResolution};
+    ///
+    /// let options = Options::builder().reference_resolver(|xref| {
+    ///     match xref.target() {
+    ///         "guide/install.adoc#prereqs" => Some(ReferenceResolution {
+    ///             url: None,
+    ///             text: Some("Prerequisites".into()),
+    ///         }),
+    ///         "knuth84" => Some(ReferenceResolution {
+    ///             url: Some("/bibliography/#knuth84".into()),
+    ///             text: Some("Knuth (1984)".into()),
+    ///         }),
+    ///         _ => None,
+    ///     }
+    /// }).build();
+    /// ```
+    #[must_use]
+    pub fn reference_resolver(
+        mut self,
+        lookup: impl Fn(CrossReferenceRef<'_>) -> Option<ReferenceResolution> + Send + Sync + 'static,
+    ) -> Self {
+        self.reference_resolver = Some(ReferenceResolver(Arc::new(lookup)));
+        self
+    }
+}
+
+impl Options {
+    /// Consult the site only after checking the complete local catalog.
+    /// Nested references and references to the document itself stay local.
+    /// Discard any replacement label when the source provides its own.
+    #[must_use]
+    pub fn resolve_site_reference(
+        &self,
+        xref: CrossReferenceRef<'_>,
+        references: Option<ReferencesRef<'_>>,
+        guard: &XrefGuard,
+    ) -> Option<ReferenceResolution> {
+        let resolver = self.reference_resolver.as_ref()?;
+        if guard.is_resolving()
+            || (xref.target_is_local()
+                && (xref.target().is_empty()
+                    || references.is_some_and(|refs| refs.contains(xref.target()))))
+        {
+            return None;
+        }
+        let mut result = (resolver.0)(xref)?;
+        if !xref.text().is_empty() {
+            result.text = None;
+        }
+        if result.url.is_none() && result.text.is_none() {
+            return None;
+        }
+        Some(result)
+    }
+}
+
+impl ReferenceResolution {
+    /// Fill missing fields using the backend's normal interdocument paths.
+    /// A missing local ID has no published URL unless the site gives it one.
+    /// A missing text field after this step means to render the authored label.
+    #[must_use]
+    pub fn with_defaults(
+        mut self,
+        xref: CrossReferenceRef<'_>,
+        links: InterdocumentLinks<'_>,
+    ) -> Self {
+        if self.url.is_none() || (self.text.is_none() && xref.text().is_empty()) {
+            if let Some((url, text)) = links.resolve(xref) {
+                self.url.get_or_insert(url);
+                if xref.text().is_empty() {
+                    self.text.get_or_insert(text);
+                }
+            } else if xref.text().is_empty() {
+                self.text
+                    .get_or_insert_with(|| format!("[{}]", xref.target()));
+            }
+        }
+        self
+    }
+}
 
 /// Display content for an automatic cross-reference.
 #[derive(Debug)]

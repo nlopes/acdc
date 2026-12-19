@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Use `OptionsBuilder::reference_resolver` to supply published links and
+  literal labels for cross-references in prose and source listings.
+
 - Use `Converter::refresh_preview` to reopen a warning-free PDF of
   the same editor revision with the same settings. It checks every
   image again and can return the PDF sooner if none have changed.
