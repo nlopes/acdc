@@ -44,6 +44,31 @@ fn convert(
 }
 
 #[test]
+fn authored_data_uris_skip_imagesdir_and_embedding() -> Result<(), Error> {
+    let dir = tempfile::tempdir()?;
+    let png = "data:image/png;base64,++ab++cd";
+    let svg = "DaTa:image/svg+xml,%3Csvg%2F%3E";
+    let document = format!(
+        ":imagesdir: media\n:data-uri:\n\nDot image:{png}[Dot,12,34] here.\n\nimage::{svg}[Vector]\n"
+    );
+    for mode in [SafeMode::Safe, SafeMode::Secure] {
+        let (html, warnings) = convert(&document, dir.path(), mode, false)?;
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert!(
+            html.contains(&format!(
+                r#"<img src="{png}" alt="Dot" width="12" height="34">"#
+            )),
+            "{html}"
+        );
+        assert!(
+            html.contains(&format!(r#"<img src="{svg}" alt="Vector">"#)),
+            "{html}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn embedded_image_bytes_and_secure_mode() -> Result<(), Error> {
     let directory = tempfile::tempdir()?;
     fs::create_dir(directory.path().join("media"))?;

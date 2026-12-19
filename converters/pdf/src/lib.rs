@@ -26,7 +26,7 @@ use acdc_converters_core::{
     icon::{
         IconMode, custom_image_source as admonition_icon_source, image_source as icon_image_source,
     },
-    media::resolve_target,
+    media::{is_data_uri, resolve_target},
     toc::Config as TocConfig,
     visitor::{BlockVisitor, DocumentVisitor},
 };
@@ -1452,12 +1452,6 @@ fn image_source(source: SourceRef<'_>) -> Cow<'_, str> {
         SourceKind::Name(text) | SourceKind::Url(text) => Cow::Borrowed(text),
         _ => Cow::Owned(source.to_string()),
     }
-}
-
-fn is_data_uri(target: &str) -> bool {
-    target
-        .get(..5)
-        .is_some_and(|s| s.eq_ignore_ascii_case("data:"))
 }
 
 // Show the reason an embedded image failed without printing its payload.

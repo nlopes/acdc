@@ -45,11 +45,11 @@ use crate::{
             metadata::{
                 AttributeBlockForm, AttributeOrAnchorLine, BlockMetadataLine, MetadataComment,
                 ParsedAttributeList, RawAttributeList, TitleSource, assign_block_caption,
-                finish_block_parsing_metadata, media_attributes_ahead, merge_macro_metadata,
-                metadata_comment, metadata_marks_discrete_heading, order_block_prefix_events,
-                parse_block_attribute_list, push_metadata_anchor, resolve_block_content_attributes,
-                resolve_title, route_block_positions, route_media_attributes, select_heading_style,
-                thematic_break_anchors, video_source,
+                expand_media_target, finish_block_parsing_metadata, media_attributes_ahead,
+                merge_macro_metadata, metadata_comment, metadata_marks_discrete_heading,
+                order_block_prefix_events, parse_block_attribute_list, push_metadata_anchor,
+                resolve_block_content_attributes, resolve_title, route_block_positions,
+                route_media_attributes, select_heading_style, thematic_break_anchors,
             },
             paragraph::{
                 ParagraphParams, build_paragraph, paragraph_text_end, plain_line, short_paragraph,
@@ -68,8 +68,8 @@ use crate::{
             },
         },
         helpers::{
-            BlockParsingMetadata, PositionWithOffset, is_valid_bibliography_id, restore_url_path,
-            title_looks_like_description_list,
+            BlockParsingMetadata, PositionWithOffset, image_data_uri, is_valid_bibliography_id,
+            restore_url_path, title_looks_like_description_list,
         },
         inline_preprocessing,
         inline_preprocessor::InlinePreprocessorParserState,
@@ -1887,9 +1887,15 @@ peg::parser! {
             crate::extensions::recognize(state, name, target, arguments, block_metadata.metadata.clone(), block_metadata.title.clone(), state.create_block_location(start, end, offset))
         }
 
+        rule image_source(offset: usize) -> (Source<'input>, bool)
+        = start:position!() target:#{image_data_uri} {?
+            expand_media_target(state, target, start + offset).map_err(|_| "failed to parse image data URI")
+        }
+        / source(offset)
+
         rule image(start: usize, offset: usize, block_metadata: &BlockParsingMetadata<'input>) -> Result<Block<'input>, Error>
         = structural_block_boundaries(block_metadata)
-          &media_block_ahead_true() "image::" media:source(offset) attributes:cached_macro_attributes(block_metadata) end:position!()
+          &media_block_ahead_true() "image::" media:image_source(offset) attributes:cached_macro_attributes(block_metadata) end:position!()
           block_macro_end()
         {
             let metadata_from_attributes = attributes.metadata;
@@ -1941,7 +1947,7 @@ peg::parser! {
         = &media_block_ahead_true() "video::" target_start:position!() target:$([^'[' | '\n' | '\r']+) attributes:cached_macro_attributes(block_metadata) end:position!()
           block_macro_end()
         {
-            let media = video_source(state, target, target_start + offset)?;
+            let media = expand_media_target(state, target, target_start + offset)?;
             let metadata_from_attributes = attributes.metadata;
             let title = block_metadata.title.clone();
             let mut metadata = block_metadata.metadata.clone();

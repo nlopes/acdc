@@ -9,7 +9,8 @@ use crate::{
         attributes::AttributeQuote,
         brackets::{bracket_end, escaped_bracket_end},
         helpers::{
-            BlockParsingMetadata, PositionWithOffset, bracket_anchor_id, is_valid_bibliography_id,
+            BlockParsingMetadata, PositionWithOffset, bracket_anchor_id, image_data_uri,
+            is_valid_bibliography_id,
         },
         inline_boundaries::{check_constrained_closing_at_end, check_constrained_opening_boundary},
         inline_preprocessing,
@@ -2397,7 +2398,8 @@ peg::parser! {
         / address:$("mailto:" email_address()) { Cow::Borrowed(address) }
 
         rule media_url() -> Cow<'input, str> =
-        proto:$("https" / "http" / "ftp" / "irc") "://" path:media_url_path() { links::url_target(&state.input[span_start..span_end], proto, &path) }
+        data:#{image_data_uri} { Cow::Borrowed(data) }
+        / proto:$("https" / "http" / "ftp" / "irc") "://" path:media_url_path() { links::url_target(&state.input[span_start..span_end], proto, &path) }
         / address:$("mailto:" email_address()) { Cow::Borrowed(address) }
 
         /// Email address pattern (RFC 822 simplified)

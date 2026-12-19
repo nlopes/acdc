@@ -72,12 +72,19 @@ pub(super) fn unprocessed_end(input: &str, start: usize) -> usize {
         let window = &bytes[pos..end];
         let first = memchr::memchr3(b'{', b'+', b'\\', window).unwrap_or(window.len());
         let marker = memchr::memchr(b'`', &window[..first]).unwrap_or(first);
-        let limit = (pos + marker + "latexmath:".len()).min(bytes.len());
+        let limit = (pos + marker + "image:data:".len()).min(bytes.len());
         let lookahead = &bytes[pos..limit];
         for colon in memchr::memchr_iter(b':', lookahead) {
             let (prefix, rest) = lookahead.split_at(colon);
             let name = match prefix.last() {
                 Some(b'd') if rest.starts_with(b":[") => "kbd",
+                Some(b'e')
+                    if rest
+                        .get(..6)
+                        .is_some_and(|s| s.eq_ignore_ascii_case(b":data:")) =>
+                {
+                    "image"
+                }
                 Some(b's') => "pass",
                 Some(b'h') if prefix.ends_with(b"latexmath") => "latexmath",
                 Some(b'h') => "asciimath",
@@ -121,7 +128,14 @@ fn preprocessing_stops_only_at_possible_syntax() {
 fn preprocessing_recognizes_macros_across_windows_and_stops_before_markers() {
     for width in 245..=260 {
         let prefix = "x".repeat(width);
-        for tail in ["asciimath:[", "latexmath:[", "kbd:[", "stem:[", "pass:"] {
+        for tail in [
+            "asciimath:[",
+            "latexmath:[",
+            "kbd:[",
+            "stem:[",
+            "pass:",
+            "image:data:",
+        ] {
             let input = format!("{prefix}{tail}x+");
             assert_eq!(unprocessed_end(&input, 0), width);
             let earlier = format!("{prefix}{{var}}{tail}");

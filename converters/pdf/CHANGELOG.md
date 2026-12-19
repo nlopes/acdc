@@ -107,6 +107,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Inline and block images accept base64 and percent-encoded `data:` URIs.
+
 - Auxiliary anchors in headings keep their PDF destinations. As in
   Asciidoctor PDF, `<<alt>>` links to `== [[alt,Extra]]Title` with the
   text `[alt]`.

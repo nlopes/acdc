@@ -11,6 +11,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use acdc_converters_core::media::is_data_uri;
 use acdc_parser::SafeMode;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 
@@ -61,7 +62,7 @@ pub(super) fn locate<'t>(
     target: &'t str,
     access: &Access<'_>,
 ) -> Result<Option<Location<'t>>, String> {
-    if target.starts_with("data:") {
+    if is_data_uri(target) {
         return Ok(Some(Location::Data(target)));
     }
     if access.safe_mode >= SafeMode::Secure {
@@ -115,10 +116,13 @@ fn read_capped(reader: impl Read) -> Result<Vec<u8>, String> {
 /// Decode a `data:` URI's payload, either base64 or percent-encoded.
 fn decode_data_uri(target: &str) -> Result<Vec<u8>, String> {
     let (header, payload) = target
-        .strip_prefix("data:")
+        .get("data:".len()..)
         .and_then(|rest| rest.split_once(','))
         .ok_or("the data URI has no payload")?;
-    let bytes = if header.ends_with(";base64") {
+    let bytes = if header
+        .rsplit_once(';')
+        .is_some_and(|(_, encoding)| encoding.eq_ignore_ascii_case("base64"))
+    {
         let payload: String = payload.chars().filter(|c| !c.is_whitespace()).collect();
         STANDARD
             .decode(payload)

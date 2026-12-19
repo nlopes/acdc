@@ -1,6 +1,9 @@
 use std::io::Write;
 
-use acdc_converters_core::{TraversalContext, media::resolve_target};
+use acdc_converters_core::{
+    TraversalContext,
+    media::{is_data_uri, resolve_target},
+};
 use acdc_parser::{
     CaptionKind,
     ast::{AttributeValueRef, ImageRef},
@@ -45,7 +48,7 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
                 inlines::maybe_render_osc8_link(target, &text, self.writer_mut(), converter)?;
             } else {
                 self.writer_mut().queue(PrintStyledContent(text.italic()))?;
-                if source != alt {
+                if source != alt && !is_data_uri(&source) {
                     self.writer_mut()
                         .queue(PrintStyledContent(format!(" ({source})").dim()))?;
                 }

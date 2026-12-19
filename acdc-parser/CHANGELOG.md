@@ -292,6 +292,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Inline and block images accept `data:` URIs in both modes.
 - Invalid inline anchors such as `[[1abc]]` stay literal in paragraphs and
   headings. Generated heading IDs include that text, as in Asciidoctor.
   acdc also warns at the invalid ID so you can correct it.
