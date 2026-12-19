@@ -4,9 +4,10 @@ use std::ops::Range;
 
 use crate::{
     Anchor, BlockMetadata, DocumentAttributes, Error, Location, TitleSlot, Warning, WarningKind,
-    document_attribute::is_name_word_char,
     grammar::{
-        ParserState, helpers::BlockParsingMetadata, inline_processing::heading_inlines,
+        ParserState,
+        helpers::{BlockParsingMetadata, bracket_anchor_id},
+        inline_processing::heading_inlines,
         reference_text,
     },
     model::{LeveloffsetRange, SectionKind, SectionLevel},
@@ -110,20 +111,10 @@ fn trailing_anchor(title: &str) -> Option<TrailingAnchor<'_>> {
         let Some(rest) = line[open..].strip_prefix("[[") else {
             continue;
         };
-        let id_start = open + 2;
-        let mut characters = rest.char_indices();
-        let Some((_, first)) = characters.next() else {
+        let Some(id) = bracket_anchor_id(rest) else {
             continue;
         };
-        if !(first.is_alphabetic() || matches!(first, '_' | ':')) {
-            continue;
-        }
-        let id_len = characters
-            .find(|&(_, character)| {
-                !(is_name_word_char(character) || matches!(character, '-' | ':' | '.'))
-            })
-            .map_or(rest.len(), |(index, _)| index);
-        let id_end = id_start + id_len;
+        let id_end = open + 2 + id.len();
         let after_id = &line[id_end..];
         let reftext = if after_id == "]]" {
             None
@@ -149,7 +140,7 @@ fn trailing_anchor(title: &str) -> Option<TrailingAnchor<'_>> {
         return Some(TrailingAnchor {
             title_len: space,
             span: open..line.len(),
-            id: &line[id_start..id_end],
+            id,
             reftext,
         });
     }

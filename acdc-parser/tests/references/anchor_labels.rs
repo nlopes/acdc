@@ -168,3 +168,33 @@ fn whitespace_anchor_warnings_point_at_the_id(
     assert_eq!(positions, [(line, 3)], "{:?}", parsed.warnings());
     Ok(())
 }
+
+#[rstest::rstest]
+fn bracket_anchor_ids_use_heading_syntax(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> Result<(), Error> {
+    let source = "= Doc\n:prefix: valid\n\n\
+        Text [[1abc]] [[2bad,Label]] [[a/b]] [[.bad]] anchor:3bad[] end.\n\n\
+        Valid [[_one]] [[:two]] [[λ-3.a:b]] [[{prefix}-4]].\n\n\
+        [#5block]\nBlock.\n\n== Bad id [[1abc]]\n";
+    let parsed = parse(
+        source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    assert!(parsed.warnings().is_empty(), "{:?}", parsed.warnings());
+    let refs = parsed.document().references();
+    for invalid in ["1abc", "2bad", "a/b", ".bad", "3bad"] {
+        assert!(refs.get(invalid).is_none(), "{invalid}");
+    }
+    for valid in [
+        "_one",
+        ":two",
+        "λ-3.a:b",
+        "valid-4",
+        "5block",
+        "_bad_id_1abc",
+    ] {
+        assert!(refs.get(valid).is_some(), "{valid}");
+    }
+    Ok(())
+}

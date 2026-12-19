@@ -1,0 +1,8 @@
+= Doc
+
+Text [[1abc]] and [[2bad,Label]] remain literal. Valid [[ok]] here.
+
+[#3block]
+Block with a numeric first character in its shorthand ID.
+
+== Bad id [[1abc]]

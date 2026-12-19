@@ -8,7 +8,9 @@ use crate::{
         ParserState,
         attributes::AttributeQuote,
         brackets::{bracket_end, escaped_bracket_end},
-        helpers::{BlockParsingMetadata, PositionWithOffset, is_valid_bibliography_id},
+        helpers::{
+            BlockParsingMetadata, PositionWithOffset, bracket_anchor_id, is_valid_bibliography_id,
+        },
         inline_boundaries::{check_constrained_closing_at_end, check_constrained_opening_boundary},
         inline_preprocessing,
         inline_preprocessor::InlinePreprocessorParserState,
@@ -2185,12 +2187,22 @@ peg::parser! {
         rule anchor_macro_close()
         = start:position!() "]" check_anchor_macro_token(start, 1)
 
+        rule bracket_id() -> Cow<'input, str>
+        = raw:$([^'\'' | ',' | ']' | '[' | ' ' | '\t' | '\n' | '\r']+) {?
+            let id = state.document_attributes.substitute_attributes(raw);
+            if bracket_anchor_id(&id) == Some(id.as_ref()) {
+                Ok(id)
+            } else {
+                Err("invalid bracket anchor ID")
+            }
+        }
+
         rule inline_anchor() -> InlineNode<'input>
         = anchor_macro()
         / start:position!() double_open_square_bracket()
         // Whitespace is excluded - IDs must not contain spaces
         warn_anchor_id_with_whitespace()?
-        id:$([^'\'' | ',' | ']' | '[' | ' ' | '\t' | '\n' | '\r']+)
+        id:bracket_id()
         reftext:(
             comma() text_start:position!() reftext:anchor_reftext(start) {
                 Some((text_start, reftext))
@@ -2201,7 +2213,7 @@ peg::parser! {
         )
         double_close_square_bracket()
         {?
-            let substituted_id = state.intern_cow(state.document_attributes.substitute_attributes(id));
+            let substituted_id = state.intern_cow(id);
             let source = reftext.map(|(start, text)| crate::grammar::reference_text::capture_inline(state, text, start + state.inline_ctx.offset, true));
             let xreflabel = source.map(|id| crate::grammar::reference_text::resolve(state, id)).transpose().map_err(|_| "reference label")?;
             Ok(InlineNode::Anchor(Box::new(Anchor {
@@ -2215,7 +2227,7 @@ peg::parser! {
 
         rule inline_anchor_match() -> ()
         = anchor_macro_pattern() {}
-        / start:position!() double_open_square_bracket() [^'\'' | ',' | ']' | '[' | ' ' | '\t' | '\n' | '\r']+ (comma() anchor_reftext(start))? double_close_square_bracket()
+        / start:position!() double_open_square_bracket() bracket_id() (comma() anchor_reftext(start))? double_close_square_bracket()
 
         rule bibliography_anchor_start(start: usize)
         = {?
