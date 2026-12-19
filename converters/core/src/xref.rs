@@ -64,6 +64,67 @@ impl OptionsBuilder {
     ///     }
     /// }).build();
     /// ```
+    ///
+    /// # Resolve a shared link by guide
+    ///
+    /// Suppose `main.adoc` includes `linux.adoc` and `windows.adoc`. Both
+    /// guides include `shared.adoc`, which contains `xref:install.adoc#steps[]`.
+    /// The first file in the include chain identifies the guide. The last
+    /// file is `shared.adoc` in both cases. Returning `None` keeps the usual
+    /// path and label for other targets and for links in `main.adoc`.
+    ///
+    /// ```
+    /// use acdc_converters_core::{Options, xref::ReferenceResolution};
+    ///
+    /// let options = Options::builder().reference_resolver(|xref| {
+    ///     if xref.target() != "install.adoc#steps" {
+    ///         return None;
+    ///     }
+    ///     let guide = xref.location().start().include_chain()?.next()?;
+    ///     let (url, text) = match guide {
+    ///         "linux.adoc" => ("/linux/install/#steps", "Install on Linux"),
+    ///         "windows.adoc" => ("/windows/install/#steps", "Install on Windows"),
+    ///         _ => return None,
+    ///     };
+    ///     Some(ReferenceResolution {
+    ///         url: Some(url.into()),
+    ///         text: Some(text.into()),
+    ///     })
+    /// }).build();
+    /// # use std::fs::write;
+    /// # use acdc_converters_core::xref::XrefGuard;
+    /// # use acdc_parser::{Options as ParserOptions, SafeMode, ast::InlineKind, parse_file};
+    /// # let dir = tempfile::tempdir()?;
+    /// # let main = dir.path().join("main.adoc");
+    /// # write(&main, "include::linux.adoc[]\n\ninclude::windows.adoc[]\n\nxref:install.adoc#steps[]\n")?;
+    /// # for guide in ["linux.adoc", "windows.adoc"] {
+    /// #     write(dir.path().join(guide), "include::shared.adoc[]\n")?;
+    /// # }
+    /// # write(dir.path().join("shared.adoc"), "xref:install.adoc#steps[] and xref:other.adoc[]\n")?;
+    /// # let parser = ParserOptions::builder()
+    /// #     .with_base_dir(dir.path())
+    /// #     .with_safe_mode(SafeMode::Safe)
+    /// #     .build()?;
+    /// # let parsed = parse_file(&main, &parser)?;
+    /// # let doc = parsed.document();
+    /// # let guard = XrefGuard::default();
+    /// # let mut links = Vec::new();
+    /// # for node in doc.content_occurrences().flat_map(|field| field.content().inlines()) {
+    /// #     if let InlineKind::CrossReference(xref) = node.kind() {
+    /// #         links.push(options.resolve_site_reference(xref, Some(doc.references()), &guard));
+    /// #     }
+    /// # }
+    /// # let link = |url: &str, text: &str| Some(ReferenceResolution {
+    /// #     url: Some(url.into()),
+    /// #     text: Some(text.into()),
+    /// # });
+    /// # assert_eq!(links, [
+    /// #     link("/linux/install/#steps", "Install on Linux"), None,
+    /// #     link("/windows/install/#steps", "Install on Windows"), None,
+    /// #     None, // The same target in main.adoc.
+    /// # ]);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn reference_resolver(
         mut self,
