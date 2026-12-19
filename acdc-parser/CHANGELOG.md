@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-20
+
 ### Breaking changes
 
 #### Parsing and configuration
@@ -147,6 +149,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `pass:c[...]` attribute text and raw inline text now stay unencoded. Apply
   their retained substitutions in the converter through
   `DocumentAttributeValue::parts()` and `RawRef::text_part()`.
+
+### Performance
+
+- On five sample documents from 5 KB to 50 MB, elapsed time and CPU time
+  for parsing both fell by 53–64% compared with 0.11.0. On the 50 MB
+  document, peak memory fell from 1.68 GiB to 0.32 GiB.
+- If you keep a document with many conditionals open, the result can use
+  more memory. It keeps each decision for `parsed.conditionals()`. With
+  1,000 empty `ifeval` blocks the result held 43,360 bytes, up from 4,584.
+  See the [parser and converter measurements](https://github.com/nlopes/acdc/pull/604)
+  for the results by document size and output format.
 
 ### Added
 
@@ -1127,7 +1140,8 @@ Initial release of acdc-parser, a PEG-based AsciiDoc parser with source location
 [#349]: https://github.com/nlopes/acdc/issues/349
 [#357]: https://github.com/nlopes/acdc/issues/357
 
-[Unreleased]: https://github.com/nlopes/acdc/compare/acdc-parser-v0.11.0...HEAD
+[Unreleased]: https://github.com/nlopes/acdc/compare/acdc-parser-v0.12.0...HEAD
+[0.12.0]: https://github.com/nlopes/acdc/compare/acdc-parser-v0.11.0...acdc-parser-v0.12.0
 [0.11.0]: https://github.com/nlopes/acdc/compare/acdc-parser-v0.10.0...acdc-parser-v0.11.0
 [0.10.0]: https://github.com/nlopes/acdc/compare/acdc-parser-v0.9.0...acdc-parser-v0.10.0
 [0.9.0]: https://github.com/nlopes/acdc/compare/acdc-parser-v0.8.0...acdc-parser-v0.9.0
