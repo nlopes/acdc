@@ -575,7 +575,7 @@ impl Include {
                 }
                 continue;
             };
-            match key.as_str() {
+            match key {
                 "leveloffset" => {
                     self.level_offset = Some(value);
                 }
@@ -1911,8 +1911,8 @@ mod tests {
         assert_eq!(
             parse_include_attributes(r#"tag="say \"hello\", world",encoding='utf-\'8'"#),
             [
-                ParsedAttribute::Named("tag".to_string(), r#"say "hello", world"#.to_string()),
-                ParsedAttribute::Named("encoding".to_string(), "utf-'8".to_string()),
+                ParsedAttribute::Named("tag", r#"say "hello", world"#.to_string()),
+                ParsedAttribute::Named("encoding", "utf-'8".to_string()),
             ]
         );
     }

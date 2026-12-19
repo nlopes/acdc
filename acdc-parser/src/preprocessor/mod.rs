@@ -822,6 +822,11 @@ impl Preprocessor {
     }
 }
 
+// Keep this set in sync with the bytes that trigger a rebuild in `normalize`.
+fn trim_line_end(line: &str) -> &str {
+    line.trim_end_matches([' ', '\t', '\r'])
+}
+
 impl Preprocessor {
     /// Helper to create a `SourceLocation` from preprocessor context (line-level precision).
     ///
@@ -836,13 +841,8 @@ impl Preprocessor {
         }
     }
 
-    /// Normalize line endings and trailing whitespace.
-    ///
-    /// Fast path: when the input already uses LF line endings, has no trailing
-    /// whitespace on any line, and no embedded CR characters, return
-    /// `Cow::Borrowed` (optionally trimming a single trailing newline to match
-    /// `str::lines`'s drop-trailing-empty behavior). Slow path: rebuild the
-    /// buffer line-by-line as before.
+    /// Normalize line endings and trim trailing spaces and tabs. Borrow the
+    /// input when only the final line ending needs to be removed.
     pub(crate) fn normalize(input: &str) -> Cow<'_, str> {
         // Match the original behavior of `input.lines()`: a single trailing
         // newline (`\n` or `\r\n`) is dropped.
@@ -850,8 +850,6 @@ impl Preprocessor {
             .strip_suffix("\r\n")
             .or_else(|| input.strip_suffix('\n'))
             .unwrap_or(input);
-        // Any `\r` (including inside `\r\n` pairs) or trailing whitespace on a
-        // line forces a rebuild.
         let bytes = trimmed.as_bytes();
         let needs_rebuild = matches!(bytes.last(), Some(b' ' | b'\t'))
             || memchr::memchr(b'\r', bytes).is_some()
@@ -861,7 +859,7 @@ impl Preprocessor {
             return Cow::Borrowed(trimmed);
         }
         let mut result = String::with_capacity(input.len());
-        for (i, line) in input.lines().map(str::trim_end).enumerate() {
+        for (i, line) in input.lines().map(trim_line_end).enumerate() {
             if i > 0 {
                 result.push('\n');
             }

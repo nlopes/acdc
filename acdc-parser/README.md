@@ -1184,7 +1184,9 @@ attribute-introduced formatting remain separate migration work. See the
 
 `ParagraphRef::source_text()` and each delimited kind's `source_text()` return the body
 after preprocessing and before inline substitutions. Preprocessing normalizes
-line endings, removes trailing whitespace, and processes includes and conditionals.
+line endings, removes trailing spaces and tabs, and processes includes and conditionals.
+Trailing Unicode spaces such as the no-break space (U+00A0) survive normalization
+in the main document and in full or tagged includes. The `lines=` selector trims them.
 Delimited text excludes metadata and delimiters but retains the newline before
 the closing delimiter. Blocks an extension builds return `None` unless they
 have retained text. This text does not change JSON or semantic equality.
