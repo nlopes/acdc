@@ -10,7 +10,9 @@ use acdc_converters_core::{
     Converter as _, Diagnostics, GeneratorMetadata, Options as ConverterOptions, WarningSource,
 };
 use acdc_converters_dev::{
-    fixtures::{parse_fixture, parse_fixture_streamed, parse_fixture_with_options},
+    fixtures::{
+        parse_fixture, parse_fixture_in_mode, parse_fixture_streamed, parse_fixture_with_options,
+    },
     output::remove_lines_trailing_whitespace,
 };
 use acdc_converters_html::{Converter, HtmlVariant, RenderOptions};
@@ -1394,13 +1396,14 @@ fn run_fixture_test(
     expected_dir: &Path,
     variant: HtmlVariant,
     embedded: bool,
+    mode: CompatibilityMode,
 ) -> Result<(), Error> {
     let file_name = path
         .file_stem()
         .and_then(|s| s.to_str())
         .ok_or("Invalid fixture file name")?;
 
-    let parsed = parse_fixture(path)?;
+    let parsed = parse_fixture_in_mode(path, mode)?;
     // Require both baselines even in highlighting-enabled CI, so new inputs
     // cannot omit the plain rendering coverage.
     if support::has_highlighter(parsed.document()) {
@@ -1627,6 +1630,7 @@ fn test_with_fixtures(
         Path::new("tests/fixtures/expected/html/embedded"),
         HtmlVariant::Standard,
         true,
+        CompatibilityMode::Asciidoctor,
     )
 }
 
@@ -1640,6 +1644,7 @@ fn test_standalone_with_fixtures(
         Path::new("tests/fixtures/expected/html/standalone"),
         HtmlVariant::Standard,
         false,
+        CompatibilityMode::Asciidoctor,
     )
 }
 
@@ -1653,6 +1658,7 @@ fn test_html5s_with_fixtures(
         Path::new("tests/fixtures/expected/html5s/embedded"),
         HtmlVariant::Semantic,
         true,
+        CompatibilityMode::Asciidoctor,
     )
 }
 
@@ -1666,6 +1672,35 @@ fn test_html5s_standalone_with_fixtures(
         Path::new("tests/fixtures/expected/html5s/standalone"),
         HtmlVariant::Semantic,
         false,
+        CompatibilityMode::Asciidoctor,
+    )
+}
+
+#[rstest::rstest]
+#[tracing_test::traced_test]
+fn draft_html_fixtures(
+    #[files("tests/fixtures/source/html/embedded/draft/*.adoc")] path: PathBuf,
+) -> Result<(), Error> {
+    run_fixture_test(
+        &path,
+        Path::new("tests/fixtures/expected/html/embedded/draft"),
+        HtmlVariant::Standard,
+        true,
+        CompatibilityMode::Draft,
+    )
+}
+
+#[rstest::rstest]
+#[tracing_test::traced_test]
+fn draft_html5s_fixtures(
+    #[files("tests/fixtures/source/html5s/embedded/draft/*.adoc")] path: PathBuf,
+) -> Result<(), Error> {
+    run_fixture_test(
+        &path,
+        Path::new("tests/fixtures/expected/html5s/embedded/draft"),
+        HtmlVariant::Semantic,
+        true,
+        CompatibilityMode::Draft,
     )
 }
 

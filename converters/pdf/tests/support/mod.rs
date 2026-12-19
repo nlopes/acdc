@@ -8,7 +8,8 @@ use acdc_converters_core::{Converter as _, Diagnostics, Options, WarningSource};
 use acdc_converters_dev::fixtures::{FixtureOutput, parse_fixture_with_options};
 use acdc_converters_pdf::{Converter, PdfOptions};
 use acdc_parser::{
-    DocumentAttributes, Options as ParserOptions, OptionsBuilder, SafeMode, ast::DocumentRef,
+    CompatibilityMode, DocumentAttributes, Options as ParserOptions, OptionsBuilder, SafeMode,
+    ast::DocumentRef,
 };
 
 pub(crate) fn converter(builder: OptionsBuilder) -> Result<Converter, Box<dyn Error>> {
@@ -30,14 +31,18 @@ fn fixture_theme(doc: DocumentRef<'_>) -> Option<PathBuf> {
         })
 }
 
-pub(crate) fn render(path: &Path) -> Result<(FixtureOutput, String), Box<dyn Error>> {
-    let bootstrap = converter(ParserOptions::builder())?;
+pub(crate) fn render(
+    path: &Path,
+    mode: CompatibilityMode,
+) -> Result<(FixtureOutput, String), Box<dyn Error>> {
+    let bootstrap = converter(ParserOptions::builder().with_compatibility_mode(mode))?;
     let parsed = parse_fixture_with_options(path, bootstrap.parser_options())?;
     let doc = parsed.document();
     let directory = tempfile::tempdir()?;
     let typst_path = directory.path().join("fixture.typ");
     let converter = converter(
         ParserOptions::builder()
+            .with_compatibility_mode(mode)
             .with_attributes(DocumentAttributes::from(doc.attributes()).into_inputs()),
     )?
     .with_pdf_options(PdfOptions {

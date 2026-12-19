@@ -9,8 +9,9 @@
 
 use std::{error::Error, fs, path::Path};
 
-use acdc_converters_dev::fixtures::{parse_fixture, source_files};
+use acdc_converters_dev::fixtures::{parse_fixture_in_mode, source_files};
 use acdc_converters_html::HtmlVariant;
+use acdc_parser::CompatibilityMode;
 
 #[path = "../tests/support/mod.rs"]
 mod fixture_support;
@@ -22,9 +23,13 @@ fn main() -> Result<(), Box<dyn Error>> {
         ("html", HtmlVariant::Standard),
         ("html5s", HtmlVariant::Semantic),
     ] {
-        for mode in ["embedded", "standalone"] {
-            let source_dir = fixtures.join("source").join(directory).join(mode);
-            let expected_dir = fixtures.join("expected").join(directory).join(mode);
+        for (layout, embedded, mode) in [
+            ("embedded", true, CompatibilityMode::Asciidoctor),
+            ("standalone", false, CompatibilityMode::Asciidoctor),
+            ("embedded/draft", true, CompatibilityMode::Draft),
+        ] {
+            let source_dir = fixtures.join("source").join(directory).join(layout);
+            let expected_dir = fixtures.join("expected").join(directory).join(layout);
             for path in source_files(&source_dir)? {
                 let stem = path
                     .file_stem()
@@ -33,13 +38,13 @@ fn main() -> Result<(), Box<dyn Error>> {
                 if !names.is_empty() && !names.iter().any(|name| name == stem) {
                     continue;
                 }
-                let parsed = parse_fixture(&path)?;
+                let parsed = parse_fixture_in_mode(&path, mode)?;
                 let doc = parsed.document();
                 if !cfg!(feature = "highlighting") && !fixture_support::has_highlighter(doc) {
                     continue;
                 }
                 let output_path = fixture_support::expected_fixture_path(&expected_dir, stem, doc);
-                let rendered = fixture_support::render_document(doc, variant, mode == "embedded")?;
+                let rendered = fixture_support::render_document(doc, variant, embedded)?;
                 fs::create_dir_all(&expected_dir)?;
                 fs::write(&output_path, rendered.output)?;
                 println!("Generated {}", output_path.display());

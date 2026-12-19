@@ -36,6 +36,7 @@ pub(crate) fn render_document(
             .generator_metadata(GeneratorMetadata::new("acdc", "0.1.0"))
             .build(),
         ParserOptions::builder()
+            .with_compatibility_mode(doc.attributes().compatibility_mode())
             .with_safe_mode(SafeMode::Unsafe)
             .with_attributes(DocumentAttributes::from(doc.attributes()).into_inputs()),
         variant,

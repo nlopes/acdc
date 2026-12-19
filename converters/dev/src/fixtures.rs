@@ -7,7 +7,9 @@ use std::{
 };
 
 use acdc_converters_core::Warning;
-use acdc_parser::{Options, ParseResult, SafeMode, extensions::Registry, parse_file};
+use acdc_parser::{
+    CompatibilityMode, Options, ParseResult, SafeMode, extensions::Registry, parse_file,
+};
 
 mod display;
 
@@ -24,7 +26,19 @@ pub struct FixtureOutput {
 /// # Errors
 /// Returns an error when parser options or the input are invalid.
 pub fn parse_fixture(path: &Path) -> Result<ParseResult, Box<dyn Error>> {
+    parse_fixture_in_mode(path, CompatibilityMode::Asciidoctor)
+}
+
+/// Parse a reference fixture using the selected language mode.
+///
+/// # Errors
+/// Returns an error when the parser options or the input are invalid.
+pub fn parse_fixture_in_mode(
+    path: &Path,
+    mode: CompatibilityMode,
+) -> Result<ParseResult, Box<dyn Error>> {
     let options = Options::builder()
+        .with_compatibility_mode(mode)
         .with_safe_mode(SafeMode::Unsafe)
         .build()?;
     parse_fixture_with_options(path, &options)

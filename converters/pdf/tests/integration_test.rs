@@ -4422,16 +4422,18 @@ fn assert_repeated_table_header_index(pdf: &[u8]) -> Result<(), Error> {
     Ok(())
 }
 
-fn run_typst_fixture(path: &Path) -> Result<(), Error> {
+fn run_typst_fixture(
+    path: &Path,
+    expected_dir: &Path,
+    mode: CompatibilityMode,
+) -> Result<(), Error> {
     let file_name = path
         .file_stem()
         .and_then(|name| name.to_str())
         .ok_or("invalid fixture file name")?;
 
-    let expected_path = Path::new("tests/fixtures/expected")
-        .join(file_name)
-        .with_extension("typ");
-    let (rendered, actual) = support::render(path)?;
+    let expected_path = expected_dir.join(file_name).with_extension("typ");
+    let (rendered, actual) = support::render(path, mode)?;
     let pdf = rendered.output;
     let warnings = rendered.warnings;
 
@@ -4504,7 +4506,22 @@ fn run_typst_fixture(path: &Path) -> Result<(), Error> {
 
 #[rstest::rstest]
 fn typst_fixtures(#[files("tests/fixtures/source/*.adoc")] path: PathBuf) -> Result<(), Error> {
-    run_typst_fixture(&path)
+    run_typst_fixture(
+        &path,
+        Path::new("tests/fixtures/expected"),
+        CompatibilityMode::Asciidoctor,
+    )
+}
+
+#[rstest::rstest]
+fn draft_typst_fixtures(
+    #[files("tests/fixtures/source/draft/*.adoc")] path: PathBuf,
+) -> Result<(), Error> {
+    run_typst_fixture(
+        &path,
+        Path::new("tests/fixtures/expected/draft"),
+        CompatibilityMode::Draft,
+    )
 }
 
 #[test]
