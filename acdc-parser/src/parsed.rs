@@ -404,7 +404,8 @@ impl ParseResult {
             .find(|warning| {
                 matches!(
                     warning.kind,
-                    WarningKind::ContentRecovery { .. }
+                    WarningKind::ConditionalError { .. }
+                        | WarningKind::ContentRecovery { .. }
                         | WarningKind::IncludeSource { .. }
                         | WarningKind::UnsupportedCounter { .. }
                         | WarningKind::UnterminatedDelimitedBlock { .. }

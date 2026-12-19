@@ -1257,13 +1257,14 @@ As in Asciidoctor 2.0.26, bare words become numbers, missing references expand
 to nothing, and an operator inside quotes can split the expression. Draft
 respects quoted boundaries and preserves missing references.
 
-Malformed conditionals and Draft `ifeval` comparisons between different operand types
-exclude their unevaluable content. Block forms retain an inactive frame, including
-nested conditionals, until a matching `endif`. Invalid or mismatched `endif`
-directives warn and leave the current frame open; an unclosed frame also warns at
-the end of input. Invalid conditions in inactive branches cannot expose content
-or trigger includes. These conservative recoveries deliberately differ from
-Asciidoctor where it exposes content after a malformed condition. acdc also
+In Asciidoctor mode, a rejected `ifeval` opener leaves the following lines
+active in the surrounding context. This can expose text or process an include.
+An unmatched `endif` reports a second error. Both errors are nonfatal.
+Check `Warning::severity()` on the diagnostics returned by `ParseResult::warnings()`.
+
+In Draft mode, a malformed expression warns and excludes its body through the
+matching `endif`. Invalid or mismatched closing directives leave the current
+frame open. An unclosed frame warns at end of input. acdc also
 preserves invalid include selections even where Asciidoctor ignores the malformed
 option, preserves invalid URLs instead of producing links, recovers include
 decoding failures, and bounds column widths and list depths.

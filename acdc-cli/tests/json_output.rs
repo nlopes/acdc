@@ -439,3 +439,36 @@ fn tck_retains_authored_caption_settings_and_rejects_other_unsupported_content()
     }
     Ok(())
 }
+
+#[test]
+fn rejected_ifeval_reports_errors_and_returns_a_document() -> Result<(), Box<dyn Error>> {
+    let output = run(
+        &["parse", "--compatibility-mode", "asciidoctor"],
+        "ifeval::[1 = 1]\nBody.\nendif::[]\n\nAfter.",
+    )?;
+    assert!(output.status.success());
+    let document: Value = serde_json::from_slice(&output.stdout)?;
+    assert_eq!(
+        document.pointer("/blocks/0/inlines/0/value"),
+        Some(&json!("Body."))
+    );
+    let diagnostics = String::from_utf8(output.stderr)?
+        .lines()
+        .map(serde_json::from_str::<Value>)
+        .collect::<Result<Vec<_>, _>>()?;
+    assert_eq!(diagnostics.len(), 2);
+    for (index, reason) in ["invalid expression", "unmatched"].iter().enumerate() {
+        let diagnostic = diagnostics.get(index).ok_or("missing diagnostic")?;
+        assert_eq!(diagnostic["severity"], "error");
+        assert_eq!(
+            diagnostic.pointer("/location/0/line"),
+            Some(&json!(index * 2 + 1))
+        );
+        assert!(
+            diagnostic["message"]
+                .as_str()
+                .is_some_and(|s| s.contains(reason))
+        );
+    }
+    Ok(())
+}

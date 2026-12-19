@@ -14,6 +14,28 @@ pub(super) struct Expression<'a> {
     right: &'a str,
 }
 
+/// `ConditionalDirectiveRx` requires a non-space target (or no target) and
+/// a closing bracket at the end of the line.
+pub(in crate::preprocessor) fn directive_parts(line: &str) -> Option<(&str, &str)> {
+    let (_, body) = line.split_once("::")?;
+    let (target, expression) = body.strip_suffix(']')?.split_once('[')?;
+    if target.bytes().any(|byte| byte.is_ascii_whitespace()) {
+        return None;
+    }
+    Some((target, expression))
+}
+
+pub(in crate::preprocessor) fn rejection(line: &str) -> Option<&'static str> {
+    let (target, expression) = directive_parts(line)?;
+    Some(if !target.is_empty() {
+        "malformed preprocessor directive - target not permitted on ifeval"
+    } else if expression.is_empty() {
+        "malformed preprocessor directive - missing expression in ifeval"
+    } else {
+        "malformed preprocessor directive - invalid expression in ifeval"
+    })
+}
+
 pub(super) fn parse(line: &str) -> Option<Conditional<'_>> {
     let source = line
         .strip_prefix("ifeval::[")?

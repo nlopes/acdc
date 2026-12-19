@@ -146,16 +146,16 @@ fn nested_recovery_retains_original_file_and_line(
 }
 
 #[rstest::rstest]
+#[case(CompatibilityMode::Draft, "ifeval::[1 = 1]")]
+#[case(CompatibilityMode::Draft, "ifeval::[1 == \"1\"]")]
+#[case(CompatibilityMode::Draft, "ifeval::[1 == 1")]
+#[case(CompatibilityMode::Draft, "ifdef::a,b+c[]")]
+#[case(CompatibilityMode::Draft, "ifndef::a[")]
+#[case(CompatibilityMode::Asciidoctor, "ifdef::a,b+c[]")]
+#[case(CompatibilityMode::Asciidoctor, "ifndef::a[")]
 fn unevaluable_conditionals_exclude_bodies_and_keep_nesting(
-    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
-    #[values(
-        "ifeval::[1 = 1]",
-        "ifeval::[1 == \"1\"]",
-        "ifdef::a,b+c[]",
-        "ifndef::a[",
-        "ifeval::[1 == 1"
-    )]
-    opening: &str,
+    #[case] mode: CompatibilityMode,
+    #[case] opening: &str,
 ) -> TestResult {
     let options = Options::builder()
         .with_safe_mode(acdc_parser::SafeMode::Unsafe)
@@ -166,12 +166,8 @@ fn unevaluable_conditionals_exclude_bodies_and_keep_nesting(
     );
     let parsed = parse(&source, &options)?;
     assert_eq!(parsed.preprocessed_source(), "Before.\n\n\nAfter.");
-    if mode == CompatibilityMode::Asciidoctor && opening == r#"ifeval::[1 == "1"]"# {
-        assert_eq!(parsed.warnings(), []);
-    } else {
-        assert_recovery(&parsed, "unevaluable content", 3)?;
-        assert_eq!(parsed.warnings().len(), 1);
-    }
+    assert_recovery(&parsed, "unevaluable content", 3)?;
+    assert_eq!(parsed.warnings().len(), 1);
     let decisions = parsed.conditionals().collect::<Vec<_>>();
     let [outer, inner] = decisions.as_slice() else {
         return Err("expected two conditional decisions".into());

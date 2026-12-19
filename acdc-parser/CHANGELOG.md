@@ -237,6 +237,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- In Asciidoctor mode, a rejected `ifeval` opener leaves the following
+  content in its surrounding context. Check `Warning::severity()` for
+  nonfatal errors, including unmatched `endif` directives.
+
 - Tree processors edit large documents with less temporary memory. Replacing
   many plain paragraphs and processing repeated `list-of` requests also take
   less time.

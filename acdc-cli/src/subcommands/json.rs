@@ -3,7 +3,7 @@ use std::{
     path::Path,
 };
 
-use acdc_parser::{ParseInlineResult, Warning, ast::DocumentRef};
+use acdc_parser::{DiagnosticSeverity, ParseInlineResult, Warning, ast::DocumentRef};
 use serde_json::{Value, json};
 
 #[derive(Debug, thiserror::Error)]
@@ -73,7 +73,12 @@ pub(super) fn inlines(parsed: &ParseInlineResult, format: Format) -> Result<Valu
 pub(super) fn warnings(warnings: &[Warning]) -> Result<(), Error> {
     let mut stderr = io::stderr().lock();
     for warning in warnings {
-        let value = json!({"severity":"warning","kind":"parser-warning","message":warning.to_string(),
+        let (severity, kind) = if warning.severity() == DiagnosticSeverity::Error {
+            ("error", "parser-error")
+        } else {
+            ("warning", "parser-warning")
+        };
+        let value = json!({"severity":severity,"kind":kind,"message":warning.to_string(),
             "location":warning.source_location().map(|source| &source.location),"advice":warning.advice()});
         serde_json::to_writer(&mut stderr, &value)?;
         writeln!(stderr)?;

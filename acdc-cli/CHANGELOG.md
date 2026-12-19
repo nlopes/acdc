@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- In Asciidoctor mode, a malformed `ifeval` can leave the following text
+  visible. acdc reports the rejected directive as an error and continues.
+
 - `acdc parse --format upstream-asg` and `acdc parse --format acdc-asg-v1`
   start faster, especially for short documents and inline fragments.
 

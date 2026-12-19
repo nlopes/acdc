@@ -256,7 +256,7 @@ fn failure_traces_omit_diagnostic_payloads() -> TestResult {
             .iter()
             .all(|warning| warning.source_location().is_some())
     );
-    assert!(logs_contain("content-recovery"));
+    assert!(logs_contain("conditional-error"));
     let parsed = parse("{counter:PRIVATE_COUNTER}", &Options::default())?;
     assert!(
         parsed

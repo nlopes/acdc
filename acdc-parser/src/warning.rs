@@ -15,6 +15,16 @@ use crate::{
 mod collection;
 pub(crate) use collection::WarningCollection;
 
+/// Severity of a diagnostic returned alongside a usable parse result.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum DiagnosticSeverity {
+    /// Parsing recovered from an error.
+    Error,
+    /// A warning about the source or its interpretation.
+    Warning,
+}
+
 /// A non-fatal condition detected during parsing.
 ///
 /// Use [`Warning::source_location`] to map to a location for diagnostic
@@ -31,6 +41,16 @@ pub struct Warning {
 }
 
 impl Warning {
+    /// Severity is independent of whether parsing can continue.
+    #[must_use]
+    pub fn severity(&self) -> DiagnosticSeverity {
+        if matches!(self.kind, WarningKind::ConditionalError { .. }) {
+            DiagnosticSeverity::Error
+        } else {
+            DiagnosticSeverity::Warning
+        }
+    }
+
     /// Keep document data out of logs. Record only the category and line/column.
     pub(crate) fn emit_trace(&self) {
         let kind = match self.kind {
@@ -61,9 +81,21 @@ impl Warning {
             WarningKind::UnknownBlockMacro { .. } => "unknown-block-macro",
             WarningKind::MissingAttribute { .. } => "missing-attribute",
             WarningKind::IncludeSource { .. } => "include-source",
+            WarningKind::ConditionalError { .. } => "conditional-error",
             WarningKind::ContentRecovery { .. } => "content-recovery",
             WarningKind::Other(_) => "other",
         };
+        if self.severity() == DiagnosticSeverity::Error {
+            tracing::error!(
+                kind,
+                line = self
+                    .location
+                    .as_ref()
+                    .map(|source| source.location.start.line),
+                "parser error recovered"
+            );
+            return;
+        }
         tracing::warn!(
             kind,
             line = self
@@ -173,6 +205,7 @@ impl Warning {
                 "Check the macro name for a typo. acdc's block macros are `image`, `video`, `audio`, and `toc`; any other `name::target[]` line renders as paragraph text.",
             ),
             WarningKind::IncludeSource { .. }
+            | WarningKind::ConditionalError { .. }
             | WarningKind::ContentRecovery { .. }
             | WarningKind::MissingAttribute { .. }
             | WarningKind::UnsupportedCounter { .. }
@@ -467,6 +500,13 @@ pub enum WarningKind {
         target: IncludeSourceTarget,
         /// The original failure, which may contain application-specific details.
         error: IncludeSourceError,
+    },
+
+    /// Asciidoctor rejected a conditional directive and continued reading.
+    #[error("{message}")]
+    ConditionalError {
+        /// Reason the directive was ignored.
+        message: &'static str,
     },
 
     /// Requested source content or substitutions were omitted, replaced, or recovered.

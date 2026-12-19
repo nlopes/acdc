@@ -2,7 +2,9 @@
 //! Ruby Asciidoctor 2.0.26, the second from SDR-9 (blob 5e4f27d107).
 use std::{error::Error, fmt::Write};
 
-use acdc_parser::{CompatibilityMode, Options, SafeMode, parse};
+use acdc_parser::{
+    CompatibilityMode, ConditionalEvaluation, DiagnosticSeverity, Options, SafeMode, parse,
+};
 use rstest::rstest;
 
 use Outcome::{Drop, InfoDrop, InfoKeep, InfoWarn, Keep, Rejected, Warn};
@@ -113,8 +115,7 @@ const EXAMPLES: &[(&str, Outcome, Outcome)] = &[
 // its fix lands. All rows run, so unrelated changes cannot drift silently.
 fn observed(mode: CompatibilityMode, row: usize, expected: Outcome) -> Outcome {
     match (mode, row) {
-        (CompatibilityMode::Draft, 21..=25 | 28 | 35..=39 | 48..=53 | 75..=79)
-        | (CompatibilityMode::Asciidoctor, 61 | 63 | 65 | 73..=79) => Warn,
+        (CompatibilityMode::Draft, 21..=25 | 28 | 35..=39 | 48..=53 | 75..=79) => Warn,
         (CompatibilityMode::Draft, 26 | 27 | 69) => Keep,
         (CompatibilityMode::Draft, 66 | 68 | 70 | 71) => Drop,
         _ => expected,
@@ -174,26 +175,33 @@ fn ifeval_worked_examples(
             assert_eq!(decision.end_line(), Some(line + 2), "{row} {opener}");
         }
         assert!(decisions.next().is_none(), "{row} {opener}");
-        let lines = match expected {
-            Keep | Drop => vec![],
-            Warn | InfoKeep | InfoDrop => vec![line],
-            InfoWarn => vec![line, line],
-            Rejected => vec![line, line + 2],
-        };
-        let actual = parsed
-            .warnings()
-            .iter()
-            .map(|warning| {
-                warning
+        let mut diagnostics = parsed.warnings().iter();
+        let mut check = |at, severity| -> Result<(), Box<dyn Error>> {
+            let diagnostic = diagnostics
+                .next()
+                .ok_or_else(|| format!("{row} {opener}: missing diagnostic"))?;
+            assert_eq!(diagnostic.severity(), severity, "{row} {opener}");
+            assert_eq!(
+                diagnostic
                     .source_location()
-                    .map(|loc| loc.location.start.line as usize)
-            })
-            .collect::<Vec<_>>();
-        assert_eq!(
-            actual,
-            lines.into_iter().map(Some).collect::<Vec<_>>(),
-            "{row} {opener}"
-        );
+                    .map(|loc| loc.location.start.line as usize),
+                Some(at),
+                "{row} {opener}"
+            );
+            Ok(())
+        };
+        match expected {
+            Keep | Drop => {}
+            Warn => check(line, DiagnosticSeverity::Warning)?,
+            Rejected => {
+                check(line, DiagnosticSeverity::Error)?;
+                check(line + 2, DiagnosticSeverity::Error)?;
+            }
+            InfoDrop | InfoKeep | InfoWarn => {
+                return Err(format!("target case {row} requires SC-675").into());
+            }
+        }
+        assert!(diagnostics.next().is_none(), "{row} {opener}");
     }
     Ok(())
 }
@@ -231,6 +239,60 @@ fn asciidoctor_coercion() -> Result<(), Box<dyn Error>> {
             parsed.preprocessed_source().contains("Selected."),
             kept,
             "{expression}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn rejected_ifeval_does_not_open_a_region() -> Result<(), Box<dyn Error>> {
+    let options = Options::builder()
+        .with_compatibility_mode(CompatibilityMode::Asciidoctor)
+        .build()?;
+    for (outer, executed, lines) in [("ifndef", true, vec![2, 6]), ("ifdef", false, vec![6])] {
+        let input = format!(
+            "{outer}::missing[]\nifeval::whatever[1 == 1]\n:seen:\nendif::[]\nLater.\nendif::[]\nifdef::seen[Set.]\nAfter."
+        );
+        let parsed = parse(&input, &options)?;
+        let text = parsed.preprocessed_source();
+        assert_eq!(text.contains("Set."), executed);
+        assert!(text.contains("Later.") && text.contains("After."));
+        assert!(!text.contains("endif::"));
+        assert_eq!(
+            parsed
+                .conditionals()
+                .next()
+                .and_then(ConditionalEvaluation::end_line),
+            Some(4)
+        );
+        let errors = parsed
+            .warnings()
+            .iter()
+            .map(|d| {
+                assert_eq!(d.severity(), DiagnosticSeverity::Error);
+                d.source_location().map(|loc| loc.location.start.line)
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(errors, lines.into_iter().map(Some).collect::<Vec<_>>());
+    }
+    for opener in [
+        "ifeval::[1 == 1",
+        "ifeval::[1 == 1] trailing",
+        "ifeval::a b[1 == 1]",
+    ] {
+        let input = format!("{opener}\nBody.\nendif::[]");
+        let parsed = parse(&input, &options)?;
+        assert!(parsed.preprocessed_source().starts_with(opener));
+        assert!(parsed.preprocessed_source().contains("Body."));
+        assert_eq!(parsed.warnings().len(), 1);
+        assert!(
+            parsed
+                .warnings()
+                .first()
+                .ok_or("missing error")?
+                .kind
+                .to_string()
+                .contains("unmatched")
         );
     }
     Ok(())
