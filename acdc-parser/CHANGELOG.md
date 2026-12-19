@@ -304,8 +304,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - References to the document use the `reftext` in effect at their position.
   Read it with `CrossReferenceRef::document_reftext()`.
 - Parsing is faster for includes, nested blocks, author headers, documents
-  with many warnings, inline formatting and repeated table cells. Includes and
-  short `lines=` and `tag=` selections allocate less.
+  with many warnings or `ifeval` comparisons, inline formatting and repeated
+  table cells. Includes and short `lines=` and `tag=` selections allocate less.
 - Parsing a book with many includes uses less peak memory when conditionals
   exclude most of each included file.
 
