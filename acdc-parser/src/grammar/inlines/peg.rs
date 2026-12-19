@@ -1,3 +1,5 @@
+#[cfg(test)]
+use super::tests::{BRACKET_SCANS, ROLE_SCANS};
 use crate::{
     Anchor, Autolink, Button, Footnote, FormatKind, Formatted, FormattingForm, Icon, InlineNode,
     InlinePassthrough, KeyboardShortcut, LineBreak, Link, Mailto, MenuPath, PassthroughKind, Plain,
@@ -663,9 +665,13 @@ peg::parser! {
         // Link attributes balance nested brackets before their own escape decoding.
         #[cache]
         rule balanced_bracket_content()
-        = #{|input, start| match bracket_end(input, start) {
-            Some(end) => peg::RuleResult::Matched(end, ()),
-            None => peg::RuleResult::Failed,
+        = #{|input, start| {
+            #[cfg(test)]
+            BRACKET_SCANS.with(|n| n.set(n.get() + 1));
+            match bracket_end(input, start) {
+                Some(end) => peg::RuleResult::Matched(end, ()),
+                None => peg::RuleResult::Failed,
+            }
         }}
 
         /// Parse content within brackets using escape handling (no bracket balancing).
@@ -2340,6 +2346,8 @@ peg::parser! {
         // spaces and punctuation instead of silently discarding an unmatched tail.
         rule bare_inline_role() -> &'input str
         = role:$([^(',' | ']')]+) {?
+            #[cfg(test)]
+            ROLE_SCANS.with(|n| n.set(n.get() + 1));
             let role = role.trim();
             (!role.is_empty() && !role.starts_with(['.', '#']))
                 .then_some(role).ok_or("bare inline role")

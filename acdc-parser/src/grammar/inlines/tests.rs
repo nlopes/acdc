@@ -1,6 +1,6 @@
-use std::mem::discriminant;
+use std::{cell::Cell, mem::discriminant};
 
-use crate::{CompatibilityMode, Error, FormatKind, InlineNode, Options, parse_inline};
+use crate::{CompatibilityMode, Error, FormatKind, InlineNode, Options, parse, parse_inline};
 
 #[test]
 fn ordinary_runs_preserve_inline_constructs_and_locations() -> Result<(), Error> {
@@ -125,5 +125,36 @@ fn formatting_runs_preserve_nested_links_and_closing_boundaries() -> Result<(), 
             );
         }
     }
+    Ok(())
+}
+
+// Count scans on the parsing thread so other tests cannot affect the result.
+thread_local! {
+    pub(super) static BRACKET_SCANS: Cell<usize> = const { Cell::new(0) };
+    pub(super) static ROLE_SCANS: Cell<usize> = const { Cell::new(0) };
+}
+
+#[test]
+fn unclosed_brackets_skip_link_and_role_scans() -> Result<(), Error> {
+    for opener in ["https://example.org[", "link:https://example.org[", "[a "] {
+        BRACKET_SCANS.set(0);
+        ROLE_SCANS.set(0);
+        let _ = parse(&opener.repeat(32), &Options::default())?;
+        assert_eq!(BRACKET_SCANS.get(), 0, "{opener}");
+        assert_eq!(ROLE_SCANS.get(), 0, "{opener}");
+    }
+    Ok(())
+}
+
+#[test]
+fn unclosed_brackets_with_one_close_scan_each_opener_at_most_once() -> Result<(), Error> {
+    // One trailing ] defeats the lookahead. Without memoization, each URL
+    // scans the remaining unmatched brackets again (#626).
+    const COUNT: usize = 32;
+    let input = format!("{}]", "https://example.org[".repeat(COUNT));
+    BRACKET_SCANS.set(0);
+    let _ = parse(&input, &Options::default())?;
+    let scans = BRACKET_SCANS.get();
+    assert!(scans <= COUNT, "{scans} scans for {COUNT} openers");
     Ok(())
 }
