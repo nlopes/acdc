@@ -1,5 +1,5 @@
 use super::{
-    BlockBuilder, DeferredBlock, DocumentQuery, ExtensionParseResult, TargetId,
+    BlockBuilder, DeferredBlock, DocumentQuery, ExtensionParseResult, TargetId, query::EditSite,
     traversal::BlockPath,
 };
 use crate::{Block, SourceLocation, Warning, WarningKind, extensions::EditError};
@@ -206,16 +206,15 @@ impl<'doc> DocumentEditor<'doc> {
         }
     }
     pub(super) fn path(&self, target: &TargetId) -> Result<BlockPath, EditError> {
-        self.result
-            .target_index()
-            .entry(target)
-            .map(|entry| entry.path.clone())
-            .ok_or_else(|| {
-                self.error(
-                    target,
-                    "target does not belong to this document or is no longer present",
-                )
-            })
+        self.edit_site(target).map(|site| site.path)
+    }
+    fn edit_site(&self, target: &TargetId) -> Result<EditSite, EditError> {
+        self.result.target_index().edit_site(target).ok_or_else(|| {
+            self.error(
+                target,
+                "target does not belong to this document or is no longer present",
+            )
+        })
     }
     pub(super) fn location(&self, target: &TargetId) -> SourceLocation {
         self.query().get(target).map_or_else(

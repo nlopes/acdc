@@ -127,52 +127,86 @@ pub(super) struct Entry {
     section: Option<TargetId>,
 }
 
-#[derive(Clone, Debug)]
+/// A validated position in both the depth-first index and the block tree.
+/// Both stay valid until the edit commits.
+pub(super) struct EditSite {
+    position: usize,
+    pub(super) path: BlockPath,
+}
+
+/// Running caption numbers are staged separately until an edit succeeds.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct CaptionNumbers([u32; 4]);
+
+impl CaptionNumbers {
+    pub(super) fn next_caption(
+        &mut self,
+        kind: CaptionKind,
+        source_counter: u32,
+    ) -> Option<NonZeroU32> {
+        let counter = self.0.get_mut(match kind {
+            CaptionKind::Example => 0,
+            CaptionKind::Figure => 1,
+            CaptionKind::Listing => 2,
+            CaptionKind::Table => 3,
+        })?;
+        *counter = (*counter).max(source_counter).checked_add(1)?;
+        NonZeroU32::new(*counter)
+    }
+}
+
+#[derive(Debug)]
 pub(super) struct TargetIndex {
     document: DocumentIdentity,
     entries: Vec<Entry>,
     slots: Vec<Option<usize>>,
     unresolved_targets: HashSet<String>,
-    caption_high_water: Option<[u32; 4]>,
+    caption_high_water: Option<CaptionNumbers>,
     section_references: HashMap<usize, SectionReference>,
 }
 
 impl TargetIndex {
-    pub(super) fn replace(&mut self, at: &TargetId) {
-        let Some(entry) = self.entry(at) else {
-            return;
-        };
-        let path = entry.path.clone();
-        self.entries
-            .retain(|entry| entry.target == *at || !entry.path.is_within(&path));
-        self.reindex();
-    }
-    pub(super) fn prepare_edit(&mut self, document: &mut Document<'_>) {
-        if self.caption_high_water.is_some() {
-            return;
+    pub(super) fn replace(&mut self, site: &EditSite) {
+        // Children follow their parent in depth-first order. A leaf keeps its slot.
+        let start = site.position + 1;
+        let descendants = self
+            .entries
+            .iter()
+            .skip(start)
+            .take_while(|entry| entry.path.is_within(&site.path))
+            .count();
+        if descendants > 0 {
+            self.entries.drain(start..start + descendants);
+            self.reindex();
         }
-        let is_book = document.attributes.text("doctype") == Some("book");
-        let references = extension_reference_numbers(document.blocks.editable_nodes_mut(), is_book);
-        let sections = self.entries.iter().filter(|entry| {
-            matches!(
-                entry.path.get(document.blocks.editable_nodes()),
-                Some(Block::Section(_))
-            )
-        });
-        self.section_references.extend(
-            sections
-                .zip(references)
-                .map(|(entry, reference)| (entry.target.slot, reference)),
-        );
+    }
+
+    pub(super) fn prepare_edit(&mut self, document: &mut Document<'_>) -> &mut CaptionNumbers {
         self.caption_high_water.get_or_insert_with(|| {
-            [
-                CaptionKind::Example,
-                CaptionKind::Figure,
-                CaptionKind::Listing,
-                CaptionKind::Table,
-            ]
-            .map(|kind| document.highest_caption_number(kind))
-        });
+            let is_book = document.attributes.text("doctype") == Some("book");
+            let references =
+                extension_reference_numbers(document.blocks.editable_nodes_mut(), is_book);
+            let sections = self.entries.iter().filter(|entry| {
+                matches!(
+                    entry.path.get(document.blocks.editable_nodes()),
+                    Some(Block::Section(_))
+                )
+            });
+            self.section_references.extend(
+                sections
+                    .zip(references)
+                    .map(|(entry, reference)| (entry.target.slot, reference)),
+            );
+            CaptionNumbers(
+                [
+                    CaptionKind::Example,
+                    CaptionKind::Figure,
+                    CaptionKind::Listing,
+                    CaptionKind::Table,
+                ]
+                .map(|kind| document.highest_caption_number(kind)),
+            )
+        })
     }
 
     pub(super) fn section_reference(&self, target: &TargetId) -> Option<&SectionReference> {
@@ -204,21 +238,6 @@ impl TargetIndex {
         });
     }
 
-    pub(super) fn next_caption(
-        &mut self,
-        kind: CaptionKind,
-        source_counter: u32,
-    ) -> Option<NonZeroU32> {
-        let counter = self.caption_high_water.as_mut()?.get_mut(match kind {
-            CaptionKind::Example => 0,
-            CaptionKind::Figure => 1,
-            CaptionKind::Listing => 2,
-            CaptionKind::Table => 3,
-        })?;
-        *counter = (*counter).max(source_counter).checked_add(1)?;
-        NonZeroU32::new(*counter)
-    }
-
     pub(super) fn reserve_warnings(&mut self, parsed: &ParseResult) {
         self.unresolved_targets
             .extend(parsed.warnings().iter().filter_map(|warning| {
@@ -229,11 +248,12 @@ impl TargetIndex {
                 }
             }));
     }
-    pub(super) fn insert_before(&mut self, at: &TargetId) -> Option<TargetId> {
-        let position = *self.slots.get(at.slot)?.as_ref()?;
-        let entry = self.entry(at)?;
-        let path = entry.path.clone();
-        let section = entry.section.clone();
+    pub(super) fn insert_before(&mut self, site: EditSite) -> TargetId {
+        let EditSite { position, path } = site;
+        let section = self
+            .entries
+            .get(position)
+            .and_then(|entry| entry.section.clone());
         for entry in &mut self.entries {
             entry.path.shift_siblings(&path, true);
         }
@@ -251,17 +271,13 @@ impl TargetIndex {
             },
         );
         self.reindex();
-        Some(target)
+        target
     }
 
-    pub(super) fn remove(&mut self, at: &TargetId) {
-        let Some(entry) = self.entry(at) else {
-            return;
-        };
-        let path = entry.path.clone();
-        self.entries.retain(|entry| !entry.path.is_within(&path));
+    pub(super) fn remove(&mut self, path: &BlockPath) {
+        self.entries.retain(|entry| !entry.path.is_within(path));
         for entry in &mut self.entries {
-            entry.path.shift_siblings(&path, false);
+            entry.path.shift_siblings(path, false);
         }
         self.reindex();
     }
@@ -355,12 +371,24 @@ impl TargetIndex {
         });
     }
 
-    pub(super) fn entry(&self, target: &TargetId) -> Option<&Entry> {
+    pub(super) fn edit_site(&self, target: &TargetId) -> Option<EditSite> {
+        let (position, entry) = self.locate(target)?;
+        Some(EditSite {
+            position,
+            path: entry.path.clone(),
+        })
+    }
+
+    fn locate(&self, target: &TargetId) -> Option<(usize, &Entry)> {
         if target.document != self.document {
             return None;
         }
-        self.entries
-            .get(self.slots.get(target.slot).copied().flatten()?)
+        let position = (*self.slots.get(target.slot)?)?;
+        Some((position, self.entries.get(position)?))
+    }
+
+    pub(super) fn entry(&self, target: &TargetId) -> Option<&Entry> {
+        self.locate(target).map(|(_, entry)| entry)
     }
 }
 

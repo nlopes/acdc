@@ -717,3 +717,56 @@ fn extensions_removal_repairs_catalogs_without_renumbering_survivors() -> TestRe
     assert_eq!(footnotes, [1]);
     Ok(())
 }
+
+#[test]
+fn extensions_replace_only_drops_the_replaced_blocks_descendants() -> TestResult {
+    let source = "== Section\n\n====\nFirst.\n\nSecond.\n====\n\nAfter.";
+    let mut result = support::registry().start_session(source, &Options::default())?;
+    let mut editor = DocumentEditor::new(&mut result, None);
+    let targets: Vec<_> = editor
+        .query()
+        .blocks()
+        .map(|view| view.target().clone())
+        .collect();
+    let [section, example, first, second, after] = targets.as_slice() else {
+        return Err("expected a section, an example and three paragraphs".into());
+    };
+
+    let inserted = editor.insert_before(first, BlockBuilder::paragraph("Inserted"))?;
+    editor.replace_block(second, BlockBuilder::paragraph("Updated"))?;
+    for target in [&inserted, first, second, after] {
+        assert_eq!(
+            editor
+                .query()
+                .get(target)
+                .ok_or("live child")?
+                .containing_section(),
+            Some(section)
+        );
+    }
+    editor.replace_block(example, BlockBuilder::paragraph("Replacement"))?;
+    for removed in [&inserted, first, second] {
+        assert!(editor.query().get(removed).is_none());
+        assert!(
+            editor
+                .replace_block(removed, BlockBuilder::paragraph("Stale"))
+                .is_err()
+        );
+    }
+    let next = editor.insert_before(after, BlockBuilder::paragraph("Next"))?;
+    assert_ne!(next, inserted);
+    let surviving: Vec<_> = editor
+        .query()
+        .blocks()
+        .map(|view| view.target().clone())
+        .collect();
+    assert_eq!(
+        surviving,
+        [section.clone(), example.clone(), next, after.clone()]
+    );
+    assert_eq!(
+        paragraph_text(editor.query().get(after).ok_or("sibling")?.storage()),
+        "After."
+    );
+    Ok(())
+}

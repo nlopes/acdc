@@ -1,7 +1,7 @@
 use super::super::{
     BlockBuilder, SourceContext, TargetId,
-    finalization::repair_document,
-    query::{TargetIndex, output_id},
+    finalization::{reference_warnings, repair_catalogs},
+    query::{CaptionNumbers, EditSite, TargetIndex, output_id},
     traversal::{BlockPath, highest_footnote},
 };
 use super::DocumentEditor;
@@ -18,7 +18,7 @@ pub(super) enum Edit {
 
 impl DocumentEditor<'_> {
     pub(super) fn apply(&mut self, target: &TargetId, edit: &Edit) -> Result<TargetId, EditError> {
-        let path = self.path(target)?;
+        let site = self.edit_site(target)?;
         let origin = self.location(target);
         let settings = (self.result.mode, self.result.nesting_limits);
         let identity = self.result.session.identity().clone();
@@ -29,20 +29,10 @@ impl DocumentEditor<'_> {
             .ok_or_else(|| failure(&origin, "query index is absent"))?;
         let (new_target, reference_warnings, construction_warnings) =
             self.result.parsed.with_document_mut(|owner, document| {
-                let prepared = prepare(owner, document, &path, edit, settings, &origin, &identity)?;
-                let mut candidate_index = index.clone();
-                candidate_index.prepare_edit(document);
-                let outcome = transact(
-                    document,
-                    &mut candidate_index,
-                    target,
-                    &path,
-                    edit,
-                    prepared,
-                    &origin,
+                let prepared = prepare(
+                    owner, document, &site.path, edit, settings, &origin, &identity,
                 )?;
-                *index = candidate_index;
-                Ok::<_, EditError>(outcome)
+                transact(document, index, target, site, edit, prepared, &origin)
             })?;
         self.result.session.deferred.retain(|request| {
             index
@@ -240,37 +230,37 @@ fn transact<'a>(
     document: &mut Document<'a>,
     index: &mut TargetIndex,
     target: &TargetId,
-    path: &BlockPath,
+    site: EditSite,
     edit: &Edit,
     mut prepared: Option<Prepared<'a>>,
     origin: &SourceLocation,
 ) -> Result<Outcome, EditError> {
+    let numbers = index.prepare_edit(document);
+    let mut staged = *numbers;
     let displays = prepared.as_ref().is_some_and(|prepared| prepared.displays);
     if let Some(prepared) = &mut prepared
         && prepared.recaption
     {
-        caption(&mut prepared.block, prepared.kind, index, origin)?;
+        caption(&mut prepared.block, prepared.kind, &mut staged, origin)?;
     }
-    let (blocks, position) = path
+    let (blocks, position) = site
+        .path
         .container_mut(document.blocks.editable_nodes_mut())
         .ok_or_else(|| failure(origin, "target container is absent"))?;
     let warnings = prepared
         .as_mut()
         .map_or_else(Vec::new, |prepared| std::mem::take(&mut prepared.warnings));
-    // The staged index can be discarded. Keep the displaced block so an
-    // unsuccessful catalog repair only needs to undo this one splice.
-    let (handle, previous) = match edit {
+    // Catalog repair can fail. Until it succeeds the index still describes
+    // the original tree, so only the splice needs to be undone.
+    let previous = match edit {
         Edit::Insert(_) => {
-            let handle = index
-                .insert_before(target)
-                .ok_or_else(|| failure(origin, "target is absent"))?;
             blocks.insert(
                 position,
                 prepared
                     .ok_or_else(|| failure(origin, "construction is absent"))?
                     .block,
             );
-            (handle, None)
+            None
         }
         Edit::Replace(_) => {
             let old = blocks
@@ -282,26 +272,33 @@ fn transact<'a>(
                     .ok_or_else(|| failure(origin, "construction is absent"))?
                     .block,
             );
-            index.replace(target);
-            (target.clone(), Some(previous))
+            Some(previous)
+        }
+        Edit::Remove => Some(blocks.remove(position)),
+    };
+    if let Err(error) = repair_catalogs(document) {
+        // Repair is atomic and cannot move the parent container.
+        let (blocks, position) = site
+            .path
+            .container_mut(document.blocks.editable_nodes_mut())
+            .ok_or_else(|| failure(origin, "target container is absent"))?;
+        let inserted = usize::from(!matches!(edit, Edit::Remove));
+        blocks.splice(position..position + inserted, previous);
+        return Err(error);
+    }
+    *numbers = staged;
+    let handle = match edit {
+        Edit::Insert(_) => index.insert_before(site),
+        Edit::Replace(_) => {
+            index.replace(&site);
+            target.clone()
         }
         Edit::Remove => {
-            index.remove(target);
-            (target.clone(), Some(blocks.remove(position)))
+            index.remove(&site.path);
+            target.clone()
         }
     };
-    let references = match repair_document(document, Some(index)) {
-        Ok(warnings) => warnings,
-        Err(error) => {
-            // Repair is atomic and cannot move the parent container.
-            let (blocks, position) = path
-                .container_mut(document.blocks.editable_nodes_mut())
-                .ok_or_else(|| failure(origin, "target container is absent"))?;
-            let inserted = usize::from(!matches!(edit, Edit::Remove));
-            blocks.splice(position..position + inserted, previous);
-            return Err(error);
-        }
-    };
+    let references = reference_warnings(document, Some(index));
     if displays {
         document.generated_displays.activate();
     }
@@ -311,7 +308,7 @@ fn transact<'a>(
 fn caption(
     block: &mut Block<'_>,
     kind: Option<crate::CaptionKind>,
-    index: &mut TargetIndex,
+    numbers: &mut CaptionNumbers,
     origin: &SourceLocation,
 ) -> Result<(), EditError> {
     let titled = block.title().is_some();
@@ -333,7 +330,7 @@ fn caption(
         && titled
     {
         *number = Some(
-            index
+            numbers
                 .next_caption(kind, kind.source_counter(&context.attributes))
                 .ok_or_else(|| failure(origin, "caption counter overflow"))?,
         );

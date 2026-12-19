@@ -87,7 +87,11 @@ impl<'a> ReferenceVisitor<'a> for Uses<'a> {
 impl ExtensionParseResult {
     pub(super) fn repair_after_edit(&mut self) -> Result<(), EditError> {
         let warnings = self.parsed.with_document_mut(|_, document| {
-            repair_document(document, self.targets.get().map(Box::as_ref))
+            repair_catalogs(document)?;
+            Ok::<_, EditError>(reference_warnings(
+                document,
+                self.targets.get().map(Box::as_ref),
+            ))
         })?;
         self.parsed.replace_reference_warnings(warnings);
         if let Some(index) = self.targets.get_mut() {
@@ -97,14 +101,16 @@ impl ExtensionParseResult {
     }
 }
 
-pub(super) fn repair_document(
-    document: &mut crate::Document<'_>,
-    index: Option<&super::query::TargetIndex>,
-) -> Result<Vec<Warning>, EditError> {
+pub(super) fn repair_catalogs(document: &mut crate::Document<'_>) -> Result<(), EditError> {
     document
         .repair_catalogs()
-        .map_err(|error| failure(document, error))?;
+        .map_err(|error| failure(document, error))
+}
 
+pub(super) fn reference_warnings(
+    document: &mut crate::Document<'_>,
+    index: Option<&super::query::TargetIndex>,
+) -> Vec<Warning> {
     if let Some(index) = index {
         index.repair_section_references(document);
     }
@@ -132,7 +138,7 @@ pub(super) fn repair_document(
             ));
         }
     });
-    Ok::<_, EditError>(uses.warnings)
+    uses.warnings
 }
 
 fn failure(document: &crate::Document<'_>, error: impl std::fmt::Display) -> EditError {
