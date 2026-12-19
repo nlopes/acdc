@@ -1,0 +1,5 @@
+= Main
+
+include::../outside.adoc[]
+
+include::partials/link.adoc[]

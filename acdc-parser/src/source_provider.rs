@@ -66,7 +66,7 @@ impl fmt::Debug for IncludeSource {
 }
 
 /// Classification of a source-provider failure.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 #[non_exhaustive]
 pub enum IncludeSourceErrorKind {
     /// The resolved source does not exist.
@@ -80,7 +80,7 @@ pub enum IncludeSourceErrorKind {
 }
 
 /// Failure returned by an [`IncludeSourceProvider`].
-#[derive(Debug, thiserror::Error)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq, thiserror::Error)]
 #[error("{message}")]
 pub struct IncludeSourceError {
     kind: IncludeSourceErrorKind,
@@ -116,7 +116,8 @@ pub trait IncludeSourceProvider {
     ///
     /// Return a classified [`IncludeSourceError`] when the target cannot be
     /// supplied. The parser maps recoverable failures to Asciidoctor-compatible
-    /// include diagnostics and fallbacks.
+    /// include diagnostics and fallbacks. When it warns, it preserves the
+    /// target and error in [`WarningKind::IncludeSource`](crate::WarningKind::IncludeSource).
     fn open(&self, target: &IncludeSourceTarget) -> Result<IncludeSource, IncludeSourceError>;
 }
 

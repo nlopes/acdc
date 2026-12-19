@@ -237,6 +237,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- When an include provider fails to open a file or URI, match
+  `WarningKind::IncludeSource { target, error }` in place of `ContentRecovery`
+  to read the resolved target and the provider's original error. The displayed
+  warning and include fallback stay the same.
+
 - Parsing tables and nested description lists uses less temporary memory.
 - Keeping a document with admonitions or styled paragraphs open uses less
   memory.

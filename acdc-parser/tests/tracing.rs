@@ -136,6 +136,7 @@ fn reader_file_and_include_traces_omit_source_details() -> TestResult {
         &options,
     )?;
     assert!(parsed.source_recovery().is_some());
+    assert!(logs_contain("include-source"));
     logs_assert(assert_no_source_data);
     Ok(())
 }
