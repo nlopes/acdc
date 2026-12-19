@@ -384,3 +384,43 @@ fn the_document_reftext_precedes_an_equivalent_discrete_title() -> Result<(), Er
     assert_eq!(unresolved(&parsed), [] as [&str; 0]);
     Ok(())
 }
+
+#[test]
+fn block_titles_resolve_only_with_an_id_and_without_reftext() -> Result<(), Error> {
+    for mode in MODES {
+        let parsed = parse_in(
+            "= Doc\n:part: Block\n\n\
+             <<Block Title>> <<Listing Title>> <<Image Title>> <<Labeled Ref>> <<No ID Title>>\n\n\
+             [#ex]\n.{part} Title\n====\nexample\n====\n\n\
+             [#code,title=\"Listing Title\"]\n----\nx\n----\n\n\
+             [#img,reftext=Labeled Ref]\n.Image Title\nimage::a.png[]\n\n\
+             .No ID Title\n====\nno id\n====\n",
+            mode,
+        )?;
+        assert_eq!(
+            xref_targets(&parsed),
+            ["ex", "code", "Image Title", "img", "No ID Title"],
+            "{mode:?}"
+        );
+        assert_eq!(
+            unresolved(&parsed),
+            ["Image Title", "No ID Title"],
+            "{mode:?}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn block_and_section_titles_resolve_in_document_order() -> Result<(), Error> {
+    let section = "[#chapter]\n== Shared Title\n\n";
+    let block = "[[block]]\n.Shared Title\n====\nexample\n====\n\n";
+    for mode in MODES {
+        for (first, second, expected) in [(section, block, "chapter"), (block, section, "block")] {
+            let parsed = parse_in(&format!("See <<Shared Title>>.\n\n{first}{second}"), mode)?;
+            assert_eq!(xref_targets(&parsed), [expected], "{mode:?}");
+            assert!(parsed.warnings().is_empty(), "{mode:?}");
+        }
+    }
+    Ok(())
+}

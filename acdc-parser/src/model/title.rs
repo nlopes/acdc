@@ -16,13 +16,21 @@ use super::{Content, InlineNode};
 pub(crate) struct TitleSlot<'a> {
     // A heading and its catalog entry usually have identical content.
     // Extension edits and location walks get independent copies on write.
-    content: Option<Arc<Content<'a>>>,
+    content: Option<Arc<TitleContent<'a>>>,
     source: Option<Arc<crate::extensions::TitleSource<'a>>>,
+}
+
+#[derive(Clone, Debug)]
+struct TitleContent<'a> {
+    nodes: Content<'a>,
+    // After attribute expansion, before formatting. Keep this with the parsed
+    // title so untitled blocks need no extra storage.
+    natural: Option<&'a str>,
 }
 
 impl PartialEq for TitleSlot<'_> {
     fn eq(&self, other: &Self) -> bool {
-        self.content == other.content
+        self.as_content() == other.as_content()
     }
 }
 
@@ -30,6 +38,20 @@ impl<'a> TitleSlot<'a> {
     /// A present title, including an explicitly empty one.
     pub(crate) fn new(inlines: Vec<InlineNode<'a>>) -> Self {
         Self::from(Some(Content::new(inlines)))
+    }
+
+    pub(crate) fn block(inlines: Vec<InlineNode<'a>>, natural: &'a str) -> Self {
+        Self {
+            content: Some(Arc::new(TitleContent {
+                nodes: Content::new(inlines),
+                natural: Some(natural),
+            })),
+            source: None,
+        }
+    }
+
+    pub(crate) fn natural(&self) -> Option<&'a str> {
+        self.content.as_ref()?.natural
     }
 
     pub(crate) fn with_source(
@@ -55,11 +77,13 @@ impl<'a> TitleSlot<'a> {
     }
 
     pub(crate) fn as_content(&self) -> Option<&Content<'a>> {
-        self.content.as_deref()
+        self.content.as_ref().map(|title| &title.nodes)
     }
 
     pub(crate) fn as_content_mut(&mut self) -> Option<&mut Content<'a>> {
-        self.content.as_mut().map(Arc::make_mut)
+        self.content
+            .as_mut()
+            .map(|title| &mut Arc::make_mut(title).nodes)
     }
 
     pub(crate) fn shares_storage(&self, other: &Self) -> bool {
@@ -75,7 +99,7 @@ impl<'a> TitleSlot<'a> {
     }
 
     pub(crate) fn share_content(&mut self, other: &Self) {
-        if self.content == other.content {
+        if self.as_content() == other.as_content() && self.natural() == other.natural() {
             self.content.clone_from(&other.content);
         }
     }
@@ -83,12 +107,12 @@ impl<'a> TitleSlot<'a> {
     /// The title's inline nodes, or an empty vector if absent.
     pub(crate) fn into_inlines(self) -> Vec<InlineNode<'a>> {
         self.content.map_or_else(Vec::new, |content| {
-            Arc::unwrap_or_clone(content).into_inlines()
+            Arc::unwrap_or_clone(content).nodes.into_inlines()
         })
     }
 
     pub(crate) fn as_inlines(&self) -> &[InlineNode<'a>] {
-        self.content.as_deref().map_or(&[], Content::inlines)
+        self.as_content().map_or(&[], Content::inlines)
     }
 
     pub(crate) fn inlines_mut(&mut self) -> &mut [InlineNode<'a>] {
@@ -100,7 +124,12 @@ impl<'a> TitleSlot<'a> {
 impl<'a> From<Option<Content<'a>>> for TitleSlot<'a> {
     fn from(content: Option<Content<'a>>) -> Self {
         Self {
-            content: content.map(Arc::new),
+            content: content.map(|nodes| {
+                Arc::new(TitleContent {
+                    nodes,
+                    natural: None,
+                })
+            }),
             source: None,
         }
     }

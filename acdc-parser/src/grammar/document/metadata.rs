@@ -19,7 +19,7 @@ use crate::{
             RESERVED_NAMED_ATTRIBUTE_ROLE, RESERVED_NAMED_ATTRIBUTE_SUBS,
         },
         inline_preprocessor::{ProcessedKind, SourceMap},
-        inline_processing::{process_attribute_inlines, process_inlines, process_mapped_inlines},
+        inline_processing::{heading_inlines, process_attribute_inlines, process_mapped_inlines},
         state::InlineRules,
     },
     model::{
@@ -224,8 +224,8 @@ pub(super) fn resolve_title<'a>(
     offset: usize,
 ) -> Result<TitleSlot<'a>, Error> {
     let retained = retain_metadata_title(state, &source, offset);
-    let inlines = match source {
-        TitleSource::Dot { source, start, end } => process_inlines(
+    let (inlines, natural) = match source {
+        TitleSource::Dot { source, start, end } => heading_inlines(
             state,
             &BlockParsingMetadata::new(state.options.compatibility_mode),
             start,
@@ -237,11 +237,11 @@ pub(super) fn resolve_title<'a>(
             if state.options.compatibility_mode == CompatibilityMode::Draft
                 && source.quote != AttributeQuote::Single =>
         {
-            literal_attribute_inlines(state, &source)
+            (literal_attribute_inlines(state, &source), source.text)
         }
-        TitleSource::Attribute(source) => process_attribute_inlines(state, &source)?,
+        TitleSource::Attribute(source) => (process_attribute_inlines(state, &source)?, source.text),
     };
-    Ok(TitleSlot::new(inlines).with_source(retained))
+    Ok(TitleSlot::block(inlines, natural).with_source(retained))
 }
 
 fn retain_metadata_title<'a>(
