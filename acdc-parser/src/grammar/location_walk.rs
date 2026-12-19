@@ -5,8 +5,11 @@
 
 use std::{collections::HashMap, convert::Infallible, sync::Arc};
 
-use crate::model::{
-    Anchor, Block, BlockMetadata, Content, Document, Header, InlineNode, Location, TableCell,
+use crate::{
+    ast::{Layout, Slot},
+    model::{
+        Anchor, Block, BlockMetadata, Content, Document, Header, InlineNode, Location, TableCell,
+    },
 };
 
 /// Visit every location in a whole document.
@@ -346,6 +349,7 @@ type ExpandInline<'walk, 'a, E> =
 
 pub(crate) fn expand_document_inlines<'a, E>(
     document: &mut Document<'a>,
+    layout: Option<&mut Layout<'a>>,
     visit: &mut impl FnMut(&mut InlineNode<'a>) -> Result<(), E>,
     mut expand: Option<
         impl FnMut(&crate::extensions::RetainedInline<'a>) -> Result<Vec<InlineNode<'a>>, E>,
@@ -355,7 +359,7 @@ pub(crate) fn expand_document_inlines<'a, E>(
     if let Some(expand) = &mut expand {
         walker.expand = Some(expand);
     }
-    walker.document(document)
+    walker.document_with_layout(document, layout)
 }
 
 enum InlineVisit {
@@ -401,6 +405,14 @@ where
     }
 
     fn document(&mut self, doc: &mut Document<'a>) -> Result<(), E> {
+        self.document_with_layout(doc, None)
+    }
+
+    fn document_with_layout(
+        &mut self,
+        doc: &mut Document<'a>,
+        layout: Option<&mut Layout<'a>>,
+    ) -> Result<(), E> {
         (self.visit_location)(&mut doc.location)?;
         if let Some(header) = &mut doc.header {
             self.header(header)?;
@@ -408,7 +420,7 @@ where
         if let Some(location) = &mut doc.untitled_header_location {
             (self.visit_location)(location)?;
         }
-        self.blocks(doc.blocks.editable_nodes_mut())?;
+        self.blocks_with_layout(doc.blocks.editable_nodes_mut(), layout)?;
 
         // `footnotes`, `toc_entries`, and `references` are independent owned copies (not
         // aliases of block-tree nodes), so each location is visited exactly once here. They
@@ -499,19 +511,50 @@ where
 
     fn blocks(&mut self, blocks: &mut [Block<'a>]) -> Result<(), E> {
         for block in blocks {
-            self.block(block)?;
+            self.block(block, None)?;
         }
         Ok(())
     }
 
-    fn block(&mut self, block: &mut Block<'a>) -> Result<(), E> {
+    // Interleave borrowed paragraphs and editable blocks so the processor
+    // sees calls in exactly the same order as in a full document walk.
+    fn blocks_with_layout(
+        &mut self,
+        blocks: &mut [Block<'a>],
+        layout: Option<&mut Layout<'a>>,
+    ) -> Result<(), E> {
+        let Some(layout) = layout else {
+            return self.blocks(blocks);
+        };
+        // Interleave borrowed paragraphs with the editable blocks so counters
+        // and diagnostics follow source order, including inside sections.
+        let mut blocks = blocks.iter_mut();
+        for slot in layout.slots_mut() {
+            if let Some(Slot::Paragraph(p)) = slot {
+                if let Some(expand) = &mut self.expand {
+                    p.expand(expand)?;
+                }
+            } else if let Some(block) = blocks.next() {
+                let children = if let Some(Slot::Section(sub)) = slot {
+                    Some(sub)
+                } else {
+                    None
+                };
+                self.block(block, children)?;
+            }
+        }
+        debug_assert_eq!(blocks.len(), 0);
+        Ok(())
+    }
+
+    fn block(&mut self, block: &mut Block<'a>, layout: Option<&mut Layout<'a>>) -> Result<(), E> {
         (self.visit_location)(block.location_mut())?;
         match block {
             Block::Section(s) => {
                 (self.visit_location)(&mut s.heading_location)?;
                 self.metadata(&mut s.metadata)?;
                 self.title(&mut s.title)?;
-                self.blocks(&mut s.content)?;
+                self.blocks_with_layout(&mut s.content, layout)?;
             }
             Block::Paragraph(p) => {
                 self.metadata(&mut p.metadata)?;

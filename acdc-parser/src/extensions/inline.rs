@@ -56,7 +56,12 @@ impl InlineSpec {
         location: &Location,
         mut display: impl FnMut(DisplayRequest, &mut Vec<InlineNode<'a>>) -> Result<(), E>,
     ) -> Result<Vec<InlineNode<'a>>, E> {
-        let mut nodes = Vec::new();
+        // The usual single-node result stays alive until conversion ends.
+        let mut nodes = if matches!(self, Self::Sequence(_)) {
+            Vec::new()
+        } else {
+            Vec::with_capacity(1)
+        };
         self.build_into(arena, location, &mut display, &mut nodes)?;
         Ok(nodes)
     }

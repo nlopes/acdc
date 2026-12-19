@@ -242,7 +242,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Pass `--verbose` before any other arguments to include them.
 
 - Preparing a document for conversion uses less time and memory when only a
-  few blocks need inline macro expansion or generated labels.
+  few blocks need generated labels or inline macro expansion. This also helps
+  when every paragraph contains a macro directly in its text.
 
 - When an include provider fails to open a file or URI, match
   `WarningKind::IncludeSource { target, error }` in place of `ContentRecovery`
