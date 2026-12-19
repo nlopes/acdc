@@ -14,7 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Inline code without backticks needs fewer temporary allocations.
+- Rendering formatted text and inline code takes less time. Inline code
+  without backticks needs fewer temporary allocations.
 
 - Converting paragraphs of plain text to Markdown uses less CPU.
 

@@ -36,11 +36,12 @@ use acdc_parser::{
         AdmonitionRef, AnchorRef, AttributeValueRef, AttributesRef, AudioRef, AuthorRef,
         AutolinkRef, BlockKind, BlockRef, CalloutListRef, CaptionRef, ColumnFormatRef, ContentRef,
         CrossReferenceRef, DescriptionListDefinitionRef, DescriptionListRef, DiscreteHeadingRef,
-        DocumentRef, ElementIdRef, FootnoteDefinitionRef, FootnoteRef, HeaderRef, IconRef,
-        ImageRef, IndexTermRef, IndexTermRelationshipRef, InlineImageRef, InlineKind, InlineRef,
-        KeyboardShortcutRef, LinkRef, ListItemRef, OrderedListRef, PageBreakRef, ParagraphRef,
-        RawRef, SectionRef, SourceRef, TableCellRef, TableOfContentsRef, TableRef, TableRowRef,
-        TextPartRef, ThematicBreakRef, TocEntryRef, TokensRef, UnorderedListRef, VideoRef,
+        DocumentRef, ElementIdRef, FootnoteDefinitionRef, FootnoteRef, FormattedRef, HeaderRef,
+        IconRef, ImageRef, IndexTermRef, IndexTermRelationshipRef, InlineImageRef, InlineKind,
+        InlineRef, KeyboardShortcutRef, LinkRef, ListItemRef, OrderedListRef, PageBreakRef,
+        ParagraphRef, RawRef, SectionRef, SourceRef, TableCellRef, TableOfContentsRef, TableRef,
+        TableRowRef, TextPartRef, ThematicBreakRef, TocEntryRef, TokensRef, UnorderedListRef,
+        VideoRef,
     },
 };
 
@@ -122,6 +123,17 @@ fn escape_link_title(title: &str) -> String {
         .replace('&', "&amp;")
         .replace('\\', "\\\\")
         .replace('"', "\\\"")
+}
+
+fn single_plain_text(content: ContentRef<'_>) -> Option<&str> {
+    let mut nodes = content.inlines();
+    if nodes.len() == 1
+        && let InlineKind::Plain(text) = nodes.next()?.kind()
+    {
+        Some(text.text())
+    } else {
+        None
+    }
 }
 
 fn code_fence(content: &str, minimum: &'static str) -> Cow<'static, str> {
@@ -653,7 +665,7 @@ impl<'a, 'd, W: Write> MarkdownVisitor<'a, 'd, W> {
     ) -> Result<(), Error> {
         let fence = code_fence(content, "```");
         writeln!(self.writer, "{fence}{}", language.unwrap_or_default())?;
-        write!(self.writer, "{content}")?;
+        self.writer.write_all(content.as_bytes())?;
         if !content.ends_with('\n') {
             writeln!(self.writer)?;
         }
@@ -746,9 +758,9 @@ impl<'a, 'd, W: Write> MarkdownVisitor<'a, 'd, W> {
         if content.is_empty() {
             write!(self.writer, "<{html_tag}></{html_tag}>")?;
         } else {
-            write!(self.writer, "{marker}")?;
+            self.writer.write_all(marker.as_bytes())?;
             self.write_content(traversal, content)?;
-            write!(self.writer, "{marker}")?;
+            self.writer.write_all(marker.as_bytes())?;
         }
         Ok(())
     }
@@ -765,15 +777,15 @@ impl<'a, 'd, W: Write> MarkdownVisitor<'a, 'd, W> {
 
         let fence = code_fence(content, "`");
         let padded = content.starts_with('`') || content.ends_with('`');
-        write!(self.writer, "{fence}")?;
+        self.writer.write_all(fence.as_bytes())?;
         if padded {
             write!(self.writer, " ")?;
         }
-        write!(self.writer, "{content}")?;
+        self.writer.write_all(content.as_bytes())?;
         if padded {
             write!(self.writer, " ")?;
         }
-        write!(self.writer, "{fence}")?;
+        self.writer.write_all(fence.as_bytes())?;
         Ok(())
     }
 
@@ -1096,7 +1108,7 @@ impl<'a, 'd, W: Write> MarkdownVisitor<'a, 'd, W> {
         if let Some(node) = unknown {
             self.warn_unknown_inline_node_ref(node);
         }
-        write!(self.writer, "{content}")?;
+        self.writer.write_all(content.as_bytes())?;
         if !content.ends_with('\n') {
             writeln!(self.writer)?;
         }
@@ -2320,12 +2332,8 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
     fn write_formatting_span(
         &mut self,
         traversal: &mut TraversalContext<'a>,
-        node: InlineRef<'_>,
+        span: FormattedRef<'_>,
     ) -> Result<(), Error> {
-        let InlineKind::Formatted(span) = node.kind() else {
-            self.warn_unknown_inline_node_ref(node);
-            return Ok(());
-        };
         self.write_inline_anchor(span.id().map(ElementIdRef::as_str))?;
         let role = role_text(span.roles());
         let role = self.write_role_start(role.as_deref(), span.roles())?;
@@ -2339,11 +2347,15 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
                 return self.write_role_end(role);
             }
             FormatKind::Monospace => {
-                let content = InlineTextTransform::default()
-                    .line_break("\n")
-                    .decode_char_refs(true)
-                    .content_to_string(span.content());
-                self.write_code_span(&content)?;
+                if let Some(text) = single_plain_text(span.content()) {
+                    self.write_code_span(text)?;
+                } else {
+                    let content = InlineTextTransform::default()
+                        .line_break("\n")
+                        .decode_char_refs(true)
+                        .content_to_string(span.content());
+                    self.write_code_span(&content)?;
+                }
                 return self.write_role_end(role);
             }
             FormatKind::Highlight if role.is_none() => ("<mark>", "</mark>"),
@@ -2353,9 +2365,9 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
             FormatKind::DoubleQuoted => ("“", "”"),
             FormatKind::SingleQuoted | _ => ("‘", "’"),
         };
-        write!(self.writer, "{open}")?;
+        self.writer.write_all(open.as_bytes())?;
         self.write_content(traversal, span.content())?;
-        write!(self.writer, "{close}")?;
+        self.writer.write_all(close.as_bytes())?;
         self.write_role_end(role)
     }
 
@@ -2427,8 +2439,8 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
             InlineKind::Callout(callout) => {
                 write!(self.writer, "({})", callout.number())?;
             }
-            InlineKind::Formatted(_) => {
-                self.write_formatting_span(traversal, node)?;
+            InlineKind::Formatted(span) => {
+                self.write_formatting_span(traversal, span)?;
             }
             InlineKind::Link(link) => self.write_link_macro_node(traversal, link)?,
             InlineKind::Image(image) => self.write_inline_image(traversal, image)?,
@@ -3109,7 +3121,7 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
                 write!(self.writer, "<code>{content}</code>")?;
             }
             None | Some(ColumnStyle::AsciiDoc | ColumnStyle::Default | _) => {
-                write!(self.writer, "{content}")?;
+                self.writer.write_all(content.as_bytes())?;
             }
         }
         Ok(())
