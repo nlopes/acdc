@@ -39,9 +39,9 @@ use acdc_parser::{
         DocumentRef, ElementIdRef, FootnoteDefinitionRef, FootnoteRef, FormattedRef, HeaderRef,
         IconRef, ImageRef, IndexTermRef, IndexTermRelationshipRef, InlineImageRef, InlineKind,
         InlineRef, KeyboardShortcutRef, LinkRef, ListItemRef, OrderedListRef, PageBreakRef,
-        ParagraphRef, RawRef, SectionRef, SourceRef, TableCellRef, TableOfContentsRef, TableRef,
-        TableRowRef, TextPartRef, ThematicBreakRef, TocEntryRef, TokensRef, UnorderedListRef,
-        VideoRef,
+        ParagraphRef, RawRef, SectionRef, SourceKind, SourceRef, TableCellRef, TableOfContentsRef,
+        TableRef, TableRowRef, TextPartRef, ThematicBreakRef, TocEntryRef, TokensRef,
+        UnorderedListRef, VideoRef,
     },
 };
 
@@ -98,24 +98,43 @@ fn escape_html_attribute(text: &str) -> String {
     output
 }
 
-fn escape_link_destination(destination: &str) -> String {
-    let mut output = String::with_capacity(destination.len());
-    for character in destination.chars() {
-        match character {
-            '\\' => output.push_str("%5C"),
-            '(' | ')' => {
-                output.push('\\');
-                output.push(character);
-            }
-            '<' => output.push_str("%3C"),
-            '>' => output.push_str("%3E"),
-            character if character.is_ascii_whitespace() || character.is_ascii_control() => {
-                let _ = write!(output, "%{:02X}", u32::from(character));
-            }
-            _ => output.push(character),
-        }
+fn link_target(source: SourceRef<'_>) -> Cow<'_, str> {
+    match source.kind() {
+        SourceKind::Url(text) | SourceKind::Name(text) => Cow::Borrowed(text),
+        SourceKind::Path(path) => path.to_string_lossy(),
+        _ => Cow::Owned(source.to_string()),
     }
-    output
+}
+
+fn escape_link_destination(destination: &str) -> Cow<'_, str> {
+    let mut output = String::new();
+    let mut start = 0;
+    for (i, byte) in destination.bytes().enumerate() {
+        let escape = match byte {
+            b'\\' => Some("%5C"),
+            b'(' => Some("\\("),
+            b')' => Some("\\)"),
+            b'<' => Some("%3C"),
+            b'>' => Some("%3E"),
+            0..=b' ' | 0x7f => None,
+            _ => continue,
+        };
+        if start == 0 {
+            output.reserve(destination.len() + 2);
+        }
+        output.push_str(&destination[start..i]);
+        if let Some(escape) = escape {
+            output.push_str(escape);
+        } else {
+            let _ = write!(output, "%{byte:02X}");
+        }
+        start = i + 1;
+    }
+    if start == 0 {
+        return Cow::Borrowed(destination);
+    }
+    output.push_str(&destination[start..]);
+    Cow::Owned(output)
 }
 
 fn escape_link_title(title: &str) -> String {
@@ -870,7 +889,7 @@ impl<'a, 'd, W: Write> MarkdownVisitor<'a, 'd, W> {
         if special_chars {
             // Escape for Markdown after AsciiDoc substitutions to preserve literal
             // backslashes, brackets, and emphasis markers in rendered text.
-            Self::escape_markdown(&output)
+            Self::escape_markdown(&output).into_owned()
         } else {
             output
         }
@@ -2239,7 +2258,7 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         link: LinkRef<'_>,
     ) -> Result<(), Error> {
-        let target = link.target().to_string();
+        let target = link_target(link.target());
         if link.text().inlines().any(is_linked_image) {
             for node in link.text().inlines() {
                 if is_linked_image(node) {
@@ -2393,7 +2412,7 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
     }
 
     fn write_autolink(&mut self, autolink: AutolinkRef<'_>) -> Result<(), Error> {
-        let target = autolink.target().to_string();
+        let target = link_target(autolink.target());
         let (fallback, angle_brackets) = autolink_fallback(
             &target,
             autolink.is_bracketed(),
@@ -2462,12 +2481,12 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
             }
             InlineKind::Footnote(footnote) => self.write_footnote(traversal, footnote)?,
             InlineKind::UrlMacro(url) => {
-                let target = url.target().to_string();
+                let target = link_target(url.target());
                 let fallback = link_fallback(&target, url.hides_uri_scheme());
                 self.write_macro_link(traversal, &target, fallback, url.text(), url.tooltip())?;
             }
             InlineKind::Mailto(mailto) => {
-                let target = mailto.target().to_string();
+                let target = link_target(mailto.target());
                 let destination = mailto_target(mailto);
                 self.write_macro_link(
                     traversal,
@@ -2639,11 +2658,13 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
             return text(self);
         }
         write!(self.writer, "[")?;
-        let previous = std::mem::replace(&mut self.in_link_text, true);
+        let previous = replace(&mut self.in_link_text, true);
         let result = text(self);
         self.in_link_text = previous;
         result?;
-        write!(self.writer, "]({}", escape_link_destination(destination))?;
+        self.writer.write_all(b"](")?;
+        self.writer
+            .write_all(escape_link_destination(destination).as_bytes())?;
         if let Some(tooltip) = tooltip {
             let title = InlineTextTransform::default()
                 .rendered()
@@ -3133,8 +3154,8 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
         Self::escape_prose(text, true)
     }
 
-    fn escape_markdown(text: &str) -> String {
-        Self::escape_prose(text, false).into_owned()
+    fn escape_markdown(text: &str) -> Cow<'_, str> {
+        Self::escape_prose(text, false)
     }
 
     fn escape_prose(text: &str, escape_ampersands: bool) -> Cow<'_, str> {

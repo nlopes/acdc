@@ -1,9 +1,11 @@
+use std::borrow::Cow;
+
 use acdc_converters_core::{
     Converter as _, Diagnostics, Options as ConverterOptions, TraversalContext, WarningSource,
 };
 use acdc_parser::{Options as ParserOptions, parse, parse_inline};
 
-use super::{code_fence, single_plain_text};
+use super::{code_fence, escape_link_destination, single_plain_text};
 use crate::{Converter, MarkdownVisitor};
 
 type Error = Box<dyn std::error::Error>;
@@ -102,4 +104,14 @@ fn only_a_single_plain_node_can_skip_text_extraction() -> Result<(), Error> {
         assert_eq!(single_plain_text(parsed.content()), None, "{input}");
     }
     Ok(())
+}
+
+#[test]
+fn link_destinations_preserve_utf8_and_existing_percent_escapes() {
+    let url = "https://Example.org/é%20文?q=a&b#link";
+    assert!(matches!(escape_link_destination(url), Cow::Borrowed(text) if text == url));
+    assert_eq!(
+        escape_link_destination("a b\t\\(x)<é>\u{7f}文"),
+        r"a%20b%09%5C\(x\)%3Cé%3E%7F文"
+    );
 }
