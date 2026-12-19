@@ -731,19 +731,22 @@ impl Include {
         self.warn_located(message);
     }
 
-    /// Remove common leading whitespace and add `indent` spaces to nonblank lines.
+    /// Remove common leading spaces and tabs and add `indent` spaces to nonblank lines.
     /// Return the text and its column change. Return `None` if the text exceeds the size limit.
     fn apply_indent(lines: &[&str], indent: usize) -> Option<(String, isize)> {
+        let indent_width = |line: &str| {
+            let content = line.trim_start_matches([' ', '\t']);
+            (!content.is_empty()).then_some(line.len() - content.len())
+        };
         let min_indent = lines
             .iter()
-            .filter(|line| !line.trim().is_empty())
-            .map(|line| line.len() - line.trim_start().len())
+            .filter_map(|line| indent_width(line))
             .min()
             .unwrap_or(0);
         let length = lines
             .iter()
             .try_fold(lines.len().saturating_sub(1), |length, line| {
-                let extra = if line.trim().is_empty() {
+                let extra = if indent_width(line).is_none() {
                     0
                 } else {
                     line.len() - min_indent + indent
@@ -758,7 +761,7 @@ impl Include {
             if index > 0 {
                 content.push('\n');
             }
-            if !line.trim().is_empty() {
+            if indent_width(line).is_some() {
                 content.push_str(&prefix);
                 content.push_str(&line[min_indent..]);
             }
@@ -1147,7 +1150,14 @@ impl Include {
                     UrlReadError::Other(Error(Detail::IncludeSource(error)))
                 }
             })?;
-        reader::read(source, self.encoding.as_deref(), url, &self.selection).map_err(|error| {
+        reader::read(
+            source,
+            self.encoding.as_deref(),
+            url,
+            &self.selection,
+            self.options.compatibility_mode,
+        )
+        .map_err(|error| {
             // Discard partial content when the response cannot be read.
             if let Error(Detail::Io(_)) = error {
                 UrlReadError::Retrieval
@@ -1240,6 +1250,7 @@ impl Include {
             self.encoding.as_deref(),
             &display_path,
             &self.selection,
+            self.options.compatibility_mode,
         ) {
             Ok(content) => content,
             Err(Error(Detail::Io(_) | Detail::UnrecognizedEncodingInFile(_))) => {

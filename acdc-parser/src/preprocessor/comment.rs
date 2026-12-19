@@ -22,7 +22,7 @@
 //! [`super::Preprocessor::try_pass_through`] replays the same decision to detect
 //! whether that rebuild would change anything (and so can be skipped).
 
-use super::Preprocessor;
+use super::{Preprocessor, normalized_lines};
 use crate::{
     CompatibilityMode, DocumentAttributes,
     grammar::{block_attribute_line, block_attribute_style, style_overrides_block_form},
@@ -251,7 +251,7 @@ impl CommentScanner {
 
     pub(super) fn record_preprocessed(&mut self, text: &str, blocks: BlockContext) {
         self.blocks = blocks;
-        if let Some(line) = text.lines().last() {
+        if let Some(line) = normalized_lines(text).next_back() {
             self.prev_attaches = is_attaching_content(line, self.setext);
         }
     }
@@ -259,7 +259,7 @@ impl CommentScanner {
     /// Includes share block boundaries with their caller, even when a fence is
     /// opened or closed in a different source file.
     pub(super) fn record_expansion(&mut self, text: &str, attributes: &DocumentAttributes<'_>) {
-        for line in text.lines() {
+        for line in normalized_lines(text) {
             if !self.preserves_comment_line(line) && !self.at_table_delimiter(line) {
                 self.at_verbatim_delimiter(line);
             }

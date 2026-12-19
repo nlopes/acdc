@@ -17,15 +17,15 @@
 //!   the selected lines in source order, with their original locations.
 //!
 //! A finite `lines=` selection stops at its highest requested line.
-//! Each line loses its trailing whitespace before selection. Text after the last
-//! requested line cannot change the result or cause an error.
+//! The reader trims each line before selection. Text after the last requested
+//! line cannot change the result or cause an error.
 //! If a range ends beyond the end of the source, that range selects nothing.
 //! We keep possible selected lines until we know whether the source reaches the
 //! required line. For example, `lines=10..20` needs at least 20 source lines.
 //!
 //! Full includes, open-ended ranges, and tag selections read to the end of the source.
-//! A tag can occur again later. Full and tagged includes use the same trimming
-//! rules as the main document. Only `lines=` also trims Unicode whitespace.
+//! A tag can occur again later. All selectors follow the same trimming rules
+//! as the main document.
 //!
 //! A read can return a limited number of bytes after the requested line.
 //! These bytes count toward the HTTP transfer limit. When a finite selection is
@@ -43,7 +43,7 @@ use encoding_rs::{DecoderResult, Encoding, UTF_8, UTF_16LE};
 
 use super::{ContentSelection, LinesRange};
 use crate::{
-    Error, IncludeSource,
+    CompatibilityMode, Error, IncludeSource,
     error::Detail,
     preprocessor::{SourceLineOrigin, tag, trim_line_end},
 };
@@ -67,8 +67,9 @@ pub(super) fn read(
     encoding: Option<&str>,
     name: &str,
     selection: &ContentSelection,
+    mode: CompatibilityMode,
 ) -> Result<Selected, Error> {
-    let mut selected = Selection::new(selection, name);
+    let mut selected = Selection::new(selection, name, mode);
     if selected.stop_after != Some(0) {
         decode(source, encoding, name, |text| selected.feed(text))?;
     }
@@ -279,12 +280,13 @@ impl Candidates {
 struct Selection<'a> {
     selector: &'a ContentSelection,
     name: &'a str,
+    mode: CompatibilityMode,
     // `None` requires the end of the source. `Some(0)` means no valid line requests.
     stop_after: Option<usize>,
     tags: Option<tag::Selector<'a>>,
     candidates: Candidates,
     line: Option<Line>,
-    // Full and tagged includes delay the last line to match `normalize(...).lines()`.
+    // Full and tagged includes delay the last line to match the main document.
     // Line selections accept each line at its newline, including blank lines.
     pending: Option<Line>,
     // Count only accepted source lines. The current or pending line is `number + 1`.
@@ -296,10 +298,11 @@ struct Selection<'a> {
 }
 
 impl<'a> Selection<'a> {
-    fn new(selection: &'a ContentSelection, name: &'a str) -> Self {
+    fn new(selection: &'a ContentSelection, name: &'a str, mode: CompatibilityMode) -> Self {
         Self {
             selector: selection,
             name,
+            mode,
             stop_after: Self::last_requested_line(selection),
             tags: if let ContentSelection::Tags(filters) = selection {
                 Some(tag::Selector::new(filters))
@@ -387,7 +390,14 @@ impl<'a> Selection<'a> {
                 ));
             }
             if let Some(line) = &mut self.line {
-                line.extend(fragment, self.selector);
+                // A CR at the end of a chunk is content only if the next byte
+                // is not LF. A lone LF here completes a split CRLF.
+                if line.pending_cr && !fragment.is_empty() {
+                    line.extend("\r", self.mode);
+                }
+                let content = fragment.strip_suffix('\r').unwrap_or(fragment);
+                line.pending_cr = !newline && content.len() != fragment.len();
+                line.extend(content, self.mode);
                 // Fail before the newline only if this line must be selected.
                 // A finite range can still end beyond the source. A tagged line can
                 // still be a marker, which is excluded from the output.
@@ -467,8 +477,13 @@ impl<'a> Selection<'a> {
     }
 
     fn finish(mut self) -> Result<Selected, Error> {
-        // Only line selections keep a final empty line. Other selectors match
-        // `normalize(...).lines()`, which reads "a\n\n" as a single line, "a".
+        if let Some(line) = &mut self.line
+            && line.pending_cr
+        {
+            line.extend("\r", self.mode);
+        }
+        // Only line selections keep a final empty line. Other selectors
+        // read "a\n\n" as a single line, "a".
         if let Some(line) = self.line.take().or_else(|| self.pending.take())
             && (line.trimmed_len > 0 || matches!(self.selector, ContentSelection::Lines(_)))
         {
@@ -492,6 +507,7 @@ impl<'a> Selection<'a> {
 struct Line {
     prefix: String,
     required_end: Option<usize>,
+    pending_cr: bool,
     len: usize,
     trimmed_len: usize,
     marker: LineMarker,
@@ -517,19 +533,17 @@ impl Line {
         Self {
             prefix: String::new(),
             required_end,
+            pending_cr: false,
             len: 0,
             trimmed_len: 0,
             marker,
         }
     }
 
-    fn extend(&mut self, text: &str, selection: &ContentSelection) {
+    fn extend(&mut self, text: &str, mode: CompatibilityMode) {
         let start = self.len;
         self.len = self.len.saturating_add(text.len());
-        let trimmed = match selection {
-            ContentSelection::Lines(_) => text.trim_end(),
-            ContentSelection::All | ContentSelection::Tags(_) => trim_line_end(text),
-        };
+        let trimmed = trim_line_end(text, mode);
         if !trimmed.is_empty() {
             self.trimmed_len = start.saturating_add(trimmed.len());
         }

@@ -19,7 +19,7 @@ use crate::{
 use super::{
     Preprocessor, PreprocessorResult, SourceOrigin,
     cursor::{Advance, Emission, InputCursor},
-    has_attribute_driven_styles, skim_front_matter,
+    has_attribute_driven_styles, normalized_lines, skim_front_matter,
 };
 
 pub(crate) struct SourceChunk<'a> {
@@ -52,7 +52,7 @@ impl<'a> SourceReader<'a> {
         warnings: Rc<RefCell<WarningCollection>>,
         arena: &'a Bump,
     ) -> Result<Self, Error> {
-        let normalized = Preprocessor::normalize(input);
+        let normalized = Preprocessor::normalize(input, options.compatibility_mode);
         let normalized = match normalized {
             std::borrow::Cow::Borrowed(text) => text,
             std::borrow::Cow::Owned(text) => arena.alloc_str(&text),
@@ -80,7 +80,7 @@ impl<'a> SourceReader<'a> {
         let front_matter = options
             .document_attributes
             .contains_key("skip-front-matter")
-            .then(|| skim_front_matter(normalized.lines()))
+            .then(|| skim_front_matter(normalized_lines(normalized)))
             .flatten();
         // A committed callback can change an attribute used by a later style.
         // That can expose directives previously hidden in a comment block, so

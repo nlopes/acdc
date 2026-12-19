@@ -1,4 +1,4 @@
-use std::{borrow::Cow, iter::Peekable, str::Lines};
+use std::{borrow::Cow, iter::Peekable, str::SplitTerminator};
 
 use bumpalo::Bump;
 
@@ -10,7 +10,7 @@ use super::{
     attribute, consume_front_matter, has_attribute_continuation, has_attribute_driven_styles,
     has_include_directive_shape,
     include::{IncludeInput, IncludeResult, IncludeScope},
-    is_escaped_directive, skim_front_matter,
+    is_escaped_directive, normalized_lines, skim_front_matter,
 };
 
 /// Retains source-reader state between advances. A later directive is not
@@ -19,7 +19,7 @@ pub(super) struct InputCursor<'input> {
     preprocessor: Preprocessor,
     source_origin: Option<SourceOrigin>,
     arena: &'input Bump,
-    lines: Peekable<Lines<'input>>,
+    lines: Peekable<SplitTerminator<'input, char>>,
     line_number: usize,
     out: PreprocessorState<'input>,
     scanner: CommentScanner,
@@ -413,7 +413,7 @@ impl<'input> InputCursor<'input> {
         front_matter: Option<SkimmedFrontMatter>,
         arena: &'input Bump,
     ) -> Self {
-        let mut lines = input.lines().peekable();
+        let mut lines = normalized_lines(input).peekable();
         let mut line_number = 1;
         let front_matter = consume_front_matter(
             &mut lines,
@@ -649,15 +649,16 @@ impl<'input> InputCursor<'input> {
         if let Some(attributes) = input.attributes {
             options.document_attributes = attributes;
         }
-        match Preprocessor::normalize(&included.content) {
-            Cow::Borrowed(text) => included.content.truncate(text.len()),
-            Cow::Owned(text) => included.content = text,
+        // The include reader has already normalized each line. Only remove the
+        // final LF before starting a nested cursor, preserving any content CR.
+        if included.content.ends_with('\n') {
+            included.content.pop();
         }
         let normalized = included.content.as_str();
         let front_matter = options
             .document_attributes
             .contains_key("skip-front-matter")
-            .then(|| skim_front_matter(normalized.lines()))
+            .then(|| skim_front_matter(normalized_lines(normalized)))
             .flatten();
         let preprocessor = Preprocessor::nested(&self.preprocessor.warnings, input.context);
         // Complete-input preprocessing can retain the owned selected text when
@@ -679,7 +680,7 @@ impl<'input> InputCursor<'input> {
                     Some(&input.source_origin),
                     input.line_origins,
                 );
-                for (idx, line) in normalized.lines().enumerate() {
+                for (idx, line) in normalized_lines(normalized).enumerate() {
                     out.note_source_line(idx + 1);
                     out.byte_offset += line.len() + 1;
                 }

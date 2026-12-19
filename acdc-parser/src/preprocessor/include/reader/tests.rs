@@ -1,5 +1,5 @@
 use super::*;
-use crate::Preprocessor;
+use crate::{Preprocessor, preprocessor::normalized_lines};
 use proptest::prelude::*;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -23,12 +23,42 @@ fn source(bytes: impl Into<Vec<u8>>, size: usize) -> IncludeSource {
     })
 }
 
+fn read(
+    source: IncludeSource,
+    encoding: Option<&str>,
+    name: &str,
+    selection: &ContentSelection,
+) -> Result<Selected, Error> {
+    super::read(
+        source,
+        encoding,
+        name,
+        selection,
+        CompatibilityMode::default(),
+    )
+}
+
 fn compare_buffered(input: &str, selection: &ContentSelection, chunk: usize) -> Result<(), Error> {
-    let normalized = Preprocessor::normalize(input);
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        compare_buffered_in_mode(input, selection, chunk, mode)?;
+    }
+    Ok(())
+}
+
+fn compare_buffered_in_mode(
+    input: &str,
+    selection: &ContentSelection,
+    chunk: usize,
+    mode: CompatibilityMode,
+) -> Result<(), Error> {
+    let normalized = Preprocessor::normalize(input, mode);
     let lines = if matches!(selection, ContentSelection::Lines(_)) {
-        input.lines().map(str::trim_end).collect::<Vec<_>>()
+        input
+            .lines()
+            .map(|line| trim_line_end(line, mode))
+            .collect::<Vec<_>>()
     } else {
-        normalized.lines().collect::<Vec<_>>()
+        normalized_lines(&normalized).collect::<Vec<_>>()
     };
     let mut issues = Vec::new();
     let indices = match selection {
@@ -51,11 +81,12 @@ fn compare_buffered(input: &str, selection: &ContentSelection, chunk: usize) -> 
             tag::select_tagged_lines(&lines, filters, |issue| issues.push(issue))
         }
     };
-    let selected = read(
+    let selected = super::read(
         source(input.as_bytes(), chunk),
         None,
         "part.adoc",
         selection,
+        mode,
     )?;
     assert_eq!(
         selected.text,
@@ -64,7 +95,7 @@ fn compare_buffered(input: &str, selection: &ContentSelection, chunk: usize) -> 
             .filter_map(|&index| lines.get(index).copied())
             .collect::<Vec<_>>()
             .join("\n"),
-        "{input:?}"
+        "{mode} {input:?} chunk={chunk}"
     );
     let offsets = super::super::Include::line_start_offsets(&lines);
     assert_eq!(
@@ -77,7 +108,7 @@ fn compare_buffered(input: &str, selection: &ContentSelection, chunk: usize) -> 
             .iter()
             .filter_map(|&index| offsets.get(index).map(|offset| (index + 1, *offset)))
             .collect::<Vec<_>>(),
-        "{input:?}"
+        "{mode} {input:?} chunk={chunk}"
     );
     assert_eq!(selected.issues, issues, "{input:?}");
     Ok(())
@@ -107,6 +138,8 @@ fn line_fragments_preserve_unicode_whitespace_crlf_and_tag_boundaries() -> TestR
         "// tag::x[]\r\na\r\n\u{a0}\r\nb\r\n// end::x[]\r\n",
         "λ\u{2003}\r\nnext\t\r\nlast\r",
         "\r\r\n\u{2003}\nλ\t\n\n",
+        "\u{2003} ",
+        "a\r \r\nb \t\r\nc\x0b\x0c\0\r",
         "ttag::x[]\nλtag::x[]\ntag::x[]\nλ\u{2003}\r\nend::x[]\n",
         "end::missing[] tag::x[]\nkept\t\nend::x[]\n",
     ] {
@@ -427,20 +460,20 @@ fn finite_lines_use_the_highest_valid_requested_line() -> TestResult {
 #[test]
 fn line_normalization_and_locations_do_not_depend_on_the_unused_tail() -> TestResult {
     for tail in ["", "After.\n", "After. \r\n"] {
-        let input = format!("Skip.\u{2003}\nChosen.\u{2003}\n{tail}");
+        let input = format!("Skip.\u{2003} \nChosen.\u{2003}\t\n{tail}");
         let selected = read(
             source(input, 8192),
             None,
             "part.adoc",
             &ContentSelection::Lines(vec![LinesRange::Single(2)]),
         )?;
-        assert_eq!(selected.text, "Chosen.");
+        assert_eq!(selected.text, "Chosen.\u{2003}");
         assert_eq!(
             selected
                 .origins
                 .first()
                 .map(|origin| (origin.line, origin.offset)),
-            Some((2, 6))
+            Some((2, 9))
         );
     }
     let selected = read(
