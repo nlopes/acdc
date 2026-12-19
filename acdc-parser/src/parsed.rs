@@ -14,7 +14,7 @@ use std::{
     borrow::Cow,
     cell::RefCell,
     collections::HashMap,
-    mem,
+    mem::take,
     ops::Deref,
     path::{Path, PathBuf},
     rc::Rc,
@@ -307,7 +307,7 @@ impl EditableDocument {
             )
         });
         let mut combined = WarningCollection::default();
-        for warning in mem::take(&mut self.result.warnings) {
+        for warning in take(&mut self.result.warnings) {
             combined.push(warning);
         }
         for mut warning in warnings {
@@ -330,10 +330,7 @@ impl EditableDocument {
 
     pub(crate) fn append_extension_warnings(&mut self, warnings: Vec<Warning>) {
         let mut combined = WarningCollection::default();
-        for warning in mem::take(&mut self.result.warnings)
-            .into_iter()
-            .chain(warnings)
-        {
+        for warning in take(&mut self.result.warnings).into_iter().chain(warnings) {
             combined.push_unique_from(warning, 0);
         }
         self.result.warnings = combined.into_vec();
@@ -508,7 +505,7 @@ impl ParseResult {
     ///
     /// The document and [`Self::source_recovery`] remain available.
     pub fn take_warnings(&mut self) -> Vec<Warning> {
-        mem::take(&mut self.warnings)
+        take(&mut self.warnings)
     }
 }
 
@@ -593,7 +590,7 @@ impl ParseInlineResult {
     /// Take the warnings out of this result, leaving an empty slice
     /// behind. See [`ParseResult::take_warnings`].
     pub fn take_warnings(&mut self) -> Vec<Warning> {
-        mem::take(&mut self.warnings)
+        take(&mut self.warnings)
     }
 }
 
@@ -605,7 +602,7 @@ impl ParseInlineResult {
 fn recover_warnings(handle: Rc<RefCell<WarningCollection>>) -> Vec<Warning> {
     Rc::try_unwrap(handle)
         .map_or_else(
-            |shared| mem::take(&mut *shared.borrow_mut()),
+            |shared| take(&mut *shared.borrow_mut()),
             RefCell::into_inner,
         )
         .into_vec()

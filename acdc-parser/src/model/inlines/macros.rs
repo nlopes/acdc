@@ -888,7 +888,9 @@ impl<'a> IndexTerm<'a> {
 
 #[cfg(test)]
 mod tests {
-    use crate::{Document, Options, editable::parse, grammar::walk_document_inline_nodes_mut};
+    use crate::{
+        Document, Options, editable::parse, grammar::walk_document_inline_nodes_mut, storage::Body,
+    };
 
     use super::*;
 
@@ -900,9 +902,7 @@ mod tests {
             &Options::default(),
         )?;
         let mut document = Document {
-            blocks: crate::storage::Body::Nodes(
-                parsed.document_storage().blocks.editable_nodes().to_vec(),
-            ),
+            blocks: Body::Nodes(parsed.document_storage().blocks.editable_nodes().to_vec()),
             ..Document::default()
         };
         let mut xrefs = Vec::new();

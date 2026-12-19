@@ -2,7 +2,7 @@ use serde_json::json;
 
 use crate::{
     Block, Button, Content, Document, FormatKind, Formatted, FormattingForm, InlineNode,
-    KeyboardShortcut, Location, MenuPath, Paragraph, Plain, asg,
+    KeyboardShortcut, Location, MenuPath, Paragraph, Plain, asg, storage::Body,
 };
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -26,7 +26,7 @@ fn prepared_labels_preserve_empty_components_and_inline_structure() -> Result<()
         Location::default(),
     ))]);
     let document = Document {
-        blocks: crate::storage::Body::Nodes(vec![Block::Paragraph(Paragraph::new(
+        blocks: Body::Nodes(vec![Block::Paragraph(Paragraph::new(
             vec![
                 InlineNode::Button(Button::new(plain("*literal*"), Location::default())),
                 InlineNode::KeyboardShortcut(KeyboardShortcut::new(

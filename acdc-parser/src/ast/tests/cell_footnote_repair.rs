@@ -2,6 +2,8 @@
 //! cell local, numbers notes in one sequence and fails without borrowing a
 //! sibling's definition.
 
+use std::mem::take;
+
 use crate::{
     Block, CompatibilityMode, Content, CrossReference, Document, Footnote, InlineNode, Location,
     Options, Paragraph, RebuildError, Table, TableCell, TableRow,
@@ -75,7 +77,7 @@ fn owned_cells(document: DocumentRef<'_>) -> Vec<TableCell<'_>> {
 }
 
 fn drop_first_block(cell: &mut TableCell<'_>) {
-    let remaining = std::mem::take(cell.blocks_mut()).into_iter().skip(1);
+    let remaining = take(cell.blocks_mut()).into_iter().skip(1);
     *cell.blocks_mut() = remaining.collect();
 }
 
@@ -156,7 +158,7 @@ fn derived_reference_titles_keep_the_source_owners_number_binding(
     let mut owners = owned_cells(parsed.document());
     owners.reverse();
     let mut edited = Document::from(parsed.document());
-    let outer = std::mem::take(edited.blocks.editable_nodes_mut())
+    let outer = take(edited.blocks.editable_nodes_mut())
         .into_iter()
         .next()
         .ok_or("outer")?;
@@ -226,7 +228,7 @@ fn nested_document_labels_rebind_each_footnote_once() -> Result<(), Error> {
         Box::new(inner),
     )])));
     let mut edited = Document::from(parsed.document());
-    let mut blocks = std::mem::take(edited.blocks.editable_nodes_mut()).into_iter();
+    let mut blocks = take(edited.blocks.editable_nodes_mut()).into_iter();
     let outer_note = blocks.next().ok_or("outer note")?;
     let cell = blocks.next().ok_or("cell table")?;
     *edited.blocks.editable_nodes_mut() = vec![

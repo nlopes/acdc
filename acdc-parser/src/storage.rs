@@ -12,7 +12,14 @@ mod short;
 pub(crate) use direct::Direct;
 pub(crate) use short::{BlockRows, Token, Tokens};
 
-use std::{borrow::Cow, collections::HashMap, fmt, mem, ops::Range, sync::Arc};
+use std::{
+    borrow::Cow,
+    collections::HashMap,
+    fmt::{Debug, Formatter, Result as FmtResult},
+    mem::take,
+    ops::Range,
+    sync::Arc,
+};
 
 use crate::{
     Block, Document, FormatKind, FormattingForm, InlineNode, Location, Paragraph, Position,
@@ -81,7 +88,7 @@ impl<'a> Document<'a> {
         packed.rich_inlines.reserve_exact(counts.rich_inlines);
         packed.other_inlines.reserve_exact(counts.other_inlines);
         packed.nested.reserve_exact(counts.nested);
-        packed.root = packed.push_blocks(mem::take(self.blocks.editable_nodes_mut()));
+        packed.root = packed.push_blocks(take(self.blocks.editable_nodes_mut()));
         self.install(packed);
     }
 
@@ -812,8 +819,8 @@ pub(crate) struct RowStore<'a> {
 }
 
 // Debugging one handle should not print every other node and its source.
-impl fmt::Debug for RowStore<'_> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl Debug for RowStore<'_> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> FmtResult {
         f.debug_struct("RowStore")
             .field("blocks", &self.blocks.len())
             .field("inlines", &self.inlines.len())
@@ -1061,7 +1068,7 @@ impl<'a> RowStore<'a> {
         drop(replacements);
         self.inlines
             .reserve_exact(counts.inlines as usize - self.inlines.len());
-        self.notes = mem::take(definitions)
+        self.notes = take(definitions)
             .into_iter()
             .map(|note| Note {
                 location: if self.lines.origins.is_none()
@@ -1188,7 +1195,7 @@ impl<'a> RowStore<'a> {
         if self.lines.origins.is_some() {
             return;
         }
-        let mut sections = mem::take(&mut self.sections);
+        let mut sections = take(&mut self.sections);
         for row in &mut sections {
             let section = &mut row.record;
             if section.id.is_some()

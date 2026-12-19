@@ -1,12 +1,14 @@
 //! The data models for the `AsciiDoc` document.
-use std::borrow::Cow;
-use std::{collections::HashMap, fmt::Display, str::FromStr, string::ToString};
+
+use std::{borrow::Cow, collections::HashMap, fmt::Display, str::FromStr, string::ToString};
 
 use bumpalo::Bump;
 use serde::{
     Serialize,
     ser::{SerializeMap, Serializer},
 };
+
+use crate::{ast::DocumentRef, storage::Body};
 
 mod admonition;
 mod anchor;
@@ -92,7 +94,7 @@ pub(crate) struct Document<'a> {
     /// Effective end-of-header values. Later accepted changes are ordered
     /// [`Block::DocumentAttribute`] nodes and do not update this snapshot.
     pub(crate) attributes: DocumentAttributes<'a>,
-    pub(crate) blocks: crate::storage::Body<'a>,
+    pub(crate) blocks: Body<'a>,
     pub(crate) footnotes: Vec<FootnoteDefinition<'a>>,
     pub(crate) toc_entries: Vec<TocEntry<'a>>,
     /// Cross-reference targets keyed by id, for O(1) `<<id>>` resolution.
@@ -839,7 +841,7 @@ impl Serialize for Document<'_> {
     where
         S: Serializer,
     {
-        crate::ast::DocumentRef::from(self).serialize(serializer)
+        DocumentRef::from(self).serialize(serializer)
     }
 }
 

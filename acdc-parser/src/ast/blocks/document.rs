@@ -2,13 +2,14 @@ use std::borrow::Cow;
 
 use crate::{
     Author, CompatibilityMode, DocumentAttributeAssignment, DocumentAttributeValue,
-    DocumentAttributes, FootnoteDefinition,
+    DocumentAttributes, FootnoteDefinition, Header,
+    ast::{ElementIdRef, TokensRef},
+    storage::{Note, RowStore},
 };
 
 use super::{AttributesRef, ContentRef, DocumentAttributeRef, DocumentRef, LocationRef};
-use crate::ast::{ElementIdRef, TokensRef};
 
-node_ref!(HeaderRef<'doc>, crate::Header<'doc>, "A document header.");
+node_ref!(HeaderRef<'doc>, Header<'doc>, "A document header.");
 
 /// A registered footnote definition from a document or cell catalog.
 #[derive(Clone, Copy, Debug)]
@@ -19,10 +20,7 @@ pub struct FootnoteDefinitionRef<'doc> {
 #[derive(Clone, Copy, Debug)]
 enum DefinitionSource<'doc> {
     Stored(&'doc FootnoteDefinition<'doc>),
-    Packed(
-        &'doc crate::storage::RowStore<'doc>,
-        &'doc crate::storage::Note<'doc>,
-    ),
+    Packed(&'doc RowStore<'doc>, &'doc Note<'doc>),
 }
 
 /// An author's retained name parts and optional email address.
@@ -159,8 +157,8 @@ impl<'doc> HeaderRef<'doc> {
     }
 }
 
-impl<'doc> From<&'doc crate::Header<'doc>> for HeaderRef<'doc> {
-    fn from(header: &'doc crate::Header<'doc>) -> Self {
+impl<'doc> From<&'doc Header<'doc>> for HeaderRef<'doc> {
+    fn from(header: &'doc Header<'doc>) -> Self {
         Self::new(header)
     }
 }
@@ -316,10 +314,7 @@ impl<'doc> DocumentAttributeRef<'doc> {
 }
 
 impl<'doc> FootnoteDefinitionRef<'doc> {
-    pub(in crate::ast) fn packed(
-        store: &'doc crate::storage::RowStore<'doc>,
-        note: &'doc crate::storage::Note<'doc>,
-    ) -> Self {
+    pub(in crate::ast) fn packed(store: &'doc RowStore<'doc>, note: &'doc Note<'doc>) -> Self {
         Self {
             source: DefinitionSource::Packed(store, note),
         }

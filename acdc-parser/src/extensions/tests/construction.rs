@@ -1,7 +1,7 @@
 use super::{TestResult, support};
 use crate::FormatKind;
 use acdc_parser::{
-    CaptionKind, CompatibilityMode, Options, WarningKind,
+    Block, CaptionKind, CompatibilityMode, Options, WarningKind,
     ast::{AttributeValueRef, BlockKind, CaptionRef, InlineKind},
     extensions::{BlockBuilder, BlockContext, DocumentEditor, InlineSpec},
 };
@@ -362,9 +362,7 @@ fn extensions_reference_repair_failure_restores_each_splice() -> TestResult {
         .clone();
     // Simulate a prepared section whose reference membership cannot be rebuilt.
     result.parsed.with_document_mut(|_, document| {
-        if let Some(acdc_parser::Block::Section(section)) =
-            document.blocks.editable_nodes_mut().first_mut()
-        {
+        if let Some(Block::Section(section)) = document.blocks.editable_nodes_mut().first_mut() {
             section.id = None;
         }
     });

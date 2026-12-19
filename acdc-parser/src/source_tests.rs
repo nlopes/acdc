@@ -7,6 +7,7 @@ use crate::{
         BlockMacroOutput, BlockMacroProcessor, Extension, MacroInvocation, ProcessorError, Registry,
     },
     grammar::SourceHandler,
+    parse_ordered_source,
     parsed::EditableDocument,
 };
 
@@ -250,7 +251,7 @@ fn source_driver_preserves_selected_include_origins_and_nested_base_directory() 
             warnings,
             crate::timing::ProcessorTimer::default(),
         )?;
-        let actual = crate::parse_ordered_source(
+        let actual = parse_ordered_source(
             input,
             prepared,
             None,
@@ -325,7 +326,7 @@ pub(crate) fn assert_equivalent(input: &str, mode: CompatibilityMode) -> TestRes
             warnings,
             crate::timing::ProcessorTimer::default(),
         )?;
-        let actual = crate::parse_ordered_source(
+        let actual = parse_ordered_source(
             &input,
             prepared,
             None,
@@ -784,7 +785,7 @@ fn block_nesting_limit_reports_the_first_excess_block(
         for prefix in ["", "ifdef::absent[]\nskipped\nendif::[]\n"] {
             let source = format!("{prefix}{input}");
             let ordinary = crate::parse(&source, &options);
-            let ordered = crate::parse_ordered_source(
+            let ordered = parse_ordered_source(
                 &source,
                 options
                     .clone()

@@ -1,9 +1,9 @@
-use std::{borrow::Cow, collections::HashMap, iter::FusedIterator};
+use std::{borrow::Cow, collections::HashMap, iter::FusedIterator, ops::Range};
 
 use crate::{
     ReferenceTarget, SectionKind, TocEntry,
     model::SectionOccurrence,
-    storage::{Heading, RowStore},
+    storage::{Heading, RowStore, SectionRow, Tokens},
 };
 
 use super::{CaptionRef, ContentRef, DocumentRef, SectionRef};
@@ -30,7 +30,7 @@ pub struct TocEntryRef<'doc> {
 #[derive(Clone, Copy, Debug)]
 enum Entry<'doc> {
     Stored(&'doc TocEntry<'doc>),
-    Section(&'doc crate::storage::SectionRow<'doc>, &'doc RowStore<'doc>),
+    Section(&'doc SectionRow<'doc>, &'doc RowStore<'doc>),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -177,7 +177,7 @@ impl<'doc> ReferencesRef<'doc> {
 }
 
 struct Targets<'doc> {
-    indexed: std::ops::Range<usize>,
+    indexed: Range<usize>,
     stored: std::collections::hash_map::Iter<'doc, Cow<'doc, str>, ReferenceTarget<'doc>>,
     headings: std::collections::hash_map::Iter<'doc, &'doc str, Heading<'doc>>,
     toc: Toc<'doc>,
@@ -386,11 +386,7 @@ impl<'doc> TocEntryRef<'doc> {
             Entry::Stored(entry) => entry.title.content(),
             Entry::Section(row, store) => row.plain_title.map_or_else(
                 || row.record.title.content(),
-                |span| {
-                    Some(ContentRef::short(crate::storage::Tokens::plain(
-                        store, span,
-                    )))
-                },
+                |span| Some(ContentRef::short(Tokens::plain(store, span))),
             ),
         }
     }

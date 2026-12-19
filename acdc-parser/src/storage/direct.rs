@@ -3,7 +3,11 @@
 //! A slot in each sibling sequence remembers where the remaining nodes go
 //! after IDs, references, footnotes, numbering and warnings have settled.
 
-use std::{cell::RefCell, mem, rc::Rc};
+use std::{
+    cell::RefCell,
+    mem::{replace, take},
+    rc::Rc,
+};
 
 use super::{
     BlockRow, Counts, Grid, InlineRow, Item, ItemBody, ItemDetails, RowStore, Rows, TextBlock,
@@ -72,8 +76,8 @@ impl<'a> Direct<'a> {
 
     pub(crate) fn enter(&self) -> Siblings<'a> {
         let mut builder = self.0.borrow_mut();
-        let parent = mem::take(&mut builder.current);
-        for block in mem::take(&mut builder.prefix) {
+        let parent = take(&mut builder.current);
+        for block in take(&mut builder.prefix) {
             builder.keep(block);
         }
         parent
@@ -206,7 +210,7 @@ impl<'a> Direct<'a> {
         } else if let Err(error) = trailing {
             builder.current.error.get_or_insert(error);
         }
-        let siblings = mem::replace(&mut builder.current, parent);
+        let siblings = replace(&mut builder.current, parent);
         if let Some(error) = siblings.error {
             return Err(error);
         }
@@ -260,7 +264,7 @@ impl<'a> Direct<'a> {
         packed.other_blocks.reserve_exact(others - text_blocks);
         packed.text_blocks.reserve_exact(text_blocks);
         packed.locations_remapped = true;
-        packed.resolve(packed.root, mem::take(document.blocks.editable_nodes_mut()));
+        packed.resolve(packed.root, take(document.blocks.editable_nodes_mut()));
         document.install(packed);
     }
 }
@@ -571,7 +575,7 @@ impl<'a> RowStore<'a> {
                 && resolved_end(0, f.content.inlines()).is_some()
                 && self.can_detach(f.content.inlines())
             {
-                self.push_format(span, f.kind, f.form, mem::take(&mut f.content))
+                self.push_format(span, f.kind, f.form, take(&mut f.content))
             } else {
                 return true;
             };
@@ -819,7 +823,7 @@ impl<'a> RowStore<'a> {
         );
         for (i, cell) in cells
             .range()
-            .zip(mem::take(rows).into_iter().flat_map(|row| row.columns))
+            .zip(take(rows).into_iter().flat_map(|row| row.columns))
         {
             let (span, body) = match cell.content {
                 CellContent::Inline(node) => {
@@ -958,7 +962,7 @@ impl<'a> RowStore<'a> {
         resolved_end(index(self.inlines.len()), p.content.inlines())?;
         let start = u32::try_from(self.blocks.len()).ok()?;
         start.checked_add(1)?;
-        let body = self.push_inlines(mem::take(&mut p.content).into_inlines());
+        let body = self.push_inlines(take(&mut p.content).into_inlines());
         *blocks = Vec::new();
         self.blocks.push(BlockRow::Paragraph {
             span,
@@ -979,7 +983,7 @@ impl<'a> RowStore<'a> {
             if inlines.is_empty() || !self.fits(inlines) {
                 return None;
             }
-            Some(self.push_inlines(mem::take(&mut node.body).into_inlines()))
+            Some(self.push_inlines(take(&mut node.body).into_inlines()))
         } else if let Block::Paragraph(p) = block {
             // Keep the authored header and source when only the body can be
             // indexed, for example on a paragraph with a role or a title.
@@ -991,7 +995,7 @@ impl<'a> RowStore<'a> {
             {
                 return None;
             }
-            Some(self.push_inlines(mem::take(&mut p.content).into_inlines()))
+            Some(self.push_inlines(take(&mut p.content).into_inlines()))
         } else {
             let children = if let crate::model::compound_block!(node) = block {
                 &mut node.body
@@ -1010,7 +1014,7 @@ impl<'a> RowStore<'a> {
             }
             u32::try_from(self.blocks.len().checked_add(counts.blocks as usize)?).ok()?;
             u32::try_from(self.nested.len().checked_add(counts.nested)?).ok()?;
-            Some(self.push_blocks(mem::take(children)))
+            Some(self.push_blocks(take(children)))
         }
     }
 
@@ -1107,9 +1111,9 @@ impl<'a> RowStore<'a> {
         let Some(has_attachments) = self.reserve_item_bodies(items, settled) else {
             return false;
         };
-        let mut siblings = mem::take(items);
+        let mut siblings = take(items);
         for (i, item) in rows.range().zip(&mut siblings) {
-            let principal = self.push_inlines(mem::take(&mut item.principal).into_inlines());
+            let principal = self.push_inlines(take(&mut item.principal).into_inlines());
             let attached = if item.blocks.is_empty() {
                 Rows::default()
             } else {
@@ -1273,7 +1277,7 @@ impl<'a> RowStore<'a> {
                     if matches!(slot, BlockRow::Section { .. })
                         || section.metadata.caption.is_none() =>
                 {
-                    let content = mem::take(&mut section.content);
+                    let content = take(&mut section.content);
                     let children = if let BlockRow::Section { children, .. } = slot {
                         self.resolve(children, content);
                         children

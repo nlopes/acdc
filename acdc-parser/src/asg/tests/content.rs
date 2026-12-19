@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 
 use crate::{
     Block, Caption, CaptionKind, Content, Document, InlineNode, Location, Paragraph, Plain, asg,
-    ast::DocumentRef,
+    ast::DocumentRef, storage::Body,
 };
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -77,7 +77,7 @@ fn programmatic_literal_content_is_not_parsed_again() -> Result<(), Error> {
         Location::default(),
     ))]));
     let document = Document {
-        blocks: crate::storage::Body::Nodes(vec![Block::Paragraph(paragraph)]),
+        blocks: Body::Nodes(vec![Block::Paragraph(paragraph)]),
         ..Document::default()
     };
     let value = export((&document).into())?;

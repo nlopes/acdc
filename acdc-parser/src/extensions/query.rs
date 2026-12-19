@@ -7,7 +7,7 @@ use std::{
 use crate::{
     Block, CaptionKind, Document, InlineNode, ParseResult, SourceLocation, WarningKind,
     ast::{BlockKind, BlockRef},
-    model::SectionReference,
+    model::{SectionReference, section::extension_reference_numbers},
     parsed::EditableDocument,
 };
 
@@ -152,10 +152,7 @@ impl TargetIndex {
             return;
         }
         let is_book = document.attributes.text("doctype") == Some("book");
-        let references = crate::model::section::extension_reference_numbers(
-            document.blocks.editable_nodes_mut(),
-            is_book,
-        );
+        let references = extension_reference_numbers(document.blocks.editable_nodes_mut(), is_book);
         let sections = self.entries.iter().filter(|entry| {
             matches!(
                 entry.path.get(document.blocks.editable_nodes()),

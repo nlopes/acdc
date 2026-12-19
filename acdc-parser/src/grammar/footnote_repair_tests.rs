@@ -3,9 +3,10 @@
 
 use crate::{
     Block, CompatibilityMode, Document, Footnote, InlineNode, Location, Options, Paragraph, Plain,
-    RebuildError,
+    RebuildError, Table, TableRow,
     ast::{BlockKind, DocumentRef, FootnoteDefinitionRef, InlineKind},
     parse,
+    storage::Body,
 };
 
 type Error = Box<dyn std::error::Error>;
@@ -28,7 +29,7 @@ fn plain(text: &str) -> InlineNode<'_> {
 fn document(inlines: Vec<InlineNode<'_>>) -> Document<'_> {
     let paragraph = Paragraph::new(inlines, Location::default());
     Document {
-        blocks: crate::storage::Body::Nodes(vec![Block::Paragraph(paragraph)]),
+        blocks: Body::Nodes(vec![Block::Paragraph(paragraph)]),
         ..Document::default()
     }
 }
@@ -336,8 +337,8 @@ fn included_definition_provenance_survives_promotion_in_an_asciidoc_cell(
         .ok_or("cell")?;
     let mut cell = cell.model();
     cell.blocks_mut().remove(0);
-    *edited.blocks.editable_nodes_mut() = vec![Block::DelimitedTable(crate::Table::new(
-        vec![crate::TableRow::new(vec![cell])],
+    *edited.blocks.editable_nodes_mut() = vec![Block::DelimitedTable(Table::new(
+        vec![TableRow::new(vec![cell])],
         Location::default(),
     ))];
     edited.repair_catalogs()?;

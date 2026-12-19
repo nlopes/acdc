@@ -2,7 +2,7 @@ use serde_json::json;
 
 use crate::{
     Anchor, AttributeValue, Block, BlockMetadata, Caption, Content, Document, Location, Paragraph,
-    SubstitutionSpec, asg,
+    SubstitutionSpec, asg, storage::Body,
 };
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -39,7 +39,7 @@ fn supported_metadata_preserves_presence_and_rejects_extra_meaning() -> Result<(
     metadata.roles = vec!["one", "two"].into();
     metadata.options = vec!["first", "second"].into();
     let mut document = Document {
-        blocks: crate::storage::Body::Nodes(vec![Block::Paragraph(paragraph)]),
+        blocks: Body::Nodes(vec![Block::Paragraph(paragraph)]),
         ..Document::default()
     };
     let projected = asg::export_document((&document).into())?;

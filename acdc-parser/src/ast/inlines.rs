@@ -2,7 +2,7 @@ use std::borrow::Cow;
 
 use crate::{
     InlineNode,
-    storage::{InlineRow, RowStore, Span, Token, Tokens},
+    storage::{InlineRow, Note, RowStore, Span, Token, Tokens},
 };
 
 use super::{ContentRef, InlineImageRef, LocationRef};
@@ -120,7 +120,7 @@ pub struct FootnoteRef<'doc> {
 #[derive(Clone, Copy, Debug)]
 enum Occurrence<'doc> {
     Stored(&'doc crate::Footnote<'doc>),
-    Definition(&'doc RowStore<'doc>, &'doc crate::storage::Note<'doc>),
+    Definition(&'doc RowStore<'doc>, &'doc Note<'doc>),
 }
 node_ref!(IconRef<'doc>, crate::Icon<'doc>, "An icon macro.");
 node_ref!(

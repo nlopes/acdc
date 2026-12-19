@@ -3,7 +3,7 @@ use std::{path::PathBuf, rc::Rc};
 use crate::{
     Block, CompatibilityMode, Error, InlineNode, Options, WarningKind,
     grammar::{ParserState, state::BlockContext},
-    model::SourceRange,
+    model::{Quote, SourceRange},
 };
 
 use super::super::{construction::ConstructionMode, coordinator::document_with};
@@ -179,7 +179,7 @@ fn compound_driver_keeps_recovery_bounded_without_replaying_child_handlers() -> 
     let [Block::Section(parent)] = document.blocks.editable_nodes() else {
         return Err("expected the surviving parent section".into());
     };
-    let [Block::DelimitedQuote(crate::model::Quote(quote))] = parent.content.as_slice() else {
+    let [Block::DelimitedQuote(Quote(quote))] = parent.content.as_slice() else {
         return Err("expected the recovered quote".into());
     };
     assert_eq!(quote.body, Vec::<Block<'_>>::new());
@@ -869,9 +869,7 @@ fn abbreviated_quote_driver_preserves_attribution_footnote_order(
     let document = document_with(input, &mut state, ConstructionMode::Ordered, &mut |_, _| {
         Ok(())
     })??;
-    let Some(Block::DelimitedQuote(crate::model::Quote(block))) =
-        document.blocks.editable_nodes().first()
-    else {
+    let Some(Block::DelimitedQuote(Quote(block))) = document.blocks.editable_nodes().first() else {
         return Err("missing quote".into());
     };
     let numbers = |nodes: &[InlineNode<'_>]| {

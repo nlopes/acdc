@@ -17,7 +17,9 @@ use acdc_parser::{
         BlockMacro, BlockMacroOutput, BlockMacroProcessor, Extension, ExtensionKind, MacroContext,
         MacroInvocation, MacroTarget, ProcessorError, RegistrationError, Registry,
     },
+    model::Table,
 };
+use serde_json::{Value, from_str, json, to_string};
 
 #[path = "support.rs"]
 mod support;
@@ -359,25 +361,22 @@ fn extensions_macro_arguments_preserve_precedence_and_expand_targets() -> TestRe
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         let registry = support::registry();
         for (arguments, expected) in [
-            ("", serde_json::json!({"first": "fallback"})),
-            ("positional", serde_json::json!({"first": "positional"})),
-            (
-                "positional,first=named",
-                serde_json::json!({"first": "named"}),
-            ),
-            ("first=\"\"", serde_json::json!({"first": ""})),
+            ("", json!({"first": "fallback"})),
+            ("positional", json!({"first": "positional"})),
+            ("positional,first=named", json!({"first": "named"})),
+            ("first=\"\"", json!({"first": ""})),
             (
                 ",second=override",
-                serde_json::json!({"first": "fallback", "second": "override"}),
+                json!({"first": "fallback", "second": "override"}),
             ),
             (
                 "first=\"expanded {mode}\"",
-                serde_json::json!({"first": "expanded chosen"}),
+                json!({"first": "expanded chosen"}),
             ),
         ] {
             let source = format!(":mode: chosen\n\nrecord::{{mode}}[{arguments}]");
             let parsed = registry.start_session(&source, &options)?;
-            let output: serde_json::Value = serde_json::from_str(&paragraph_text(
+            let output: Value = from_str(&paragraph_text(
                 &parsed.parsed.document_storage().blocks.editable_nodes()[0],
             ))?;
             assert_eq!(output["target"], "chosen");
@@ -509,7 +508,7 @@ fn extensions_callback_attributes_precede_conditionals_and_nested_includes() -> 
             support::registry().start_session(input, &options)?,
             support::registry().start_file_session(&root, &options)?,
         ] {
-            let document = serde_json::to_string(parsed.parsed.document_storage())?;
+            let document = to_string(parsed.parsed.document_storage())?;
             assert!(document.contains("yes"), "{document}");
             assert!(document.contains("after"), "{document}");
             assert!(!document.contains("inactive"), "{document}");
@@ -572,12 +571,9 @@ fn extensions_callback_assignments_obey_locks_and_preserve_body_events() -> Test
             .filter(|block| matches!(block, Block::Paragraph(_)))
             .map(paragraph_text)
             .collect();
-        let record: serde_json::Value = serde_json::from_str(&paragraphs[0])?;
+        let record: Value = from_str(&paragraphs[0])?;
         assert_eq!(record["target"], "caller");
-        assert_eq!(
-            record["positional"],
-            serde_json::json!(["accepted", null, ""])
-        );
+        assert_eq!(record["positional"], json!(["accepted", null, ""]));
         assert_eq!(record["attributes"]["third"], "");
         assert!(paragraphs[1].contains("unset"));
     }
@@ -689,7 +685,7 @@ fn extensions_compound_callbacks_precede_following_conditionals() -> TestResult 
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         let parsed = support::registry().start_session("====\nconfigure::enabled[yes]\n\nifdef::enabled[]\nrecord::selected[]\nendif::[]\n====", &options)?;
-        let document = serde_json::to_string(parsed.parsed.document_storage())?;
+        let document = to_string(parsed.parsed.document_storage())?;
         assert!(document.contains("selected"), "{document}");
     }
     Ok(())
@@ -725,7 +721,7 @@ fn extensions_table_callbacks_precede_cell_directives_and_keep_local_attributes(
                 .is_some_and(|path| path.ends_with("cell.adoc"))
         );
         assert_eq!(requests[0].invocation.location.location.start.line, 3);
-        let document = serde_json::to_string(result.parsed.document_storage())?;
+        let document = to_string(result.parsed.document_storage())?;
         assert!(document.contains("sibling"), "{document}");
         assert!(document.contains("outer"), "{document}");
         assert_eq!(
@@ -756,7 +752,7 @@ fn extensions_buffered_cells_do_not_change_outer_reader_attributes() -> TestResu
                 "{prefix}\n\nifdef::local[]\nrecord::leaked[]\nendif::[]\nifndef::local[]\nrecord::outer[]\nendif::[]"
             );
             let result = support::registry().start_session(&source, &options)?;
-            let document = serde_json::to_string(result.parsed.document_storage())?;
+            let document = to_string(result.parsed.document_storage())?;
             assert!(!document.contains("leaked"), "{document}");
             assert!(document.contains("outer"), "{document}");
         }
@@ -829,7 +825,7 @@ fn extensions_table_formats_preserve_callback_order() -> TestResult {
         builder.register(counter_macro(&total, &drops))?;
         let result = builder.build().start_session(source, &Options::default())?;
         assert_eq!(total.load(Ordering::Relaxed), 2);
-        let serialized = serde_json::to_string(result.parsed.document_storage())?;
+        let serialized = to_string(result.parsed.document_storage())?;
         assert!(
             serialized
                 .find("\"value\":\"1\"")
@@ -864,13 +860,11 @@ fn extensions_streamed_cell_arguments_use_table_escape_rules() -> TestResult {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         let result = support::registry().start_session("[cols=a]\n|===\n|record::target[first=\"a\\|b\"]\n\nifdef::never[]\nignored\nendif::[]\n|===", &options)?;
         let document = result.parsed.document_storage();
-        let Block::DelimitedTable(crate::model::Table(table)) =
-            &document.blocks.editable_nodes()[0]
-        else {
+        let Block::DelimitedTable(Table(table)) = &document.blocks.editable_nodes()[0] else {
             panic!("table")
         };
         let table = &table.body;
-        let output: serde_json::Value = serde_json::from_str(&paragraph_text(
+        let output: Value = from_str(&paragraph_text(
             &table.rows[0].columns[0].content.explicit_blocks()[0],
         ))?;
         assert_eq!(output["attributes"]["first"], "a|b", "{mode:?}");

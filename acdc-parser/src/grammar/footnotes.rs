@@ -13,6 +13,7 @@ use crate::{
         try_walk_owned_inline_nodes_mut, try_walk_scoped_footnote_roots_mut,
         try_walk_scoped_inline_nodes_mut,
     },
+    storage::Body,
 };
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
@@ -353,7 +354,7 @@ impl Document<'_> {
         })?;
         let mut candidate = Self {
             header,
-            blocks: crate::storage::Body::Nodes(blocks),
+            blocks: Body::Nodes(blocks),
             footnotes,
             attributes: self.attributes.clone(),
             location: self.location.clone(),

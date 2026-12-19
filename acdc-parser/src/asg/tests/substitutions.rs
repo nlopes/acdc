@@ -2,7 +2,7 @@ use serde_json::json;
 
 use crate::{
     Block, Document, InlineNode, Location, Options, Paragraph, Plain, Substitution, SubstitutionOp,
-    SubstitutionSpec, asg, parse,
+    SubstitutionSpec, asg, parse, storage::Body,
 };
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -23,7 +23,7 @@ fn typed_and_source_settings_share_the_same_output_semantics() -> Result<(), Err
         );
         paragraph.metadata_mut().substitutions = Some(spec);
         let document = Document {
-            blocks: crate::storage::Body::Nodes(vec![Block::Paragraph(paragraph)]),
+            blocks: Body::Nodes(vec![Block::Paragraph(paragraph)]),
             ..Document::default()
         };
         let value = asg::export_document((&document).into())?;

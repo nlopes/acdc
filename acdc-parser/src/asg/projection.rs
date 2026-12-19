@@ -801,27 +801,28 @@ fn raw_literal(raw: &crate::Raw<'_>, path: &str) -> Result<Node, Error> {
 #[cfg(test)]
 mod tests {
     use super::{Error, Profile, inlines};
-    use crate::{CalloutMarker, InlineNode, InlinePassthrough, Location, PassthroughKind};
+    use crate::{
+        Block, BlockMetadata, CalloutMarker, Comment, CommentKind, Document, DocumentAttribute,
+        DocumentAttributeAssignment, InlineNode, InlinePassthrough, Location, PassthroughKind,
+        asg::export_document, storage::Body,
+    };
 
     #[test]
     fn pending_comment_events_are_rejected_instead_of_discarded() {
-        let mut metadata = crate::BlockMetadata::default();
-        metadata.push_prefix_event(crate::Block::DocumentAttribute(
-            crate::DocumentAttribute::accepted(
-                "later".into(),
-                crate::DocumentAttributeAssignment::Set("value".into()),
-                Location::default(),
-            ),
-        ));
-        let mut comment =
-            crate::Comment::new(crate::CommentKind::Paragraph, "hidden", Location::default());
+        let mut metadata = BlockMetadata::default();
+        metadata.push_prefix_event(Block::DocumentAttribute(DocumentAttribute::accepted(
+            "later".into(),
+            DocumentAttributeAssignment::Set("value".into()),
+            Location::default(),
+        )));
+        let mut comment = Comment::new(CommentKind::Paragraph, "hidden", Location::default());
         comment.prefix_events = metadata.prefix_events.take();
-        let document = crate::Document {
-            blocks: crate::storage::Body::Nodes(vec![crate::Block::Comment(comment)]),
-            ..crate::Document::default()
+        let document = Document {
+            blocks: Body::Nodes(vec![Block::Comment(comment)]),
+            ..Document::default()
         };
         assert!(
-            matches!(crate::asg::export_document((&document).into()), Err(Error::Unsupported { path, .. }) if path == "/blocks/0/prefix_events")
+            matches!(export_document((&document).into()), Err(Error::Unsupported { path, .. }) if path == "/blocks/0/prefix_events")
         );
     }
 

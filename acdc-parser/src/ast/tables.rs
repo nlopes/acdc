@@ -1,5 +1,7 @@
 use serde::{Serialize, Serializer, ser::SerializeMap};
 
+use std::{ops::Range, slice::Iter};
+
 use crate::{
     ColumnFormat, ColumnStyle, ColumnWidth, DocumentAttributeAssignment, HorizontalAlignment,
     TableCell, TablePresentation, TableRow, VerticalAlignment,
@@ -130,12 +132,12 @@ type GridCell = (Span, Rows);
 
 #[derive(Debug)]
 pub(super) enum TableRows<'doc> {
-    Stored(std::slice::Iter<'doc, TableRow<'doc>>),
+    Stored(Iter<'doc, TableRow<'doc>>),
     Packed {
         store: &'doc RowStore<'doc>,
         single: bool,
         width: u32,
-        cells: std::ops::Range<u32>,
+        cells: Range<u32>,
     },
 }
 
@@ -220,8 +222,8 @@ impl<'doc> From<&'doc TableRow<'doc>> for TableRowRef<'doc> {
 
 #[derive(Debug)]
 pub(super) enum Cells<'doc> {
-    Stored(std::slice::Iter<'doc, TableCell<'doc>>),
-    Packed(&'doc RowStore<'doc>, bool, std::ops::Range<u32>),
+    Stored(Iter<'doc, TableCell<'doc>>),
+    Packed(&'doc RowStore<'doc>, bool, Range<u32>),
 }
 
 impl<'doc> Iterator for Cells<'doc> {

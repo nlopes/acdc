@@ -1,4 +1,4 @@
-use std::{borrow::Cow, slice};
+use std::{borrow::Cow, slice::Iter};
 
 use crate::{
     Content, InlineNode,
@@ -117,8 +117,8 @@ impl<'doc> ContentRef<'doc> {
 
 #[derive(Clone, Debug)]
 pub(super) enum Inlines<'doc> {
-    Stored(slice::Iter<'doc, InlineNode<'doc>>),
-    Packed(&'doc RowStore<'doc>, slice::Iter<'doc, InlineRow>),
+    Stored(Iter<'doc, InlineNode<'doc>>),
+    Packed(&'doc RowStore<'doc>, Iter<'doc, InlineRow>),
     Short(Tokens<'doc>),
 }
 

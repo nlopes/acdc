@@ -1,6 +1,8 @@
 use serde_json::json;
 
-use crate::{Block, Document, ListItem, ListItemCheckedStatus, Location, OrderedList, asg};
+use crate::{
+    Block, Document, ListItem, ListItemCheckedStatus, Location, OrderedList, asg, storage::Body,
+};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
@@ -14,7 +16,7 @@ fn prepared_item_state_is_independent_of_marker_and_principal() -> Result<(), Er
         let mut item = ListItem::new(Vec::new(), 1, ".", Location::default());
         item.set_checked(state);
         let document = Document {
-            blocks: crate::storage::Body::Nodes(vec![Block::OrderedList(OrderedList::new(
+            blocks: Body::Nodes(vec![Block::OrderedList(OrderedList::new(
                 vec![item],
                 ".",
                 Location::default(),

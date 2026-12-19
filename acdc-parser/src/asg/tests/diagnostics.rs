@@ -1,6 +1,6 @@
 use crate::{
     Block, Content, Document, Header, InlineNode, Location, Paragraph, Verbatim, asg,
-    ast::ParagraphRef,
+    ast::ParagraphRef, storage::Body,
 };
 
 #[test]
@@ -32,7 +32,7 @@ fn unknown_inline_source_does_not_borrow_the_parents_coordinates() {
     paragraph_location.end.line = 2;
     paragraph.set_location(paragraph_location);
     let document = Document {
-        blocks: crate::storage::Body::Nodes(vec![Block::Paragraph(paragraph)]),
+        blocks: Body::Nodes(vec![Block::Paragraph(paragraph)]),
         location,
         ..Document::default()
     };
@@ -51,10 +51,7 @@ fn invalid_locations_are_distinct_from_unsupported_values() {
     let mut location = Location::default();
     location.start.line = 1;
     let document = Document {
-        blocks: crate::storage::Body::Nodes(vec![Block::Paragraph(Paragraph::new(
-            Vec::new(),
-            location,
-        ))]),
+        blocks: Body::Nodes(vec![Block::Paragraph(Paragraph::new(Vec::new(), location))]),
         ..Document::default()
     };
     assert!(

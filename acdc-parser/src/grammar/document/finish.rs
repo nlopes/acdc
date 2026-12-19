@@ -6,9 +6,11 @@ use crate::{
     Block, Document, DocumentAttributes, Error, Header, Location, Position, Warning, WarningKind,
     grammar::{ParserState, helpers::PositionWithOffset, reference_text::NaturalTargets},
     model::{caption, section},
+    storage::Body,
 };
 
 use super::{
+    block_macros::warn_unknown_block_macros,
     doctype::is_book_doctype,
     header::ParsedHeader,
     references::{
@@ -53,7 +55,7 @@ pub(super) fn finish<'a>(
         untitled_header_location,
         location: document_location(state, start, end),
         attributes,
-        blocks: crate::storage::Body::Nodes(blocks),
+        blocks: Body::Nodes(blocks),
         footnotes,
         toc_entries: std::mem::take(&mut state.toc_entries),
         references: HashMap::new(),
@@ -113,7 +115,7 @@ pub(super) fn finish<'a>(
         direct.set_headings(headings);
     }
     if state.options.unknown_block_macro_warnings {
-        super::block_macros::warn_unknown_block_macros(state, document.blocks.editable_nodes());
+        warn_unknown_block_macros(state, document.blocks.editable_nodes());
     }
     Ok(document)
 }

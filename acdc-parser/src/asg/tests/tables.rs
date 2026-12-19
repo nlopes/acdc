@@ -2,14 +2,14 @@ use serde_json::json;
 
 use crate::{
     Block, ColumnFormat, ColumnStyle, ColumnWidth, Document, InlineNode, Location, Options,
-    Paragraph, Table, TableCell, TableRow, Verbatim, asg, parse,
+    Paragraph, Table, TableCell, TableRow, Verbatim, asg, parse, storage::Body,
 };
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
 fn with_table(table: Table<'_>) -> Document<'_> {
     Document {
-        blocks: crate::storage::Body::Nodes(vec![Block::DelimitedTable(table)]),
+        blocks: Body::Nodes(vec![Block::DelimitedTable(table)]),
         ..Document::default()
     }
 }

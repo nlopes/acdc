@@ -7,7 +7,7 @@ use std::{
 use crate::{
     Anchor, Block, BlockMetadata, Caption, Content, CrossReference, DiscreteHeading, Document,
     Header, Location, RebuildError, ReferenceTarget, Section, TitleSlot, TocEntry,
-    grammar::reference_walk::{self, ReferenceVisitor},
+    grammar::reference_walk::{self, ReferenceVisitor, blocks as walk_blocks},
     model::{DocumentReferenceLabel, SectionOccurrence, displayed_reference_label},
 };
 
@@ -260,7 +260,7 @@ impl Document<'_> {
                 reference.document_label = prepared.document_label;
             }
         }
-        reference_walk::blocks(&mut rebuilt, self.blocks.editable_nodes_mut(), true)?;
+        walk_blocks(&mut rebuilt, self.blocks.editable_nodes_mut(), true)?;
         if rebuilt.needs_document_top {
             rebuilt
                 .entries
@@ -291,7 +291,7 @@ impl Document<'_> {
                 rebuilt.entries.insert(alias.clone(), canonical);
             }
         }
-        reference_walk::blocks(
+        walk_blocks(
             &mut AssignSections {
                 occurrences: Occurrences {
                     namespace: rebuilt.occurrences.namespace.clone(),

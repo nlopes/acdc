@@ -2,7 +2,7 @@ use serde_json::json;
 
 use crate::{
     Block, Content, Document, ElementId, FormatKind, Formatted, FormattingForm, InlineNode,
-    Location, Paragraph, Plain, asg,
+    Location, Paragraph, Plain, asg, storage::Body,
 };
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -32,7 +32,7 @@ fn prepared_spans_keep_metadata_empty_content_and_unknown_locations() -> Result<
     let paragraph = Paragraph::new(vec![InlineNode::Formatted(quotation)], Location::default())
         .with_title(Content::new(vec![InlineNode::Formatted(superscript)]));
     let document = Document {
-        blocks: crate::storage::Body::Nodes(vec![Block::Paragraph(paragraph)]),
+        blocks: Body::Nodes(vec![Block::Paragraph(paragraph)]),
         ..Document::default()
     };
     let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;

@@ -1,3 +1,5 @@
+use std::slice::Iter;
+
 use crate::{
     ListItem, ListItemCheckedStatus,
     ast::{AnchorRef, CalloutMarkerRef},
@@ -23,8 +25,8 @@ enum ItemSource<'doc> {
 
 #[derive(Clone, Debug)]
 pub(in crate::ast) enum Items<'doc> {
-    Stored(std::slice::Iter<'doc, ListItem<'doc>>),
-    Packed(&'doc RowStore<'doc>, std::slice::Iter<'doc, Item>),
+    Stored(Iter<'doc, ListItem<'doc>>),
+    Packed(&'doc RowStore<'doc>, Iter<'doc, Item>),
 }
 
 impl<'doc> Iterator for Items<'doc> {
