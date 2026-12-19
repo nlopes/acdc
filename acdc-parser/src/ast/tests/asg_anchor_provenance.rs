@@ -9,10 +9,13 @@ type Error = Box<dyn std::error::Error + Send + Sync>;
 
 fn document(anchor: Anchor<'static>) -> Document<'static> {
     let mut document = Document::default();
-    document.blocks.push(Block::Paragraph(Paragraph::new(
-        vec![InlineNode::Anchor(Box::new(anchor))],
-        Location::default(),
-    )));
+    document
+        .blocks
+        .editable_nodes_mut()
+        .push(Block::Paragraph(Paragraph::new(
+            vec![InlineNode::Anchor(Box::new(anchor))],
+            Location::default(),
+        )));
     document
 }
 

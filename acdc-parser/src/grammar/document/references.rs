@@ -396,7 +396,7 @@ pub(super) fn register_document_references<'a>(
         .as_ref()
         .map(header_reference_title)
         .or_else(|| {
-            document.blocks.iter().find_map(|block| {
+            document.blocks.editable_nodes().iter().find_map(|block| {
                 if let Block::Section(section) = block {
                     Some(section.title.clone())
                 } else {

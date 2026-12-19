@@ -1,11 +1,15 @@
 use crate::{
-    Block, CompatibilityMode, Location, Options, Section, SectionKind, TitleSlot, ast::SectionRef,
-    editable::parse,
+    Block, CompatibilityMode, Document, Location, Options, Section, SectionKind, TitleSlot,
+    ast::SectionRef, editable::parse, extensions::Registry, parse as parse_direct, parse_inline,
+    storage::Body,
 };
+use rstest::rstest;
+use serde_json::to_value;
+use std::borrow::Cow;
 
 type Error = Box<dyn std::error::Error>;
 
-#[rstest::rstest]
+#[rstest]
 fn typed_section_numbers_read_stored_values_without_renumbering(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
 ) -> Result<(), Error> {
@@ -13,7 +17,9 @@ fn typed_section_numbers_read_stored_values_without_renumbering(
     let number = {
         let source = String::from("= Manual\n:sectnums:\n\n== First\n");
         let parsed = parse(&source, &options)?;
-        let Some(Block::Section(section)) = parsed.document_storage().blocks.first() else {
+        let Some(Block::Section(section)) =
+            parsed.document_storage().blocks.editable_nodes().first()
+        else {
             return Err("expected section".into());
         };
         let mut section = section.as_ref().clone();
@@ -35,21 +41,21 @@ fn typed_section_numbers_read_stored_values_without_renumbering(
     Ok(())
 }
 
-#[rstest::rstest]
+#[rstest]
 fn typed_heading_ids_preserve_assigned_collisions_and_owner_edits(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
 ) -> Result<(), Error> {
     let options = Options::builder().with_compatibility_mode(mode).build()?;
     let parsed = parse("= Manual\n\n== Same\n\n== Same\n", &options)?;
-    let before = serde_json::to_value(parsed.document_storage())?;
+    let before = to_value(parsed.document_storage())?;
     let mut ids = Vec::new();
-    for block in &parsed.document_storage().blocks {
+    for block in parsed.document_storage().blocks.editable_nodes() {
         let Block::Section(section) = block else {
             return Err("expected section".into());
         };
         let read = SectionRef::from(section.as_ref());
         let id = read.resolve_id();
-        assert!(matches!(id, std::borrow::Cow::Borrowed(_)));
+        assert!(matches!(id, Cow::Borrowed(_)));
         assert_eq!(id, section.id());
         assert_eq!(
             Some(id.as_ref()),
@@ -67,22 +73,24 @@ fn typed_heading_ids_preserve_assigned_collisions_and_owner_edits(
         return Err("expected two section IDs".into());
     };
     assert_ne!(first, second);
-    assert_eq!(serde_json::to_value(parsed.document_storage())?, before);
+    assert_eq!(to_value(parsed.document_storage())?, before);
     Ok(())
 }
 
-#[rstest::rstest]
+#[rstest]
 fn typed_heading_ids_keep_constructed_fallbacks_and_heading_precedence(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
 ) -> Result<(), Error> {
     let options = Options::builder().with_compatibility_mode(mode).build()?;
     let parsed = parse("[discrete]\n== Heading\n", &options)?;
-    let Some(Block::DiscreteHeading(original)) = parsed.document_storage().blocks.first() else {
+    let Some(Block::DiscreteHeading(original)) =
+        parsed.document_storage().blocks.editable_nodes().first()
+    else {
         return Err("expected discrete heading".into());
     };
     for (text, expected) in [("", ""), ("!!!", ""), ("*Héading* _text_", "_héading_text")] {
         let inlines = (!text.is_empty())
-            .then(|| crate::parse_inline(text, &options))
+            .then(|| parse_inline(text, &options))
             .transpose()?;
         let title = crate::Content::new(
             inlines
@@ -112,7 +120,7 @@ fn typed_heading_ids_keep_constructed_fallbacks_and_heading_precedence(
             header.id = None;
             header.title = TitleSlot::from(Some(title.clone()));
             header.metadata = section.metadata.clone();
-            let before = serde_json::to_value((&section, &header))?;
+            let before = to_value((&section, &header))?;
             let section_id = SectionRef::from(&section).resolve_id();
             let header_id = crate::ast::DiscreteHeadingRef::new(&header).resolve_id();
             assert_eq!(section_id, expected_id);
@@ -123,14 +131,14 @@ fn typed_heading_ids_keep_constructed_fallbacks_and_heading_precedence(
                 Section::generate_id_string(&header.metadata, header.title.as_inlines())
             );
             assert_eq!(
-                matches!(section_id, std::borrow::Cow::Borrowed(_)),
+                matches!(section_id, Cow::Borrowed(_)),
                 primary.is_some() || anchors
             );
             assert_eq!(
-                matches!(header_id, std::borrow::Cow::Borrowed(_)),
+                matches!(header_id, Cow::Borrowed(_)),
                 primary.is_some() || anchors
             );
-            assert_eq!(serde_json::to_value((&section, &header))?, before);
+            assert_eq!(to_value((&section, &header))?, before);
             if primary.is_none() && !anchors {
                 assert!(SectionRef::from(&section).metadata().id().is_none());
                 assert!(
@@ -150,7 +158,7 @@ fn native_paragraphs_keep_only_unresolved_inline_nodes_in_the_model() -> Result<
     use crate::storage::{BlockRow, InlineRow};
 
     let source = "First.\n\nText *before* <<heading>> and footnote:[Note] after.\n\n[#heading]\n== Heading\n\nLast.";
-    let result = crate::parse(source, &Options::default())?;
+    let result = parse_direct(source, &Options::default())?;
     let store = result.document().store().ok_or("missing native document")?;
     let [
         _,
@@ -183,7 +191,7 @@ fn native_paragraphs_keep_only_unresolved_inline_nodes_in_the_model() -> Result<
 #[test]
 fn shared_headings_keep_toc_order_and_independent_reference_numbers() -> Result<(), Error> {
     let source = "= Book\n:sectnums:\n:sectnumlevels: 1\n\n== First\n\nText.\n\n=== Child\n\nMore.\n\n== Last\n\nEnd.";
-    let parsed = crate::parse(source, &Options::default())?;
+    let parsed = parse_direct(source, &Options::default())?;
     let doc = parsed.document();
     let store = doc.store().ok_or("missing native document")?;
     assert_eq!(store.toc_order().len(), 3);
@@ -205,7 +213,7 @@ fn shared_headings_keep_toc_order_and_independent_reference_numbers() -> Result<
         .ok_or("missing reference")?;
     assert_eq!(reference.section_number(), Some("1.1"));
     assert!(reference.matches_toc_entry(child));
-    let owned = crate::Document::from(doc);
+    let owned = Document::from(doc);
     assert_eq!(owned.toc_entries.len(), 3);
     assert_eq!(owned.toc_entries.get(1), Some(&child.into()));
     assert_eq!(owned.references.get("_child"), Some(&reference.model()));
@@ -215,7 +223,7 @@ fn shared_headings_keep_toc_order_and_independent_reference_numbers() -> Result<
 #[test]
 fn authored_reference_labels_keep_their_own_catalog() -> Result<(), Error> {
     let source = "= Book\n\n[[one,Custom label]]\n== First\n\nText.\n\n== Second\n\nLast.";
-    let parsed = crate::parse(source, &Options::default())?;
+    let parsed = parse_direct(source, &Options::default())?;
     let doc = parsed.document();
     assert!(doc.store().is_some());
     assert_eq!(doc.node.toc_entries.len(), 2);
@@ -239,7 +247,7 @@ fn native_rows_retain_attached_blocks_and_share_defining_notes() -> Result<(), E
         storage::{BlockRow, InlineRow},
     };
     let source = "A footnote:key[Shared *note*.] and footnote:key[].\n\n|===\n|A |B\n|C |*D*\n|===\n\n[source,rust]\n----\nfn main() {}\n----\n\n* First\n+\nA continuation.\n\n* Second\n";
-    let result = crate::parse(source, &Options::default())?;
+    let result = parse_direct(source, &Options::default())?;
     let doc = result.document();
     let store = doc.store().ok_or("missing native document")?;
     let [
@@ -288,7 +296,7 @@ fn native_rows_retain_attached_blocks_and_share_defining_notes() -> Result<(), E
             .any(|row| matches!(row, InlineRow::Definition(0)))
     );
     assert_eq!(defining.content(), Some(definition.content()));
-    let mut expanded = crate::Document::from(doc);
+    let mut expanded = Document::from(doc);
     let edited = expanded
         .footnotes
         .first_mut()
@@ -308,7 +316,7 @@ fn list_prefix_survives_a_late_continuation() -> Result<(), Error> {
 
     let source =
         "* one *bold*\n* two\n* last\n+\ncontinuation\n\nAnother paragraph.\n\n. first\n. second\n";
-    let result = crate::parse(source, &Options::default())?;
+    let result = parse_direct(source, &Options::default())?;
     let doc = result.document();
     let store = doc.store().ok_or("missing native document")?;
     let [
@@ -329,7 +337,7 @@ fn list_prefix_survives_a_late_continuation() -> Result<(), Error> {
     Ok(())
 }
 
-#[rstest::rstest]
+#[rstest]
 fn direct_inlines_match_the_full_grammar(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
 ) -> Result<(), Error> {
@@ -337,7 +345,7 @@ fn direct_inlines_match_the_full_grammar(
     let native = builder().build()?;
     // Even an empty extension registry selects the extensible grammar.
     let grammar = builder()
-        .with_extension_registry(crate::extensions::Registry::builder().build())
+        .with_extension_registry(Registry::builder().build())
         .build()?;
     for text in [
         "Normal *strong* text _and_ #marked# text. `Code`!",
@@ -352,11 +360,11 @@ fn direct_inlines_match_the_full_grammar(
         "== Title with *one*\n\n. A *strong* item\n. And _another_",
         "== Section\n\n=== Child\n\nA paragraph.\n\n== 第二章\n\nFinal.",
     ] {
-        let direct = crate::parse(text, &native)?;
-        let full = crate::parse(text, &grammar)?;
+        let direct = parse_direct(text, &native)?;
+        let full = parse_direct(text, &grammar)?;
         assert_eq!(
-            serde_json::to_value(direct.document())?,
-            serde_json::to_value(full.document())?,
+            to_value(direct.document())?,
+            to_value(full.document())?,
             "{text}"
         );
         assert_eq!(direct.warnings(), full.warnings(), "{text}");
@@ -371,7 +379,7 @@ fn autolinks_preserve_the_authored_target_and_file_name() -> Result<(), Error> {
         storage::{BlockRow, InlineRow},
     };
     let text = ":hide-uri-scheme:\n\nSee https://example.org/docs/start and https://example.org/path/ and https://example.org/doc?q=1 or https://EXAMPLE.org/Case.";
-    let result = crate::parse(text, &Options::default())?;
+    let result = parse_direct(text, &Options::default())?;
     let doc = result.document();
     let store = doc.store().ok_or("missing native document")?;
     let BlockRow::Paragraph { body, .. } = store.blocks(store.root).last().ok_or("body")? else {
@@ -420,13 +428,13 @@ fn autolinks_preserve_the_authored_target_and_file_name() -> Result<(), Error> {
 #[test]
 fn shared_heading_index_checks_ids_and_preserves_catalog_order() -> Result<(), Error> {
     let source = "= Book\n\n== Zebra\n\n=== Child\n\n== Apple\n\n== Zebra\n";
-    let parsed = crate::parse(source, &Options::default())?;
+    let parsed = parse_direct(source, &Options::default())?;
     let doc = parsed.document();
     let ids = ["_zebra", "_child", "_apple", "_zebra_2"];
     assert!(doc.store().ok_or("document store")?.indexed_headings());
     assert!(doc.toc_entries().map(crate::ast::TocEntryRef::id).eq(ids));
     let references = doc.references();
-    let expanded = crate::Document::from(doc);
+    let expanded = Document::from(doc);
     assert_eq!(references.len(), expanded.references.len());
     assert!(!references.contains("_zebra_3"));
     for entry in doc.toc_entries() {
@@ -454,19 +462,19 @@ fn shared_heading_index_checks_ids_and_preserves_catalog_order() -> Result<(), E
 fn short_documents_use_rows_with_or_without_extensions() -> Result<(), Error> {
     for source in ["short", "----\ncode\n----\n"] {
         let options = Options::default();
-        let direct = crate::parse(source, &options)?;
-        let session = crate::extensions::Registry::default().start_session(source, &options)?;
+        let direct = parse_direct(source, &options)?;
+        let session = Registry::default().start_session(source, &options)?;
         let finished = session.finish()?;
         for parsed in [&direct, &finished] {
             let doc = parsed.document();
             assert!(doc.store().is_some(), "{source}");
-            assert_eq!(doc.node.blocks, []);
+            let Body::Indexed(index) = &doc.node.blocks else {
+                return Err("expected an indexed document body".into());
+            };
+            assert_eq!(index.blocks(index.root).len(), 1);
             assert_eq!(doc.blocks().count(), 1);
         }
-        assert_eq!(
-            serde_json::to_value(direct.document())?,
-            serde_json::to_value(finished.document())?
-        );
+        assert_eq!(to_value(direct.document())?, to_value(finished.document())?);
     }
     Ok(())
 }
@@ -475,7 +483,7 @@ fn short_documents_use_rows_with_or_without_extensions() -> Result<(), Error> {
 fn listing_headers_retain_captions_and_share_their_body_rows() -> Result<(), Error> {
     use crate::{CaptionKind, storage::BlockRow};
     let source = "= Guide\n:listing-caption: Listing\n\n.First\n----\none\n----\n\n.Second\n----\ntwo\n----\n";
-    let parsed = crate::parse(source, &Options::default())?;
+    let parsed = parse_direct(source, &Options::default())?;
     let doc = parsed.document();
     let store = doc.store().ok_or("missing listing rows")?;
     assert!(matches!(
@@ -491,11 +499,8 @@ fn listing_headers_retain_captions_and_share_their_body_rows() -> Result<(), Err
 fn wide_list_marker_spacing_preserves_the_principal() -> Result<(), Error> {
     let input = format!("*{}first *item*\n* last\n", " ".repeat(260));
     let regular = parse(&input, &Options::default())?;
-    let direct = crate::parse(&input, &Options::default())?;
-    assert_eq!(
-        serde_json::to_value(direct.document())?,
-        serde_json::to_value(regular.document())?
-    );
+    let direct = parse_direct(&input, &Options::default())?;
+    assert_eq!(to_value(direct.document())?, to_value(regular.document())?);
     Ok(())
 }
 
@@ -511,7 +516,7 @@ fn sparse_listing_indexes_only_what_readers_need() -> Result<(), Error> {
     use crate::storage::BlockRow;
     let listing = format!("----\n{}----\n", "café 世界\n".repeat(1024));
     for input in [&listing, &format!("{listing}\nA following paragraph.\n")] {
-        let direct = crate::parse(input, &Options::default())?;
+        let direct = parse_direct(input, &Options::default())?;
         let original = parse(input, &Options::default())?;
         let doc = direct.document();
         let store = doc.store().ok_or("missing listing")?;
@@ -519,10 +524,7 @@ fn sparse_listing_indexes_only_what_readers_need() -> Result<(), Error> {
             store.blocks(store.root).first(),
             Some(BlockRow::Text { .. })
         ));
-        assert_eq!(
-            serde_json::to_value(doc)?,
-            serde_json::to_value(original.document())?
-        );
+        assert_eq!(to_value(doc)?, to_value(original.document())?);
     }
     Ok(())
 }
@@ -533,11 +535,11 @@ fn rich_paragraphs_and_admonitions_keep_their_authored_bodies() -> Result<(), Er
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         let original = parse(source, &options)?;
-        let direct = crate::parse(source, &options)?;
+        let direct = parse_direct(source, &options)?;
         let doc = direct.document();
-        let expected = serde_json::to_value(original.document())?;
-        assert_eq!(serde_json::to_value(doc)?, expected);
-        assert_eq!(serde_json::to_value(crate::Document::from(doc))?, expected);
+        let expected = to_value(original.document())?;
+        assert_eq!(to_value(doc)?, expected);
+        assert_eq!(to_value(Document::from(doc))?, expected);
         let mut blocks = doc.blocks();
         let crate::ast::BlockKind::Admonition(note) = blocks.nth(1).ok_or("note")?.kind() else {
             return Err("expected note".into());
@@ -547,6 +549,65 @@ fn rich_paragraphs_and_admonitions_keep_their_authored_bodies() -> Result<(), Er
             Some("Don't lose _this_.")
         );
         assert_eq!(note.blocks().count(), 1);
+    }
+    Ok(())
+}
+
+#[rstest]
+fn document_body_preserves_the_public_walk_through_finalization(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> Result<(), Error> {
+    use crate::ast::{BlockKind, DocumentRef, StructuralRef, TocEntryRef};
+
+    let options = Options::builder().with_compatibility_mode(mode).build()?;
+    for source in [
+        "",
+        "<<<\n",
+        "= Book\n:sectnums:\n\n[#intro]\n== Intro\n\nA *paragraph* footnote:[One].\n\n<<<\n\nSee <<intro>>.\n",
+        "* item\n+\n----\ncode\n----\n\n|===\n|A |B\n|===\n",
+    ] {
+        let direct = parse_direct(source, &options)?;
+        let session = Registry::default().start_session(source, &options)?;
+        let check = |doc: DocumentRef<'_>| -> Result<(), Error> {
+            let expected = direct.document();
+            let walk = |doc: DocumentRef<'_>| {
+                doc.descendants()
+                    .filter_map(|node| {
+                        let StructuralRef::Block(block) = node else {
+                            return None;
+                        };
+                        let at = block.location();
+                        Some((at.absolute_start(), at.absolute_end()))
+                    })
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(walk(doc), walk(expected), "{source}");
+            assert_eq!(to_value(doc)?, to_value(expected)?, "{source}");
+            assert_eq!(doc.footnotes().count(), expected.footnotes().count());
+            assert!(
+                doc.toc_entries()
+                    .map(TocEntryRef::id)
+                    .eq(expected.toc_entries().map(TocEntryRef::id))
+            );
+            if source.contains("<<<") {
+                assert!(doc.descendants().any(|node| matches!(node, StructuralRef::Block(b) if matches!(b.kind(), BlockKind::PageBreak(_)))));
+            }
+            if source.contains("<<intro>>") {
+                assert!(doc.references().contains("intro"));
+                assert_eq!(doc.footnotes().count(), 1);
+            }
+            Ok(())
+        };
+        check(session.unfinished_document())?;
+        let edited = session.finish()?;
+        check(edited.document())?;
+        assert_eq!(direct.warnings(), edited.warnings());
+        if source == "<<<\n" {
+            // A row that only points to the same node would buy nothing.
+            for parsed in [&direct, &edited] {
+                assert!(matches!(parsed.document().node.blocks, Body::Nodes(_)));
+            }
+        }
     }
     Ok(())
 }

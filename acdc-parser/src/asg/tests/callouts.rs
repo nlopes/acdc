@@ -2,7 +2,7 @@ use serde_json::json;
 
 use crate::{
     Block, CalloutList, CalloutListItem, CalloutMarker, Content, Document, InlineNode, Location,
-    asg,
+    asg, storage::Body,
 };
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -21,14 +21,14 @@ fn prepared_markers_do_not_renumber_or_invent_locations() -> Result<(), Error> {
         ])
     );
     let document = Document {
-        blocks: vec![Block::CalloutList(CalloutList::new(
+        blocks: Body::Nodes(vec![Block::CalloutList(CalloutList::new(
             vec![CalloutListItem::new(
                 CalloutMarker::auto(42, Location::default()),
                 Vec::new(),
                 Location::default(),
             )],
             Location::default(),
-        ))],
+        ))]),
         ..Document::default()
     };
     let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;

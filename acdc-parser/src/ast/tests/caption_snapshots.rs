@@ -11,7 +11,7 @@ fn stored_captions_keep_their_snapshot_ordinal_and_content(
         "= Doc\n\n.First\nimage::first.svg[]\n\n:figure-caption: Plate\n\n[caption='*Rich*: ']\n.Second\nimage::second.svg[]\n\n[caption='']\n.Empty\nimage::empty.svg[]\n\n:figure-caption!:\n\n.Disabled\nimage::disabled.svg[]\n",
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
-    for block in &parsed.document_storage().blocks {
+    for block in parsed.document_storage().blocks.editable_nodes() {
         if let Some(metadata) = block.metadata() {
             for fallback in [None, Some(CaptionKind::Table)] {
                 let caption = CaptionRef::resolve(

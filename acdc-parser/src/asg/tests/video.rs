@@ -1,15 +1,15 @@
 use serde_json::json;
 
-use crate::{Block, Document, Location, Source, Video, asg, model::SourceUrl};
+use crate::{Block, Document, Location, Source, Video, asg, model::SourceUrl, storage::Body};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
 fn with_video(source: Source<'_>) -> Document<'_> {
     Document {
-        blocks: vec![Block::Video(Box::new(Video::new(
+        blocks: Body::Nodes(vec![Block::Video(Box::new(Video::new(
             source,
             Location::default(),
-        )))],
+        )))]),
         ..Document::default()
     }
 }

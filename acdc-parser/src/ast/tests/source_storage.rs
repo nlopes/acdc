@@ -6,6 +6,7 @@ fn listing(parsed: &ParseResult) -> Result<&Listing<'_>, Box<dyn Error>> {
     parsed
         .document_storage()
         .blocks
+        .editable_nodes()
         .iter()
         .find_map(|block| {
             let Block::DelimitedListing(block) = block else {
@@ -42,7 +43,8 @@ fn retained_text_does_not_change_serialization_or_equality() -> TestResult {
         serde_json::to_value(synthetic)?
     );
 
-    let Some(Block::Paragraph(original)) = parsed.document_storage().blocks.last() else {
+    let Some(Block::Paragraph(original)) = parsed.document_storage().blocks.editable_nodes().last()
+    else {
         return Err("expected final source paragraph".into());
     };
     let mut synthetic = Paragraph::new(original.content.clone(), original.location.clone())

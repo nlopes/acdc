@@ -2,7 +2,7 @@ use serde_json::json;
 
 use crate::{
     Anchor, AttributeValue, Block, BlockMetadata, Caption, Content, Document, Location, Paragraph,
-    SubstitutionSpec, asg,
+    SubstitutionSpec, asg, storage::Body,
 };
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -39,7 +39,7 @@ fn supported_metadata_preserves_presence_and_rejects_extra_meaning() -> Result<(
     metadata.roles = vec!["one", "two"].into();
     metadata.options = vec!["first", "second"].into();
     let mut document = Document {
-        blocks: vec![Block::Paragraph(paragraph)],
+        blocks: Body::Nodes(vec![Block::Paragraph(paragraph)]),
         ..Document::default()
     };
     let projected = asg::export_document((&document).into())?;
@@ -62,7 +62,7 @@ fn supported_metadata_preserves_presence_and_rejects_extra_meaning() -> Result<(
         let mut paragraph = Paragraph::new(Vec::new(), Location::default());
         let metadata = paragraph.metadata_mut();
         metadata.set_attribute(property.into(), attribute)?;
-        document.blocks = vec![Block::Paragraph(paragraph)];
+        *document.blocks.editable_nodes_mut() = vec![Block::Paragraph(paragraph)];
         assert!(
             matches!(asg::export_document((&document).into()), Err(asg::Error::Unsupported {path, ..})
             if path == format!("/blocks/0/metadata/attributes/{property}"))
@@ -71,7 +71,7 @@ fn supported_metadata_preserves_presence_and_rejects_extra_meaning() -> Result<(
     for (property, edit) in EXTRA_MEANING {
         let mut paragraph = Paragraph::new(Vec::new(), Location::default());
         edit(paragraph.metadata_mut());
-        document.blocks = vec![Block::Paragraph(paragraph)];
+        *document.blocks.editable_nodes_mut() = vec![Block::Paragraph(paragraph)];
         assert!(
             matches!(asg::export_document((&document).into()), Err(asg::Error::Unsupported {path, ..})
             if path == format!("/blocks/0/metadata/{property}"))

@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 
 use crate::{
     Block, Caption, CaptionKind, Content, Document, InlineNode, Location, Paragraph, Plain, asg,
-    ast::DocumentRef,
+    ast::DocumentRef, storage::Body,
 };
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -58,7 +58,7 @@ fn content_presence_and_caption_variants_do_not_collapse() -> Result<(), Error> 
     ] {
         metadata.caption = caption;
         *paragraph.metadata_mut() = metadata.clone();
-        document.blocks = vec![Block::Paragraph(paragraph.clone())];
+        *document.blocks.editable_nodes_mut() = vec![Block::Paragraph(paragraph.clone())];
         let value = export((&document).into())?;
         assert_eq!(value.pointer("/blocks/0/title"), Some(&json!([])));
         assert_eq!(value.pointer("/blocks/0/attribution"), Some(&json!([])));
@@ -77,7 +77,7 @@ fn programmatic_literal_content_is_not_parsed_again() -> Result<(), Error> {
         Location::default(),
     ))]));
     let document = Document {
-        blocks: vec![Block::Paragraph(paragraph)],
+        blocks: Body::Nodes(vec![Block::Paragraph(paragraph)]),
         ..Document::default()
     };
     let value = export((&document).into())?;

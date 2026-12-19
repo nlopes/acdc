@@ -2,7 +2,7 @@ use std::borrow::Cow;
 
 use crate::{
     InlineNode,
-    storage::{InlineRow, Packed, Span, Token, Tokens},
+    storage::{InlineRow, Note, RowStore, Span, Token, Tokens},
 };
 
 use super::{ContentRef, InlineImageRef, LocationRef};
@@ -120,7 +120,7 @@ pub struct FootnoteRef<'doc> {
 #[derive(Clone, Copy, Debug)]
 enum Occurrence<'doc> {
     Stored(&'doc crate::Footnote<'doc>),
-    Definition(&'doc Packed<'doc>, &'doc crate::storage::Note<'doc>),
+    Definition(&'doc RowStore<'doc>, &'doc Note<'doc>),
 }
 node_ref!(IconRef<'doc>, crate::Icon<'doc>, "An icon macro.");
 node_ref!(
@@ -188,8 +188,8 @@ pub struct InlineRef<'doc> {
 #[derive(Clone, Copy, Debug)]
 enum Read<'doc> {
     Stored(&'doc InlineNode<'doc>),
-    Packed(&'doc Packed<'doc>, &'doc InlineRow),
-    Short(&'doc Packed<'doc>, Span, Token),
+    Packed(&'doc RowStore<'doc>, &'doc InlineRow),
+    Short(&'doc RowStore<'doc>, Span, Token),
 }
 
 /// The semantic kind of an inline, including macros.
@@ -282,13 +282,13 @@ rich_inlines! {
 }
 
 impl<'doc> InlineRef<'doc> {
-    pub(super) fn packed(store: &'doc Packed<'doc>, row: &'doc InlineRow) -> Self {
+    pub(super) fn packed(store: &'doc RowStore<'doc>, row: &'doc InlineRow) -> Self {
         Self {
             node: Read::Packed(store, row),
         }
     }
 
-    pub(super) fn short(store: &'doc Packed<'doc>, span: Span, token: Token) -> Self {
+    pub(super) fn short(store: &'doc RowStore<'doc>, span: Span, token: Token) -> Self {
         Self {
             node: Read::Short(store, span, token),
         }

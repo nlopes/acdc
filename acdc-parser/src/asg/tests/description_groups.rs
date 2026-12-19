@@ -2,7 +2,7 @@ use serde_json::json;
 
 use crate::{
     Anchor, Block, DescriptionList, DescriptionListDefinition, DescriptionListItem,
-    DescriptionListTerm, Document, Location, asg,
+    DescriptionListTerm, Document, Location, asg, storage::Body,
 };
 
 type Error = Box<dyn std::error::Error>;
@@ -19,10 +19,10 @@ fn constructed_empty_definitions_and_term_identities_need_named_export() -> Resu
         DescriptionListDefinition::new(Vec::new(), Location::default()),
     );
     let mut document = Document {
-        blocks: vec![Block::DescriptionList(DescriptionList::new(
+        blocks: Body::Nodes(vec![Block::DescriptionList(DescriptionList::new(
             vec![item],
             Location::default(),
-        ))],
+        ))]),
         ..Document::default()
     };
     document.rebuild_extension_references()?;

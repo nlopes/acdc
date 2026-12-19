@@ -100,7 +100,7 @@ fn catalog_reads_do_not_repair_caller_edited_trees() -> Result<(), Error> {
         toc_entries: parsed.document_storage().toc_entries.clone(),
         ..Document::default()
     };
-    document.blocks.clear();
+    document.blocks.editable_nodes_mut().clear();
     let doc = DocumentRef::from(&document);
     assert_eq!(
         doc.references()
@@ -120,7 +120,8 @@ fn catalog_reads_do_not_repair_caller_edited_trees() -> Result<(), Error> {
             .as_deref(),
         Some("Original")
     );
-    document.blocks = parsed.document_storage().blocks.clone();
+    *document.blocks.editable_nodes_mut() =
+        parsed.document_storage().blocks.editable_nodes().to_vec();
     document.references.clear();
     document.toc_entries.clear();
     let doc = DocumentRef::from(&document);
@@ -191,7 +192,7 @@ fn catalog_snapshots_preserve_registered_state_without_refreshing(
             toc_entries: original.toc_entries.clone(),
             ..Document::default()
         };
-        stale.blocks.clear();
+        stale.blocks.editable_nodes_mut().clear();
         let stale_doc = DocumentRef::from(&stale);
         for (id, reference) in stale_doc.references().iter() {
             assert_eq!(

@@ -2,7 +2,7 @@ use serde_json::json;
 
 use crate::{
     Block, Content, Document, InlineImage, InlineNode, LineBreak, Location, Paragraph, Plain,
-    Source, asg,
+    Source, asg, storage::Body,
 };
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -23,7 +23,7 @@ fn prepared_content_attributes_keep_breaks_without_markup_or_fake_locations() ->
     )
     .with_title(Content::new(nodes));
     let document = Document {
-        blocks: vec![Block::Paragraph(paragraph)],
+        blocks: Body::Nodes(vec![Block::Paragraph(paragraph)]),
         ..Document::default()
     };
     let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;

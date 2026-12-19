@@ -173,7 +173,7 @@ impl DocumentEditor<'_> {
         let origin = self.location(target);
         let selection = self.result.parsed.with_document_mut(|_, document| {
             let block = path
-                .get(&document.blocks)
+                .get(document.blocks.editable_nodes())
                 .ok_or_else(|| super::EditError::new(origin.clone(), "target is absent"))?;
             let selected = Selection {
                 target: target.slot,
@@ -352,7 +352,7 @@ fn resolve_targets<'a>(
     let mut resolved = HashMap::new();
     for (slot, path) in paths {
         let found = path.and_then(|path| {
-            let block = path.get(&document.blocks)?;
+            let block = path.get(document.blocks.editable_nodes())?;
             Some(ResolvedTarget {
                 id: super::query::output_id_text(block)?.clone(),
                 caption: block

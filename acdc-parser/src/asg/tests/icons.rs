@@ -2,17 +2,17 @@ use serde_json::{Value, json};
 
 use crate::{
     AttributeValue, Block, CharacterReference, CharacterReferenceKind, Content, Document, Icon,
-    InlineNode, Location, Paragraph, Plain, Source, asg,
+    InlineNode, Location, Paragraph, Plain, Source, asg, storage::Body,
 };
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
 fn document(icon: Icon<'static>) -> Document<'static> {
     Document {
-        blocks: vec![Block::Paragraph(Paragraph::new(
+        blocks: Body::Nodes(vec![Block::Paragraph(Paragraph::new(
             vec![InlineNode::Icon(Box::new(icon))],
             Location::default(),
-        ))],
+        ))]),
         ..Document::default()
     }
 }

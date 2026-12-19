@@ -1,6 +1,8 @@
 use serde_json::json;
 
-use crate::{Block, Document, Location, Options, StemBlock, StemNotation, asg, parse};
+use crate::{
+    Block, Document, Location, Options, StemBlock, StemNotation, asg, parse, storage::Body,
+};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
@@ -9,11 +11,11 @@ fn prepared_formula_text_and_empty_presence_are_not_reparsed() -> Result<(), Err
     for notation in [StemNotation::Latexmath, StemNotation::Asciimath] {
         for formula in ["", "*bold* _italic_ {word} &amp; <x> α"] {
             let document = Document {
-                blocks: vec![Block::DelimitedStem(StemBlock::new(
+                blocks: Body::Nodes(vec![Block::DelimitedStem(StemBlock::new(
                     formula,
                     notation,
                     Location::default(),
-                ))],
+                ))]),
                 ..Document::default()
             };
             let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;
@@ -56,7 +58,7 @@ fn undelimited_styles_stay_paragraphs_and_strict_notation_rejects() -> Result<()
     let mut stem = StemBlock::new("x", StemNotation::Asciimath, Location::default());
     stem.set_delimiter("");
     let document = Document {
-        blocks: vec![Block::DelimitedStem(stem)],
+        blocks: Body::Nodes(vec![Block::DelimitedStem(stem)]),
         ..Document::default()
     };
     assert!(

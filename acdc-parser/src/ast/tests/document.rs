@@ -81,6 +81,7 @@ fn cell_initial_assignments_are_ordered_and_stay_in_the_cell_scope(
     let owner_table = parsed
         .document_storage()
         .blocks
+        .editable_nodes()
         .first()
         .ok_or("owner table")?;
     let crate::Block::DelimitedTable(crate::model::Table(block)) = owner_table else {

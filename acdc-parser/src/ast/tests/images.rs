@@ -99,7 +99,9 @@ fn images_preserve_independent_content_and_identity(
     assert!(inline.alt().is_some_and(ContentRef::is_empty));
     assert!(inline.tooltip().is_some_and(ContentRef::is_empty));
     assert_eq!(inline.id().ok_or("missing inline ID")?.as_str(), "inline");
-    let Some(Block::Paragraph(paragraph)) = parsed.document_storage().blocks.get(1) else {
+    let Some(Block::Paragraph(paragraph)) =
+        parsed.document_storage().blocks.editable_nodes().get(1)
+    else {
         return Err("missing owner paragraph".into());
     };
     let Some(InlineNode::Image(owner)) = paragraph.content.inlines().first() else {

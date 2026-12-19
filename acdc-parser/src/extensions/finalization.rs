@@ -5,7 +5,7 @@ use crate::{
     Anchor, BlockMetadata, Caption, Content, DiscreteHeading, ElementId, Header, Location, Section,
     SourceLocation, TitleSlot, Warning, WarningKind,
     extensions::EditError,
-    grammar::reference_walk::{self, ReferenceVisitor},
+    grammar::reference_walk::{self, ReferenceVisitor, blocks as walk_blocks},
     model::DefinitionOrigin,
 };
 
@@ -112,7 +112,7 @@ pub(super) fn repair_document(
     if let Some(header) = &document.header {
         reference_walk::header(&mut uses, header).unwrap_or_else(|never| match never {});
     }
-    reference_walk::blocks(&mut uses, &mut document.blocks, true)
+    walk_blocks(&mut uses, document.blocks.editable_nodes_mut(), true)
         .unwrap_or_else(|never| match never {});
     let ids: std::collections::HashSet<_> = document.references.keys().cloned().collect();
     crate::grammar::walk_document_inline_nodes_mut(document, &mut |inline| {

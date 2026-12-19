@@ -2,14 +2,14 @@ use serde_json::json;
 
 use crate::{
     Anchor, Block, CharacterReference, CharacterReferenceKind, Content, Document, InlineNode,
-    Location, Paragraph, Plain, asg,
+    Location, Paragraph, Plain, asg, storage::Body,
 };
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
 fn paragraph_document(paragraph: Paragraph<'static>) -> Document<'static> {
     Document {
-        blocks: vec![Block::Paragraph(paragraph)],
+        blocks: Body::Nodes(vec![Block::Paragraph(paragraph)]),
         ..Document::default()
     }
 }

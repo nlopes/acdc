@@ -1,6 +1,8 @@
 use serde_json::{Value, json};
 
-use crate::{Block, ColumnFormat, Document, Location, Table, TableCell, TableRow, asg};
+use crate::{
+    Block, ColumnFormat, Document, Location, Table, TableCell, TableRow, asg, storage::Body,
+};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
@@ -8,7 +10,7 @@ fn document(rows: Vec<TableRow<'static>>, width: usize) -> Document<'static> {
     let table =
         Table::new(rows, Location::default()).with_columns(vec![ColumnFormat::new(); width]);
     Document {
-        blocks: vec![Block::DelimitedTable(table)],
+        blocks: Body::Nodes(vec![Block::DelimitedTable(table)]),
         ..Document::default()
     }
 }

@@ -2,14 +2,14 @@ use serde_json::json;
 
 use crate::{
     Block, CompatibilityMode, Document, Image, InlineNode, Listing, Location, Options, Paragraph,
-    Quote, Source, Verbatim, asg, parse,
+    Quote, Source, Verbatim, asg, parse, storage::Body,
 };
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
 fn single(block: Block<'static>) -> Document<'static> {
     Document {
-        blocks: vec![block],
+        blocks: Body::Nodes(vec![block]),
         ..Document::default()
     }
 }

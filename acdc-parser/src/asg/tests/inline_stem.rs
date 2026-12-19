@@ -2,7 +2,7 @@ use serde_json::json;
 
 use crate::{
     Block, Content, Document, InlineNode, Location, Options, Stem, StemBlock, StemNotation, asg,
-    parse_inline,
+    parse_inline, storage::Body,
 };
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -18,11 +18,11 @@ fn prepared_empty_and_literal_formulas_share_the_block_content_policy() -> Resul
             ))]);
             let value = asg::export_inlines_with_profile((&content).into(), asg::Profile::Acdc)?;
             let document = Document {
-                blocks: vec![Block::DelimitedStem(StemBlock::new(
+                blocks: Body::Nodes(vec![Block::DelimitedStem(StemBlock::new(
                     formula,
                     notation,
                     Location::default(),
-                ))],
+                ))]),
                 ..Document::default()
             };
             let block = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;

@@ -12,8 +12,13 @@ fn invalid_list_state_fails_before_schema_projection() -> Result<(), Error> {
         let mut document = Document::default();
         document
             .blocks
-            .clone_from(&parsed.document_storage().blocks);
-        let block = document.blocks.first_mut().ok_or("list")?;
+            .editable_nodes_mut()
+            .extend_from_slice(parsed.document_storage().blocks.editable_nodes());
+        let block = document
+            .blocks
+            .editable_nodes_mut()
+            .first_mut()
+            .ok_or("list")?;
         if let Block::UnorderedList(list) = block {
             list.items.clear();
         } else if let Block::OrderedList(list) = block {
@@ -33,8 +38,9 @@ fn invalid_list_state_fails_before_schema_projection() -> Result<(), Error> {
     let mut document = Document::default();
     document
         .blocks
-        .clone_from(&parsed.document_storage().blocks);
-    let Some(Block::UnorderedList(list)) = document.blocks.first_mut() else {
+        .editable_nodes_mut()
+        .extend_from_slice(parsed.document_storage().blocks.editable_nodes());
+    let Some(Block::UnorderedList(list)) = document.blocks.editable_nodes_mut().first_mut() else {
         return Err("list".into());
     };
     list.items.first_mut().ok_or("item")?.level = 4;
@@ -76,8 +82,9 @@ fn checklist_and_nested_unsupported_content_report_their_own_paths() -> Result<(
     let mut document = Document::default();
     document
         .blocks
-        .clone_from(&parsed.document_storage().blocks);
-    let Some(Block::UnorderedList(list)) = document.blocks.first_mut() else {
+        .editable_nodes_mut()
+        .extend_from_slice(parsed.document_storage().blocks.editable_nodes());
+    let Some(Block::UnorderedList(list)) = document.blocks.editable_nodes_mut().first_mut() else {
         return Err("list".into());
     };
     list.items.first_mut().ok_or("item")?.principal = vec![InlineNode::Callout(
@@ -111,8 +118,9 @@ fn callout_markers_preserve_kind_and_resolved_number() -> Result<(), Error> {
     let mut document = Document::default();
     document
         .blocks
-        .clone_from(&parsed.document_storage().blocks);
-    let Some(Block::CalloutList(list)) = document.blocks.first_mut() else {
+        .editable_nodes_mut()
+        .extend_from_slice(parsed.document_storage().blocks.editable_nodes());
+    let Some(Block::CalloutList(list)) = document.blocks.editable_nodes_mut().first_mut() else {
         return Err("list".into());
     };
     list.items.first_mut().ok_or("item")?.callout.number = 42;
@@ -128,8 +136,10 @@ fn description_item_identities_are_preserved_or_explicitly_rejected() -> Result<
     let mut document = Document::default();
     document
         .blocks
-        .clone_from(&parsed.document_storage().blocks);
-    let Some(Block::DescriptionList(list)) = document.blocks.first_mut() else {
+        .editable_nodes_mut()
+        .extend_from_slice(parsed.document_storage().blocks.editable_nodes());
+    let Some(Block::DescriptionList(list)) = document.blocks.editable_nodes_mut().first_mut()
+    else {
         return Err("list".into());
     };
     let term = list
@@ -163,8 +173,9 @@ fn list_attachments_cannot_gain_sections() -> Result<(), Error> {
     let mut document = Document::default();
     document
         .blocks
-        .clone_from(&parsed.document_storage().blocks);
-    let Some(Block::UnorderedList(list)) = document.blocks.first_mut() else {
+        .editable_nodes_mut()
+        .extend_from_slice(parsed.document_storage().blocks.editable_nodes());
+    let Some(Block::UnorderedList(list)) = document.blocks.editable_nodes_mut().first_mut() else {
         return Err("list".into());
     };
     list.items

@@ -1,13 +1,25 @@
-//! Immutable storage for completed parses. Children occupy consecutive rows,
-//! even when they have descendants of their own. Exceptions keep their original
-//! model values, so reads never have to parse source text a second time.
+//! A document owns its blocks throughout parsing, editing and reading.
+//!
+//! The grammar can fill rows early for blocks that need no edits. Extension
+//! sessions keep editable nodes until their last processor finishes. Both
+//! feed the same row writer and install a single body on the document.
+//! Children occupy consecutive rows even when they have descendants.
+//! A block without a specialized row keeps its model value in `Other`.
+//! Readers always walk the document through `DocumentRef::blocks`.
 
 mod direct;
 mod short;
 pub(crate) use direct::Direct;
 pub(crate) use short::{BlockRows, Token, Tokens};
 
-use std::{borrow::Cow, collections::HashMap, fmt, mem, ops::Range, sync::Arc};
+use std::{
+    borrow::Cow,
+    collections::HashMap,
+    fmt::{Debug, Formatter, Result as FmtResult},
+    mem::take,
+    ops::Range,
+    sync::Arc,
+};
 
 use crate::{
     Block, Document, FormatKind, FormattingForm, InlineNode, Location, Paragraph, Position,
@@ -16,36 +28,57 @@ use crate::{
     model::{DefinitionOrigin, SectionReference},
 };
 
+/// A document owns exactly one sequence of root blocks. Keep ordinary nodes
+/// during editing and when an index would only point back to those same nodes.
 #[derive(Debug)]
-pub(crate) struct Tree<'a> {
-    pub(crate) document: Document<'a>,
-    pub(crate) packed: Option<Box<Packed<'a>>>,
+pub(crate) enum Body<'a> {
+    Nodes(Vec<Block<'a>>),
+    Indexed(Box<RowStore<'a>>),
 }
 
-impl<'a> From<Document<'a>> for Tree<'a> {
-    fn from(document: Document<'a>) -> Self {
-        Self {
-            document,
-            packed: None,
-        }
+impl Default for Body<'_> {
+    fn default() -> Self {
+        Self::Nodes(Vec::new())
     }
 }
 
-impl<'a> Tree<'a> {
+impl<'a> Body<'a> {
+    /// Only the grammar and unfinished extension sessions work on model nodes.
+    /// Readers of a finished document go through `DocumentRef::blocks`.
+    #[expect(clippy::unreachable, reason = "only the editable model exposes nodes")]
+    pub(crate) fn editable_nodes(&self) -> &[Block<'a>] {
+        let Self::Nodes(nodes) = self else {
+            unreachable!("indexed blocks must be read through DocumentRef::blocks")
+        };
+        nodes
+    }
+
+    #[expect(clippy::unreachable, reason = "only the editable model exposes nodes")]
+    pub(crate) fn editable_nodes_mut(&mut self) -> &mut Vec<Block<'a>> {
+        let Self::Nodes(nodes) = self else {
+            unreachable!("indexed blocks must be read through DocumentRef::blocks")
+        };
+        nodes
+    }
+}
+
+impl<'a> Document<'a> {
     // An extension can replace any block until its last processor finishes.
     // Once edits settle, use the same row writer as nested block bodies.
     pub(crate) fn finish_edits(&mut self, source: &'a str) {
-        debug_assert!(self.packed.is_none());
-        if self.document.blocks.is_empty() || u32::try_from(source.len()).is_err() {
+        if self.blocks.editable_nodes().is_empty() || u32::try_from(source.len()).is_err() {
             return;
         }
-        let mut packed = Packed {
+        let mut packed = RowStore {
             source,
             lines: Lines::new(source),
-            ..Packed::default()
+            ..RowStore::default()
         };
         let mut counts = Counts::default();
-        if counts.blocks(&self.document.blocks, &packed).is_none() {
+        if counts
+            .blocks(self.blocks.editable_nodes(), &packed)
+            .is_none()
+        {
             return;
         }
         packed.blocks.reserve_exact(counts.blocks as usize);
@@ -55,27 +88,44 @@ impl<'a> Tree<'a> {
         packed.rich_inlines.reserve_exact(counts.rich_inlines);
         packed.other_inlines.reserve_exact(counts.other_inlines);
         packed.nested.reserve_exact(counts.nested);
-        packed.root = packed.push_blocks(mem::take(&mut self.document.blocks));
-        packed.other_blocks.shrink_to_fit();
-        packed.text_blocks.shrink_to_fit();
+        packed.root = packed.push_blocks(take(self.blocks.editable_nodes_mut()));
         self.install(packed);
     }
 
-    fn install(&mut self, mut packed: Packed<'a>) {
-        packed.pack_notes(&mut self.document.footnotes);
-        let toc = &mut self.document.toc_entries;
+    fn install(&mut self, mut packed: RowStore<'a>) {
+        // An identity index adds a lookup to every read. Keep the nodes
+        // themselves when all root rows point at them in order.
+        if packed.root.len as usize == packed.other_blocks.len()
+            && packed.headings.is_empty()
+            && packed
+                .blocks(packed.root)
+                .iter()
+                .enumerate()
+                .all(|(i, row)| matches!(row, BlockRow::Other(id) if *id as usize == i))
+        {
+            self.blocks = Body::Nodes(packed.other_blocks);
+            return;
+        }
+        packed.trim();
+        self.index_catalogs(&mut packed);
+        self.blocks = Body::Indexed(Box::new(packed));
+    }
+
+    fn index_catalogs(&mut self, packed: &mut RowStore<'a>) {
+        packed.pack_notes(&mut self.footnotes);
+        let toc = &mut self.toc_entries;
         packed.headings.reserve(
             toc.len()
                 .saturating_sub(packed.headings.len())
-                .min(self.document.references.len()),
+                .min(self.references.len()),
         );
-        if !self.document.references.is_empty() {
+        if !self.references.is_empty() {
             for (index, entry) in toc.iter().enumerate() {
                 if let Some((Cow::Borrowed(id), target)) =
-                    self.document.references.get_key_value(entry.id.as_ref())
+                    self.references.get_key_value(entry.id.as_ref())
                     && Heading::matches(entry, target)
                     && let id = *id
-                    && let Some(target) = self.document.references.remove(id)
+                    && let Some(target) = self.references.remove(id)
                 {
                     let mut heading = Heading::new(index, target.origin);
                     if let Some(section) = target.section {
@@ -130,8 +180,7 @@ impl<'a> Tree<'a> {
             toc.shrink_to_fit();
         }
         packed.headings.shrink_to_fit();
-        self.document.references.shrink_to_fit();
-        self.packed = Some(Box::new(packed));
+        self.references.shrink_to_fit();
     }
 }
 
@@ -149,7 +198,7 @@ struct Counts {
 }
 
 impl Counts {
-    fn blocks(&mut self, blocks: &[Block<'_>], packed: &Packed<'_>) -> Option<()> {
+    fn blocks(&mut self, blocks: &[Block<'_>], packed: &RowStore<'_>) -> Option<()> {
         self.blocks = self.blocks.checked_add(u32::try_from(blocks.len()).ok()?)?;
         for block in blocks {
             if let Block::Section(section) = block
@@ -168,7 +217,7 @@ impl Counts {
         Some(())
     }
 
-    fn inlines(&mut self, nodes: &[InlineNode<'_>], packed: &Packed<'_>) -> Option<()> {
+    fn inlines(&mut self, nodes: &[InlineNode<'_>], packed: &RowStore<'_>) -> Option<()> {
         self.inlines = self.inlines.checked_add(u32::try_from(nodes.len()).ok()?)?;
         for node in nodes {
             match (packed.inline_span(node), node) {
@@ -636,14 +685,14 @@ struct ItemDetails {
 }
 
 impl Item {
-    pub(crate) fn attached(&self, store: &Packed<'_>) -> Rows {
+    pub(crate) fn attached(&self, store: &RowStore<'_>) -> Rows {
         match self.body {
             ItemBody::Extended(id) => store.details(id).attached,
             ItemBody::Tokens { .. } | ItemBody::Inlines { .. } => Rows::default(),
         }
     }
 
-    pub(crate) fn principal(&self, store: &Packed<'_>) -> Rows {
+    pub(crate) fn principal(&self, store: &RowStore<'_>) -> Rows {
         match self.body {
             ItemBody::Extended(id) => store.details(id).principal,
             ItemBody::Tokens { start, len, .. } | ItemBody::Inlines { start, len } => Rows {
@@ -699,7 +748,7 @@ impl SectionLocations {
     }
 }
 
-impl<'a> Packed<'a> {
+impl<'a> RowStore<'a> {
     fn push_section(&mut self, record: crate::model::section::SectionRecord<'a>) {
         let locations = if self.lines.origins.is_none()
             && let Some(body) = self.span(&record.location)
@@ -732,7 +781,7 @@ enum NoteLocation {
 }
 
 impl Note<'_> {
-    pub(crate) fn location<'a>(&'a self, store: &'a Packed<'a>) -> LocationRef<'a> {
+    pub(crate) fn location<'a>(&'a self, store: &'a RowStore<'a>) -> LocationRef<'a> {
         match &self.location {
             NoteLocation::Indexed(span) => LocationRef::indexed(&store.lines, *span),
             NoteLocation::Original(location) => location.as_ref().into(),
@@ -746,7 +795,7 @@ struct SectionOrder {
 }
 
 #[derive(Default)]
-pub(crate) struct Packed<'a> {
+pub(crate) struct RowStore<'a> {
     /// Pending nodes have already been mapped to their original source.
     locations_remapped: bool,
     source: &'a str,
@@ -770,16 +819,36 @@ pub(crate) struct Packed<'a> {
 }
 
 // Debugging one handle should not print every other node and its source.
-impl fmt::Debug for Packed<'_> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Packed")
+impl Debug for RowStore<'_> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> FmtResult {
+        f.debug_struct("RowStore")
             .field("blocks", &self.blocks.len())
             .field("inlines", &self.inlines.len())
             .finish_non_exhaustive()
     }
 }
 
-impl<'a> Packed<'a> {
+impl<'a> RowStore<'a> {
+    fn trim(&mut self) {
+        self.items.shrink_to_fit();
+        self.item_details.shrink_to_fit();
+        // Avoid reallocating tiny row buffers solely to trim a few bytes.
+        if self.blocks.capacity() > 4 {
+            self.blocks.shrink_to_fit();
+        }
+        self.lengths.shrink_to_fit();
+        self.tokens.shrink_to_fit();
+        self.sections.shrink_to_fit();
+        if self.inlines.capacity() > 4 {
+            self.inlines.shrink_to_fit();
+        }
+        self.nested.shrink_to_fit();
+        self.text_blocks.shrink_to_fit();
+        self.other_blocks.shrink_to_fit();
+        self.other_inlines.shrink_to_fit();
+        self.rich_inlines.shrink_to_fit();
+    }
+
     #[expect(
         clippy::indexing_slicing,
         reason = "item ranges are assigned at insertion"
@@ -999,7 +1068,7 @@ impl<'a> Packed<'a> {
         drop(replacements);
         self.inlines
             .reserve_exact(counts.inlines as usize - self.inlines.len());
-        self.notes = mem::take(definitions)
+        self.notes = take(definitions)
             .into_iter()
             .map(|note| Note {
                 location: if self.lines.origins.is_none()
@@ -1126,7 +1195,7 @@ impl<'a> Packed<'a> {
         if self.lines.origins.is_some() {
             return;
         }
-        let mut sections = mem::take(&mut self.sections);
+        let mut sections = take(&mut self.sections);
         for row in &mut sections {
             let section = &mut row.record;
             if section.id.is_some()
@@ -1195,39 +1264,6 @@ impl<'a> Packed<'a> {
         // Locations end at the first byte of the final character.
         let width = self.source[end..].chars().next().map_or(0, char::len_utf8);
         &self.source[start..end + width]
-    }
-
-    #[expect(
-        clippy::indexing_slicing,
-        reason = "the loop visits exactly the rows just reserved"
-    )]
-    fn push_blocks(&mut self, blocks: Vec<Block<'a>>) -> Rows {
-        let rows = Rows::reserve(&mut self.blocks, blocks.len(), BlockRow::Other(0));
-        for (i, block) in rows.range().zip(blocks) {
-            let span = if let Block::Paragraph(p) = &block {
-                self.paragraph_span(p)
-            } else {
-                None
-            };
-            self.blocks[i] = match (block, span) {
-                (Block::Section(mut section), _) if section.metadata.caption.is_none() => {
-                    let children = self.push_blocks(mem::take(&mut section.content));
-                    let id = index(self.sections.len());
-                    self.push_section(section.record);
-                    BlockRow::Section {
-                        section: id,
-                        children,
-                    }
-                }
-                (Block::Paragraph(p), Some(span)) => BlockRow::Paragraph {
-                    pending: false,
-                    span,
-                    body: self.push_inlines(p.content.into_inlines()),
-                },
-                (other, _) => self.resolved_block(other),
-            };
-        }
-        rows
     }
 
     #[expect(

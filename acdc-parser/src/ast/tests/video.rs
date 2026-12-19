@@ -23,6 +23,7 @@ fn video_copies_preserve_parsed_values_and_allow_independent_edits(
     let Block::Video(original) = parsed
         .document_storage()
         .blocks
+        .editable_nodes()
         .first()
         .ok_or("original video")?
     else {

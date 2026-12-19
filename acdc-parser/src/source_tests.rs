@@ -7,6 +7,8 @@ use crate::{
         BlockMacroOutput, BlockMacroProcessor, Extension, MacroInvocation, ProcessorError, Registry,
     },
     grammar::SourceHandler,
+    parse_ordered_source,
+    parsed::EditableDocument,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -249,7 +251,7 @@ fn source_driver_preserves_selected_include_origins_and_nested_base_directory() 
             warnings,
             crate::timing::ProcessorTimer::default(),
         )?;
-        let actual = crate::parse_ordered_source(
+        let actual = parse_ordered_source(
             input,
             prepared,
             None,
@@ -279,7 +281,9 @@ fn nested_list_id_keeps_its_authored_position_in_a_compound_body() -> TestResult
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         let parsed = crate::editable::parse(input, &options)?;
-        let Some(Block::DelimitedExample(example)) = parsed.document_storage().blocks.get(1) else {
+        let Some(Block::DelimitedExample(example)) =
+            parsed.document_storage().blocks.editable_nodes().get(1)
+        else {
             return Err("missing example".into());
         };
         let Some(Block::OrderedList(parent)) = example.0.body.first() else {
@@ -322,7 +326,7 @@ pub(crate) fn assert_equivalent(input: &str, mode: CompatibilityMode) -> TestRes
             warnings,
             crate::timing::ProcessorTimer::default(),
         )?;
-        let mut actual = crate::parse_ordered_source(
+        let actual = parse_ordered_source(
             &input,
             prepared,
             None,
@@ -337,7 +341,7 @@ pub(crate) fn assert_equivalent(input: &str, mode: CompatibilityMode) -> TestRes
         );
         // The ordered driver returns the editable tree. Compare both after
         // finalization, including fields omitted from serialized documents.
-        actual.finish_edits();
+        let actual = EditableDocument::new(actual).finish();
         let ordered = crate::Document::from(actual.document());
         let ordinary = crate::Document::from(expected.document());
         assert!(
@@ -781,7 +785,7 @@ fn block_nesting_limit_reports_the_first_excess_block(
         for prefix in ["", "ifdef::absent[]\nskipped\nendif::[]\n"] {
             let source = format!("{prefix}{input}");
             let ordinary = crate::parse(&source, &options);
-            let ordered = crate::parse_ordered_source(
+            let ordered = parse_ordered_source(
                 &source,
                 options
                     .clone()

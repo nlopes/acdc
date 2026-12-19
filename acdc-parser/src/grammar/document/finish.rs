@@ -6,9 +6,11 @@ use crate::{
     Block, Document, DocumentAttributes, Error, Header, Location, Position, Warning, WarningKind,
     grammar::{ParserState, helpers::PositionWithOffset, reference_text::NaturalTargets},
     model::{caption, section},
+    storage::Body,
 };
 
 use super::{
+    block_macros::warn_unknown_block_macros,
     doctype::is_book_doctype,
     header::ParsedHeader,
     references::{
@@ -53,7 +55,7 @@ pub(super) fn finish<'a>(
         untitled_header_location,
         location: document_location(state, start, end),
         attributes,
-        blocks,
+        blocks: Body::Nodes(blocks),
         footnotes,
         toc_entries: std::mem::take(&mut state.toc_entries),
         references: HashMap::new(),
@@ -71,7 +73,12 @@ pub(super) fn finish<'a>(
             &mut xrefs,
         );
     }
-    collect_references(state, &mut document.blocks, &mut references, &mut xrefs);
+    collect_references(
+        state,
+        document.blocks.editable_nodes_mut(),
+        &mut references,
+        &mut xrefs,
+    );
     let ReferenceCatalog {
         mut entries,
         mut headings,
@@ -79,7 +86,7 @@ pub(super) fn finish<'a>(
         ..
     } = references;
     section::number_parsed_sections(
-        &mut document.blocks,
+        document.blocks.editable_nodes_mut(),
         &mut document.toc_entries,
         &mut entries,
         &mut headings,
@@ -108,7 +115,7 @@ pub(super) fn finish<'a>(
         direct.set_headings(headings);
     }
     if state.options.unknown_block_macro_warnings {
-        super::block_macros::warn_unknown_block_macros(state, &document.blocks);
+        warn_unknown_block_macros(state, document.blocks.editable_nodes());
     }
     Ok(document)
 }

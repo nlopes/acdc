@@ -7,7 +7,8 @@ use std::{
 use crate::{
     Block, CaptionKind, Document, InlineNode, ParseResult, SourceLocation, WarningKind,
     ast::{BlockKind, BlockRef},
-    model::SectionReference,
+    model::{SectionReference, section::extension_reference_numbers},
+    parsed::EditableDocument,
 };
 
 use super::{
@@ -151,12 +152,13 @@ impl TargetIndex {
             return;
         }
         let is_book = document.attributes.text("doctype") == Some("book");
-        let references =
-            crate::model::section::extension_reference_numbers(&mut document.blocks, is_book);
-        let sections = self
-            .entries
-            .iter()
-            .filter(|entry| matches!(entry.path.get(&document.blocks), Some(Block::Section(_))));
+        let references = extension_reference_numbers(document.blocks.editable_nodes_mut(), is_book);
+        let sections = self.entries.iter().filter(|entry| {
+            matches!(
+                entry.path.get(document.blocks.editable_nodes()),
+                Some(Block::Section(_))
+            )
+        });
         self.section_references.extend(
             sections
                 .zip(references)
@@ -180,7 +182,8 @@ impl TargetIndex {
 
     pub(super) fn repair_section_references(&self, document: &mut Document<'_>) {
         for entry in &self.entries {
-            let Some(Block::Section(section)) = entry.path.get(&document.blocks) else {
+            let Some(Block::Section(section)) = entry.path.get(document.blocks.editable_nodes())
+            else {
                 continue;
             };
             if let Some(reference) = document.references.get_mut(section.id().as_ref())
@@ -272,7 +275,7 @@ impl TargetIndex {
         }
     }
 
-    pub(super) fn new(parsed: &ParseResult, session: &Session) -> Self {
+    pub(super) fn new(parsed: &EditableDocument, session: &Session) -> Self {
         let unresolved_targets = parsed
             .warnings()
             .iter()
@@ -292,7 +295,7 @@ impl TargetIndex {
             caption_high_water: None,
             section_references: HashMap::new(),
         };
-        for (position, block) in parsed.document_storage().blocks.iter().enumerate() {
+        for (position, block) in parsed.blocks().iter().enumerate() {
             index.visit(block, &BlockPath::root(position), None, session);
         }
         index
@@ -383,11 +386,15 @@ impl TargetIndex {
 /// }
 /// ```
 pub struct DocumentQuery<'doc> {
-    pub(super) parsed: &'doc ParseResult,
-    pub(super) index: &'doc TargetIndex,
+    parsed: &'doc ParseResult,
+    index: &'doc TargetIndex,
 }
 
 impl<'doc> DocumentQuery<'doc> {
+    pub(super) fn new(parsed: &'doc EditableDocument, index: &'doc TargetIndex) -> Self {
+        Self { parsed, index }
+    }
+
     /// Visit every block in document order.
     pub fn blocks(&self) -> impl Iterator<Item = BlockView<'doc>> + '_ {
         self.index
@@ -411,7 +418,9 @@ impl<'doc> DocumentQuery<'doc> {
         Some(BlockView {
             parsed: self.parsed,
             entry,
-            block: entry.path.get(&self.parsed.document_storage().blocks)?,
+            block: entry
+                .path
+                .get(self.parsed.document_storage().blocks.editable_nodes())?,
         })
     }
 }

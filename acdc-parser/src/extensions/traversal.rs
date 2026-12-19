@@ -30,7 +30,7 @@ impl BlockPath {
         document: &'doc Document<'a>,
     ) -> &'doc [FootnoteDefinition<'a>] {
         let mut definitions = document.footnotes.as_slice();
-        let Some(mut block) = document.blocks.get(self.root) else {
+        let Some(mut block) = document.blocks.editable_nodes().get(self.root) else {
             return definitions;
         };
         for &(children, index) in &self.nested {
@@ -224,7 +224,7 @@ pub(super) fn highest_footnote(document: &Document<'_>) -> u32 {
         .map(|note| note.number)
         .max()
         .unwrap_or(0);
-    blocks_high_water(&document.blocks, &mut number);
+    blocks_high_water(document.blocks.editable_nodes(), &mut number);
     number
 }
 

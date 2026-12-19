@@ -5,6 +5,7 @@ use crate::{
     asg,
     ast::{ContentRef, ParagraphRef},
     parse,
+    storage::Body,
 };
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -26,16 +27,20 @@ fn asg_preserves_present_empty_header_titles() -> Result<(), Error> {
 #[test]
 fn asg_omits_unknown_optional_locations_and_rejects_partial_ones() -> Result<(), Error> {
     let mut document = Document {
-        blocks: vec![Block::Paragraph(Paragraph::new(
+        blocks: Body::Nodes(vec![Block::Paragraph(Paragraph::new(
             Vec::new(),
             Location::default(),
-        ))],
+        ))]),
         ..Document::default()
     };
     let value = asg::export_document((&document).into())?;
     assert!(value.get("location").is_none());
     assert!(value.pointer("/blocks/0/location").is_none());
-    let Block::Paragraph(paragraph) = document.blocks.first_mut().ok_or("missing paragraph")?
+    let Block::Paragraph(paragraph) = document
+        .blocks
+        .editable_nodes_mut()
+        .first_mut()
+        .ok_or("missing paragraph")?
     else {
         return Err("wrong block".into());
     };
@@ -54,7 +59,7 @@ fn asg_distinguishes_absent_and_present_empty_section_titles() -> Result<(), Err
         let mut section = Section::new(Content::default(), 1, Vec::new(), Location::default());
         section.set_title(title);
         let document = Document {
-            blocks: vec![Block::Section(Box::new(section))],
+            blocks: Body::Nodes(vec![Block::Section(Box::new(section))]),
             ..Document::default()
         };
         let result = asg::export_document((&document).into());
@@ -79,10 +84,10 @@ fn asg_rejects_verbatim_without_a_literal_block_mapping() {
         matches!(asg::export_inlines(ContentRef::from(&Content::new(nodes.to_vec()))), Err(asg::Error::Unsupported { path, .. }) if path == "/0")
     );
     let document = Document {
-        blocks: vec![Block::Paragraph(Paragraph::new(
+        blocks: Body::Nodes(vec![Block::Paragraph(Paragraph::new(
             nodes.to_vec(),
             Location::default(),
-        ))],
+        ))]),
         ..Document::default()
     };
     assert!(

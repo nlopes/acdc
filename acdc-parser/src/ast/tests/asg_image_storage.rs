@@ -17,6 +17,7 @@ fn image_support_composes_through_every_supported_content_owner() -> Result<(), 
     let Block::Paragraph(source) = parsed
         .document_storage()
         .blocks
+        .editable_nodes()
         .first()
         .ok_or("paragraph")?
     else {
@@ -40,7 +41,10 @@ fn image_support_composes_through_every_supported_content_owner() -> Result<(), 
         ),
         ..Document::default()
     };
-    document.blocks.push(Block::Paragraph(paragraph));
+    document
+        .blocks
+        .editable_nodes_mut()
+        .push(Block::Paragraph(paragraph));
     let value = export(&document)?;
     for path in [
         "/header/title",
@@ -74,10 +78,13 @@ fn unsupported_image_content_and_scalar_states_fail_by_property() -> Result<(), 
             image.tooltip = Some(Content::new(vec![invalid.clone()]));
         }
         let mut document = Document::default();
-        document.blocks.push(Block::Paragraph(Paragraph::new(
-            vec![InlineNode::Image(Box::new(image))],
-            Location::default(),
-        )));
+        document
+            .blocks
+            .editable_nodes_mut()
+            .push(Block::Paragraph(Paragraph::new(
+                vec![InlineNode::Image(Box::new(image))],
+                Location::default(),
+            )));
         assert!(
             matches!(export(&document),Err(asg::Error::Unsupported {path,..}) if path==format!("/blocks/0/inlines/0/{property}/0"))
         );
@@ -86,10 +93,13 @@ fn unsupported_image_content_and_scalar_states_fail_by_property() -> Result<(), 
         let mut image = InlineImage::new(Source::name("photo.png"), Location::default());
         image.set_attribute("custom".into(), attribute)?;
         let mut document = Document::default();
-        document.blocks.push(Block::Paragraph(Paragraph::new(
-            vec![InlineNode::Image(Box::new(image))],
-            Location::default(),
-        )));
+        document
+            .blocks
+            .editable_nodes_mut()
+            .push(Block::Paragraph(Paragraph::new(
+                vec![InlineNode::Image(Box::new(image))],
+                Location::default(),
+            )));
         assert!(
             matches!(export(&document),Err(asg::Error::Unsupported {path,..}) if path=="/blocks/0/inlines/0/metadata/attributes/custom")
         );
@@ -106,7 +116,10 @@ fn block_image_metadata_cannot_shadow_promoted_content() {
             .attributes
             .set(name.into(), AttributeValue::String("shadow".into()));
         let mut document = Document::default();
-        document.blocks.push(Block::Image(Box::new(image)));
+        document
+            .blocks
+            .editable_nodes_mut()
+            .push(Block::Image(Box::new(image)));
         for profile in [asg::Profile::Upstream, asg::Profile::Acdc] {
             assert!(
                 matches!(asg::export_document_with_profile((&document).into(),profile),Err(asg::Error::Unsupported {path,..}) if path==format!("/blocks/0/metadata/attributes/{name}"))

@@ -1,6 +1,6 @@
 use super::{TestResult, paragraph_text, support};
 use acdc_parser::{
-    CompatibilityMode, Options,
+    CompatibilityMode, Document, Options,
     extensions::{BlockMacroOutput, Extension, MacroExecutionContext, MacroInvocation, Registry},
 };
 
@@ -39,8 +39,8 @@ fn extensions_invocations_preserve_source_before_target_expansion() -> TestResul
             .start_session(&format!("= Document\n:which: expanded\n\n{CALL}"), &options)?
             .finish()?;
         assert_eq!(result.warnings(), []);
-        let document = crate::Document::from(result.document());
-        let block = document.blocks.first().ok_or("output")?;
+        let document = Document::from(result.document());
+        let block = document.blocks.editable_nodes().first().ok_or("output")?;
         assert_eq!(paragraph_text(block), CALL);
     }
     Ok(())
@@ -124,7 +124,7 @@ fn local_macro_target_uses_include_provider_origin_and_shared_budget() -> TestRe
         .start_session("include::nested/part.adoc[]\n\nread::next.txt[]", &options)?
         .finish()?;
     assert_eq!(
-        paragraph_text(&crate::Document::from(result.document()).blocks[0]),
+        paragraph_text(&Document::from(result.document()).blocks.editable_nodes()[0]),
         "data"
     );
     let [warning] = result.warnings() else {

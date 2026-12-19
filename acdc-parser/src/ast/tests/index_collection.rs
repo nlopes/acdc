@@ -1,6 +1,8 @@
 //! Index term collection follows tree membership. Catalog copies in references and
 //! footnotes are not authored occurrences, and labels keep their prepared text.
 
+use std::mem::take;
+
 use crate::{
     CompatibilityMode, Document, Options,
     ast::{ContentRef, DocumentRef, InlineKind},
@@ -46,7 +48,7 @@ fn collection_follows_tree_membership_without_visiting_reference_or_footnote_cop
         ["Header", "Caption", "Body Registered", "Note"]
     );
     let mut document = Document::from(parsed.document());
-    let body = std::mem::take(&mut document.blocks)
+    let body = take(document.blocks.editable_nodes_mut())
         .pop()
         .ok_or("paragraph")?;
     assert_eq!(labels(DocumentRef::from(&document))?, ["Header"]);
@@ -56,7 +58,7 @@ fn collection_follows_tree_membership_without_visiting_reference_or_footnote_cop
             .contains("paragraph")
     );
     assert_eq!(DocumentRef::from(&document).footnotes().count(), 1);
-    document.blocks = vec![body.clone(), body];
+    *document.blocks.editable_nodes_mut() = vec![body.clone(), body];
     document.attributes =
         Options::from_attributes([("label", "Wrong")])?.into_document_attributes();
     assert_eq!(

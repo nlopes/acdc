@@ -77,11 +77,11 @@ fn extensions_tree_processors_are_fresh_local_and_retained_until_result_drop() -
         .clone()
         .start_session("defer::[]", &Options::default())?;
     assert_eq!(
-        paragraph_text(&first.parsed.document_storage().blocks[0]),
+        paragraph_text(&first.parsed.document_storage().blocks.editable_nodes()[0]),
         "1"
     );
     assert_eq!(
-        paragraph_text(&second.parsed.document_storage().blocks[0]),
+        paragraph_text(&second.parsed.document_storage().blocks.editable_nodes()[0]),
         "1"
     );
     assert_eq!(calls.load(Ordering::Relaxed), 2);
@@ -276,7 +276,15 @@ fn extensions_tree_only_registry_preserves_parsing_and_checks_edits_before_mutat
     let result = builder
         .build()
         .start_session("[#existing]\nOriginal", &Options::default())?;
-    assert_eq!(result.parsed.document_storage().blocks.len(), 2);
+    assert_eq!(
+        result
+            .parsed
+            .document_storage()
+            .blocks
+            .editable_nodes()
+            .len(),
+        2
+    );
     Ok(())
 }
 

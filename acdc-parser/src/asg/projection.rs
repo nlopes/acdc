@@ -373,7 +373,10 @@ pub(super) fn document(value: &Document<'_>, profile: Profile) -> Result<Value, 
             )?;
         }
     }
-    result.insert("blocks".into(), export.blocks(&value.blocks, "/blocks")?);
+    result.insert(
+        "blocks".into(),
+        export.blocks(value.blocks.editable_nodes(), "/blocks")?,
+    );
     if profile == Profile::Acdc {
         for field in crate::ast::DocumentRef::from(value).content_occurrences() {
             for inline in field.content().inlines() {
@@ -412,7 +415,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
             && value.header.is_none()
             && value.references.contains_key("")
         {
-            let title = value.blocks.iter().find_map(|block| {
+            let title = value.blocks.editable_nodes().iter().find_map(|block| {
                 if let Block::Section(section) = block {
                     Some(&section.title)
                 } else {
@@ -798,27 +801,28 @@ fn raw_literal(raw: &crate::Raw<'_>, path: &str) -> Result<Node, Error> {
 #[cfg(test)]
 mod tests {
     use super::{Error, Profile, inlines};
-    use crate::{CalloutMarker, InlineNode, InlinePassthrough, Location, PassthroughKind};
+    use crate::{
+        Block, BlockMetadata, CalloutMarker, Comment, CommentKind, Document, DocumentAttribute,
+        DocumentAttributeAssignment, InlineNode, InlinePassthrough, Location, PassthroughKind,
+        asg::export_document, storage::Body,
+    };
 
     #[test]
     fn pending_comment_events_are_rejected_instead_of_discarded() {
-        let mut metadata = crate::BlockMetadata::default();
-        metadata.push_prefix_event(crate::Block::DocumentAttribute(
-            crate::DocumentAttribute::accepted(
-                "later".into(),
-                crate::DocumentAttributeAssignment::Set("value".into()),
-                Location::default(),
-            ),
-        ));
-        let mut comment =
-            crate::Comment::new(crate::CommentKind::Paragraph, "hidden", Location::default());
+        let mut metadata = BlockMetadata::default();
+        metadata.push_prefix_event(Block::DocumentAttribute(DocumentAttribute::accepted(
+            "later".into(),
+            DocumentAttributeAssignment::Set("value".into()),
+            Location::default(),
+        )));
+        let mut comment = Comment::new(CommentKind::Paragraph, "hidden", Location::default());
         comment.prefix_events = metadata.prefix_events.take();
-        let document = crate::Document {
-            blocks: vec![crate::Block::Comment(comment)],
-            ..crate::Document::default()
+        let document = Document {
+            blocks: Body::Nodes(vec![Block::Comment(comment)]),
+            ..Document::default()
         };
         assert!(
-            matches!(crate::asg::export_document((&document).into()), Err(Error::Unsupported { path, .. }) if path == "/blocks/0/prefix_events")
+            matches!(export_document((&document).into()), Err(Error::Unsupported { path, .. }) if path == "/blocks/0/prefix_events")
         );
     }
 

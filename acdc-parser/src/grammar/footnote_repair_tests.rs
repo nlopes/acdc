@@ -3,9 +3,10 @@
 
 use crate::{
     Block, CompatibilityMode, Document, Footnote, InlineNode, Location, Options, Paragraph, Plain,
-    RebuildError,
+    RebuildError, Table, TableRow,
     ast::{BlockKind, DocumentRef, FootnoteDefinitionRef, InlineKind},
     parse,
+    storage::Body,
 };
 
 type Error = Box<dyn std::error::Error>;
@@ -28,7 +29,7 @@ fn plain(text: &str) -> InlineNode<'_> {
 fn document(inlines: Vec<InlineNode<'_>>) -> Document<'_> {
     let paragraph = Paragraph::new(inlines, Location::default());
     Document {
-        blocks: vec![Block::Paragraph(paragraph)],
+        blocks: Body::Nodes(vec![Block::Paragraph(paragraph)]),
         ..Document::default()
     }
 }
@@ -49,7 +50,7 @@ fn removing_defining_blocks_promotes_surviving_references_and_drops_unused_catal
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
     let mut edited = Document::from(parsed.document());
-    edited.blocks.remove(0);
+    edited.blocks.editable_nodes_mut().remove(0);
     edited.repair_catalogs()?;
     assert_eq!(
         catalog(&edited),
@@ -218,7 +219,7 @@ fn retained_catalog_bodies_support_references_without_a_defining_occurrence() ->
     )?;
     let expected = parsed.document().footnotes().next().ok_or("definition")?;
     let mut edited = Document::from(parsed.document());
-    edited.blocks.remove(0);
+    edited.blocks.editable_nodes_mut().remove(0);
     edited.repair_catalogs()?;
     assert_eq!(catalog(&edited), [(Some("kept".to_owned()), 1)]);
     let definition = DocumentRef::from(&edited)
@@ -264,7 +265,7 @@ fn moved_blocks_refresh_toc_number_bindings_without_counting_copied_titles(
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
     let mut edited = Document::from(parsed.document());
-    let blocks = &mut edited.blocks;
+    let blocks = edited.blocks.editable_nodes_mut();
     blocks.insert(
         0,
         Block::Paragraph(Paragraph::new(
@@ -336,8 +337,8 @@ fn included_definition_provenance_survives_promotion_in_an_asciidoc_cell(
         .ok_or("cell")?;
     let mut cell = cell.model();
     cell.blocks_mut().remove(0);
-    edited.blocks = vec![Block::DelimitedTable(crate::Table::new(
-        vec![crate::TableRow::new(vec![cell])],
+    *edited.blocks.editable_nodes_mut() = vec![Block::DelimitedTable(Table::new(
+        vec![TableRow::new(vec![cell])],
         Location::default(),
     ))];
     edited.repair_catalogs()?;
@@ -371,7 +372,7 @@ fn included_definition_provenance_survives_promotion_in_an_asciidoc_cell(
 fn an_edited_authored_body_overrides_the_retained_catalog_body() -> Result<(), Error> {
     let parsed = parse("Text footnote:key[catalog].\n", &Options::default())?;
     let mut edited = Document::from(parsed.document());
-    let Some(Block::Paragraph(paragraph)) = edited.blocks.first_mut() else {
+    let Some(Block::Paragraph(paragraph)) = edited.blocks.editable_nodes_mut().first_mut() else {
         return Err("paragraph".into());
     };
     for inline in paragraph.content_mut().inlines_mut() {

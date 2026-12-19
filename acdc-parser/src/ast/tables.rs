@@ -1,10 +1,12 @@
 use serde::{Serialize, Serializer, ser::SerializeMap};
 
+use std::{ops::Range, slice::Iter};
+
 use crate::{
     ColumnFormat, ColumnStyle, ColumnWidth, DocumentAttributeAssignment, HorizontalAlignment,
     TableCell, TablePresentation, TableRow, VerticalAlignment,
     model::{Delimited, TableContent},
-    storage::{Grid, Packed, Rows, Span},
+    storage::{Grid, RowStore, Rows, Span},
 };
 
 use super::{BlockRef, FootnoteDefinitionRef, LocationRef};
@@ -13,7 +15,7 @@ use super::{BlockRef, FootnoteDefinitionRef, LocationRef};
 #[derive(Clone, Copy, Debug)]
 pub struct TableRef<'doc> {
     pub(super) block: &'doc Delimited<'doc, TableContent<'doc>>,
-    cells: Option<(&'doc Packed<'doc>, Grid)>,
+    cells: Option<(&'doc RowStore<'doc>, Grid)>,
 }
 
 impl<'doc> TableRef<'doc> {
@@ -21,7 +23,7 @@ impl<'doc> TableRef<'doc> {
         Self { block, cells: None }
     }
 
-    pub(super) fn packed(store: &'doc Packed<'doc>, block: u32, grid: Grid) -> Self {
+    pub(super) fn packed(store: &'doc RowStore<'doc>, block: u32, grid: Grid) -> Self {
         #[expect(
             clippy::unreachable,
             reason = "table cells are only stored with their own table header"
@@ -130,12 +132,12 @@ type GridCell = (Span, Rows);
 
 #[derive(Debug)]
 pub(super) enum TableRows<'doc> {
-    Stored(std::slice::Iter<'doc, TableRow<'doc>>),
+    Stored(Iter<'doc, TableRow<'doc>>),
     Packed {
-        store: &'doc Packed<'doc>,
+        store: &'doc RowStore<'doc>,
         single: bool,
         width: u32,
-        cells: std::ops::Range<u32>,
+        cells: Range<u32>,
     },
 }
 
@@ -186,7 +188,7 @@ pub struct TableRowRef<'doc> {
 #[derive(Clone, Copy, Debug)]
 enum Row<'doc> {
     Stored(&'doc TableRow<'doc>),
-    Packed(&'doc Packed<'doc>, bool, u32, u32),
+    Packed(&'doc RowStore<'doc>, bool, u32, u32),
 }
 
 impl<'doc> TableRowRef<'doc> {
@@ -220,8 +222,8 @@ impl<'doc> From<&'doc TableRow<'doc>> for TableRowRef<'doc> {
 
 #[derive(Debug)]
 pub(super) enum Cells<'doc> {
-    Stored(std::slice::Iter<'doc, TableCell<'doc>>),
-    Packed(&'doc Packed<'doc>, bool, std::ops::Range<u32>),
+    Stored(Iter<'doc, TableCell<'doc>>),
+    Packed(&'doc RowStore<'doc>, bool, Range<u32>),
 }
 
 impl<'doc> Iterator for Cells<'doc> {
@@ -256,7 +258,7 @@ pub struct TableCellRef<'doc> {
 #[derive(Clone, Copy, Debug)]
 enum Cell<'doc> {
     Stored(&'doc TableCell<'doc>),
-    Packed(&'doc Packed<'doc>, GridCell),
+    Packed(&'doc RowStore<'doc>, GridCell),
 }
 
 impl<'doc> TableCellRef<'doc> {
