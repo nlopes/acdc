@@ -1471,17 +1471,19 @@ pub(super) fn metadata_comment<'a>(
     }
 }
 
-/// Video targets also accept comma-separated playlists.
-pub(super) fn video_source<'a>(
+/// Expand attributes in data URIs and video playlists without interpreting payloads as markup.
+pub(super) fn expand_media_target<'a>(
     state: &ParserState<'a>,
     target: &'a str,
     offset: usize,
 ) -> Result<(crate::Source<'a>, bool), Error> {
     use crate::document_attribute::AttributeMissingPolicy;
 
-    if !target.contains('{')
-        || AttributeMissingPolicy::from_attributes(&state.document_attributes)
-            == AttributeMissingPolicy::Skip
+    if !target.contains('{') {
+        return Ok((crate::Source::from_str_borrowed(target)?, false));
+    }
+    if AttributeMissingPolicy::from_attributes(&state.document_attributes)
+        == AttributeMissingPolicy::Skip
     {
         let target = state.document_attributes.substitute_attributes(target);
         return Ok((

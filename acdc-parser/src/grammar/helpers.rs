@@ -1,11 +1,29 @@
 use std::borrow::Cow;
 
 use crate::{
-    BlockMetadata, CompatibilityMode, ProcessedContent, TitleSlot,
+    BlockMetadata, CompatibilityMode, ProcessedContent, Source, TitleSlot,
     document_attribute::is_name_word_char,
     grammar::{ParserState, passthrough_processing::replace_passthrough_placeholders},
     model::{SectionLevel, substitution::SubstitutionPlan},
 };
+
+/// Keep the complete data URI together up to the image's attribute list.
+/// The converter decides whether it can decode the payload.
+pub(super) fn image_data_uri(input: &str, start: usize) -> peg::RuleResult<&str> {
+    let Some(tail) = input.get(start..).filter(|tail| Source::is_data_uri(tail)) else {
+        return peg::RuleResult::Failed;
+    };
+    let Some((target, rest)) = tail
+        .find(|c: char| c == '[' || c.is_ascii_whitespace())
+        .and_then(|end| tail.split_at_checked(end))
+    else {
+        return peg::RuleResult::Failed;
+    };
+    if target.len() <= "data:".len() || !rest.starts_with('[') {
+        return peg::RuleResult::Failed;
+    }
+    peg::RuleResult::Matched(start + target.len(), target)
+}
 
 /// The ID at the start of a bracket anchor, before its label or closing brackets.
 pub(super) fn bracket_anchor_id(text: &str) -> Option<&str> {

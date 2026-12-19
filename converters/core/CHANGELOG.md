@@ -42,6 +42,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Embedded `data:` images keep their URL even with a mixed-case scheme
+  and an `imagesdir` setting.
 - Readable timings omit redundant fractional zeros, so 53 milliseconds
   appears as `53ms`.
 - Comment blocks (`////` and `[comment]` open blocks) alone before the first

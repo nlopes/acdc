@@ -26,7 +26,7 @@ use std::{
     rc::Rc,
 };
 
-use acdc_converters_core::TraversalContext;
+use acdc_converters_core::{TraversalContext, media::is_data_uri};
 use acdc_parser::{SafeMode, ast::DocumentRef};
 use resvg::usvg::FontdbResolver;
 
@@ -297,6 +297,11 @@ impl Graphics {
 
     fn warn_once(&mut self, key: String, target: &str, error: &str) {
         if self.failed.insert(key) {
+            let target = if is_data_uri(target) {
+                "<data URI>"
+            } else {
+                target
+            };
             self.warnings
                 .push(format!("failed to display image `{target}`: {error}"));
         }

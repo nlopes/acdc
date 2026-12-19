@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use acdc_converters_core::TraversalContext;
+use acdc_converters_core::{TraversalContext, media::is_data_uri};
 use acdc_parser::{
     SafeMode,
     ast::{AttributeValueRef, AttributesRef, ContentRef, SourceRef, TokensRef},
@@ -45,7 +45,8 @@ impl<'a, W: std::io::Write> HtmlVisitor<'a, '_, W> {
         let target = acdc_converters_core::media::resolve_target(&source.to_string(), traversal);
         let svg = attributes.get("format").and_then(AttributeValueRef::as_str) == Some("svg")
             || target.contains(".svg");
-        let embedding_allowed = self.converter.options.safe_mode() < SafeMode::Secure;
+        let embedding_allowed =
+            self.converter.options.safe_mode() < SafeMode::Secure && !is_data_uri(&target);
         if svg && embedding_allowed && options.contains("inline") {
             let result = self
                 .read_image(&target, traversal)
@@ -108,7 +109,7 @@ impl<'a, W: std::io::Write> HtmlVisitor<'a, '_, W> {
         let remote = target.starts_with("https://") || target.starts_with("http://");
         if self.converter.options.safe_mode() >= SafeMode::Secure
             || traversal.get("data-uri").is_none()
-            || target.starts_with("data:")
+            || is_data_uri(target)
             || (remote && traversal.get("allow-uri-read").is_none())
         {
             return target.to_owned();
@@ -157,8 +158,7 @@ impl<'a, W: std::io::Write> HtmlVisitor<'a, '_, W> {
             .unwrap_or_else(|| Path::new("."));
         let path = if target.starts_with("file:") {
             file_url_path(target)?
-        } else if target.contains("://") || target.starts_with("//") || target.starts_with("data:")
-        {
+        } else if target.contains("://") || target.starts_with("//") || is_data_uri(target) {
             return Err("unsupported image source".into());
         } else {
             let decoded = percent_encoding::percent_decode_str(target)

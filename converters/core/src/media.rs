@@ -78,6 +78,14 @@ fn encode_spaces(target: &str) -> String {
     target.replace(' ', "%20")
 }
 
+/// Whether a media target carries its own data, regardless of scheme casing.
+#[must_use]
+pub fn is_data_uri(target: &str) -> bool {
+    target
+        .get(..5)
+        .is_some_and(|s| s.eq_ignore_ascii_case("data:"))
+}
+
 /// Resolves a media target for use as a URI in converter output.
 ///
 /// Relative targets use `imagesdir` when it is set. Absolute paths and targets

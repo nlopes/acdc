@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Terminals with Kitty graphics can display inline and block images from
+  `data:` URIs. Text fallbacks and warnings omit the encoded image.
 - Comment blocks (`////` and `[comment]` open blocks) alone before the first
   section no longer show a `:toc: preamble` table of contents, as in Asciidoctor.
 - Blocks inside example, sidebar, open and quote blocks and admonitions fit

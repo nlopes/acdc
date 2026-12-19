@@ -1,6 +1,6 @@
 use acdc_parser::{
-    Options,
-    ast::{BlockKind, BlockRef, InlineKind},
+    CompatibilityMode, Options,
+    ast::{BlockKind, BlockRef, ContentRef, InlineKind, SourceKind, SourceRef},
     parse, parse_inline,
 };
 
@@ -8,6 +8,15 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 fn unexpected(message: &str, actual: impl std::fmt::Debug) -> Box<dyn std::error::Error> {
     std::io::Error::other(format!("{message}, got {actual:?}")).into()
+}
+
+fn inline_image_sources(content: ContentRef<'_>) -> impl Iterator<Item = SourceRef<'_>> {
+    content.inlines().filter_map(|node| {
+        let InlineKind::Image(image) = node.kind() else {
+            return None;
+        };
+        Some(image.source())
+    })
 }
 
 #[test]
@@ -58,15 +67,8 @@ fn inline_images_accept_spaced_encoded_and_attribute_expanded_targets() -> TestR
             parsed.document().blocks().collect::<Vec<_>>(),
         ));
     };
-    let sources = paragraph
-        .content()
-        .inlines()
-        .filter_map(|inline| {
-            let InlineKind::Image(image) = inline.kind() else {
-                return None;
-            };
-            Some(image.source().to_string())
-        })
+    let sources = inline_image_sources(paragraph.content())
+        .map(|source| source.to_string())
         .collect::<Vec<_>>();
 
     assert_eq!(
@@ -108,6 +110,74 @@ fn media_macros_accept_encoded_paths_and_spaced_urls() -> TestResult {
     Ok(())
 }
 
+#[rstest::rstest]
+#[case("data:image/png;base64,aa+//A==")]
+#[case("data:image/png;base64,++ab++cd")]
+#[case("data:image/svg+xml;charset=utf-8,%3Csvg%20viewBox%3D%220,0,1,1%22%2F%3E")]
+#[case("DaTa:image/png;base64,QUJD")]
+fn image_data_uris_preserve_the_target(
+    #[case] target: &str,
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let input = format!("Dot image:{target}[dot,12,34] here.\n\nimage::{target}[dot,12,34]\n");
+    let parsed = parse(
+        &input,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    let mut blocks = parsed.document().blocks();
+    let Some(BlockKind::Paragraph(paragraph)) = blocks.next().map(BlockRef::kind) else {
+        return Err("expected paragraph".into());
+    };
+    let inline = inline_image_sources(paragraph.content())
+        .next()
+        .ok_or("expected inline image")?;
+    let Some(BlockKind::Image(block)) = blocks.next().map(BlockRef::kind) else {
+        return Err("expected block image".into());
+    };
+    for source in [inline, block.source()] {
+        assert_eq!(source.kind(), SourceKind::Url(target));
+        assert_eq!(source.file_name(), None);
+    }
+    assert!(parsed.warnings().is_empty(), "{:?}", parsed.warnings());
+    Ok(())
+}
+
+#[test]
+fn data_uris_allow_image_attributes_and_escapes() -> TestResult {
+    let parsed = parse(
+        ":bytes: ++ab++cd\n:src: data:image/png;base64,++ab++cd\n:mime: image/png\n\n\
+         image::{src}[A]\n\nimage::data:image/png;base64,{bytes}[B]\n\n\
+         image:{src}[C] and image:data:image/png;base64,{bytes}[D] and image:data:{mime};base64,++ab++cd[E].\n\n\
+         \\image:data:image/png;base64,AA+/[literal] and data:image/png;base64,AA+/\n",
+        &Options::default(),
+    )?;
+    let mut blocks = parsed.document().blocks().map(BlockRef::kind);
+    let expected = SourceKind::Url("data:image/png;base64,++ab++cd");
+    for _ in 0..2 {
+        let Some(BlockKind::Image(image)) = blocks.next() else {
+            return Err("expected block image".into());
+        };
+        assert_eq!(image.source().kind(), expected);
+    }
+    let Some(BlockKind::Paragraph(paragraph)) = blocks.next() else {
+        return Err("expected paragraph".into());
+    };
+    let sources = inline_image_sources(paragraph.content())
+        .map(SourceRef::kind)
+        .collect::<Vec<_>>();
+    assert_eq!(sources, [expected, expected, expected]);
+    let Some(BlockKind::Paragraph(literal)) = blocks.next() else {
+        return Err("expected literal text".into());
+    };
+    assert!(
+        literal
+            .content()
+            .inlines()
+            .all(|node| matches!(node.kind(), InlineKind::Plain(_)))
+    );
+    Ok(())
+}
+
 #[test]
 fn media_macro_targets_reject_edge_whitespace() -> TestResult {
     let parsed = parse(
@@ -119,7 +189,11 @@ fn media_macro_targets_reject_edge_whitespace() -> TestResult {
         BlockKind::Image(_) | BlockKind::Audio(_) | BlockKind::Video(_)
     )));
 
-    for input in ["image: leading.png[]", "image:trailing.png []"] {
+    for input in [
+        "image: leading.png[]",
+        "image:trailing.png []",
+        "image:data:image/png;base64,AA+/ []",
+    ] {
         let parsed = parse_inline(input, &Options::default())?;
         assert!(
             parsed

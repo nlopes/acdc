@@ -7,7 +7,8 @@ use crate::{
     WarningKind,
     document_attribute::{continues_reference_name, starts_reference_name},
     grammar::{
-        brackets::escaped_bracket_end, inline_boundaries::check_constrained_opening_boundary,
+        brackets::escaped_bracket_end, helpers::image_data_uri,
+        inline_boundaries::check_constrained_opening_boundary,
     },
 };
 
@@ -91,6 +92,17 @@ peg::parser! {
                 / monospace()
                 / passthrough()
             ) { Cow::Owned(text) }
+            / source:$(image_data_pattern()) {
+                let start = state.get_offset();
+                state.advance(source);
+                if source.contains('{') {
+                    let mut output = String::with_capacity(source.len());
+                    state.append_unprotected_text(&mut output, source, start, document_attributes);
+                    Cow::Owned(output)
+                } else {
+                    Cow::Borrowed(source)
+                }
+            }
             / text:unprocessed_text() { Cow::Borrowed(text) }
         } / expected!("inlines parser failed")
 
@@ -348,11 +360,14 @@ peg::parser! {
                 }}
                 / stem_literal_pattern()
                 /
-                !(unsupported_stem_macro_pattern() / stem_macro_pattern() / escaped_passthrough_pattern() / escaped_attribute_reference_pattern() / passthrough_pattern(false) / counter_reference_pattern() / attribute_reference_pattern() / kbd_macro_pattern() / monospace_pattern()) [_]
+                !(image_data_pattern() / unsupported_stem_macro_pattern() / stem_macro_pattern() / escaped_passthrough_pattern() / escaped_attribute_reference_pattern() / passthrough_pattern(false) / counter_reference_pattern() / attribute_reference_pattern() / kbd_macro_pattern() / monospace_pattern()) [_]
             )+) {
                 state.advance(text);
                 text
             }
+
+        // Plus signs in a base64 payload are data, even in pairs or triples.
+        rule image_data_pattern() = "image:" check_macros() #{image_data_uri}
 
         // Copy simple formulas with the surrounding text to avoid extra allocations.
         // Formulas with passthroughs use the normal extraction rules instead.

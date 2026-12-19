@@ -10,6 +10,7 @@ use std::{
 use acdc_converters_core::{Converter as _, Diagnostics, Options, Warning, WarningSource};
 use acdc_converters_terminal::{Capabilities, Converter};
 use acdc_parser::{DocumentAttributes, Options as ParserOptions, SafeMode};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use libghostty_vt::{
     RenderState, Terminal,
     alloc::{Allocator, Bytes},
@@ -221,6 +222,40 @@ fn diacritic(index: usize) -> char {
         .get(index)
         .copied()
         .unwrap_or('?')
+}
+
+#[test]
+fn data_uri_images_display_in_secure_mode() -> Result<(), Error> {
+    let badge = STANDARD.encode(png(30, 20)?);
+    let input = format!(
+        ":imagesdir: media\n\nBadge image:DaTa:image/png;BASE64,{badge}[Badge] here.\n\n\
+         image::data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='40'%20height='40'%3E%3Crect%20width='40'%20height='40'/%3E%3C/svg%3E[Block]\n"
+    );
+    let rendered = render_with(&input, None, SafeMode::Secure, &[])?;
+    assert!(rendered.warnings.is_empty(), "{:?}", rendered.warnings);
+    assert_eq!(rendered.transmissions(), 2);
+    let screen = emulate(&rendered.output)?;
+    assert_eq!(screen.placements.len(), 2);
+    assert_eq!(
+        screen.text.first().map(String::as_str),
+        Some("Badge ### here.")
+    );
+    Ok(())
+}
+
+#[test]
+fn invalid_data_uri_images_report_the_problem_without_the_payload() -> Result<(), Error> {
+    let input = "image::data:image/png;base64,broken![Dot]\n";
+    let rendered = render_with(input, None, SafeMode::Secure, &[])?;
+    assert_eq!(rendered.transmissions(), 0);
+    assert!(rendered.text().contains("[Image: Dot]"));
+    assert!(!rendered.text().contains("broken!"));
+    let [warning] = rendered.warnings.as_slice() else {
+        return Err("expected one warning".into());
+    };
+    assert!(warning.message.contains("invalid base64"));
+    assert!(!warning.message.contains("broken!"));
+    Ok(())
 }
 
 #[test]

@@ -122,6 +122,12 @@ impl Display for SourceUrl<'_> {
 }
 
 impl Source<'_> {
+    pub(crate) fn is_data_uri(target: &str) -> bool {
+        target
+            .get(..5)
+            .is_some_and(|scheme| scheme.eq_ignore_ascii_case("data:"))
+    }
+
     /// Get the filename from the source.
     ///
     /// For paths, this returns the file name component. For URLs, it returns the last path
@@ -160,6 +166,7 @@ impl<'a> Source<'a> {
             || value.starts_with("ftp://")
             || value.starts_with("irc://")
             || value.starts_with("mailto:")
+            || Self::is_data_uri(value)
         {
             SourceUrl::new(value).map(Source::Url)
         } else if value.contains('/') || value.contains('\\') || value.contains('.') {
