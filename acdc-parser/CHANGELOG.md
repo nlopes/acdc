@@ -284,6 +284,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Deprecated
 
+- Both modes warn about closing heading markers. Use `== Title` instead
+  of `== Title ==`. Draft shows the markers as text. Asciidoctor mode will
+  stop stripping them when the AsciiDoc draft stabilizes.
+
 - `toc2` now reports a deprecation warning. Use `toc=left` instead.
 
 ### Fixed

@@ -1413,6 +1413,12 @@ not available to source substitution.
 
 ## Recoverable document warnings
 
+Both modes report `WarningKind::DeprecatedHeadingMarker` at a matching
+closing marker in a heading such as `== Title ==`. Asciidoctor mode ignores
+the closing marker for compatibility. acdc will remove that support when
+the AsciiDoc draft stabilizes. Draft mode already displays the marker as
+title text. Write `== Title` to get the same heading in both modes.
+
 An accepted `toc2` setting produces one `WarningKind::DeprecatedToc2Attribute`
 warning per parse. Use `:toc: left` in the document or set `toc` to `left`
 through the API or CLI. TOC behavior is unchanged. The warning identifies the

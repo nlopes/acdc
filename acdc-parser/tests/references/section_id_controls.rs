@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 
 use acdc_parser::{
-    CompatibilityMode, Options, ParseResult, SafeMode,
+    CompatibilityMode, Options, ParseResult, SafeMode, WarningKind,
     ast::{
         BlockKind, BlockRef, ContentRef, DocumentRef, ElementIdRef, HeaderRef, IdOrigin,
         InlineKind, ReferenceTargetRef, StructuralRef, TocEntryRef,
@@ -782,6 +782,7 @@ fn symmetric_headings_follow_compatibility_mode() -> Result<(), Error> {
         )?;
         let document = parsed.document();
         let compatible = mode == CompatibilityMode::Asciidoctor;
+        check_closing_markers(source, &parsed, mode)?;
         let title = document
             .header()
             .and_then(HeaderRef::title)
@@ -825,5 +826,53 @@ fn symmetric_headings_follow_compatibility_mode() -> Result<(), Error> {
         let last = document.toc_entries().last().ok_or("anchored section")?;
         assert_eq!(last.id(), if compatible { "an" } else { "_anchored" });
     }
+    Ok(())
+}
+
+fn check_closing_markers(
+    source: &str,
+    parsed: &ParseResult,
+    mode: CompatibilityMode,
+) -> Result<(), Error> {
+    let mut markers = Vec::new();
+    for warning in parsed.warnings() {
+        let location = &warning
+            .source_location()
+            .ok_or("missing marker location")?
+            .location;
+        let marker = source
+            .get(location.absolute_start..=location.absolute_end)
+            .ok_or("marker span")?;
+        markers.push((location.start.line, location.start.column, marker));
+        assert_eq!(warning.kind, WarningKind::DeprecatedHeadingMarker { mode });
+        let message = warning.kind.to_string();
+        if mode == CompatibilityMode::Asciidoctor {
+            assert!(
+                message.contains("unnecessary") && message.contains("stabilizes"),
+                "{message}"
+            );
+        } else {
+            assert!(
+                message.contains("deprecated") && message.contains("title text"),
+                "{message}"
+            );
+        }
+        assert!(
+            warning
+                .advice()
+                .is_some_and(|advice| advice.contains("Remove"))
+        );
+    }
+    assert_eq!(
+        markers,
+        [
+            (1, 7, "="),
+            (4, 10, "=="),
+            (6, 19, "=="),
+            (8, 9, "##"),
+            (20, 20, "==")
+        ],
+        "{mode:?}"
+    );
     Ok(())
 }

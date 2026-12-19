@@ -528,7 +528,7 @@ peg::parser! {
 
         /// ATX-style document title: `= Title` or `# Title`
         rule document_title_atx() -> (usize, &'input str)
-        = &atx_heading_prefix() marker:$(document_title_token()) whitespace() start:position!() title:atx_title(marker) {
+        = &atx_heading_prefix() marker:$(document_title_token()) whitespace() start:position!() title:atx_title(marker, 0) {
             (start, title)
         }
 
@@ -1541,16 +1541,23 @@ peg::parser! {
         }
 
         // A matching closing marker must follow horizontal whitespace and a
-        // nonempty title. Strip it before checking for a trailing anchor.
-        rule atx_title(marker: &str) -> &'input str
+        // nonempty title. Only Asciidoctor mode strips it before the anchor check.
+        rule atx_title(marker: &str, offset: usize) -> &'input str
         = title:$([^'\n']*) {
-            if state.options.compatibility_mode == CompatibilityMode::Asciidoctor
-                && !(marker.contains('#') && marker.contains('='))
+            if !(marker.contains('#') && marker.contains('='))
                 && let Some(prefix) = title.strip_suffix(marker)
             {
                 let text = prefix.trim_end_matches([' ', '\t']);
                 if !text.is_empty() && text.len() < prefix.len() {
-                    return text;
+                    let mode = state.options.compatibility_mode;
+                    let location = state.create_block_location(span_end - marker.len(), span_end, offset);
+                    state.add_warning(Warning::new(
+                        WarningKind::DeprecatedHeadingMarker { mode },
+                        Some(state.create_error_source_location(location)),
+                    ));
+                    if mode == CompatibilityMode::Asciidoctor {
+                        return text;
+                    }
                 }
             }
             title
@@ -1558,7 +1565,7 @@ peg::parser! {
 
         // An anchor that ends the line becomes the heading's ID.
         rule section_title(offset: usize, block_metadata: &BlockParsingMetadata<'input>, marker: &str) -> Result<HeadingTitle<'input>, Error>
-        = title:atx_title(marker)
+        = title:atx_title(marker, offset)
         {
             tracing::debug!(title_start = span_start, title_end = span_end, "Found section title");
             parse_heading_title(state, block_metadata, title, span_start, offset)
