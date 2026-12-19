@@ -38,6 +38,7 @@ mod attribute_value_text;
 mod conditional_allocations;
 mod include_allocations;
 mod no_leak;
+mod preparation;
 mod read_ast_attribute_allocations;
 mod read_ast_captions;
 mod read_ast_catalogs;
@@ -57,6 +58,7 @@ fn main() -> ExitCode {
         conditional_allocations::trials(),
         include_allocations::trials(),
         no_leak::trials(),
+        preparation::trials(),
         read_ast_attribute_allocations::trials(),
         read_ast_captions::trials(),
         read_ast_catalogs::trials(),

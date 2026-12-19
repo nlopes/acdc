@@ -24,7 +24,7 @@ use std::{
 use crate::{
     Block, Document, FormatKind, FormattingForm, InlineNode, Location, Paragraph, Position,
     ReferenceTarget, SymbolKind, TocEntry,
-    ast::{LocationRef, RichInline},
+    ast::{LocationRef, PreparedBody, RichInline},
     model::{DefinitionOrigin, SectionReference},
 };
 
@@ -34,6 +34,8 @@ use crate::{
 pub(crate) enum Body<'a> {
     Nodes(Vec<Block<'a>>),
     Indexed(Box<RowStore<'a>>),
+    /// A conversion borrows unchanged blocks from the parsed document.
+    Prepared(Box<PreparedBody<'a>>),
 }
 
 impl Default for Body<'_> {

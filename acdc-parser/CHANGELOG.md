@@ -237,6 +237,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Preparing a document for conversion uses less time and memory when only a
+  few blocks need inline macro expansion or generated labels.
+
 - When an include provider fails to open a file or URI, match
   `WarningKind::IncludeSource { target, error }` in place of `ContentRecovery`
   to read the resolved target and the provider's original error. The displayed

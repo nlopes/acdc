@@ -457,3 +457,54 @@ fn sparse_preparation_exports_both_profiles() -> TestResult {
     }
     Ok(())
 }
+
+#[test]
+fn preparing_displays_before_macros_keeps_the_same_resolved_document() -> TestResult {
+    use acdc_parser::extensions::{BlockBuilder, BlockContext, DisplayIntent, DocumentEditor};
+
+    let mut builder = Registry::builder();
+    builder.register(Extension::inline_macro(
+        "tag",
+        InlineMatcher::Short,
+        Count(0),
+    ))?;
+    builder.register(Extension::tree_processor(
+        "titles",
+        |editor: &mut DocumentEditor<'_>| -> Result<(), ProcessorError> {
+            let image = editor
+                .query()
+                .select(BlockContext::Image)
+                .next()
+                .ok_or("image")?
+                .target()
+                .clone();
+            let title = editor.capture(&image)?.display(DisplayIntent::Title);
+            editor.insert_before(&image, BlockBuilder::paragraph_inlines([title]))?;
+            Ok(())
+        },
+    ))?;
+    let registry = builder.build();
+    let options = Options::builder()
+        .with_extension_registry(registry.clone())
+        .build()?;
+    let parsed = acdc_parser::parse(
+        "Before.\n\n.Picture tag:[title]\n[#figure]\nimage::a.svg[]\n\nMiddle.\n\ntag:[body]\n\nAfter.",
+        &options,
+    )?;
+    let doc = parsed.document();
+    assert!(doc.has_deferred_displays() && doc.has_inline_macros());
+    let titles = PreparedDocument::new(doc, |_| DisplayLabel::Title)?;
+    assert!(!titles.document().has_deferred_displays());
+    assert!(titles.document().has_inline_macros());
+
+    let (staged, warnings) = prepare(titles.document(), &registry, "html", &options)?;
+    let (together, all_warnings) = prepare(doc, &registry, "html", &options)?;
+    assert_eq!(warnings.len(), 2);
+    assert_eq!(all_warnings.len(), 2);
+    assert!(!staged.document().has_inline_macros());
+    assert_eq!(
+        serde_json::to_value(staged.document())?,
+        serde_json::to_value(together.document())?
+    );
+    Ok(())
+}

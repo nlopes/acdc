@@ -183,7 +183,7 @@ impl<'doc> PreparedDocument<'doc> {
                 arena: Bump::new(),
             },
             |owner| {
-                let mut document = Document::from(owner.source);
+                let (mut document, layout) = owner.source.for_preparation();
                 let expand = session
                     .as_mut()
                     .map(|session| expand_once(session, &owner.arena, source, warnings));
@@ -220,6 +220,9 @@ impl<'doc> PreparedDocument<'doc> {
                 }
                 document.generated_displays = DisplayState::default();
                 repair(&mut document)?;
+                if let Some(layout) = layout {
+                    layout.install(owner.source, &mut document);
+                }
                 Ok::<_, EditError>(document)
             },
         )?;
