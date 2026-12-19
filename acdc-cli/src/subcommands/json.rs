@@ -130,9 +130,6 @@ fn diagnostic(error: &Error) -> Value {
             Error::Projection { path, message } => {
                 json!({"severity":"error","kind":"invalid-asg-projection","path":path,"message":message})
             }
-            Error::Schema(message) => {
-                json!({"severity":"error","kind":"asg-schema","message":message})
-            }
             _ => json!({"severity":"error","kind":"asg","message":error.to_string()}),
         };
     }

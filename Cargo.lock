@@ -2990,6 +2990,7 @@ dependencies = [
  "fancy-regex 0.21.0",
  "itoa",
  "jsonschema-graph",
+ "jsonschema-macros",
  "jsonschema-regex",
  "jsonschema-value",
  "num-bigint",
@@ -3015,6 +3016,36 @@ dependencies = [
  "jsonschema-value",
  "referencing",
  "serde_json",
+]
+
+[[package]]
+name = "jsonschema-macros"
+version = "0.66.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a76675e51df106bfada4f8a7fea9afeffc9604b7a25a79adc34e14efbae54d76"
+dependencies = [
+ "jsonschema-macros-core",
+ "proc-macro2",
+]
+
+[[package]]
+name = "jsonschema-macros-core"
+version = "0.66.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "294c4e3f8facc9cfdfb8782e7f63eb2748be44098fd41fa4e6642f01d1954517"
+dependencies = [
+ "fancy-regex 0.21.0",
+ "indexmap",
+ "jsonschema-graph",
+ "jsonschema-regex",
+ "percent-encoding",
+ "proc-macro-crate",
+ "proc-macro2",
+ "quote",
+ "referencing",
+ "regex",
+ "serde_json",
+ "syn 3.0.10",
 ]
 
 [[package]]

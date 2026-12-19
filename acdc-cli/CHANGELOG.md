@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `acdc parse --format upstream-asg` and `acdc parse --format acdc-asg-v1`
+  start faster, especially for short documents and inline fragments.
+
 - Converting several PDFs in one command uses less CPU when the documents
   have the same logo or illustrations. When four or more files can run at
   once, small sets of different PNGs can also finish sooner. Changes to

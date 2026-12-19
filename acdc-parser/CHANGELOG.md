@@ -237,6 +237,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The first ASG export for each schema takes less time.
+
 - Preparing a document for conversion uses less time and memory when only a
   few blocks need inline macro expansion or generated labels.
 

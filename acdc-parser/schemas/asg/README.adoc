@@ -100,7 +100,8 @@ against this pin. It returns a complete JSON value or a typed error with a
 JSON Pointer path. Unsupported-value and invalid-location errors identify the
 nearest semantic owner and retain its coordinates when known. An unknown inner
 location stays unknown; an outer document range is not substituted for it.
-Schema loading and invalid projected output have separate error variants.
+Both schemas compile when you build with `asg`. If the projected output fails
+validation, export returns `Error::Projection` with the failing JSON Pointer.
 It never expands attributes, parses strings again, registers
 macros, or invokes a converter. Native JSON and parsing behavior stay unchanged.
 
