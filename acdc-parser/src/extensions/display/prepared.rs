@@ -307,25 +307,24 @@ fn trim_caption(nodes: &mut Vec<InlineNode<'_>>) {
 }
 
 fn repair(document: &mut Document<'_>) -> Result<(), EditError> {
-    let sections: std::collections::HashMap<_, _> = document
+    // Catalog repair tracks edited sections by occurrence. Unedited sections
+    // can receive their first occurrence during this pass. Inline expansion
+    // cannot move or replace a section, so its original ID is still valid.
+    let sections: Vec<_> = document
         .references
         .iter()
-        .map(|(id, reference)| {
-            (
-                id.clone(),
-                (reference.occurrence.clone(), reference.section.clone()),
-            )
-        })
+        .filter(|(_, reference)| reference.occurrence.is_none())
+        .filter_map(|(id, reference)| Some((id.clone(), reference.section.clone()?)))
         .collect();
     let origin = crate::SourceLocation::at_location(None, document.location.clone());
     document
         .repair_catalogs()
         .map_err(|error| EditError::new(origin, error.to_string()))?;
-    for (id, reference) in &mut document.references {
-        if let Some((occurrence, section)) = sections.get(id)
-            && reference.occurrence == *occurrence
+    for (id, section) in sections {
+        if let Some(reference) = document.references.get_mut(&id)
+            && reference.occurrence.is_some()
         {
-            reference.section.clone_from(section);
+            reference.section = Some(section);
         }
     }
     Ok(())
