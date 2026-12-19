@@ -1,4 +1,6 @@
-//! Measure preparation alone, with the parsed input still alive.
+//! Measure preparation and tree edits separately from parsing.
+use std::fmt::Write;
+
 use acdc_parser::{
     CompatibilityMode, Options,
     extensions::{
@@ -126,6 +128,41 @@ fn dense_inline_preparation(mode: CompatibilityMode) -> Result<(), Error> {
     Ok(())
 }
 
+fn bulk_paragraph_edits(mode: CompatibilityMode) -> Result<(), Error> {
+    let mut builder = Registry::builder();
+    builder.register(Extension::tree_processor(
+        "replace",
+        |editor: &mut DocumentEditor<'_>| -> Result<(), ProcessorError> {
+            let targets = editor
+                .query()
+                .select(BlockContext::Paragraph)
+                .map(|view| view.target().clone())
+                .collect::<Vec<_>>();
+            assert_eq!(targets.len(), 256);
+            let region = Region::new(ALLOCATOR);
+            for target in &targets {
+                editor.replace_block(target, BlockBuilder::paragraph("New text."))?;
+            }
+            let stats = region.change();
+            // Allow one full validation. Copying all handles or rebuilding the
+            // heading catalog for every paragraph exceeds this by a wide margin.
+            assert!(stats.bytes_allocated < 6 * 1024 * 1024, "{stats:?}");
+            Ok(())
+        },
+    ))?;
+    let options = Options::builder()
+        .with_compatibility_mode(mode)
+        .with_extension_registry(builder.build())
+        .build()?;
+    let mut source = String::new();
+    for i in 0..256 {
+        writeln!(source, "== Topic {i}\n\nBody.\n")?;
+    }
+    let parsed = parse(&source, &options)?;
+    assert_eq!(parsed.document().toc_entries().len(), 256);
+    Ok(())
+}
+
 pub(super) fn trials() -> Vec<libtest_mimic::Trial> {
-    trials! { modes: [sparse_preparation, sparse_display, dense_inline_preparation], }
+    trials! { modes: [sparse_preparation, sparse_display, dense_inline_preparation, bulk_paragraph_edits], }
 }

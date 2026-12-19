@@ -1,12 +1,12 @@
 use super::super::{
-    BlockBuilder, SourceContext, TargetId,
+    BlockBuilder, SourceContext, TargetId, XrefLabel,
     finalization::{reference_warnings, repair_catalogs},
-    query::{CaptionNumbers, EditSite, TargetIndex, output_id},
+    query::{CaptionNumbers, EditSite, RepairedCatalogs, TargetIndex, output_id},
     traversal::{BlockPath, highest_footnote},
 };
 use super::DocumentEditor;
 use crate::{
-    Block, BlockMetadata, Caption, Document, SourceLocation, TitleSlot, Warning,
+    Block, BlockMetadata, Caption, Document, InlineNode, SourceLocation, TitleSlot, Warning,
     extensions::EditError, grammar::GeneratedContext, parsed::OwnedInput,
 };
 
@@ -21,7 +21,7 @@ impl DocumentEditor<'_> {
         let site = self.edit_site(target)?;
         let origin = self.location(target);
         let settings = (self.result.mode, self.result.nesting_limits);
-        let identity = self.result.session.identity().clone();
+        let no_warnings = self.result.parsed.warnings().is_empty();
         let index = self
             .result
             .targets
@@ -29,10 +29,14 @@ impl DocumentEditor<'_> {
             .ok_or_else(|| failure(&origin, "query index is absent"))?;
         let (new_target, reference_warnings, construction_warnings) =
             self.result.parsed.with_document_mut(|owner, document| {
-                let prepared = prepare(
-                    owner, document, &site.path, edit, settings, &origin, &identity,
-                )?;
-                transact(document, index, target, site, edit, prepared, &origin)
+                let prepared =
+                    prepare(owner, document, &site.path, edit, settings, &origin, index)?;
+                // Validate the initial catalogs once. Preserve the existing
+                // diagnostic ordering whenever a warning needs to be rebuilt.
+                let local = no_warnings
+                    && index.repaired_catalogs.is_some()
+                    && independent_edit(document, &site.path, edit, prepared.as_ref());
+                transact(document, index, site, edit, prepared, &origin, local)
             })?;
         self.result.session.deferred.retain(|request| {
             index
@@ -47,8 +51,80 @@ impl DocumentEditor<'_> {
             .parsed
             .append_extension_warnings(construction_warnings);
         index.reserve_warnings(&self.result.parsed);
-        Ok(new_target)
+        Ok(new_target.unwrap_or_else(|| target.clone()))
     }
+}
+
+/// A leaf edit can leave all catalogs untouched. Both sides of a
+/// replacement must qualify, including the content being removed.
+fn independent_edit(
+    document: &Document<'_>,
+    path: &BlockPath,
+    edit: &Edit,
+    prepared: Option<&Prepared<'_>>,
+) -> bool {
+    if let Some(new) = prepared
+        && (new.kind.is_some() || !independent_leaf(&new.block, document))
+    {
+        return false;
+    }
+    matches!(edit, Edit::Insert(_))
+        || path
+            .get(document.blocks.editable_nodes())
+            .is_some_and(|old| independent_leaf(old, document))
+}
+
+fn independent_leaf(block: &Block<'_>, document: &Document<'_>) -> bool {
+    #[expect(
+        clippy::wildcard_enum_match_arm,
+        reason = "only known leaves can skip catalog repair"
+    )]
+    let metadata = match block {
+        Block::Paragraph(paragraph)
+            if independent_inlines(paragraph.content.inlines(), document) =>
+        {
+            &paragraph.metadata
+        }
+        Block::Extension(extension) if extension.placeholder().is_some() => &extension.metadata,
+        _ => return false,
+    };
+    block.title().is_none()
+        && metadata.id_anchor().is_none()
+        && metadata.caption.is_none()
+        && metadata.reftext.is_none()
+        && metadata.attribution.is_none()
+        && metadata.citetitle.is_none()
+        && metadata.attributes.is_empty()
+        && !metadata.has_prefix_events()
+}
+
+#[expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "unrecognized inlines require catalog repair"
+)]
+fn independent_inlines(nodes: &[InlineNode<'_>], document: &Document<'_>) -> bool {
+    nodes.iter().all(|node| match node {
+        InlineNode::Plain(_)
+        | InlineNode::LineBreak(_)
+        | InlineNode::CharacterReference(_)
+        | InlineNode::Symbol(_) => true,
+        InlineNode::Formatted(span) => {
+            span.id().is_none() && independent_inlines(span.content.inlines(), document)
+        }
+        // A generated link to an existing ordinary target does not create a
+        // document-top reference, mark a bibliography entry or need a warning.
+        InlineNode::CrossReference(link) => {
+            matches!(link.generated_display, XrefLabel::Deferred(_))
+                && !link.target.is_empty()
+                && document
+                    .references
+                    .get(&*link.target)
+                    .is_some_and(|reference| {
+                        !reference.bibliography && reference.target == link.target
+                    })
+        }
+        _ => false,
+    })
 }
 
 struct Prepared<'a> {
@@ -66,7 +142,7 @@ fn prepare<'a>(
     edit: &Edit,
     (mode, nesting_limits): (crate::CompatibilityMode, crate::NestingLimits),
     origin: &SourceLocation,
-    identity: &super::super::target::DocumentIdentity,
+    index: &TargetIndex,
 ) -> Result<Option<Prepared<'a>>, EditError> {
     let (builder, replacing) = match edit {
         Edit::Insert(builder) => (builder, false),
@@ -76,9 +152,9 @@ fn prepare<'a>(
     let original = path
         .get(document.blocks.editable_nodes())
         .ok_or_else(|| failure(origin, "target is absent"))?;
-    if original.metadata().is_none() {
-        return Err(failure(origin, "target has no block construction context"));
-    }
+    let metadata = original
+        .metadata()
+        .ok_or_else(|| failure(origin, "target has no block construction context"))?;
     if replacing && matches!(original, Block::Section(_)) {
         return Err(failure(
             origin,
@@ -88,9 +164,9 @@ fn prepare<'a>(
     if builder.id.as_deref() == Some("") {
         return Err(failure(origin, "output ID must not be empty"));
     }
-    let context = original
-        .metadata()
-        .and_then(|metadata| metadata.source_context.as_deref())
+    let context = metadata
+        .source_context
+        .as_deref()
         .cloned()
         .unwrap_or_else(|| SourceContext {
             attributes: document.attributes.clone(),
@@ -100,8 +176,8 @@ fn prepare<'a>(
         nesting_limits,
         source: &context,
         footnotes: path.footnotes(document),
-        next_footnote: highest_footnote(document)
-            .checked_add(1)
+        next_footnote: index
+            .next_footnote(document)
             .ok_or_else(|| failure(origin, "too many footnotes"))?,
     };
     let arena = owner.edit_arena();
@@ -110,7 +186,7 @@ fn prepare<'a>(
     }
     let (mut inherited, title) = if replacing {
         (
-            original.metadata().cloned().unwrap_or_default(),
+            metadata.clone(),
             original.title().cloned().unwrap_or_default(),
         )
     } else {
@@ -143,7 +219,7 @@ fn prepare<'a>(
             attributes.title,
             |inline| {
                 inline.build(arena, &origin.location, |request, nodes| {
-                    request.build_into(document, identity, origin, nodes)
+                    request.build_into(document, &index.document, origin, nodes)
                 })
             },
         )
@@ -224,16 +300,16 @@ fn prepare_source<'a>(
     })
 }
 
-type Outcome = (TargetId, Vec<Warning>, Vec<Warning>);
+type Outcome = (Option<TargetId>, Vec<Warning>, Vec<Warning>);
 
 fn transact<'a>(
     document: &mut Document<'a>,
     index: &mut TargetIndex,
-    target: &TargetId,
     site: EditSite,
     edit: &Edit,
     mut prepared: Option<Prepared<'a>>,
     origin: &SourceLocation,
+    local: bool,
 ) -> Result<Outcome, EditError> {
     let numbers = index.prepare_edit(document);
     let mut staged = *numbers;
@@ -276,7 +352,7 @@ fn transact<'a>(
         }
         Edit::Remove => Some(blocks.remove(position)),
     };
-    if let Err(error) = repair_catalogs(document) {
+    if !local && let Err(error) = repair_catalogs(document) {
         // Repair is atomic and cannot move the parent container.
         let (blocks, position) = site
             .path
@@ -288,17 +364,24 @@ fn transact<'a>(
     }
     *numbers = staged;
     let handle = match edit {
-        Edit::Insert(_) => index.insert_before(site),
+        Edit::Insert(_) => Some(index.insert_before(site)),
         Edit::Replace(_) => {
             index.replace(&site);
-            target.clone()
+            None
         }
         Edit::Remove => {
             index.remove(&site.path);
-            target.clone()
+            None
         }
     };
-    let references = reference_warnings(document, Some(index));
+    let references = if local {
+        Vec::new()
+    } else {
+        index.repaired_catalogs = Some(RepairedCatalogs {
+            highest_footnote: highest_footnote(document),
+        });
+        reference_warnings(document, Some(index))
+    };
     if displays {
         document.generated_displays.activate();
     }
