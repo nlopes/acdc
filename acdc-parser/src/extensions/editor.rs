@@ -79,7 +79,7 @@ impl<'doc> DocumentEditor<'doc> {
         target: &TargetId,
         content: BlockBuilder,
     ) -> Result<TargetId, EditError> {
-        self.apply(target, &Edit::Insert(content))
+        self.apply(target, Edit::Insert(content))
     }
     /// Replace an ordinary block, retaining its handle, location, title, and
     /// metadata unless overridden. Descendant handles and requests are removed.
@@ -95,7 +95,7 @@ impl<'doc> DocumentEditor<'doc> {
         if let Some(Block::Extension(block)) = self.query().get(target).map(|view| view.storage()) {
             self.check_owner(target, block)?;
         }
-        self.apply(target, &Edit::Replace(content)).map(|_| ())
+        self.apply(target, Edit::Replace(content)).map(|_| ())
     }
     /// Replace a pending placeholder through the shared construction and repair path.
     ///
@@ -107,7 +107,7 @@ impl<'doc> DocumentEditor<'doc> {
         content: BlockBuilder,
     ) -> Result<(), EditError> {
         self.pending(target)?;
-        self.apply(target, &Edit::Replace(content)).map(|_| ())
+        self.apply(target, Edit::Replace(content)).map(|_| ())
     }
     /// Replace retained paragraph or listing/literal source. Inline substitutions
     /// use the captured context and `subs=`. No block grammar or callbacks run.
@@ -172,7 +172,7 @@ impl<'doc> DocumentEditor<'doc> {
         {
             return Err(self.error(target, "target is not a section"));
         }
-        self.apply(target, &Edit::Remove).map(|_| ())
+        self.apply(target, Edit::Remove).map(|_| ())
     }
     /// Remove a pending placeholder and consume its request.
     ///
@@ -180,7 +180,7 @@ impl<'doc> DocumentEditor<'doc> {
     /// Rejects targets outside this processor's pending requests.
     pub fn discard_placeholder(&mut self, target: &TargetId) -> Result<(), EditError> {
         self.pending(target)?;
-        self.apply(target, &Edit::Remove).map(|_| ())
+        self.apply(target, Edit::Remove).map(|_| ())
     }
     fn pending(&self, target: &TargetId) -> Result<(), EditError> {
         match self.query().get(target).map(|view| view.storage()) {

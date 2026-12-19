@@ -237,9 +237,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Tree processors use less temporary memory when editing blocks in large
-  documents. Replacing many plain paragraphs and generating repeated
-  `list-of` lists also take less time.
+- Tree processors edit large documents with less temporary memory. Replacing
+  many plain paragraphs and processing repeated `list-of` requests also take
+  less time.
 
 - The first ASG export for each schema takes less time.
 - The `asg_schema_audit` example omits rejected values from error messages.

@@ -1,3 +1,8 @@
+use std::{
+    mem::{replace, take},
+    sync::Arc,
+};
+
 use super::super::{
     BlockBuilder, SourceContext, TargetId, XrefLabel,
     finalization::{reference_warnings, repair_catalogs},
@@ -10,14 +15,18 @@ use crate::{
     extensions::EditError, grammar::GeneratedContext, parsed::OwnedInput,
 };
 
-pub(super) enum Edit {
-    Insert(BlockBuilder),
-    Replace(BlockBuilder),
+pub(super) enum Edit<T> {
+    Insert(T),
+    Replace(T),
     Remove,
 }
 
 impl DocumentEditor<'_> {
-    pub(super) fn apply(&mut self, target: &TargetId, edit: &Edit) -> Result<TargetId, EditError> {
+    pub(super) fn apply(
+        &mut self,
+        target: &TargetId,
+        edit: Edit<BlockBuilder>,
+    ) -> Result<TargetId, EditError> {
         let site = self.edit_site(target)?;
         let origin = self.location(target);
         let settings = (self.result.mode, self.result.nesting_limits);
@@ -35,8 +44,8 @@ impl DocumentEditor<'_> {
                 // diagnostic ordering whenever a warning needs to be rebuilt.
                 let local = no_warnings
                     && index.repaired_catalogs.is_some()
-                    && independent_edit(document, &site.path, edit, prepared.as_ref());
-                transact(document, index, site, edit, prepared, &origin, local)
+                    && independent_edit(document, &site.path, &prepared);
+                transact(document, index, site, prepared, &origin, local)
             })?;
         self.result.session.deferred.retain(|request| {
             index
@@ -57,21 +66,19 @@ impl DocumentEditor<'_> {
 
 /// A leaf edit can leave all catalogs untouched. Both sides of a
 /// replacement must qualify, including the content being removed.
-fn independent_edit(
-    document: &Document<'_>,
-    path: &BlockPath,
-    edit: &Edit,
-    prepared: Option<&Prepared<'_>>,
-) -> bool {
-    if let Some(new) = prepared
-        && (new.kind.is_some() || !independent_leaf(&new.block, document))
-    {
-        return false;
+fn independent_edit(document: &Document<'_>, path: &BlockPath, edit: &Edit<Prepared<'_>>) -> bool {
+    let old = || {
+        path.get(document.blocks.editable_nodes())
+            .is_some_and(|block| independent_leaf(block, document))
+    };
+    let new = |prepared: &Prepared<'_>| {
+        prepared.kind.is_none() && independent_leaf(&prepared.block, document)
+    };
+    match edit {
+        Edit::Insert(block) => new(block),
+        Edit::Replace(block) => new(block) && old(),
+        Edit::Remove => old(),
     }
-    matches!(edit, Edit::Insert(_))
-        || path
-            .get(document.blocks.editable_nodes())
-            .is_some_and(|old| independent_leaf(old, document))
 }
 
 fn independent_leaf(block: &Block<'_>, document: &Document<'_>) -> bool {
@@ -139,15 +146,15 @@ fn prepare<'a>(
     owner: &'a OwnedInput,
     document: &Document<'a>,
     path: &BlockPath,
-    edit: &Edit,
+    edit: Edit<BlockBuilder>,
     (mode, nesting_limits): (crate::CompatibilityMode, crate::NestingLimits),
     origin: &SourceLocation,
     index: &TargetIndex,
-) -> Result<Option<Prepared<'a>>, EditError> {
+) -> Result<Edit<Prepared<'a>>, EditError> {
     let (builder, replacing) = match edit {
         Edit::Insert(builder) => (builder, false),
         Edit::Replace(builder) => (builder, true),
-        Edit::Remove => return Ok(None),
+        Edit::Remove => return Ok(Edit::Remove),
     };
     let original = path
         .get(document.blocks.editable_nodes())
@@ -164,14 +171,12 @@ fn prepare<'a>(
     if builder.id.as_deref() == Some("") {
         return Err(failure(origin, "output ID must not be empty"));
     }
-    let context = metadata
-        .source_context
-        .as_deref()
-        .cloned()
-        .unwrap_or_else(|| SourceContext {
+    let context = metadata.source_context.clone().unwrap_or_else(|| {
+        Arc::new(SourceContext {
             attributes: document.attributes.clone(),
             mode,
-        });
+        })
+    });
     let inline_context = GeneratedContext {
         nesting_limits,
         source: &context,
@@ -182,20 +187,17 @@ fn prepare<'a>(
     };
     let arena = owner.edit_arena();
     if builder.source_body {
-        return prepare_source(arena, original, builder, &inline_context, origin).map(Some);
+        return prepare_source(arena, original, &builder, &inline_context, origin)
+            .map(Edit::Replace);
     }
-    let (mut inherited, title) = if replacing {
-        (
-            metadata.clone(),
-            original.title().cloned().unwrap_or_default(),
-        )
+    let (inherited, title) = if replacing {
+        replacement_metadata(metadata, original.title())
     } else {
         (BlockMetadata::default(), TitleSlot::default())
     };
-    inherited.prefix_events = None;
     let mut attributes = crate::grammar::prepare_generated(
         arena,
-        builder,
+        &builder,
         inherited,
         title,
         origin,
@@ -203,15 +205,15 @@ fn prepare<'a>(
         |input| Ok(inline_context.state(input, arena)),
     )
     .map_err(|error| error.into_edit_error(origin))?;
-    attributes.metadata.source_context = Some(std::sync::Arc::new(context));
+    attributes.metadata.source_context = Some(context);
     let kind = builder.caption_kind(attributes.metadata.style.as_deref());
     let id = builder
         .id
         .as_deref()
         .or_else(|| attributes.metadata.id_anchor().map(|anchor| &*anchor.id));
     check_id(document, original, id, replacing, origin)?;
+    let displays = builder.has_displays();
     let mut block = builder
-        .clone()
         .build(
             arena,
             origin.location.clone(),
@@ -225,24 +227,38 @@ fn prepare<'a>(
         )
         .map_err(|error| failure(origin, &error.to_string()))?;
     if let Block::Image(image) = &mut block {
-        let inherited_alt = if replacing && let Block::Image(image) = original {
-            image.alt.clone()
+        image.alt = if replacing
+            && !attributes.explicit_alt
+            && let Block::Image(previous) = original
+        {
+            previous.alt.clone().or(attributes.alt)
         } else {
-            None
-        };
-        image.alt = if attributes.explicit_alt {
             attributes.alt
-        } else {
-            inherited_alt.or(attributes.alt)
         };
     }
-    Ok(Some(Prepared {
+    let prepared = Prepared {
         block,
         kind,
         warnings: attributes.warnings,
         recaption: true,
-        displays: builder.has_displays(),
-    }))
+        displays,
+    };
+    Ok(if replacing {
+        Edit::Replace(prepared)
+    } else {
+        Edit::Insert(prepared)
+    })
+}
+
+fn replacement_metadata<'a>(
+    metadata: &BlockMetadata<'a>,
+    title: Option<&TitleSlot<'a>>,
+) -> (BlockMetadata<'a>, TitleSlot<'a>) {
+    let mut inherited = metadata.clone();
+    if inherited.has_prefix_events() {
+        inherited.prefix_events = None;
+    }
+    (inherited, title.cloned().unwrap_or_default())
 }
 
 fn check_id(
@@ -285,8 +301,10 @@ fn prepare_source<'a>(
         }
     };
     let mut block = original.clone();
-    if let Some(metadata) = block.metadata_mut() {
-        metadata.source_context = Some(std::sync::Arc::new(context.source.clone()));
+    if let Some(metadata) = block.metadata_mut()
+        && metadata.source_context.is_none()
+    {
+        metadata.source_context = Some(Arc::new(context.source.clone()));
     }
     let warnings =
         crate::grammar::replace_generated_source(arena, &mut block, source, context, origin)
@@ -300,57 +318,52 @@ fn prepare_source<'a>(
     })
 }
 
+/// After splicing, the only blocks we need to own are those needed for rollback.
+enum Applied<'a> {
+    Insert,
+    Replace(Block<'a>),
+    Remove(Block<'a>),
+}
+
 type Outcome = (Option<TargetId>, Vec<Warning>, Vec<Warning>);
 
 fn transact<'a>(
     document: &mut Document<'a>,
     index: &mut TargetIndex,
     site: EditSite,
-    edit: &Edit,
-    mut prepared: Option<Prepared<'a>>,
+    mut edit: Edit<Prepared<'a>>,
     origin: &SourceLocation,
     local: bool,
 ) -> Result<Outcome, EditError> {
     let numbers = index.prepare_edit(document);
     let mut staged = *numbers;
-    let displays = prepared.as_ref().is_some_and(|prepared| prepared.displays);
-    if let Some(prepared) = &mut prepared
-        && prepared.recaption
-    {
-        caption(&mut prepared.block, prepared.kind, &mut staged, origin)?;
-    }
+    let (displays, warnings) = match &mut edit {
+        Edit::Insert(prepared) | Edit::Replace(prepared) => {
+            if prepared.recaption {
+                caption(&mut prepared.block, prepared.kind, &mut staged, origin)?;
+            }
+            (prepared.displays, take(&mut prepared.warnings))
+        }
+        Edit::Remove => (false, Vec::new()),
+    };
     let (blocks, position) = site
         .path
         .container_mut(document.blocks.editable_nodes_mut())
         .ok_or_else(|| failure(origin, "target container is absent"))?;
-    let warnings = prepared
-        .as_mut()
-        .map_or_else(Vec::new, |prepared| std::mem::take(&mut prepared.warnings));
     // Catalog repair can fail. Until it succeeds the index still describes
     // the original tree, so only the splice needs to be undone.
-    let previous = match edit {
-        Edit::Insert(_) => {
-            blocks.insert(
-                position,
-                prepared
-                    .ok_or_else(|| failure(origin, "construction is absent"))?
-                    .block,
-            );
-            None
+    let applied = match edit {
+        Edit::Insert(prepared) => {
+            blocks.insert(position, prepared.block);
+            Applied::Insert
         }
-        Edit::Replace(_) => {
+        Edit::Replace(prepared) => {
             let old = blocks
                 .get_mut(position)
                 .ok_or_else(|| failure(origin, "target is absent"))?;
-            let previous = std::mem::replace(
-                old,
-                prepared
-                    .ok_or_else(|| failure(origin, "construction is absent"))?
-                    .block,
-            );
-            Some(previous)
+            Applied::Replace(replace(old, prepared.block))
         }
-        Edit::Remove => Some(blocks.remove(position)),
+        Edit::Remove => Applied::Remove(blocks.remove(position)),
     };
     if !local && let Err(error) = repair_catalogs(document) {
         // Repair is atomic and cannot move the parent container.
@@ -358,18 +371,28 @@ fn transact<'a>(
             .path
             .container_mut(document.blocks.editable_nodes_mut())
             .ok_or_else(|| failure(origin, "target container is absent"))?;
-        let inserted = usize::from(!matches!(edit, Edit::Remove));
-        blocks.splice(position..position + inserted, previous);
+        match applied {
+            Applied::Insert => {
+                blocks.remove(position);
+            }
+            Applied::Replace(previous) => {
+                let current = blocks
+                    .get_mut(position)
+                    .ok_or_else(|| failure(origin, "target is absent"))?;
+                *current = previous;
+            }
+            Applied::Remove(previous) => blocks.insert(position, previous),
+        }
         return Err(error);
     }
     *numbers = staged;
-    let handle = match edit {
-        Edit::Insert(_) => Some(index.insert_before(site)),
-        Edit::Replace(_) => {
+    let handle = match applied {
+        Applied::Insert => Some(index.insert_before(site)),
+        Applied::Replace(_) => {
             index.replace(&site);
             None
         }
-        Edit::Remove => {
+        Applied::Remove(_) => {
             index.remove(&site.path);
             None
         }

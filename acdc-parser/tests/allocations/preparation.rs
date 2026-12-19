@@ -3,6 +3,7 @@ use std::fmt::Write;
 
 use acdc_parser::{
     CompatibilityMode, Options,
+    ast::BlockKind,
     extensions::{
         BlockBuilder, BlockContext, DisplayIntent, DisplayLabel, DocumentEditor, Extension,
         InlineConversionContext, InlineInvocation, InlineMatcher, InlineSpec, PrepareOptions,
@@ -163,6 +164,42 @@ fn bulk_paragraph_edits(mode: CompatibilityMode) -> Result<(), Error> {
     Ok(())
 }
 
+fn generated_paragraph_fragments(mode: CompatibilityMode) -> Result<(), Error> {
+    let mut builder = Registry::builder();
+    builder.register(Extension::tree_processor(
+        "fragments",
+        |editor: &mut DocumentEditor<'_>| -> Result<(), ProcessorError> {
+            let target = editor
+                .query()
+                .select(BlockContext::Paragraph)
+                .next()
+                .ok_or("paragraph")?
+                .target()
+                .clone();
+            let content =
+                BlockBuilder::paragraph_inlines((0..256).map(|_| InlineSpec::Text("x".into())));
+            let region = Region::new(ALLOCATOR);
+            editor.replace_block(&target, content)?;
+            let stats = region.change();
+            // The input strings are already owned. Neither copying those strings
+            // nor allocating a vector for each inline fits in this budget.
+            assert!(stats.allocations < 64, "{stats:?}");
+            Ok(())
+        },
+    ))?;
+    let options = Options::builder()
+        .with_compatibility_mode(mode)
+        .with_extension_registry(builder.build())
+        .build()?;
+    let parsed = parse("Replace me.", &options)?;
+    let block = parsed.document().blocks().next().ok_or("paragraph")?;
+    let BlockKind::Paragraph(paragraph) = block.kind() else {
+        return Err("expected paragraph".into());
+    };
+    assert_eq!(paragraph.content().inlines().count(), 256);
+    Ok(())
+}
+
 pub(super) fn trials() -> Vec<libtest_mimic::Trial> {
-    trials! { modes: [sparse_preparation, sparse_display, dense_inline_preparation, bulk_paragraph_edits], }
+    trials! { modes: [sparse_preparation, sparse_display, dense_inline_preparation, bulk_paragraph_edits, generated_paragraph_fragments], }
 }
