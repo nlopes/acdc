@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- With `--compatibility-mode draft`, a target on `ifeval` produces an
+  informational message that does not trigger `--fail-on-warnings`.
+
 - In Asciidoctor mode, a malformed `ifeval` can leave the following text
   visible. acdc reports the rejected directive as an error and continues.
 

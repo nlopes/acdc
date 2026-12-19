@@ -19,6 +19,8 @@ pub(crate) use collection::WarningCollection;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum DiagnosticSeverity {
+    /// Informational notice that does not count as a warning.
+    Info,
     /// Parsing recovered from an error.
     Error,
     /// A warning about the source or its interpretation.
@@ -44,7 +46,9 @@ impl Warning {
     /// Severity is independent of whether parsing can continue.
     #[must_use]
     pub fn severity(&self) -> DiagnosticSeverity {
-        if matches!(self.kind, WarningKind::ConditionalError { .. }) {
+        if matches!(self.kind, WarningKind::IgnoredIfevalTarget) {
+            DiagnosticSeverity::Info
+        } else if matches!(self.kind, WarningKind::ConditionalError { .. }) {
             DiagnosticSeverity::Error
         } else {
             DiagnosticSeverity::Warning
@@ -81,10 +85,22 @@ impl Warning {
             WarningKind::UnknownBlockMacro { .. } => "unknown-block-macro",
             WarningKind::MissingAttribute { .. } => "missing-attribute",
             WarningKind::IncludeSource { .. } => "include-source",
+            WarningKind::IgnoredIfevalTarget => "ignored-ifeval-target",
             WarningKind::ConditionalError { .. } => "conditional-error",
             WarningKind::ContentRecovery { .. } => "content-recovery",
             WarningKind::Other(_) => "other",
         };
+        if self.severity() == DiagnosticSeverity::Info {
+            tracing::info!(
+                kind,
+                line = self
+                    .location
+                    .as_ref()
+                    .map(|source| source.location.start.line),
+                "parser information"
+            );
+            return;
+        }
         if self.severity() == DiagnosticSeverity::Error {
             tracing::error!(
                 kind,
@@ -205,6 +221,7 @@ impl Warning {
                 "Check the macro name for a typo. acdc's block macros are `image`, `video`, `audio`, and `toc`; any other `name::target[]` line renders as paragraph text.",
             ),
             WarningKind::IncludeSource { .. }
+            | WarningKind::IgnoredIfevalTarget
             | WarningKind::ConditionalError { .. }
             | WarningKind::ContentRecovery { .. }
             | WarningKind::MissingAttribute { .. }
@@ -501,6 +518,10 @@ pub enum WarningKind {
         /// The original failure, which may contain application-specific details.
         error: IncludeSourceError,
     },
+
+    /// Draft reserves the target for future use and evaluates only the expression.
+    #[error("the ifeval target has no effect and is reserved for future use. Remove the target")]
+    IgnoredIfevalTarget,
 
     /// Asciidoctor rejected a conditional directive and continued reading.
     #[error("{message}")]

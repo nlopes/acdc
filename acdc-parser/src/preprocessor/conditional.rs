@@ -23,7 +23,7 @@ enum Condition<'input> {
     Ifdef(AttributeCondition<'input>),
     Ifndef(AttributeCondition<'input>),
     AsciidoctorEval(asciidoctor::Expression<'input>),
-    Ifeval(EvalCondition),
+    Ifeval(EvalCondition<'input>),
     Unevaluable(Option<AttributeCondition<'input>>),
 }
 
@@ -40,10 +40,16 @@ struct AttributeCondition<'input> {
 }
 
 #[derive(Debug)]
-struct EvalCondition {
-    left: EvalValue,
+struct EvalCondition<'input> {
+    left: Operand<'input>,
     operator: Operator,
-    right: EvalValue,
+    right: Operand<'input>,
+}
+
+#[derive(Debug, PartialEq)]
+enum Operand<'a> {
+    Quoted(&'a str),
+    Bare(&'a str),
 }
 
 #[derive(Debug, Clone, PartialEq, PartialOrd)]
@@ -129,7 +135,11 @@ impl<'input> Conditional<'input> {
                 .strip_suffix(']')
                 .is_some_and(|text| !text.is_empty());
         Self {
-            condition: Condition::Unevaluable(conditional_parser::attribute_condition(target).ok()),
+            condition: Condition::Unevaluable(if line.starts_with("ifeval::") {
+                None
+            } else {
+                conditional_parser::attribute_condition(target).ok()
+            }),
             content: inline.then_some(""),
         }
     }
@@ -218,7 +228,7 @@ impl Endif<'_> {
     }
 }
 
-impl EvalCondition {
+impl EvalCondition<'_> {
     #[tracing::instrument(level = "trace", skip_all, fields(line_number = line_number, current_offset = current_offset))]
     fn evaluate(
         &self,
@@ -257,34 +267,22 @@ impl EvalCondition {
     }
 }
 
-impl EvalValue {
-    #[tracing::instrument(level = "trace", skip_all)]
-    fn convert(&self, attributes: &DocumentAttributes) -> Self {
+impl Operand<'_> {
+    fn convert(&self, attributes: &DocumentAttributes) -> EvalValue {
         match self {
-            EvalValue::String(s) => {
-                // First we substitute any attributes in the string with their values
-                let s = attributes.substitute_attributes(s);
-
-                // Quotes select string comparisons even for numbers and booleans.
-                if let Some(value) = Self::strip_quotes(&s) {
-                    return EvalValue::String(value.to_string());
-                }
-
-                if let Ok(value) = s.parse::<bool>() {
+            Self::Quoted(text) => {
+                EvalValue::String(attributes.substitute_attributes(text).into_owned())
+            }
+            Self::Bare(text) => {
+                let expanded = attributes.substitute_attributes(text);
+                let value = expanded.trim();
+                if let Ok(value) = value.parse::<bool>() {
                     return EvalValue::Boolean(value);
                 }
-                Number::parse(&s)
-                    .map_or_else(|| EvalValue::String(s.into_owned()), EvalValue::Number)
+                Number::parse(value)
+                    .map_or_else(|| EvalValue::String(value.to_owned()), EvalValue::Number)
             }
-            value @ (EvalValue::Number(_) | EvalValue::Boolean(_)) => value.clone(),
         }
-    }
-
-    #[tracing::instrument(level = "trace", skip_all)]
-    fn strip_quotes(s: &str) -> Option<&str> {
-        s.strip_prefix('\'')
-            .and_then(|value| value.strip_suffix('\''))
-            .or_else(|| s.strip_prefix('"')?.strip_suffix('"'))
     }
 }
 
@@ -538,11 +536,11 @@ mod tests {
         let line = "ifeval::[1 + 1 == 2]";
         let conditional = parse_line(CompatibilityMode::Draft, line, 1, 0, None)?;
         assert!(
-            matches!(&conditional, Conditional { condition: Condition::Ifeval(ifeval), content: None } if ifeval.left == EvalValue::String("1 + 1".to_string()) && ifeval.operator == Operator::Equal && ifeval.right == EvalValue::String("2".to_string()))
+            matches!(&conditional, Conditional { condition: Condition::Ifeval(ifeval), content: None } if ifeval.left == Operand::Bare("1 + 1") && ifeval.operator == Operator::Equal && ifeval.right == Operand::Bare("2"))
         );
 
         // Arithmetic and functions stay text, which doesn't compare with a number.
-        for expression in ["1 + 1 == 2", "7 / 2 == 3", "max(1, 9) == 9"] {
+        for expression in ["1 + 1 == 2", "7 / 2 == 3"] {
             assert!(
                 matches!(
                     evaluate_ifeval(expression, &DocumentAttributes::default()),
@@ -572,7 +570,7 @@ mod tests {
         let line = "ifeval::['ASDF' == ASDF]";
         let conditional = parse_line(CompatibilityMode::Draft, line, 1, 0, None)?;
         assert!(
-            matches!(&conditional, Conditional { condition: Condition::Ifeval(ifeval), content: None } if ifeval.left == EvalValue::String("'ASDF'".to_string()) && ifeval.operator == Operator::Equal && ifeval.right == EvalValue::String("ASDF".to_string()))
+            matches!(&conditional, Conditional { condition: Condition::Ifeval(ifeval), content: None } if ifeval.left == Operand::Quoted("ASDF") && ifeval.operator == Operator::Equal && ifeval.right == Operand::Bare("ASDF"))
         );
         assert!(conditional.is_true(
             &DocumentAttributes::default(),
@@ -589,7 +587,7 @@ mod tests {
         let line = "ifeval::['1+1' >= 2]";
         let conditional = parse_line(CompatibilityMode::Draft, line, 1, 0, None)?;
         assert!(
-            matches!(&conditional, Conditional { condition: Condition::Ifeval(ifeval), content: None } if ifeval.left == EvalValue::String("'1+1'".to_string()) && ifeval.operator == Operator::GreaterThanOrEqual && ifeval.right == EvalValue::String("2".to_string()))
+            matches!(&conditional, Conditional { condition: Condition::Ifeval(ifeval), content: None } if ifeval.left == Operand::Quoted("1+1") && ifeval.operator == Operator::GreaterThanOrEqual && ifeval.right == Operand::Bare("2"))
         );
 
         assert!(matches!(
@@ -608,6 +606,7 @@ mod tests {
     #[test]
     fn quoted_ifeval_rejects_invalid_directives_without_panicking() {
         for line in [
+            "ifeval::[max(1, 9) == 9]",
             "ifeval::[\"<tag>\" \"<tag>\"]",
             "ifeval::[\"<tag>\" ==]",
             "ifeval::[\"<tag>\" == \"<tag>\"] trailing",

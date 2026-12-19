@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- In Draft mode, the editor marks ignored `ifeval` targets as information.
+
 - In Asciidoctor mode, rejected `ifeval` and unmatched `endif` directives
   now appear as errors.
 

@@ -373,8 +373,12 @@ fn build_warning_report(
 
 impl WarningReport for ParserWarning {
     fn to_report(&self, context: &mut WarningReportContext<'_>) -> Report {
-        if self.severity() == DiagnosticSeverity::Error {
-            let level = Severity::Error;
+        if self.severity() != DiagnosticSeverity::Warning {
+            let level = if self.severity() == DiagnosticSeverity::Error {
+                Severity::Error
+            } else {
+                Severity::Advice
+            };
             let diagnostic = MietteDiagnostic::new(self.kind.to_string()).with_severity(level);
             if let Some(loc) = self.source_location()
                 && let Some(path) = loc.file.as_deref().or(context.file)

@@ -237,6 +237,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- In Draft mode, `ifeval` ignores a target and reports it as information.
+  Quote values containing `&`, `|`, `(` or `)` to keep the expression valid.
+
 - In Asciidoctor mode, a rejected `ifeval` opener leaves the following
   content in its surrounding context. Check `Warning::severity()` for
   nonfatal errors, including unmatched `endif` directives.

@@ -31,8 +31,8 @@ use acdc_converters_pdf::{PageOrientation, PageSize, PdfOptions, ThemeFormat};
 #[cfg(feature = "terminal")]
 use acdc_converters_terminal::Error as TerminalError;
 use acdc_parser::{
-    AttributeValue, Options as ParserOptions, OptionsBuilder, ParseResult, ParseTimings, SafeMode,
-    Warning,
+    AttributeValue, DiagnosticSeverity, Options as ParserOptions, OptionsBuilder, ParseResult,
+    ParseTimings, SafeMode, Warning,
 };
 
 use clap::{ArgAction, Args as ClapArgs, ValueEnum};
@@ -1088,7 +1088,9 @@ impl WarningRenderer for [Warning] {
         for warning in self {
             eprintln!("{:?}", warning.to_report(&mut context));
         }
-        self.len()
+        self.iter()
+            .filter(|diagnostic| diagnostic.severity() != DiagnosticSeverity::Info)
+            .count()
     }
 }
 

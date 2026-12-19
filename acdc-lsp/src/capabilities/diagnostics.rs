@@ -51,7 +51,9 @@ pub(crate) fn error_message(error: &Error) -> DiagnosticMessage {
 }
 
 pub(crate) fn warning_message(warning: &Warning) -> DiagnosticMessage {
-    let severity = if warning.severity() == ParserSeverity::Error {
+    let severity = if warning.severity() == ParserSeverity::Info {
+        DiagnosticSeverity::INFORMATION
+    } else if warning.severity() == ParserSeverity::Error {
         DiagnosticSeverity::ERROR
     } else {
         DiagnosticSeverity::WARNING
