@@ -29,9 +29,30 @@ fn invalid_nested_titles_and_inline_images_are_rejected() -> Result<(), Error> {
         let value = json!({"name":"document","type":"block","blocks":[content]});
         let before = value.clone();
         assert!(!validator.is_valid(&value));
-        assert_ne!(schema::failures(&validator, &value), []);
+        assert_ne!(schema::failures(&validator, &value, false), []);
         assert_eq!(value, before);
     }
+    Ok(())
+}
+
+#[test]
+fn compact_audit_errors_keep_both_pointers_without_repeating_the_block() -> Result<(), Error> {
+    let (_, validator, _) = schema::load()?;
+    let value = json!({"name":"document","type":"block","blocks":[
+        {"name":"paragraph","type":"block","title":"invalid title text"}
+    ]});
+    let compact = schema::failures(&validator, &value, false);
+    let verbose = schema::failures(&validator, &value, true);
+    let ([compact], [verbose]) = (compact.as_slice(), verbose.as_slice()) else {
+        return Err("expected one schema failure in both reports".into());
+    };
+    assert_eq!(compact.instance_path, "/blocks/0");
+    assert_eq!(compact.schema_path, "/$defs/sectionBody/items/oneOf");
+    assert_eq!(compact.instance_path, verbose.instance_path);
+    assert_eq!(compact.schema_path, verbose.schema_path);
+    assert!(!compact.message.contains("invalid title text"));
+    assert!(compact.message.contains("oneOf"));
+    assert!(verbose.message.contains("invalid title text"));
     Ok(())
 }
 
@@ -43,7 +64,7 @@ fn location_audit_visits_schema_unsupported_content() -> Result<(), Error> {
         {"location":[{"line":0,"col":0},{"line":0,"col":0}]},
         {"location":[{"line":2,"col":0},{"line":2,"col":1}]}]});
     let mut findings = Vec::new();
-    schema::locations(&value, "", &validator, &mut findings);
+    schema::locations(&value, "", &validator, false, &mut findings);
     let paths = findings
         .iter()
         .map(|finding| finding.get("path"))

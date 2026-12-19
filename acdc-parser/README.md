@@ -500,6 +500,7 @@ Run `cargo run -p acdc-parser --example asg_schema_audit --all-features --locked
 from the workspace root for an offline shape audit against the pinned upstream
 schema. It does not rewrite fixtures or export native JSON as ASG. The report
 separates schema failures from invalid or unavailable source locations.
+Append `-- --verbose` to include rejected values in error messages.
 
 An inline macro has the same node shape wherever it appears in native JSON. Mail
 links retain unencoded `subject` and `body` values, including explicit empty

@@ -19,8 +19,7 @@ mod references;
 mod ui;
 mod walk;
 
-use std::sync::OnceLock;
-
+use jsonschema::validator;
 use serde_json::{Map, Value};
 
 use crate::{
@@ -32,8 +31,6 @@ use crate::{
 pub const SCHEMA_ID: &str = "https://schemas.asciidoc.org/asg/1-0-0/draft-01";
 /// Upstream revision, independent of the schema's draft identifier.
 pub const SCHEMA_REVISION: &str = "68ed0b22e8d9b919897542d8ae14f03e7dbdd2e4";
-
-static VALIDATOR: OnceLock<Result<jsonschema::Validator, String>> = OnceLock::new();
 
 /// Identifier of the versioned acdc extension schema.
 pub const ACDC_SCHEMA_ID: &str = "urn:acdc:asg:1";
@@ -60,15 +57,10 @@ impl Profile {
     }
 }
 
-static ACDC_VALIDATOR: OnceLock<Result<jsonschema::Validator, String>> = OnceLock::new();
-
 /// A document cannot be represented by the selected ASG profile.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
-    /// The vendored schema could not be loaded.
-    #[error("could not load ASG schema: {0}")]
-    Schema(String),
     /// A semantic value has no supported mapping. `path` is a JSON Pointer into
     /// the attempted output, or a native property when no output field exists.
     #[error("unsupported ASG value at {path}: {message}")]
@@ -230,24 +222,24 @@ fn pointer(path: &str, key: &str) -> String {
     format!("{path}/{}", key.replace('~', "~0").replace('/', "~1"))
 }
 
+#[validator(
+    path = "schemas/asg/schema.json",
+    methods = { is_valid = false, iter_errors = false, evaluate = false }
+)]
+struct UpstreamSchema;
+
+#[validator(
+    path = "schemas/asg/acdc-v1.json",
+    methods = { is_valid = false, iter_errors = false, evaluate = false }
+)]
+struct AcdcSchema;
+
 fn validate(value: &Value, prefix: &str, profile: Profile) -> Result<(), Error> {
-    let (cache, bytes): (_, &[u8]) = match profile {
-        Profile::Upstream | Profile::Tck => {
-            (&VALIDATOR, include_bytes!("../../schemas/asg/schema.json"))
-        }
-        Profile::Acdc => (
-            &ACDC_VALIDATOR,
-            include_bytes!("../../schemas/asg/acdc-v1.json"),
-        ),
-    };
-    let validator = cache
-        .get_or_init(|| {
-            let schema = serde_json::from_slice(bytes).map_err(|error| error.to_string())?;
-            jsonschema::validator_for(&schema).map_err(|error| error.to_string())
-        })
-        .as_ref()
-        .map_err(|message| Error::Schema(message.clone()))?;
-    validator.validate(value).map_err(|error| {
+    match profile {
+        Profile::Upstream | Profile::Tck => UpstreamSchema::validate(value),
+        Profile::Acdc => AcdcSchema::validate(value),
+    }
+    .map_err(|error| {
         let path = error.instance_path().to_string();
         Error::Projection {
             path: path.strip_prefix(prefix).unwrap_or(&path).into(),
