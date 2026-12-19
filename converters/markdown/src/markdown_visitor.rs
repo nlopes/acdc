@@ -3115,13 +3115,42 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
     }
 
     fn escape_prose(text: &str, escape_ampersands: bool) -> Cow<'_, str> {
+        const DELIMITERS: [bool; 256] = {
+            let mut table = [false; 256];
+            let mut bytes = b"&\\`*_[]|<>".as_slice();
+            while let [byte, rest @ ..] = bytes {
+                #[expect(clippy::indexing_slicing, reason = "a byte indexes a 256-entry table")]
+                {
+                    table[*byte as usize] = true;
+                }
+                bytes = rest;
+            }
+            table
+        };
+        let special = |b: u8| DELIMITERS.get(usize::from(b)).copied().unwrap_or(false);
+
+        // Scan bytes only. A chunk can end in the middle of a UTF-8 character.
+        // We only slice the string at an ASCII delimiter.
+        let mut prefix = 0;
+        for chunk in text.as_bytes().as_chunks::<8>().0 {
+            if chunk.iter().fold(false, |any, &b| any | special(b)) {
+                break;
+            }
+            prefix += 8;
+        }
         let mut result = String::new();
         let mut start = 0;
-        for (i, byte) in text.bytes().enumerate() {
-            let replacement = match byte {
-                b'&' if escape_ampersands => "&amp;",
-                b'\\' | b'`' | b'*' | b'_' | b'[' | b']' | b'|' | b'<' | b'>' => "\\",
-                _ => continue,
+        for (i, byte) in text.bytes().enumerate().skip(prefix) {
+            if !special(byte) {
+                continue;
+            }
+            let replacement = if byte == b'&' {
+                if !escape_ampersands {
+                    continue;
+                }
+                "&amp;"
+            } else {
+                "\\"
             };
             // Only ASCII delimiters reach here. Keep a quoted delimiter
             // in the following slice, replacing only an ampersand in full.

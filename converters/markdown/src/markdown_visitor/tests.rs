@@ -53,3 +53,26 @@ fn literal_text_escapes_adjacent_delimiters_and_existing_entities_once() {
     );
     assert_eq!(Visitor::escape_markdown("&amp;[x]"), r"&amp;\[x\]");
 }
+
+#[test]
+fn prose_escapes_only_markdown_delimiters_and_literal_ampersands() {
+    type Visitor<'a> = MarkdownVisitor<'a, 'a, Vec<u8>>;
+    for offset in 0..=16 {
+        let prefix = "a".repeat(offset);
+        for byte in 0..=127u8 {
+            let c = char::from(byte);
+            let text = format!("{prefix}é{c}文");
+            let markdown = match c {
+                '\\' | '`' | '*' | '_' | '[' | ']' | '|' | '<' | '>' => format!("{prefix}é\\{c}文"),
+                _ => text.clone(),
+            };
+            let literal = if c == '&' {
+                format!("{prefix}é&amp;文")
+            } else {
+                markdown.clone()
+            };
+            assert_eq!(Visitor::escape_markdown(&text), markdown);
+            assert_eq!(Visitor::escape_literal(&text), literal);
+        }
+    }
+}
