@@ -666,7 +666,8 @@ impl<'a> ReferenceVisitor<'a> for ParsingReferences<'_, '_, 'a> {
     ) -> Result<(), Self::Error> {
         let natural = metadata
             .and_then(|metadata| metadata_natural_label(self.state, metadata))
-            .or_else(|| crate::grammar::reference_text::text(self.state, anchor.reftext_source));
+            .or_else(|| crate::grammar::reference_text::text(self.state, anchor.reftext_source))
+            .or_else(|| title.as_ref().and_then(TitleSlot::natural));
         insert_reference(
             self.state,
             self.references,

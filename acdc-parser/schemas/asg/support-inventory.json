@@ -5854,6 +5854,30 @@
       },
       "strict_export_group": "tables"
     },
+    "src/model/title.rs::TitleContent": {
+      "shape": {
+        "kind": "struct",
+        "fields": [
+          "nodes",
+          "natural"
+        ],
+        "variants": {}
+      },
+      "representation": {
+        "policy": "candidate",
+        "upstream": "#/$defs/inlines"
+      },
+      "properties": {
+        "nodes": {
+          "policy": "no-direct-field-mapping-is-established-for",
+          "upstream": "#/$defs/inlines"
+        },
+        "natural": {
+          "policy": "source-state"
+        }
+      },
+      "strict_export_group": "core"
+    },
     "src/model/title.rs::TitleSlot": {
       "shape": {
         "kind": "struct",

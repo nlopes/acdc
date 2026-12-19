@@ -377,7 +377,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - References by title, such as `<<Heading Title>>`, now resolve to discrete
   headings, as in Asciidoctor. A discrete heading with reference text, from
   `reftext` or `[[id,text]]`, matches that text, not its title. The first
-  matching section or heading wins.
+  matching section, heading or block wins.
+- References such as `<<Block Title>>` now find a titled block with an ID.
+  An explicit `reftext` takes precedence over the title, as in Asciidoctor.
 - On Windows, the `Unresolved directive in <file>` text left for a missing
   nested include now names the file with `/` separators, as Asciidoctor does,
   so the output no longer depends on the platform.
