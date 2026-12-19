@@ -4,7 +4,7 @@ use std::{
 };
 
 use acdc_parser::{
-    Options, ParseResult, SafeMode, WarningKind,
+    CompatibilityMode, Options, ParseResult, SafeMode, WarningKind,
     ast::{
         AttributeValueRef, BlockKind, BlockRef, ListItemRef, ListingRef, TableCellRef, TableRowRef,
     },
@@ -30,6 +30,27 @@ fn listing(parsed: &ParseResult) -> Result<ListingRef<'_>, Box<dyn Error>> {
 
 fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/preprocessor")
+}
+
+#[rstest::rstest]
+#[case::lf("a\n\u{a0}\nb")]
+#[case::crlf("a\r\n\u{a0}\r\nb")]
+#[case::space_before("a \n\u{a0}\nb")]
+#[case::tab_after("a\n\u{a0}\nb\t")]
+#[case::mixed("a\n\u{a0} \t\nb")]
+fn normalization_preserves_no_break_spaces(#[case] input: &str) -> TestResult {
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        let options = Options::builder().with_compatibility_mode(mode).build()?;
+        let parsed = parse(input, &options)?;
+        assert_eq!(parsed.preprocessed_source(), "a\n\u{a0}\nb", "{mode}");
+        let mut blocks = parsed.document().blocks();
+        assert!(matches!(
+            blocks.next().map(BlockRef::kind),
+            Some(BlockKind::Paragraph(_))
+        ));
+        assert!(blocks.next().is_none());
+    }
+    Ok(())
 }
 
 #[rstest::rstest]

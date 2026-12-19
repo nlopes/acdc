@@ -283,6 +283,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Changing LF to CRLF or adding trailing spaces or tabs on another line no
+  longer removes a no-break space and splits a paragraph. This also applies
+  to full and tagged includes.
+
 - A caller-supplied `user-home` now takes precedence in all safe modes, as in Asciidoctor.
 
 - Extension edits and normalization preserve both source locations in duplicate ID

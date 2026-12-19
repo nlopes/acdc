@@ -104,6 +104,7 @@ proptest! {
 #[test]
 fn line_fragments_preserve_unicode_whitespace_crlf_and_tag_boundaries() -> TestResult {
     for input in [
+        "// tag::x[]\r\na\r\n\u{a0}\r\nb\r\n// end::x[]\r\n",
         "λ\u{2003}\r\nnext\t\r\nlast\r",
         "\r\r\n\u{2003}\nλ\t\n\n",
         "ttag::x[]\nλtag::x[]\ntag::x[]\nλ\u{2003}\r\nend::x[]\n",
