@@ -17,6 +17,7 @@ doc = false
 
 [dependencies]
 acdc-converters-core.workspace = true
+acdc-extensions-diagram = { workspace = true, optional = true }
 acdc-execute = { workspace = true, optional = true }
 acdc-extensions-lists = { workspace = true, optional = true }
 acdc-converters-html = { workspace = true, optional = true }
@@ -60,6 +61,7 @@ terminal = ["dep:acdc-converters-terminal"]    # Terminal converter with ANSI co
 # Document tools
 lint = ["dep:acdc-lint"]                       # AsciiDoc lint command
 lists = ["dep:acdc-extensions-lists"]           # Native list-of block macros; activate with --extension lists
+diagram = ["dep:acdc-extensions-diagram"]       # Native diagram styles; activate with --extension diagram
 
 # Syntax highlighting for source blocks in selected HTML and terminal backends.
 highlighting = [

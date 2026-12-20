@@ -13,6 +13,7 @@ dependencies = [
  "acdc-converters-pdf",
  "acdc-converters-terminal",
  "acdc-execute",
+ "acdc-extensions-diagram",
  "acdc-extensions-lists",
  "acdc-lint",
  "acdc-parser",
@@ -190,6 +191,24 @@ dependencies = [
  "rstest",
  "tempfile",
  "thiserror",
+]
+
+[[package]]
+name = "acdc-extensions-diagram"
+version = "0.1.0"
+dependencies = [
+ "acdc-converters-core",
+ "acdc-converters-html",
+ "acdc-parser",
+ "base64 0.23.1",
+ "image",
+ "lopdf",
+ "png",
+ "roxmltree",
+ "sha2",
+ "svgtypes",
+ "tempfile",
+ "url",
 ]
 
 [[package]]

@@ -185,7 +185,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y groff mandoc
       - name: Run converter and native extension tests
-        run: cargo nextest run -p acdc-converters-core -p acdc-converters-html -p acdc-converters-manpage -p acdc-converters-terminal -p acdc-converters-markdown -p acdc-extensions-lists -p acdc-extensions-terminal --all-features --verbose
+        run: cargo nextest run -p acdc-converters-core -p acdc-converters-html -p acdc-converters-manpage -p acdc-converters-terminal -p acdc-converters-markdown -p acdc-extensions-lists -p acdc-extensions-terminal -p acdc-extensions-diagram --all-features --verbose
       - name: Run native lists without optional capabilities
         run: cargo nextest run -p acdc-extensions-lists --no-default-features --verbose
       - name: Run HTML tests - no default features
@@ -250,6 +250,10 @@ jobs:
           cargo nextest run -p acdc-cli --no-default-features --features html,lists --test lists --verbose
           cargo nextest run -p acdc-cli --no-default-features --features terminal,lists -E 'test(pipeline_cli_native_lists)' --verbose
           cargo check -p acdc-cli --no-default-features --features lists,network
+      - name: Test diagram availability and activation
+        run: |
+          cargo nextest run -p acdc-cli --no-default-features --features html --test cli -E 'test(diagram::)'
+          cargo nextest run -p acdc-cli --no-default-features --features html,diagram --test cli -E 'test(diagram::)'
       - name: Test execute with the parser network capability
         if: runner.os == 'Linux'
         run: cargo nextest run -p acdc-execute --no-default-features --features acdc-parser/network -E 'test(substitution_is_independent_of_optional_capabilities)' --verbose
