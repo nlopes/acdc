@@ -242,6 +242,9 @@ impl<'a> SourceInput<'a> {
                     ));
                 }
                 self.index.append(chunk.text);
+                if chunk.after_comment {
+                    state.comment_breaks.push(chunk.start);
+                }
                 state.source_ranges.extend(chunk.source_ranges);
                 state.leveloffset_ranges.extend(chunk.leveloffset_ranges);
                 state.leveloffset_scopes.extend(chunk.leveloffset_scopes);
@@ -658,6 +661,7 @@ impl<'a> SourceInput<'a> {
             }
             if first
                 && !verbatim
+                && state.can_underline(next_start)
                 && crate::grammar::setext::is_title(line.trim_end_matches('\n'))
                 && document_parser::source_setext_underline(
                     next,
@@ -780,6 +784,7 @@ impl<'a> SourceInput<'a> {
         if matches!(kind, SourceLine::Text)
             && crate::grammar::setext::is_title(line.trim_end_matches('\n'))
             && let Some(next) = self.line(end, state)?
+            && state.can_underline(end)
             && document_parser::source_document_underline(next, state, line.trim().chars().count())
                 .is_ok()
         {
@@ -859,6 +864,7 @@ impl<'a> SourceInput<'a> {
                     let end = offset + line.len();
                     if crate::grammar::setext::is_title(line.trim_end_matches('\n'))
                         && let Some(next) = self.line(end, state)?
+                        && state.can_underline(end)
                         && document_parser::source_setext_underline(
                             next,
                             state,
@@ -923,6 +929,7 @@ impl<'a> SourceInput<'a> {
                 && matches!(kind, SourceLine::Text)
                 && crate::grammar::setext::is_title(line.trim_end_matches('\n'))
                 && let Some(next) = self.line(offset, state)?
+                && state.can_underline(offset)
                 && document_parser::source_document_underline(
                     next,
                     state,

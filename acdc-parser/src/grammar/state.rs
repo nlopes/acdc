@@ -166,6 +166,8 @@ pub(crate) struct ParserState<'a> {
     pub(crate) leveloffset_ranges: Vec<LeveloffsetRange>,
     /// Accepted generated scope entries, sorted by their nonoverlapping ranges.
     pub(crate) leveloffset_scopes: Vec<crate::preprocessor::LeveloffsetScope>,
+    /// Output offsets where removed comments interrupt a possible Setext heading.
+    pub(crate) comment_breaks: Vec<usize>,
     /// Byte ranges mapping preprocessed output back to source files. Set by the
     /// preprocessor when processing `include::` directives. Used to produce accurate
     /// file/line info in warnings.
@@ -928,6 +930,7 @@ impl<'a> ParserState<'a> {
             current_file: None,
             leveloffset_ranges: Vec::new(),
             leveloffset_scopes: Vec::new(),
+            comment_breaks: Vec::new(),
             source_ranges: Vec::new(),
             included_files: HashSet::new(),
             processor_timer: crate::timing::ProcessorTimer::default(),
@@ -1003,6 +1006,7 @@ impl<'a> ParserState<'a> {
             current_file: None,
             leveloffset_ranges: Vec::new(),
             leveloffset_scopes: Vec::new(),
+            comment_breaks: Vec::new(),
             source_ranges: Vec::new(),
             included_files: HashSet::new(),
             processor_timer: crate::timing::ProcessorTimer::default(),
@@ -1088,6 +1092,7 @@ impl<'a> ParserState<'a> {
             current_file: parent.current_file.clone(),
             leveloffset_ranges: Vec::new(),
             leveloffset_scopes: Vec::new(),
+            comment_breaks: Vec::new(),
             source_ranges: Vec::new(),
             included_files: HashSet::new(),
             // Each inline owner maps only the diagnostics appended in its scope.
@@ -1225,6 +1230,10 @@ impl<'a> ParserState<'a> {
         self.input_origin
             .as_ref()
             .map_or(offset, |origin| origin.base + offset)
+    }
+
+    pub(super) fn can_underline(&self, offset: usize) -> bool {
+        self.comment_breaks.binary_search(&offset).is_err()
     }
 
     #[inline]

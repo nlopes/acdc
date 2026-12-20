@@ -29,6 +29,7 @@ pub(crate) struct SourceChunk<'a> {
     pub(crate) source_ranges: Vec<SourceRange>,
     pub(crate) leveloffset_ranges: Vec<LeveloffsetRange>,
     pub(crate) leveloffset_scopes: Vec<super::LeveloffsetScope>,
+    pub(crate) after_comment: bool,
 }
 
 pub(crate) struct SourceReader<'a> {
@@ -105,6 +106,7 @@ impl<'a> SourceReader<'a> {
                     text: Cow::Borrowed(normalized),
                     leveloffset_ranges: initial_leveloffset_ranges.clone(),
                     leveloffset_scopes: Vec::new(),
+                    comment_breaks: Vec::new(),
                     source_ranges: Vec::new(),
                     included_files: HashSet::default(),
                     conditionals: Vec::new(),
@@ -184,6 +186,7 @@ impl<'a> SourceReader<'a> {
                 source_ranges: Vec::new(),
                 leveloffset_ranges: std::mem::take(&mut self.initial_leveloffset_ranges),
                 leveloffset_scopes: Vec::new(),
+                after_comment: false,
             }));
         }
         loop {
@@ -197,6 +200,7 @@ impl<'a> SourceReader<'a> {
                     source_ranges: emission.source_ranges,
                     leveloffset_ranges,
                     leveloffset_scopes: emission.leveloffset_scopes,
+                    after_comment: emission.after_comment,
                 }));
             }
             let Some(cursor) = &mut self.cursor else {

@@ -352,6 +352,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Indented literal paragraphs keep these lines and their indentation.
 - An indented paragraph attached to a list item keeps lines that look like
   sibling items in its text.
+- A comment between text and an underline prevents a Setext heading in
+  Asciidoctor mode.
 - Inline formatting after a comment now points to the correct line when
   removing the comment shifts the text that follows it.
 - Section reference locations include the complete heading when its title

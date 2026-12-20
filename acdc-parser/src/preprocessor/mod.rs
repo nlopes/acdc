@@ -72,6 +72,8 @@ pub(crate) struct PreprocessorResult<'input> {
     /// Used by the parser to adjust section levels.
     pub(crate) leveloffset_ranges: Vec<LeveloffsetRange>,
     pub(crate) leveloffset_scopes: Vec<LeveloffsetScope>,
+    /// Output offsets where removed comments interrupt a possible Setext heading.
+    pub(crate) comment_breaks: Vec<usize>,
     /// Byte ranges mapping preprocessed output back to source files.
     /// Used by the parser to produce accurate file/line info in warnings.
     pub(crate) source_ranges: Vec<SourceRange>,
@@ -92,6 +94,7 @@ impl PreprocessorResult<'_> {
             text: Cow::Owned(self.text.into_owned()),
             leveloffset_ranges: self.leveloffset_ranges,
             leveloffset_scopes: self.leveloffset_scopes,
+            comment_breaks: self.comment_breaks,
             source_ranges: self.source_ranges,
             included_files: self.included_files,
             conditionals: self.conditionals,
@@ -433,6 +436,7 @@ struct PreprocessorState<'input> {
     byte_offset: usize,
     leveloffset_ranges: Vec<LeveloffsetRange>,
     leveloffset_scopes: Vec<LeveloffsetScope>,
+    comment_breaks: Vec<usize>,
     current_leveloffset: isize,
     leveloffset_index: Option<usize>,
     source_ranges: Vec<SourceRange>,
@@ -482,6 +486,7 @@ impl<'input> PreprocessorState<'input> {
             byte_offset: 0,
             leveloffset_ranges: Vec::new(),
             leveloffset_scopes: Vec::new(),
+            comment_breaks: Vec::new(),
             current_leveloffset: 0,
             leveloffset_index: None,
             source_ranges: Vec::new(),
@@ -532,6 +537,7 @@ impl<'input> PreprocessorState<'input> {
             text: Cow::Owned(self.output.join("\n")),
             leveloffset_ranges: self.leveloffset_ranges,
             leveloffset_scopes: self.leveloffset_scopes,
+            comment_breaks: self.comment_breaks,
             source_ranges: self.source_ranges,
             included_files: self.included_files,
             conditionals: self.conditionals,
@@ -1266,6 +1272,12 @@ impl Preprocessor {
             scope.range.end += start_offset;
             state.leveloffset_scopes.push(scope);
         }
+        state.comment_breaks.extend(
+            include_result
+                .comment_breaks
+                .into_iter()
+                .map(|offset| start_offset + offset),
+        );
 
         // Every selected target line already has a complete source range. Shift
         // those ranges into the parent output and prepend this include target to
@@ -1365,6 +1377,8 @@ impl Preprocessor {
                 });
             } else if active && let Some(include) = conditional.inline_include() {
                 return Ok(ConditionalLine::Include(include));
+            } else if active && scanner.drops(&content) {
+                scanner.drop_comment(out);
             } else if active {
                 scanner.record_expansion(&content, attributes);
                 out.push_chunk(content, ctx.input_line);
@@ -1449,6 +1463,7 @@ impl Preprocessor {
             return Ok(PreprocessorResult {
                 leveloffset_ranges: Self::initial_leveloffset_ranges(normalized.len(), options),
                 leveloffset_scopes: Vec::new(),
+                comment_breaks: Vec::new(),
                 text: normalized,
                 source_ranges: Vec::new(),
                 included_files: HashSet::new(),
@@ -1722,6 +1737,7 @@ mod tests {
                 effective_leveloffset: Some(1),
                 leveloffset_ranges: Vec::new(),
                 leveloffset_scopes: Vec::new(),
+                comment_breaks: Vec::new(),
                 target: "included.adoc".into(),
                 source_ranges: Vec::new(),
                 included_files: HashSet::new(),

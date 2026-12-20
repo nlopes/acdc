@@ -365,6 +365,7 @@ pub(super) struct IncludeResult {
     /// Leveloffset ranges produced while preprocessing the selected target lines.
     pub(crate) leveloffset_ranges: Vec<LeveloffsetRange>,
     pub(crate) leveloffset_scopes: Vec<LeveloffsetScope>,
+    pub(crate) comment_breaks: Vec<usize>,
     /// The include target exactly as written in the directive (after attribute
     /// substitution), e.g. `markup.adoc` or `chapters/intro.adoc`. Used as the
     /// outermost element of the ASG `file` include chain. Empty when no target
@@ -445,6 +446,7 @@ impl IncludeResult {
             effective_leveloffset: None,
             leveloffset_ranges: Vec::new(),
             leveloffset_scopes: Vec::new(),
+            comment_breaks: Vec::new(),
             target: String::new(),
             source_ranges: Vec::new(),
             included_files: HashSet::new(),
@@ -467,6 +469,7 @@ impl IncludeResult {
             effective_leveloffset: None,
             leveloffset_ranges: Vec::new(),
             leveloffset_scopes: Vec::new(),
+            comment_breaks: Vec::new(),
             target: String::new(),
             source_ranges: Vec::new(),
             included_files: HashSet::new(),
@@ -483,6 +486,7 @@ impl IncludeResult {
             effective_leveloffset: None,
             leveloffset_ranges: Vec::new(),
             leveloffset_scopes: Vec::new(),
+            comment_breaks: Vec::new(),
             target: String::new(),
             source_ranges: Vec::new(),
             included_files: HashSet::new(),
@@ -895,6 +899,7 @@ impl Include {
             }),
             leveloffset_ranges: Vec::new(),
             leveloffset_scopes: Vec::new(),
+            comment_breaks: Vec::new(),
             target: self.target_as_written().to_string(),
             source_ranges: Vec::new(),
             included_files: HashSet::new(),
@@ -1055,6 +1060,9 @@ impl Include {
         for scope in &mut result.leveloffset_scopes {
             scope.range.start += prefix.len();
             scope.range.end += prefix.len();
+        }
+        for offset in &mut result.comment_breaks {
+            *offset += prefix.len();
         }
         for range in &mut result.source_ranges {
             range.start_offset = range.start_offset.saturating_add(prefix.len());

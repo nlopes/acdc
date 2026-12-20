@@ -59,6 +59,7 @@ struct IncludeFrame<'input> {
 /// The final separator is provisional until the enclosing source reaches EOF.
 pub(super) struct Emission<'input> {
     pub(super) start: usize,
+    pub(super) after_comment: bool,
     pub(super) text: &'input str,
     pub(super) source_ranges: Vec<crate::model::SourceRange>,
     pub(super) leveloffset_ranges: Vec<crate::model::LeveloffsetRange>,
@@ -127,6 +128,7 @@ impl Emission<'_> {
             .collect();
         let blank = Self {
             start: split,
+            after_comment: false,
             text: "\n",
             source_ranges,
             leveloffset_ranges,
@@ -252,6 +254,7 @@ impl<'input> InputCursor<'input> {
         }
         Ok(Advance::Progress(vec![Emission {
             start,
+            after_comment: self.out.comment_breaks.last() == Some(&start),
             text,
             source_ranges,
             leveloffset_ranges: self
@@ -283,6 +286,7 @@ impl<'input> InputCursor<'input> {
                 let start = self.out.byte_offset;
                 let emission = Emission {
                     start,
+                    after_comment: false,
                     text: self.arena.alloc_str(&scope.prefix),
                     source_ranges: Vec::new(),
                     leveloffset_ranges: Vec::new(),
@@ -301,6 +305,8 @@ impl<'input> InputCursor<'input> {
                 let mut output = Vec::new();
                 for mut emission in emissions {
                     emission.prepend_include(&include.result, self.out.byte_offset + prefix_len);
+                    emission.after_comment |=
+                        self.out.comment_breaks.last() == Some(&emission.start);
                     if let Some(blank) = include.pending_blank.take() {
                         output.push(blank);
                     }
@@ -341,6 +347,7 @@ impl<'input> InputCursor<'input> {
                 {
                     emissions.push(Emission {
                         start: suffix_start + suffix_skip,
+                        after_comment: false,
                         text,
                         source_ranges: Vec::new(),
                         leveloffset_ranges: Vec::new(),
@@ -547,6 +554,7 @@ impl<'input> InputCursor<'input> {
             self.out.push_source_line(line, self.line_number);
         } else if line.starts_with("//") {
             if self.scanner.drops(line) {
+                self.scanner.drop_comment(&mut self.out);
                 return Ok(());
             }
             self.out.push_source_line(line, self.line_number);
@@ -738,7 +746,7 @@ impl<'input> InputCursor<'input> {
 
     fn accept_include(&mut self, mut included: IncludeResult, line: usize, options: &Options) {
         if let Some(context) = included.comment_context.take() {
-            self.scanner.record_preprocessed(&included.content, context);
+            self.scanner.record_preprocessed(context);
         } else {
             self.scanner
                 .record_expansion(&included.content, &options.document_attributes);
@@ -760,6 +768,7 @@ impl<'input> InputCursor<'input> {
         included.content = result.text.into_owned();
         included.leveloffset_ranges = result.leveloffset_ranges;
         included.leveloffset_scopes = result.leveloffset_scopes;
+        included.comment_breaks = result.comment_breaks;
         included.source_ranges = result.source_ranges;
         included.included_files.extend(result.included_files);
         included.conditionals = result.conditionals;

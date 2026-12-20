@@ -542,7 +542,8 @@ peg::parser! {
                 peg::RuleResult::Matched(start + len, &tail[..len])
             }
         }} {?
-            setext::is_title(title).then_some(title).ok_or("not a Setext title")
+            (setext::is_title(title) && state.can_underline(state.input_offset(span_end + 1)))
+                .then_some(title).ok_or("not a Setext title")
         }
 
         /// Setext-style document title: Title underlined with `=` characters

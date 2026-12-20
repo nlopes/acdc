@@ -6,7 +6,7 @@ use std::sync::{
 };
 
 use acdc_parser::{
-    CompatibilityMode, Options, ParseResult, WarningKind,
+    CompatibilityMode, IncludeLoader, Options, ParseResult, SafeMode, WarningKind,
     ast::{BlockKind, BlockRef},
     extensions::{BlockBuilder, Extension, MacroExecutionContext, MacroInvocation, Registry},
 };
@@ -98,6 +98,37 @@ fn out_of_sequence(warnings: &[acdc_parser::Warning]) -> usize {
 }
 
 #[rstest::rstest]
+#[case::before_include("Text\n// tag::x[]\ninclude::part.adoc[]", "----\nlong content\n----")]
+#[case::inside_include("Text\ninclude::part.adoc[]\n----\nlong content\n----", "// tag::x[]")]
+#[case::after_include("include::part.adoc[]\n----\nlong content\n----", "Text\n// tag::x[]")]
+#[case::whole_include("include::part.adoc[]", "Text\n// tag::x[]\n----\nlong content\n----")]
+fn comments_interrupt_setext_across_includes(
+    #[case] source: &str,
+    #[case] included: &str,
+) -> TestResult {
+    let directory = tempfile::tempdir()?;
+    std::fs::write(directory.path().join("part.adoc"), included)?;
+    let options = Options::builder()
+        .with_safe_mode(SafeMode::Safe)
+        .with_include_loader(IncludeLoader::System)
+        .with_base_dir(directory.path())
+        .build()?;
+    let parsed = assert_streamed_parity_with(source, &options)?;
+    assert_eq!(
+        parsed.preprocessed_source(),
+        "Text\n----\nlong content\n----"
+    );
+    let mut blocks = parsed.document().blocks().map(BlockRef::kind);
+    assert!(matches!(blocks.next(), Some(BlockKind::Paragraph(_))));
+    assert!(matches!(
+        blocks.next(),
+        Some(BlockKind::DelimitedListing(_))
+    ));
+    assert_eq!(parsed.warnings(), []);
+    Ok(())
+}
+
+#[rstest::rstest]
 fn indented_list_attachments_keep_list_markers_and_tag_comments(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
 ) -> TestResult {
@@ -118,6 +149,46 @@ fn indented_list_attachments_keep_list_markers_and_tag_comments(
     assert!(
         matches!(blocks.next(), Some(BlockKind::Paragraph(p)) if p.source_text() == Some("Outside"))
     );
+    assert_eq!(parsed.warnings(), []);
+    Ok(())
+}
+
+#[rstest::rstest]
+fn included_markers_follow_the_paragraph_that_contains_them(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let tagged = "// tag::x[]\n  inside\n// end::x[]";
+    std::fs::write(directory.path().join("part.adoc"), tagged)?;
+    let options = Options::builder()
+        .with_compatibility_mode(mode)
+        .with_safe_mode(SafeMode::Safe)
+        .with_include_loader(IncludeLoader::System)
+        .with_base_dir(directory.path())
+        .build()?;
+    let source =
+        "Ordinary\ninclude::part.adoc[]\n\n  literal\ninclude::part.adoc[]\n\nNext\n// end::x[]";
+    let parsed = assert_streamed_parity_with(source, &options)?;
+    assert_eq!(
+        parsed.preprocessed_source(),
+        format!("Ordinary\n  inside\n\n  literal\n{tagged}\n\nNext")
+    );
+    assert_eq!(parsed.warnings(), []);
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case::conditional("Text\nifndef::missing[// tag::x[]]\n----\nlong content\n----")]
+#[case::header("Text\n// tag::x[]\n====\nlong content\n====")]
+#[case::paragraph("Text\n// tag::x[]\n^^^\nmore text\n// end::x[]")]
+#[case::section("= Doc\n\n== First\n\nText\n// tag::x[]\n----\nlong content\n----")]
+fn removed_comments_do_not_create_streamed_headings(#[case] source: &str) -> TestResult {
+    let parsed = assert_streamed_parity(source, CompatibilityMode::Asciidoctor)?;
+    assert_eq!(
+        parsed.document().toc_entries().count(),
+        usize::from(source.starts_with("= Doc"))
+    );
+    assert!(!parsed.preprocessed_source().contains("//"));
     assert_eq!(parsed.warnings(), []);
     Ok(())
 }

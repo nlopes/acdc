@@ -24,7 +24,9 @@
 
 use std::rc::Rc;
 
-use super::{Preprocessor, attribute, normalized_lines};
+use super::{
+    Preprocessor, PreprocessorState, attribute, normalized_lines, tag::extract_tag_directive,
+};
 use crate::{
     CompatibilityMode, DocumentAttributes, Error, Options,
     grammar::{
@@ -53,22 +55,15 @@ fn is_setext_underline(line: &str) -> bool {
     }
 }
 
-/// A document or section title — a block boundary rather than paragraph content,
-/// so an adjacent line comment after it is preserved rather than dropped. Covers
-/// ATX titles (`=`, `==`, … followed by a space) always, and, when `setext` is
-/// enabled, the underline beneath a two-line title.
-fn is_title_line(line: &str, setext: bool) -> bool {
+fn is_atx_title(line: &str) -> bool {
     let rest = line.trim_start_matches(['=', '#']);
-    if rest.len() < line.len() && rest.starts_with(' ') {
-        return true;
-    }
-    setext && is_setext_underline(line)
+    rest.len() < line.len() && rest.starts_with(' ')
 }
 
 /// Whether the previous emitted line is paragraph-ish content that a following
 /// adjacent line comment would be absorbed into — the inverse of the boundary
 /// set (blank line / line comment / lone `+` continuation marker / title).
-fn is_attaching_content(line: &str, setext: bool) -> bool {
+fn is_attaching_content(line: &str) -> bool {
     // Every boundary starts with punctuation or whitespace, or is empty.
     if line
         .as_bytes()
@@ -78,7 +73,7 @@ fn is_attaching_content(line: &str, setext: bool) -> bool {
         return true;
     }
     let trimmed = line.trim();
-    !matches!(trimmed, "" | "+") && !is_line_comment(line) && !is_title_line(line, setext)
+    !matches!(trimmed, "" | "+") && !is_line_comment(line) && !is_atx_title(line)
 }
 
 // Valid delimiters use one leading byte and a uniform remainder. Keeping their
@@ -162,6 +157,8 @@ pub(super) struct BlockContext {
     block_comment: Option<(u8, usize)>,
     compound: Vec<(u8, usize)>,
     paragraph: ParagraphContext,
+    /// An include can start with a comment adjacent to the caller's text.
+    prev_attaches: bool,
     style_attributes: Option<Rc<DocumentAttributes<'static>>>,
     pending_style: Option<String>,
     title_width: Option<usize>,
@@ -189,8 +186,6 @@ impl BlockContext {
 /// Running block and line context for the comment rules in the module docs.
 pub(super) struct CommentScanner {
     blocks: BlockContext,
-    /// Whether the previous emitted line is content a comment would merge into.
-    prev_attaches: bool,
     /// Whether Setext titles are active, so their underlines count as a heading
     /// boundary (see [`crate::grammar::setext::is_enabled`]).
     setext: bool,
@@ -233,15 +228,17 @@ impl CommentScanner {
         attribute::apply_declaration(&declaration, &mut options.document_attributes, mode)
     }
 
-    /// Start as if at a blank boundary so a leading comment is preserved.
     pub(super) fn new(
         setext: bool,
-        blocks: BlockContext,
+        mut blocks: BlockContext,
         compatibility_mode: CompatibilityMode,
     ) -> Self {
+        // Draft treats a leading comment in an include as a standalone line.
+        if compatibility_mode == CompatibilityMode::Draft {
+            blocks.prev_attaches = false;
+        }
         Self {
             blocks,
-            prev_attaches: false,
             setext,
             compatibility_mode,
         }
@@ -325,11 +322,8 @@ impl CommentScanner {
         self.blocks.clone()
     }
 
-    pub(super) fn record_preprocessed(&mut self, text: &str, blocks: BlockContext) {
+    pub(super) fn record_preprocessed(&mut self, blocks: BlockContext) {
         self.blocks = blocks;
-        if let Some(line) = normalized_lines(text).next_back() {
-            self.prev_attaches = is_attaching_content(line, self.setext);
-        }
     }
 
     /// Includes share block boundaries with their caller, even when a fence is
@@ -343,33 +337,50 @@ impl CommentScanner {
         }
     }
 
-    /// Whether `line` is an adjacent line comment the reader drops. Pure
-    /// (`&self`): the drop path must not mutate state, so a run of adjacent
-    /// comments is dropped together.
     pub(super) fn drops(&self, line: &str) -> bool {
-        self.blocks.verbatim.is_none()
-            && !matches!(
+        if self.blocks.verbatim.is_some()
+            || !is_line_comment(line)
+            || matches!(
                 self.blocks.paragraph,
                 ParagraphContext::Active | ParagraphContext::Indented
             )
-            && is_line_comment(line)
-            && (self.prev_attaches || self.blocks.paragraph == ParagraphContext::Pending)
+        {
+            return false;
+        }
+        self.blocks.prev_attaches
+            || self.blocks.paragraph == ParagraphContext::Pending
+            || matches!(
+                self.blocks.paragraph,
+                ParagraphContext::Ordinary | ParagraphContext::ListItem
+            ) && extract_tag_directive(line).is_some()
+    }
+
+    // Keep consecutive comments attached to the same paragraph, but prevent
+    // the next line from underlining the text before them.
+    pub(super) fn drop_comment(&mut self, out: &mut PreprocessorState<'_>) {
+        self.blocks.title_width = None;
+        if self.setext && out.comment_breaks.last() != Some(&out.byte_offset) {
+            out.comment_breaks.push(out.byte_offset);
+        }
     }
 
     /// Record an emitted `line` so the next decision sees the correct context.
     pub(super) fn record(&mut self, line: &str, attributes: &DocumentAttributes<'_>) {
         let heading = self.at_setext_heading(line);
-        let first_content = self.blocks.paragraph == ParagraphContext::Pending
-            || self.blocks.paragraph == ParagraphContext::None && !self.prev_attaches;
+        let first_content = matches!(
+            self.blocks.paragraph,
+            ParagraphContext::None | ParagraphContext::Pending
+        );
         self.blocks.title_width = (self.setext
             && first_content
             && crate::grammar::setext::is_title(line)
             && !line.starts_with(['[', ':', '.', '/', '=', '#'])
             && !title_looks_like_description_list(line))
         .then(|| line.trim().chars().count());
-        self.prev_attaches = is_attaching_content(line, self.setext);
+        self.blocks.prev_attaches = !heading && is_attaching_content(line);
         let compound = delimiter_key(line).filter(|&(byte, length)| {
-            (matches!(byte, b'=' | b'*' | b'_') && length >= 4 || byte == b'-' && length == 2)
+            (matches!(byte, b'=' | b'*' | b'_' | b'~') && length >= 4
+                || byte == b'-' && length == 2)
                 && line.bytes().all(|character| character == byte)
         });
         // The grammar slices each compound block at its exact closing fence
@@ -414,7 +425,7 @@ impl CommentScanner {
             self.blocks.compound.push(compound);
             let style = self.blocks.pending_style.as_deref();
             let verbatim = match compound.0 {
-                b'-' => matches!(
+                b'-' | b'~' => matches!(
                     style,
                     Some("source" | "listing" | "literal" | "verse" | "pass")
                 ),
@@ -447,7 +458,7 @@ impl CommentScanner {
             if matches!(line, "" | "+" | "[]") {
                 self.blocks.paragraph = ParagraphContext::None;
             }
-        } else if is_title_line(line, false)
+        } else if is_atx_title(line)
             && !matches!(
                 self.blocks.paragraph,
                 ParagraphContext::Ordinary | ParagraphContext::Indented

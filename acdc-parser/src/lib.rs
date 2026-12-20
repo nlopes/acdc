@@ -538,6 +538,7 @@ fn parse_input(
             state.current_file = file_path.map(std::sync::Arc::new);
             state.leveloffset_ranges = result.leveloffset_ranges;
             state.leveloffset_scopes = leveloffset_scopes;
+            state.comment_breaks = result.comment_breaks;
             state.source_ranges = source_ranges;
             state.included_files = result.included_files;
             state.processor_timer = processors;

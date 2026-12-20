@@ -72,6 +72,53 @@ fn adjacent_setext_sibling_sections_keep_their_boundaries(
 }
 
 #[rstest::rstest]
+#[case::listing("Text", "----")]
+#[case::example("Text", "====")]
+#[case::passthrough("Text", "++++")]
+#[case::open("Text", "~~~~")]
+#[case::unicode_and_width_tolerance("Été", "----")]
+fn comments_between_a_paragraph_and_a_fence_prevent_setext_headings(
+    #[case] title: &str,
+    #[case] fence: &str,
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> Result<(), Error> {
+    let source =
+        format!("{title}\n// tag::example[]\n{fence}\nlong content\n{fence}\n// end::example[]");
+    let parsed = parse(
+        &source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    assert_eq!(parsed.warnings(), []);
+    let mut blocks = parsed.document().blocks();
+    let paragraph = blocks.next().ok_or("missing paragraph")?;
+    assert!(matches!(paragraph.kind(), BlockKind::Paragraph(p) if p.source_text() == Some(title)));
+    let block = blocks.next().ok_or("missing delimited block")?;
+    assert_eq!(block.location().start().line(), 3);
+    assert_eq!(block.location().end().line(), 5);
+    assert!(match fence {
+        "----" => matches!(block.kind(), BlockKind::DelimitedListing(_)),
+        "====" => matches!(block.kind(), BlockKind::DelimitedExample(_)),
+        "++++" => matches!(block.kind(), BlockKind::DelimitedPassthrough(_)),
+        "~~~~" => matches!(block.kind(), BlockKind::DelimitedOpen(_)),
+        _ => false,
+    });
+    Ok(())
+}
+
+#[test]
+fn comments_interrupt_only_the_immediate_setext_pair() -> Result<(), Error> {
+    let source =
+        "= Doc\n\nTitle\n-----\n\nText\n// end::x[]\n// comment\n^^^\nmore\n\nOther\n-----\n";
+    let parsed = parse(source, &Options::default())?;
+    assert_eq!(parsed.document().toc_entries().count(), 2);
+    assert!(parsed.document().descendants().any(|node| {
+        matches!(node, StructuralRef::Block(block) if matches!(block.kind(), BlockKind::Paragraph(p) if p.source_text() == Some("Text\n^^^\nmore")))
+    }));
+    assert_eq!(parsed.warnings(), []);
+    Ok(())
+}
+
+#[rstest::rstest]
 #[case::listing("-----", "code")]
 #[case::example("=====", "content")]
 #[case::passthrough("+++++", "raw")]
