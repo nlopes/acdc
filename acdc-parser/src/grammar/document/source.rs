@@ -231,10 +231,7 @@ impl<'a> SourceInput<'a> {
                     DocumentAttributeAssignment::Set(value) => RawAttributeValue::Resolved(value),
                     DocumentAttributeAssignment::Unset => RawAttributeValue::Unset,
                 };
-                reader
-                    .options_mut()
-                    .document_attributes
-                    .assign_document_value(name, value, false, false, None)?;
+                reader.apply_assignment(name, value)?;
             }
             if let Some(chunk) = reader.next()? {
                 if chunk.start != self.index.len() {

@@ -2,12 +2,12 @@ use std::{borrow::Cow, iter::Peekable, str::SplitTerminator};
 
 use bumpalo::Bump;
 
-use crate::{Error, Options};
+use crate::{DocumentAttributes, Error, Options};
 
 use super::{
     CommentScanner, ConditionalFrame, ConditionalLine, DirectiveContext, Preprocessor,
     PreprocessorResult, PreprocessorState, SkimmedFrontMatter, SourceLineOrigin, SourceOrigin,
-    attribute, consume_front_matter, has_attribute_continuation, has_attribute_driven_styles,
+    consume_front_matter, has_attribute_continuation, has_attribute_driven_styles,
     has_conditional_prefix, has_include_directive_shape,
     include::{IncludeInput, IncludeResult, IncludeScope},
     is_escaped_directive, normalized_lines, skim_front_matter,
@@ -162,6 +162,14 @@ impl Emission<'_> {
 }
 
 impl<'input> InputCursor<'input> {
+    pub(super) fn style_attributes_mut(&mut self) -> Option<&mut DocumentAttributes<'static>> {
+        if let Some(include) = &mut self.include {
+            include.cursor.style_attributes_mut()
+        } else {
+            self.scanner.style_attributes_mut()
+        }
+    }
+
     /// Ranges recorded so far. Before the first advance this is only the
     /// caller-supplied `leveloffset`, which no emission carries.
     pub(super) fn leveloffset_ranges(&self) -> &[crate::model::LeveloffsetRange] {
@@ -522,7 +530,7 @@ impl<'input> InputCursor<'input> {
             let start_line = self.line_number;
             let (content, continuation_lines) =
                 Preprocessor::process_continuation(line, &mut self.lines, &mut self.line_number);
-            attribute::parse_line(options, &content)?;
+            self.scanner.read_attribute(options, &content)?;
             self.out.record_leveloffset(options);
             self.out.push_source_line(line, start_line);
             for (offset, continued) in continuation_lines.into_iter().enumerate() {
@@ -532,7 +540,7 @@ impl<'input> InputCursor<'input> {
             self.scanner.record(line, &options.document_attributes);
             return Ok(());
         } else if self.scanner.allows_attribute_entries() && line.starts_with(':') {
-            attribute::parse_line(options, line.trim())?;
+            self.scanner.read_attribute(options, line.trim())?;
         }
         self.out.record_leveloffset(options);
         if self.scanner.at_table_delimiter(line) || self.scanner.at_verbatim_delimiter(line) {
