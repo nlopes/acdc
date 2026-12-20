@@ -155,7 +155,11 @@ fn warn_section_levels(
     if state.toc_entries.is_empty() || attributes.contains_key("fragment") {
         return;
     }
-    let mut anchored = has_preamble || header.is_some_and(|header| !header.title.is_empty());
+    let mut anchored = has_preamble
+        || header.is_some_and(|header| !header.title.is_empty())
+        || attributes
+            .text("doctitle")
+            .is_some_and(|title| !title.is_empty());
     for block in blocks {
         if let Block::Section(section) = block {
             // Without a title or preamble, the first section establishes the base level.

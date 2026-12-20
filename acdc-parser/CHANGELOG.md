@@ -381,8 +381,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   image `title=` sets a caption.
 - In an untitled document, the first section can start at any level if only
   `//` lines or `////` blocks precede it. After a `[comment]` paragraph or
-  open block, skipping level 1 produces a warning. Set `fragment` to allow
-  any starting level.
+  open block, skipping level 1 produces a warning. A nonempty `doctitle`
+  counts as a document title. Set `fragment` to allow any starting level.
 - Block attributes, anchors and titles before a comment now apply to the next
   block. Stacked anchors select the last ID, as in Asciidoctor.
 - Explicit substitution order is now kept. Unsupported passthrough and STEM
