@@ -3,7 +3,8 @@
 use std::collections::HashMap;
 
 use crate::{
-    Block, Document, DocumentAttributes, Error, Header, Location, Position, Warning, WarningKind,
+    Block, CommentKind, DelimitedComment, Document, DocumentAttributes, Error, Header, Location,
+    Position, Warning, WarningKind,
     grammar::{ParserState, helpers::PositionWithOffset, reference_text::NaturalTargets},
     model::{caption, section},
     storage::Body,
@@ -154,7 +155,6 @@ fn warn_section_levels(
         return;
     }
     let mut anchored = has_preamble || header.is_some_and(|header| !header.title.is_empty());
-    let mut seen_section = false;
     for block in blocks {
         if let Block::Section(section) = block {
             // Without a title or preamble, the first section establishes the base level.
@@ -170,11 +170,20 @@ fn warn_section_levels(
                     Some(state.create_error_source_location(section.location.clone())),
                 ));
             }
-            seen_section = true;
-        } else if !seen_section && !matches!(block, Block::Comment(_)) {
-            anchored = true;
+        } else if !anchored {
+            // Asciidoctor skips slash comments before reading a block. A
+            // [comment] style hides a block that the reader already counted.
+            anchored = !is_slash_comment(block);
         }
     }
+}
+
+fn is_slash_comment(block: &Block<'_>) -> bool {
+    matches!(block, Block::Comment(comment) if comment.kind == CommentKind::Line)
+        || matches!(
+            block,
+            Block::DelimitedComment(DelimitedComment(comment)) if comment.delimiter.starts_with('/')
+        )
 }
 
 fn validate_references<'a>(

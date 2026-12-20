@@ -260,9 +260,9 @@ impl<'a> Author<'a> {
 
 /// The syntactic form a retained comment ([`crate::ast::CommentRef`]) originated from.
 ///
-/// A `[comment]`-styled `--` block reads as
-/// [`crate::ast::BlockKind::DelimitedComment`] (distinguished from a `////` block
-/// by its retained `comment` style), so it is not covered here.
+/// A `[comment]`-styled open block and a `////` block both read as
+/// [`crate::ast::BlockKind::DelimitedComment`]. Use
+/// [`crate::ast::DelimitedCommentRef::delimiter`] to tell them apart.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]

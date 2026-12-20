@@ -97,6 +97,43 @@ fn out_of_sequence(warnings: &[acdc_parser::Warning]) -> usize {
         .count()
 }
 
+#[rstest::rstest]
+#[case::line("// Hidden", None)]
+#[case::block("////\nHidden\n////", None)]
+#[case::long_block("//////\nHidden\n//////", None)]
+#[case::paragraph("[comment]\nHidden", Some(4))]
+#[case::open("[comment]\n--\nHidden\n--", Some(6))]
+#[case::paragraph_then_block("[comment]\nHidden\n\n////\nHidden\n////", Some(8))]
+fn first_section_level_after_comments(
+    #[case] prefix: &str,
+    #[case] warning_line: Option<u32>,
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = format!("{prefix}\n\n=== Two{STREAMED_TAIL}");
+    let parsed = assert_streamed_parity(&source, mode)?;
+    if let Some(line) = warning_line {
+        let [warning] = parsed.warnings() else {
+            return Err(
+                format!("expected one section warning, got {:?}", parsed.warnings()).into(),
+            );
+        };
+        assert!(matches!(
+            warning.kind,
+            WarningKind::SectionLevelOutOfSequence {
+                expected: 1,
+                got: 2
+            }
+        ));
+        let location = warning
+            .source_location()
+            .ok_or("missing warning location")?;
+        assert_eq!(location.location.start.line, line);
+    } else {
+        assert_eq!(parsed.warnings(), &[]);
+    }
+    Ok(())
+}
+
 #[test]
 fn out_of_sequence_warnings_survive_preprocessor_offset_shifts() -> TestResult {
     let source = "greet::x[]\n\nifdef::nothing[]\nhidden\nendif::[]\n\n== A\n\n==== B\n";
