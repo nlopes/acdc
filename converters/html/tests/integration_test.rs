@@ -2114,6 +2114,13 @@ fn captioned_cross_references_honor_source_order_xrefstyle() -> Result<(), Error
 }
 
 #[test]
+fn ordered_lists_can_start_at_zero() -> Result<(), Error> {
+    let html = convert_string("[start=0]\n. zero\n. one\n", &[])?;
+    assert!(html.contains(r#"<ol class="arabic" start="0">"#), "{html}");
+    Ok(())
+}
+
+#[test]
 fn explicit_ordered_list_numbering_styles() -> Result<(), Error> {
     // An explicit `[<style>]` on an ordered list sets the CSS class (and `<ol type>`
     // where applicable), overriding the depth-derived default. Matches asciidoctor.

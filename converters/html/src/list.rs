@@ -178,7 +178,6 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
             .get("start")
             .and_then(AttributeValueRef::as_str)
             .and_then(|start| start.parse::<usize>().ok())
-            .filter(|start| *start > 0)
         {
             write!(self.writer, " start=\"{start}\"")?;
         }

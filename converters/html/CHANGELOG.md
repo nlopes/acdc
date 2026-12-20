@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Ordered lists with `[start=0]` now start at zero in HTML.
 - Inline and block images accept `data:` URIs without setting `data-uri`.
 - In Asciidoctor mode, headings omit matching closing markers. Links to
   anchors just before those markers now reach the heading.
