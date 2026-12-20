@@ -2233,6 +2233,23 @@ endif::inner[]";
     }
 
     #[rstest::rstest]
+    fn delimited_verse_keeps_slash_lines_until_the_matching_delimiter(
+        #[values(crate::CompatibilityMode::Asciidoctor, crate::CompatibilityMode::Draft)]
+        mode: crate::CompatibilityMode,
+    ) -> Result<(), Error> {
+        let options = Options::builder().with_compatibility_mode(mode).build()?;
+        let verse = ":kind: verse\n\n[{kind}]\n_____\nBody\n____\n// visible\n_____";
+        let fast = Preprocessor::process(verse, &options, Rc::default())?;
+        assert_eq!(fast.text, verse);
+        assert!(matches!(fast.text, Cow::Borrowed(_)));
+
+        let source = format!("ifndef::missing[]\n{verse}\nendif::[]\n\nOutside\n// hidden");
+        let slow = Preprocessor::process(&source, &options, Rc::default())?;
+        assert_eq!(slow.text, format!("{verse}\n\nOutside"));
+        Ok(())
+    }
+
+    #[rstest::rstest]
     fn styled_open_comments_ignore_excluded_delimiters(
         #[values(crate::CompatibilityMode::Asciidoctor, crate::CompatibilityMode::Draft)]
         mode: crate::CompatibilityMode,

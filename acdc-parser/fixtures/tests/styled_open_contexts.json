@@ -554,15 +554,15 @@
             {
               "name": "text",
               "type": "string",
-              "value": "Nested verse.",
+              "value": "Nested verse.\n// Nested slash line",
               "location": [
                 {
                   "line": 35,
                   "col": 1
                 },
                 {
-                  "line": 35,
-                  "col": 13
+                  "line": 36,
+                  "col": 20
                 }
               ]
             }

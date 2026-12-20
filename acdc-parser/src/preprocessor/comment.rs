@@ -150,10 +150,9 @@ impl CommentScanner {
         }
     }
 
-    /// Outside table buffers, whether `line` is a verbatim/raw block delimiter.
-    /// The caller must then push and [`record`](Self::record) it. A non-matching
-    /// delimiter inside a block leaves it open but is still reported as a
-    /// delimiter line.
+    /// Recognize delimiters that imply verbatim content on their own.
+    /// The caller must still emit and [`record`](Self::record) the line.
+    /// Open and quote blocks depend on their style, which `record` handles.
     pub(super) fn at_verbatim_delimiter(&mut self, line: &str) -> bool {
         if self.blocks.table.is_some()
             || self.blocks.paragraph == ParagraphContext::Active
@@ -161,28 +160,12 @@ impl CommentScanner {
         {
             return false;
         }
-        let open = (b'-', 2);
-        let delimiter = if line == "--"
-            && (self.blocks.verbatim == Some(open)
-                || self.blocks.verbatim.is_none()
-                    && self.blocks.compound.last() != Some(&open)
-                    && matches!(
-                        self.blocks.pending_style.as_deref(),
-                        Some("source" | "listing" | "literal" | "verse" | "pass")
-                    )) {
-            Some(open)
-        } else {
-            Preprocessor::is_verbatim_delimiter(line).and_then(delimiter_key)
-        };
-        match delimiter {
+        match Preprocessor::is_verbatim_delimiter(line).and_then(delimiter_key) {
             Some(delimiter) if self.blocks.verbatim == Some(delimiter) => {
                 self.blocks.verbatim = None;
                 true
             }
             Some(delimiter) if self.blocks.verbatim.is_none() => {
-                if delimiter == open {
-                    self.blocks.compound.push(delimiter);
-                }
                 self.blocks.verbatim = Some(delimiter);
                 true
             }
@@ -292,7 +275,11 @@ impl CommentScanner {
             && !crate::grammar::helpers::title_looks_like_description_list(line))
         .then(|| line.trim().chars().count());
         self.prev_attaches = is_attaching_content(line, self.setext);
-        if self.blocks.verbatim.is_some()
+        let compound = delimiter_key(line).filter(|&(byte, length)| {
+            (matches!(byte, b'=' | b'*' | b'_') && length >= 4 || byte == b'-' && length == 2)
+                && line.bytes().all(|character| character == byte)
+        });
+        if self.blocks.verbatim.is_some() && self.blocks.verbatim != compound
             || self.blocks.table.is_some()
             || self.blocks.block_comment.is_some()
         {
@@ -309,12 +296,9 @@ impl CommentScanner {
             self.blocks.paragraph_continuation = false;
             return;
         }
-        let compound = delimiter_key(line).filter(|&(byte, length)| {
-            (matches!(byte, b'=' | b'*' | b'_') && length >= 4 || byte == b'-' && length == 2)
-                && line.bytes().all(|character| character == byte)
-        });
         if compound.is_some() && compound.as_ref() == self.blocks.compound.last() {
             self.blocks.compound.pop();
+            self.blocks.verbatim = None;
             self.blocks.pending_style = None;
             self.blocks.paragraph = ParagraphContext::None;
             self.blocks.paragraph_continuation = false;
@@ -326,6 +310,18 @@ impl CommentScanner {
             }
         } else if let Some(compound) = compound {
             self.blocks.compound.push(compound);
+            let style = self.blocks.pending_style.as_deref();
+            let verbatim = match compound.0 {
+                b'-' => matches!(
+                    style,
+                    Some("source" | "listing" | "literal" | "verse" | "pass")
+                ),
+                b'_' => style == Some("verse"),
+                _ => false,
+            };
+            if verbatim {
+                self.blocks.verbatim = Some(compound);
+            }
             self.blocks.pending_style = None;
             self.blocks.paragraph = ParagraphContext::None;
             self.blocks.paragraph_continuation = false;
