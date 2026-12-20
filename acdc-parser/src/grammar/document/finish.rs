@@ -121,7 +121,10 @@ pub(super) fn finish<'a>(
 }
 
 fn document_location(state: &ParserState<'_>, start: PositionWithOffset, end: usize) -> Location {
-    let mut end = state.source_snap(end, crate::grammar::utf8_utils::RoundDirection::Forward);
+    let mut end = state.source_snap(
+        state.visible_end(end),
+        crate::grammar::utf8_utils::RoundDirection::Forward,
+    );
     if end != 0 {
         end = state.source_step(end, crate::grammar::utf8_utils::RoundDirection::Backward);
     }

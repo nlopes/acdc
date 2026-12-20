@@ -12,7 +12,6 @@ use crate::{
     grammar::{ParserState, helpers::BlockParsingMetadata},
     model::ListLevel,
 };
-use bumpalo::collections::String as BumpString;
 use std::{borrow::Cow, cell::RefCell, collections::VecDeque};
 
 use super::metadata::order_block_prefix_events;
@@ -586,27 +585,6 @@ impl ListMarker<'_> {
         let mut open = OpenListMarkers::default();
         open.insert(self);
         open.contains(other) && !matches!(self, Self::Description(_))
-    }
-}
-
-/// Join a list item's first line and continuation lines with newlines.
-/// Return `first_line` unchanged when there are no continuation lines.
-/// Otherwise, store the joined text in the arena.
-pub(super) fn assemble_principal_text<'a>(
-    state: &ParserState<'a>,
-    first_line: &'a str,
-    continuation_lines: &[&str],
-) -> &'a str {
-    if continuation_lines.is_empty() {
-        first_line
-    } else {
-        let mut s = BumpString::new_in(state.arena);
-        s.push_str(first_line);
-        for line in continuation_lines {
-            s.push('\n');
-            s.push_str(line);
-        }
-        s.into_bump_str()
     }
 }
 

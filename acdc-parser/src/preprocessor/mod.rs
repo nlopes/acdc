@@ -33,6 +33,7 @@ mod source;
 mod tag;
 
 use comment::CommentScanner;
+pub(crate) use comment::is_line_comment;
 pub(crate) use include::uri_scheme;
 use include::{Include, IncludeResult, LocationContext};
 pub(crate) use source::SourceReader;
@@ -932,11 +933,8 @@ impl Preprocessor {
         options: &Options,
     ) -> Option<CommentScanner> {
         let attributes = &options.document_attributes;
-        // Dropping an adjacent line comment is the one rewrite that can't be
-        // spotted with a simple per-line check: whether a `//` line is dropped
-        // depends on the previous line and on being outside a verbatim block.
-        // Use the same scanner as the slow path so preserved comments alone
-        // do not force a rebuild.
+        // Share the slow path's table and comment context so a retained
+        // comment alone never forces a rebuild.
         let mut scanner = CommentScanner::new(
             setext,
             self.include_context.block_context.clone(),
@@ -2351,131 +2349,42 @@ endif::inner[]";
     }
 
     #[test]
-    fn styled_paragraph_comments_respect_metadata_and_boundaries() -> Result<(), Error> {
-        for metadata in [
-            "[source,text]",
-            "[listing.role#id%nowrap]",
-            "[style=literal]",
-            "[\"verse\"]\n[#id]\n.Title",
-            ":kind: source\n[{kind}]",
-        ] {
-            for (prefix, boundary) in [
-                ("", "\n"),
-                ("", "+"),
-                ("====\n", "===="),
-                ("--\n", "--"),
-                ("****\n", "****"),
-            ] {
-                let source = format!(
-                    "{prefix}{metadata}\n// leading\ncode\n// visible\n{boundary}\nordinary\n// hidden\nafter"
-                );
-                let result = Preprocessor::process(&source, &Options::default(), Rc::default())?;
-                assert_eq!(
-                    result.text,
-                    source
-                        .replace("// leading\n", "")
-                        .replace("// hidden\n", ""),
-                    "{source}"
-                );
-            }
-        }
-        for prefix in [
-            "[source]\n[quote]",
-            "[source]\n== Section",
-            "[source]\n\n[normal]",
-        ] {
-            let source = format!("{prefix}\nordinary\n// hidden\nafter");
-            let result = Preprocessor::process(&source, &Options::default(), Rc::default())?;
-            assert_eq!(result.text, source.replace("// hidden\n", ""));
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn styled_paragraph_comments_respect_setext_headings() -> Result<(), Error> {
-        let options = Options::builder().build()?;
-        for title in ["= Title", "Title\n====="] {
-            let source =
-                format!("{title}\n\n[source]\nHeading\n-------\nordinary\n// hidden\ntail");
-            let result = Preprocessor::process(&source, &options, Rc::default())?;
-            assert_eq!(result.text, source.replace("// hidden\n", ""));
-            let result = Preprocessor::process(
-                &source,
-                &Options::builder()
-                    .with_compatibility_mode(crate::CompatibilityMode::Draft)
-                    .build()?,
-                Rc::default(),
-            )?;
-            assert_eq!(result.text, source);
-        }
-        for source in [
-            "[source]\nfirst\nHeading\n-------\n// visible",
-            "[source]\n+\ncode\n// visible",
-        ] {
-            let result = Preprocessor::process(source, &options, Rc::default())?;
-            assert_eq!(result.text, source);
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn styled_paragraph_comments_cross_selected_and_nested_includes() -> Result<(), Error> {
-        let options = Options::builder()
-            .with_safe_mode(crate::SafeMode::Unsafe)
-            .with_base_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/tests"))
-            .build()?;
-        let source = include_str!("../../fixtures/tests/styled_paragraph_comment_includes.adoc");
-        let result = Preprocessor::process(source, &options, Rc::default())?;
-        for visible in [
-            "// I02", "// I04", "// I05", "// I07", "// I09", "// I14", "// I16", "// I18",
-        ] {
-            assert!(
-                result.text.contains(visible),
-                "missing {visible}: {}",
-                result.text
-            );
-        }
-        assert!(!result.text.contains("HIDDEN"), "{}", result.text);
-        assert_eq!(result.text.matches("// I02").count(), 2);
-        assert_eq!(result.text.matches("// I04").count(), 3);
-        Ok(())
-    }
-
-    #[test]
-    fn styled_paragraph_comments_follow_emitted_conditional_content() -> Result<(), Error> {
-        for middle in [
-            "ifdef::missing[]\n\n[quote]\n////\nendif::[]",
-            "ifndef::missing[code]",
-        ] {
-            let source = format!("[source]\ncode\n{middle}\n// visible");
-            let result = Preprocessor::process(&source, &Options::default(), Rc::default())?;
-            assert!(result.text.ends_with("// visible"), "{}", result.text);
-        }
-        let source = "[source]\nifndef::missing[code]\n// visible\n\nordinary\n// hidden";
-        let result = Preprocessor::process(source, &Options::default(), Rc::default())?;
-        assert_eq!(result.text, "[source]\ncode\n// visible\n\nordinary");
-        Ok(())
-    }
-
-    #[test]
-    fn test_line_comment_adjacent_to_content_is_dropped() -> Result<(), Error> {
+    fn adjacent_comments_are_removed_by_the_draft_reader() -> Result<(), Error> {
         let options = Options::default();
         let input = "para line one
 // adjacent comment
 para line two";
-        let result = Preprocessor::process(input, &options, Rc::default())?;
-        assert_eq!(result.text, "para line one\npara line two");
+        assert_eq!(
+            Preprocessor::process(input, &options, Rc::default())?.text,
+            input
+        );
+        let draft = Options::builder()
+            .with_compatibility_mode(crate::CompatibilityMode::Draft)
+            .build()?;
+        assert_eq!(
+            Preprocessor::process(input, &draft, Rc::default())?.text,
+            "para line one\npara line two"
+        );
         Ok(())
     }
 
     #[test]
-    fn test_trailing_line_comments_after_content_are_dropped() -> Result<(), Error> {
+    fn trailing_comments_are_removed_by_the_draft_reader() -> Result<(), Error> {
         let options = Options::default();
         let input = "Usage-controlled: *NO*. +
 // Trappable: *NO*. +
 // Interruptible: *NO*. +";
-        let result = Preprocessor::process(input, &options, Rc::default())?;
-        assert_eq!(result.text, "Usage-controlled: *NO*. +");
+        assert_eq!(
+            Preprocessor::process(input, &options, Rc::default())?.text,
+            input
+        );
+        let draft = Options::builder()
+            .with_compatibility_mode(crate::CompatibilityMode::Draft)
+            .build()?;
+        assert_eq!(
+            Preprocessor::process(input, &draft, Rc::default())?.text,
+            "Usage-controlled: *NO*. +"
+        );
         Ok(())
     }
 
@@ -2531,9 +2440,7 @@ more";
     }
 
     #[test]
-    fn dropped_comment_remaps_following_lines_to_source() {
-        // The TODO item-L repro: a dropped adjacent comment must not shift the
-        // reported line of everything after it.
+    fn adjacent_comment_preserves_following_source_lines() {
         let input = "line one\n// c\nline two\n\nsecond para\n";
         assert_eq!(reported_source_line(input, "doc.adoc", "line one"), Some(1));
         assert_eq!(reported_source_line(input, "doc.adoc", "line two"), Some(3));
@@ -2569,12 +2476,12 @@ more";
     fn no_path_input_records_ranges_with_none_file() -> Result<(), Error> {
         // stdin/string input has no path, but ranges are still recorded (with a
         // `None` file) so same-file line/offset remapping works for it too.
-        let input = "one\n// c\ntwo\n";
+        let input = "one\nifdef::missing[ignored]\ntwo\n";
         let result = Preprocessor::process(input, &Options::default(), Rc::default())?;
         assert_ne!(result.source_ranges, []);
         assert!(result.source_ranges.iter().all(|r| r.file.is_none()));
 
-        // `two` is source line 3 despite the dropped comment on line 2.
+        // `two` is source line 3 despite the inactive conditional on line 2.
         let text: &'static str = Box::leak(result.text.clone().into_owned().into_boxed_str());
         let mapped = resolve_warning_location(text, result.source_ranges, "", "two");
         assert_eq!(mapped.map(|(_, line)| line), Some(3));
@@ -2583,10 +2490,7 @@ more";
 
     #[test]
     fn include_reports_line_within_the_included_file() -> Result<(), Error> {
-        // The main file drops an adjacent comment (line 4) before pulling in a
-        // chapter via `include::`. A warning anchored in the chapter must name the
-        // *chapter* file at its own line, and main-file content after the dropped
-        // comment must still report its true source line.
+        // Warnings before and inside the include must point into the correct file.
         let path = Path::new("fixtures/preprocessor/include_line_mapping_main.adoc");
         let result = Preprocessor::process_file(
             path,
@@ -2615,7 +2519,7 @@ more";
         );
         assert_eq!(chapter.map(|(_, line)| line), Some(5));
 
-        // Main-file content after the dropped comment is line 5 of the main file.
+        // Main-file content after the comment is line 5 of the main file.
         let main = resolve_warning_location(
             text,
             result.source_ranges,

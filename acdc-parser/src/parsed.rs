@@ -451,9 +451,10 @@ impl ParseResult {
 
     /// Borrow the preprocessed source the AST was parsed from.
     ///
-    /// Note: this is the text as seen by the grammar, after include
-    /// resolution and other preprocessor transforms — not the original
-    /// caller input.
+    /// This text includes resolved directives. In Asciidoctor mode it also
+    /// retains adjacent `//` lines outside buffered tables. Use
+    /// [`ParagraphRef::source_text`](crate::ast::ParagraphRef::source_text)
+    /// for the paragraph body before inline substitutions.
     #[must_use]
     pub fn preprocessed_source(&self) -> &str {
         self.cell.borrow_owner().preprocessed_source()

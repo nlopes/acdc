@@ -319,6 +319,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- In Asciidoctor mode, verse blocks and indented literal paragraphs keep
+  `//` lines. Ordinary paragraphs omit comments from includes and conditionals.
+  `ParseResult::preprocessed_source()` now retains adjacent comments outside
+  buffered tables. Use `ParagraphRef::source_text()` for the paragraph body.
 - Expanding inline macros preserves section reference categories and numbers.
   Losing a category could cause checked ASG export to fail.
 - Inline and block images accept `data:` URIs in both modes.

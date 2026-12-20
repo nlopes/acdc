@@ -766,7 +766,8 @@ impl<'doc> ParagraphRef<'doc> {
         }
     }
 
-    /// Body text after document preprocessing, before inline substitutions.
+    /// Body text before inline substitutions. In Asciidoctor mode, ordinary
+    /// paragraphs omit line comments and verbatim paragraphs retain them.
     ///
     /// Absent when no source text was retained, including paragraphs an extension built.
     #[must_use]

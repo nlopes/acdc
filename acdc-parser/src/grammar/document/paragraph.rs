@@ -7,8 +7,10 @@ use crate::{
     Error, InlineNode, Location, Paragraph, Raw,
     grammar::{
         ParserState,
+        attributes::style_overrides_block_form,
         document::{
             callouts::resolve_verbatim_callouts,
+            lines::Prose,
             verbatim::{get_literal_paragraph, resolve_verbatim_inlines, verbatim_substitutions},
         },
         helpers::BlockParsingMetadata,
@@ -76,9 +78,9 @@ fn indented_style(mode: CompatibilityMode, style: Option<&str>) -> Option<&str> 
 fn process_normal_indented<'a>(
     state: &ParserState<'a>,
     metadata: &BlockParsingMetadata<'a>,
-    content: &'a str,
-    absolute_start: usize,
+    prose: Prose<'a>,
 ) -> Result<Vec<InlineNode<'a>>, Error> {
+    let content = prose.text;
     let indent = common_indent(content);
     let mut text = String::with_capacity(content.len());
     let mut map = SourceMap::default();
@@ -95,7 +97,7 @@ fn process_normal_indented<'a>(
         text.push_str(line.get(removed..).unwrap_or_default());
         start += line.len();
     }
-    let map = map.with_origin(SourceMap::default(), absolute_start);
+    let map = prose.map_indentation(map);
     process_mapped_inlines(
         state,
         state.intern_str(&text),
@@ -152,6 +154,8 @@ pub(super) fn short_paragraph<'a>(
         || params.admonition.is_some()
         || !block_metadata.metadata.is_default()
         || block_metadata.title.is_present()
+        || (state.options.compatibility_mode == CompatibilityMode::Asciidoctor
+            && params.content.contains("\n//"))
         || params.content.starts_with([' ', '\t'])
     {
         return None;
@@ -179,11 +183,6 @@ pub(super) fn build_paragraph<'a>(
         content,
         admonition,
     } = params;
-    let is_styled_verbatim = matches!(
-        block_metadata.metadata.style.as_deref(),
-        Some("source" | "listing" | "literal")
-    );
-
     // A `[comment]`-styled paragraph is a comment that produces no
     // output; keep its raw text on the `Comment` for tooling.
     if block_metadata.metadata.style.as_deref() == Some("comment") {
@@ -216,25 +215,14 @@ pub(super) fn build_paragraph<'a>(
         authored_style
     };
 
-    let source_text = content;
-    let content = if selected_style == Some("pass") {
-        process_block_passthrough(
-            Raw {
-                metadata: None,
-                content: content.into(),
-                location: state.create_block_location(content_start, end, offset),
-                subs: Vec::new(),
-            },
-            block_metadata.metadata.substitutions.as_ref(),
-            state,
-        )
-    } else if content.starts_with([' ', '\t']) && selected_style == Some("normal") {
-        process_normal_indented(state, block_metadata, content, content_start + offset)?
-    } else if is_styled_verbatim {
-        process_verbatim_paragraph(state, block_metadata, content, content_start, end, offset)?
+    let prose = if style_overrides_block_form(state.options.compatibility_mode, selected_style) {
+        Prose::unfiltered(content, content_start + offset)
     } else {
-        process_inlines(state, block_metadata, content_start, end, offset, content)?
+        Prose::new(state, content, content_start + offset)
     };
+    let source_text = prose.text;
+    let end = prose.end() - offset;
+    let content = paragraph_inlines(state, block_metadata, selected_style, prose)?;
 
     let title = block_metadata.title.clone();
 
@@ -280,18 +268,42 @@ pub(super) fn build_paragraph<'a>(
     }
 }
 
+fn paragraph_inlines<'a>(
+    state: &mut ParserState<'a>,
+    metadata: &BlockParsingMetadata<'a>,
+    style: Option<&str>,
+    prose: Prose<'a>,
+) -> Result<Vec<InlineNode<'a>>, Error> {
+    match style {
+        Some("pass") => Ok(process_block_passthrough(
+            Raw {
+                metadata: None,
+                content: prose.text.into(),
+                location: state.create_block_location(prose.start, prose.end(), 0),
+                subs: Vec::new(),
+            },
+            metadata.metadata.substitutions.as_ref(),
+            state,
+        )),
+        Some("normal") if prose.text.starts_with([' ', '\t']) => {
+            process_normal_indented(state, metadata, prose)
+        }
+        Some("source" | "listing" | "literal") => {
+            process_verbatim_paragraph(state, metadata, &prose)
+        }
+        _ => prose.inlines(state, metadata),
+    }
+}
+
 fn process_verbatim_paragraph<'a>(
     state: &mut ParserState<'a>,
     block_metadata: &BlockParsingMetadata<'a>,
-    content: &'a str,
-    content_start: usize,
-    end: usize,
-    offset: usize,
+    prose: &Prose<'a>,
 ) -> Result<Vec<InlineNode<'a>>, Error> {
-    let content_location = state.create_block_location(content_start, end, offset);
+    let content_location = state.create_block_location(prose.start, prose.end(), 0);
     let (verbatim_content, callouts) = resolve_verbatim_callouts(
         state,
-        content,
+        prose.text,
         content_location,
         block_metadata.substitutions.enabled(Substitution::Callouts),
         !block_metadata
@@ -307,10 +319,10 @@ fn process_verbatim_paragraph<'a>(
         process_inlines(
             state,
             &verbatim_metadata,
-            content_start,
-            end,
-            offset,
-            content,
+            prose.start,
+            prose.end(),
+            0,
+            prose.text,
         )?
     } else {
         resolve_verbatim_inlines(state, block_metadata, verbatim_content)?

@@ -11,6 +11,7 @@ mod discrete_heading_styles;
 mod document_recovery;
 mod heading_block_boundaries;
 mod heading_marker_boundaries;
+mod line_comments;
 mod list_continuation_comments;
 mod list_interruption;
 mod ordinary_description_nesting;

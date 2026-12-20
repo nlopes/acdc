@@ -6,21 +6,10 @@
 //! Tables are buffered before their cell styles are parsed, so their slash
 //! lines do not start comment blocks during outer preprocessing.
 //!
-//! asciidoctor's reader removes `//` line comments. A comment sitting directly
-//! against preceding block content (no blank line) would otherwise be absorbed
-//! into that paragraph's text, so it is dropped to match. A comment that stands
-//! alone (preceded by a blank line, a title, a `+` continuation marker, or
-//! another comment) is preserved so the grammar can model it as a `Comment`
-//! block. With Setext titles enabled, the underline beneath a two-line title is
-//! a heading boundary too. Comments inside verbatim blocks are preserved
-//! verbatim, and `tag::` / `end::` directives are kept for include tag filtering.
-//!
-//! [`CommentScanner`] holds the open comment/verbatim block and the preceding
-//! line context. It is shared by the two callers so the rule lives
-//! in one place: [`super::Preprocessor::process_inner`] actually drops the
-//! comments while rebuilding the text, and
-//! [`super::Preprocessor::try_pass_through`] replays the same decision to detect
-//! whether that rebuild would change anything (and so can be skipped).
+//! In Asciidoctor mode the block parser decides whether a `//` line is
+//! prose commentary or literal content. The reader filters table bodies
+//! before the cell styles are known. Draft retains its adjacent-line rule.
+//! Both the pass-through check and the input cursor use the same scanner.
 
 use super::{Preprocessor, normalized_lines};
 use crate::{
@@ -31,7 +20,7 @@ use crate::{
 /// A `//`-prefixed line comment, but not `///` (literal text) or `////` (a
 /// block-comment delimiter). Un-trimmed on purpose: an indented `  //` is a
 /// literal/indented line, not a comment.
-fn is_line_comment(line: &str) -> bool {
+pub(crate) fn is_line_comment(line: &str) -> bool {
     line.starts_with("//") && !line.starts_with("///")
 }
 
@@ -231,6 +220,9 @@ impl CommentScanner {
         if self.blocks.verbatim.is_none()
             && self.blocks.table.is_none()
             && self.blocks.paragraph != ParagraphContext::Active
+            // Asciidoctor reads a compound body before recognizing comment
+            // blocks inside it. Directives in the buffered lines have run.
+            && (self.compatibility_mode == CompatibilityMode::Draft || self.blocks.compound.is_empty())
             && (line.len() >= 4 && line.bytes().all(|byte| byte == b'/')
                 || line == "--"
                     && self.blocks.pending_style.as_deref() == Some("comment")
@@ -271,6 +263,9 @@ impl CommentScanner {
     /// (`&self`): the drop path must not mutate state, so a run of adjacent
     /// comments is dropped together.
     pub(super) fn drops(&self, line: &str) -> bool {
+        if self.compatibility_mode == CompatibilityMode::Asciidoctor {
+            return self.blocks.table.is_some() && self.prev_attaches && is_line_comment(line);
+        }
         self.blocks.verbatim.is_none()
             && self.blocks.paragraph != ParagraphContext::Active
             && is_line_comment(line)

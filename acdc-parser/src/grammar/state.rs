@@ -114,6 +114,9 @@ pub(crate) struct ParserState<'a> {
     pub(crate) input: &'a str,
     pub(super) input_origin: Option<Rc<WindowOrigin<'a>>>,
     pub(super) source_scope_offset: usize,
+    /// An enclosing section or document can end at the same byte as its
+    /// last paragraph, including comments consumed after its visible text.
+    pub(super) trailing_comments: Range<usize>,
     pub(super) quote_origin: Option<Rc<QuoteOrigin<'a>>>,
     /// Bump arena for transient strings that downstream inline parsing must
     /// borrow from with lifetime `'a`. Used for substitution buffers, escape
@@ -913,6 +916,7 @@ impl<'a> ParserState<'a> {
             input,
             input_origin,
             source_scope_offset: 0,
+            trailing_comments: 0..0,
             quote_origin: None,
             arena,
             footnote_tracker: Rc::new(RefCell::new(FootnoteTracker::new())),
@@ -988,6 +992,7 @@ impl<'a> ParserState<'a> {
             input,
             input_origin: None,
             source_scope_offset: 0,
+            trailing_comments: 0..0,
             quote_origin: None,
             arena,
             footnote_tracker: Rc::new(RefCell::new(FootnoteTracker::new())),
@@ -1071,6 +1076,7 @@ impl<'a> ParserState<'a> {
             input,
             input_origin: None,
             source_scope_offset: 0,
+            trailing_comments: 0..0,
             arena: parent.arena,
             quote_origin: None,
             footnote_tracker: Rc::clone(&parent.footnote_tracker),
@@ -1390,6 +1396,14 @@ impl<'a> ParserState<'a> {
             absolute_end: safe_end,
             start: start_pos,
             end: end_pos,
+        }
+    }
+
+    pub(super) fn visible_end(&self, end: usize) -> usize {
+        if self.trailing_comments.end == end {
+            self.trailing_comments.start
+        } else {
+            end
         }
     }
 

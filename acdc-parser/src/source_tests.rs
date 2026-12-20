@@ -474,6 +474,22 @@ fn source_driver_preserves_buffered_body_and_cell_attribute_scope(
 }
 
 #[test]
+fn source_driver_uses_the_style_in_scope_for_comments() -> TestResult {
+    let options = options(CompatibilityMode::Asciidoctor)?;
+    let mut handler = Configure {
+        value: Some("verse"),
+        ..Configure::default()
+    };
+    let input = "Paragraph.\n:reader-only:\n\n[cols=a]\n|===\na|configure::inside[]\n|===\n\n[{enabled}]\n____\nFirst\n// hidden\nLast\n____\n\nconfigure::outside[]\n\n[{enabled}]\n____\nFirst\n// visible\nLast\n____";
+    let parsed = crate::parse_with_source_handler(input, &options, None, Some(&mut handler))?;
+    assert_eq!(handler.events, ["inside", "outside"]);
+    let document = serde_json::to_string(parsed.document_storage())?;
+    assert!(!document.contains("// hidden"));
+    assert!(document.contains("// visible"));
+    Ok(())
+}
+
+#[test]
 fn source_driver_respects_caller_attribute_locks_for_parser_and_reader() -> TestResult {
     let directory = tempfile::tempdir()?;
     std::fs::write(
@@ -668,6 +684,7 @@ impl BlockMacroProcessor for Never {
 #[derive(Default)]
 struct Configure {
     events: Vec<String>,
+    value: Option<&'static str>,
 }
 
 impl SourceHandler for Configure {
@@ -685,7 +702,7 @@ impl SourceHandler for Configure {
         self.events.push(call.target.to_string());
         Ok(vec![(
             "enabled".into(),
-            DocumentAttributeAssignment::Set("yes".into()),
+            DocumentAttributeAssignment::Set(self.value.unwrap_or("yes").into()),
         )])
     }
 }
