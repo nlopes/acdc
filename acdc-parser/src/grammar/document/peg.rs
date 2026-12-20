@@ -3147,8 +3147,8 @@ peg::parser! {
         rule description_list_head(offset: usize, block_metadata: &BlockParsingMetadata<'input>) -> DescriptionItemHead<'input>
         = term:description_list_term_source() select_description_marker(term.delimiter)
         whitespace()*
-        (eol() adjacent_comment_start() comment())*
         principal_start:position!()
+        comments:$((eol() adjacent_comment_start() comment())*)
         principal_content:$(
             (eol()+ &description_list_principal_line(offset))?
             (!eol() [_])*
@@ -3161,8 +3161,14 @@ peg::parser! {
             )*
         )
         content:({
-            let leading = principal_content.len() - principal_content.trim_start().len();
-            Prose::new(state, principal_content.trim(), principal_start + leading + offset)
+            let start = principal_start + offset;
+            if principal_content.is_empty() {
+                // With no definition text, these comments trail the term.
+                Prose::new(state, comments, start)
+            } else {
+                let leading = principal_content.len() - principal_content.trim_start().len();
+                Prose::new(state, principal_content.trim(), start + comments.len() + leading)
+            }
         })
         principal:description_list_principal(offset, block_metadata, term.raw, term.start, term.end, &content)
         {

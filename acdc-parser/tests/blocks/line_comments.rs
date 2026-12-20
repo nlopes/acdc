@@ -339,3 +339,40 @@ fn comments_do_not_register_footnotes_or_shift_the_next_one() -> Result<(), Erro
     assert_eq!(last.location().start().line(), 3);
     Ok(())
 }
+
+#[rstest::rstest]
+#[case::document("Term::", "// ignored")]
+#[case::section("== Heading\n\nTerm::", "// ignored\n// also ignored\n")]
+fn comments_after_a_bare_term_do_not_extend_enclosing_spans(
+    #[case] source: &str,
+    #[case] comments: &str,
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> Result<(), Error> {
+    let options = Options::builder().with_compatibility_mode(mode).build()?;
+    let input = format!("{source}\n{comments}");
+    let parsed = parse(&input, &options)?;
+    let document = parsed.document();
+    let outer = document.blocks().next().ok_or("missing list or section")?;
+    let list = if let BlockKind::Section(section) = outer.kind() {
+        section.blocks().next().ok_or("missing list")?
+    } else {
+        outer
+    };
+    let BlockKind::DescriptionList(items) = list.kind() else {
+        return Err("expected description list".into());
+    };
+    assert!(
+        items
+            .items()
+            .next()
+            .ok_or("missing term")?
+            .definition()
+            .is_none()
+    );
+    for span in [list.location(), outer.location(), document.location()] {
+        assert_eq!(span.absolute_end(), source.len() - 1);
+        assert_eq!(span.end().line() as usize, source.lines().count());
+        assert_eq!(span.end().column(), 6);
+    }
+    Ok(())
+}
