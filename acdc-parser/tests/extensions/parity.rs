@@ -6,7 +6,7 @@ use std::sync::{
 };
 
 use acdc_parser::{
-    CompatibilityMode, Options, ParseResult, SafeMode, WarningKind,
+    AttributeValue, CompatibilityMode, Options, ParseResult, SafeMode, WarningKind,
     ast::{BlockKind, BlockRef},
     extensions::{BlockBuilder, Extension, MacroExecutionContext, MacroInvocation, Registry},
 };
@@ -98,19 +98,27 @@ fn out_of_sequence(warnings: &[acdc_parser::Warning]) -> usize {
 }
 
 #[rstest::rstest]
-#[case::line("// Hidden", None)]
-#[case::block("////\nHidden\n////", None)]
-#[case::long_block("//////\nHidden\n//////", None)]
-#[case::paragraph("[comment]\nHidden", Some(4))]
-#[case::open("[comment]\n--\nHidden\n--", Some(6))]
-#[case::paragraph_then_block("[comment]\nHidden\n\n////\nHidden\n////", Some(8))]
+#[case::line("// Hidden", None, None)]
+#[case::block("////\nHidden\n////", None, None)]
+#[case::long_block("//////\nHidden\n//////", None, None)]
+#[case::paragraph("[comment]\nHidden", None, Some(4))]
+#[case::open("[comment]\n--\nHidden\n--", None, Some(6))]
+#[case::paragraph_then_block("[comment]\nHidden\n\n////\nHidden\n////", None, Some(8))]
+#[case::fragment("[comment]\nHidden", Some(("fragment", true.into())), None)]
+#[case::header_fragment(":fragment:\n\n[comment]\nHidden", None, None)]
+#[case::unset_fragment("[comment]\nHidden", Some(("fragment", false.into())), Some(4))]
 fn first_section_level_after_comments(
     #[case] prefix: &str,
+    #[case] attribute: Option<(&str, AttributeValue<'_>)>,
     #[case] warning_line: Option<u32>,
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
 ) -> TestResult {
     let source = format!("{prefix}\n\n=== Two{STREAMED_TAIL}");
-    let parsed = assert_streamed_parity(&source, mode)?;
+    let options = Options::builder()
+        .with_compatibility_mode(mode)
+        .with_attributes(attribute)
+        .build()?;
+    let parsed = assert_streamed_parity_with(&source, &options)?;
     if let Some(line) = warning_line {
         let [warning] = parsed.warnings() else {
             return Err(

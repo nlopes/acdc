@@ -36,7 +36,7 @@ pub(super) fn finish<'a>(
         untitled_location: untitled_header_location,
     } = parsed_header;
     let has_preamble = direct.is_some_and(crate::storage::Direct::has_preamble);
-    warn_section_levels(state, header.as_ref(), &blocks, has_preamble);
+    warn_section_levels(state, header.as_ref(), &attributes, &blocks, has_preamble);
     normalize_bibliography_lists(state, &mut blocks);
     crate::grammar::reference_text::resolve_tree(state, &mut header, &mut blocks)?;
     super::table::finalize_footnotes(&mut blocks);
@@ -148,10 +148,11 @@ fn document_location(state: &ParserState<'_>, start: PositionWithOffset, end: us
 fn warn_section_levels(
     state: &ParserState<'_>,
     header: Option<&Header<'_>>,
+    attributes: &DocumentAttributes<'_>,
     blocks: &[Block<'_>],
     has_preamble: bool,
 ) {
-    if state.toc_entries.is_empty() {
+    if state.toc_entries.is_empty() || attributes.contains_key("fragment") {
         return;
     }
     let mut anchored = has_preamble || header.is_some_and(|header| !header.title.is_empty());
