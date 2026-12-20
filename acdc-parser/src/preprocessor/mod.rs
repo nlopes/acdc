@@ -2250,6 +2250,29 @@ endif::inner[]";
     }
 
     #[rstest::rstest]
+    #[case::example("====", "====")]
+    #[case::ancestor("=====\n****", "=====")]
+    #[case::outer_quote("_____", "_____")]
+    fn delimited_verse_ends_at_an_enclosing_fence(
+        #[values(crate::CompatibilityMode::Asciidoctor, crate::CompatibilityMode::Draft)]
+        mode: crate::CompatibilityMode,
+        #[case] open: &str,
+        #[case] close: &str,
+    ) -> Result<(), Error> {
+        let options = Options::builder().with_compatibility_mode(mode).build()?;
+        let source = format!(
+            "{open}\n[verse]\n____\nA\n======\n// visible\nB\n{close}\n\nAfter\n// hidden\nEnd"
+        );
+        let expected = source.replace("// hidden\n", "");
+        let result = Preprocessor::process(&source, &options, Rc::default())?;
+        assert_eq!(result.text, expected);
+        let source = format!("{source}\n\n:flag:\nifdef::flag[]\nEnabled\nendif::[]");
+        let result = Preprocessor::process(&source, &options, Rc::default())?;
+        assert_eq!(result.text, format!("{expected}\n\n:flag:\nEnabled"));
+        Ok(())
+    }
+
+    #[rstest::rstest]
     fn styled_open_comments_ignore_excluded_delimiters(
         #[values(crate::CompatibilityMode::Asciidoctor, crate::CompatibilityMode::Draft)]
         mode: crate::CompatibilityMode,

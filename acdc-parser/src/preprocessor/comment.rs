@@ -279,7 +279,15 @@ impl CommentScanner {
             (matches!(byte, b'=' | b'*' | b'_') && length >= 4 || byte == b'-' && length == 2)
                 && line.bytes().all(|character| character == byte)
         });
-        if self.blocks.verbatim.is_some() && self.blocks.verbatim != compound
+        // The grammar slices each compound block at its exact closing fence
+        // before parsing the children. An unfinished child ends there too.
+        let closing = compound.and_then(|delimiter| {
+            self.blocks
+                .compound
+                .iter()
+                .rposition(|&open| open == delimiter)
+        });
+        if self.blocks.verbatim.is_some() && closing.is_none()
             || self.blocks.table.is_some()
             || self.blocks.block_comment.is_some()
         {
@@ -296,8 +304,8 @@ impl CommentScanner {
             self.blocks.paragraph_continuation = false;
             return;
         }
-        if compound.is_some() && compound.as_ref() == self.blocks.compound.last() {
-            self.blocks.compound.pop();
+        if let Some(index) = closing {
+            self.blocks.compound.truncate(index);
             self.blocks.verbatim = None;
             self.blocks.pending_style = None;
             self.blocks.paragraph = ParagraphContext::None;
