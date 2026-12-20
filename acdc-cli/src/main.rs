@@ -1,3 +1,5 @@
+use std::process::ExitCode;
+
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 
 #[cfg(any(
@@ -7,6 +9,7 @@ use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
     feature = "pdf",
     feature = "terminal",
     feature = "execute",
+    feature = "inspect",
     feature = "lint"
 ))]
 mod error;
@@ -69,7 +72,7 @@ fn setup_logging() {
     }
 }
 
-fn main() {
+fn main() -> ExitCode {
     setup_logging();
     let mut matches = Cli::command().get_matches();
     // Lint needs the original argument positions to order repeated overrides.
@@ -100,11 +103,8 @@ fn main() {
         #[cfg(feature = "tck")]
         Commands::Tck(_) => true,
     };
-    let result: miette::Result<()> = match cli.command {
-        Commands::Parse(args) => {
-            subcommands::json::finish(subcommands::parse::run(&args));
-            Ok(())
-        }
+    let result: miette::Result<ExitCode> = match cli.command {
+        Commands::Parse(args) => Ok(subcommands::json::finish(subcommands::parse::run(&args))),
 
         #[cfg(any(
             feature = "html",
@@ -132,13 +132,12 @@ fn main() {
         },
 
         #[cfg(feature = "tck")]
-        Commands::Tck(args) => {
-            subcommands::json::finish(subcommands::tck::run(&args));
-            Ok(())
-        }
+        Commands::Tck(args) => Ok(subcommands::json::finish(
+            subcommands::tck::run(&args).map(|()| ExitCode::SUCCESS),
+        )),
     };
 
-    if let Err(e) = result {
+    result.unwrap_or_else(|e| {
         #[cfg(feature = "lint")]
         {
             if full_error_output {
@@ -151,6 +150,6 @@ fn main() {
         {
             eprintln!("{e:?}");
         }
-        std::process::exit(1);
-    }
+        ExitCode::FAILURE
+    })
 }

@@ -5,6 +5,7 @@ use std::{
     fmt::Display,
     io::BufReader,
     path::{Path, PathBuf},
+    process::ExitCode,
     time::{Duration, Instant},
 };
 
@@ -31,13 +32,14 @@ use acdc_converters_pdf::{PageOrientation, PageSize, PdfOptions, ThemeFormat};
 #[cfg(feature = "terminal")]
 use acdc_converters_terminal::Error as TerminalError;
 use acdc_parser::{
-    AttributeValue, DiagnosticSeverity, Options as ParserOptions, OptionsBuilder, ParseResult,
-    ParseTimings, SafeMode, Warning,
+    AttributeValue, Options as ParserOptions, OptionsBuilder, ParseResult, ParseTimings, SafeMode,
+    Warning,
 };
 
 use clap::{ArgAction, Args as ClapArgs, ValueEnum};
 use rayon::prelude::*;
 
+use super::{DiagnosticSummary, FailureLevel};
 use crate::{
     error::{self, WarningReport, WarningReportContext},
     timing::{
@@ -243,12 +245,22 @@ pub(crate) struct Args {
     #[arg(long)]
     strict: bool,
 
-    /// Exit with status 1 if parsing or conversion emits a structured warning
+    /// Exit with status 1 at or above this diagnostic level. Keep output and finish all selected inputs
+    #[arg(
+        long,
+        value_enum,
+        ignore_case = true,
+        value_name = "LEVEL",
+        default_value = "fatal"
+    )]
+    failure_level: FailureLevel,
+
+    /// Equivalent to --failure-level warn
     ///
     /// Successful output is retained. Warnings do not stop other selected inputs.
     /// Pager warnings appear after the pager exits. This option can be used with
     /// --strict.
-    #[arg(long)]
+    #[arg(long, conflicts_with = "failure_level")]
     fail_on_warnings: bool,
 
     /// Warn about paragraphs that start with an unknown block macro
@@ -368,7 +380,7 @@ fn built_in_catalog() -> MietteResult<ExtensionCatalog> {
     Ok(catalog)
 }
 
-pub(crate) fn run(args: &Args) -> MietteResult<()> {
+pub(crate) fn run(args: &Args) -> MietteResult<ExitCode> {
     let available = if args.extensions.is_empty() {
         ExtensionCatalog::default()
     } else {
@@ -377,7 +389,7 @@ pub(crate) fn run(args: &Args) -> MietteResult<()> {
     run_with_extensions(args, &available)
 }
 
-fn run_with_extensions(args: &Args, available: &ExtensionCatalog) -> MietteResult<()> {
+fn run_with_extensions(args: &Args, available: &ExtensionCatalog) -> MietteResult<ExitCode> {
     let backend = args.backend.resolve(args.variant)?;
 
     let extensions = available
@@ -476,23 +488,7 @@ fn run_with_extensions(args: &Args, available: &ExtensionCatalog) -> MietteResul
         }
     };
 
-    let summary = summary?;
-
-    if args.fail_on_warnings && summary.warning_count > 0 {
-        let count = summary.warning_count;
-        let label = if count == 1 { "warning" } else { "warnings" };
-        return Err(miette::miette!(
-            "conversion emitted {count} {label}; --fail-on-warnings is set"
-        ));
-    }
-
-    if args.open {
-        open_output_files(&summary.output_paths, &output_destination, |path| {
-            open::that(path)
-        });
-    }
-
-    Ok(())
+    summary?.finish(args, &output_destination)
 }
 
 #[cfg(feature = "pdf")]
@@ -722,11 +718,11 @@ where
             base_options.timings(),
         );
         let parse_result = parse_with_report(&converter, file, || converter.parse_file(file));
-        let mut parser_warning_count = 0;
+        let mut parser_diagnostics = DiagnosticSummary::default();
         let parse_result = parse_result.map(|mut parsed| {
             #[cfg(feature = "pdf")]
             configure_single_pdf_workers(args, &parsed);
-            parser_warning_count = parsed
+            parser_diagnostics = parsed
                 .take_warnings()
                 .render(WarningRenderContext::new().with_file(file));
             parsed
@@ -736,7 +732,7 @@ where
             &converter,
         )]
         .report(args.timings, base_options.timing_format())?;
-        summary.warning_count += parser_warning_count;
+        summary.diagnostics += parser_diagnostics;
         return Ok(summary);
     }
 
@@ -821,7 +817,7 @@ where
         #[cfg(feature = "pdf")]
         configure_single_pdf_workers(args, &parsed);
         let mut summary = ConversionSummary {
-            warning_count: parsed.warnings().render(WarningRenderContext::new()),
+            diagnostics: parsed.warnings().render(WarningRenderContext::new()),
             ..ConversionSummary::default()
         };
         let result = converter
@@ -983,14 +979,31 @@ impl<E> FileResult<E> {
 #[derive(Default)]
 struct ConversionSummary {
     output_paths: Vec<PathBuf>,
-    warning_count: usize,
+    diagnostics: DiagnosticSummary,
 }
 
 impl ConversionSummary {
     fn record(&mut self, result: ConversionResult, context: WarningRenderContext<'_>) {
         let (output_path, warnings) = result.into_parts();
-        self.warning_count += warnings.render(context);
+        self.diagnostics += warnings.render(context);
         self.output_paths.extend(output_path);
+    }
+
+    fn finish(&self, args: &Args, destination: &OutputDestination) -> MietteResult<ExitCode> {
+        if args.fail_on_warnings && self.diagnostics.fails(FailureLevel::Warn) {
+            let count = self.diagnostics.warning_count;
+            let label = if count == 1 { "warning" } else { "warnings" };
+            return Err(miette::miette!(
+                "conversion emitted {count} {label}; --fail-on-warnings is set"
+            ));
+        }
+        if self.diagnostics.fails(args.failure_level) {
+            return Ok(ExitCode::FAILURE);
+        }
+        if args.open {
+            open_output_files(&self.output_paths, destination, |path| open::that(path));
+        }
+        Ok(ExitCode::SUCCESS)
     }
 }
 
@@ -1022,7 +1035,7 @@ where
             if let Some(line) = file_result.parser_timings {
                 eprintln!("{line}");
             }
-            summary.warning_count += file_result
+            summary.diagnostics += file_result
                 .parser_warnings
                 .render(WarningRenderContext::new().with_file(&file_result.path));
             match file_result.result {
@@ -1079,28 +1092,30 @@ impl<'a> WarningRenderContext<'a> {
 }
 
 trait WarningRenderer {
-    fn render(&self, context: WarningRenderContext<'_>) -> usize;
+    fn render(&self, context: WarningRenderContext<'_>) -> DiagnosticSummary;
 }
 
 impl WarningRenderer for [Warning] {
-    fn render(&self, context: WarningRenderContext<'_>) -> usize {
+    fn render(&self, context: WarningRenderContext<'_>) -> DiagnosticSummary {
         let mut context = WarningReportContext::new().with_optional_file(context.file);
+        let mut diagnostics = DiagnosticSummary::default();
         for warning in self {
             eprintln!("{:?}", warning.to_report(&mut context));
+            diagnostics.record(warning.severity().into());
         }
-        self.iter()
-            .filter(|diagnostic| diagnostic.severity() != DiagnosticSeverity::Info)
-            .count()
+        diagnostics
     }
 }
 
 impl WarningRenderer for [acdc_converters_core::Warning] {
-    fn render(&self, context: WarningRenderContext<'_>) -> usize {
+    fn render(&self, context: WarningRenderContext<'_>) -> DiagnosticSummary {
         let mut context = WarningReportContext::new().with_optional_file(context.file);
+        let mut diagnostics = DiagnosticSummary::default();
         for warning in self {
             eprintln!("{:?}", warning.to_report(&mut context));
+            diagnostics.record(FailureLevel::Warn);
         }
-        self.len()
+        diagnostics
     }
 }
 
@@ -1499,9 +1514,9 @@ mod tests {
             .stdin(Stdio::piped())
             .stdout(Stdio::null());
 
-        let warning_count = run_terminal_through_pager(&converter, &[warning, clean], pager)?;
+        let diagnostics = run_terminal_through_pager(&converter, &[warning, clean], pager)?;
 
-        assert_eq!(warning_count, 2);
+        assert_eq!(diagnostics.warning_count, 2);
         let rendered = std::fs::read_to_string(captured)?;
         assert!(rendered.contains("Retained body."));
         assert!(rendered.contains("Clean pager body."));
@@ -1804,15 +1819,15 @@ fn run_terminal_reader(
         // `parsed` and its arena drop here; the output is already rendered.
         drop(parsed);
         show_in_pager(pager, &converter.converter().take_graphics(), &text)?;
-        let warning_count = parser_warnings.render(WarningRenderContext::new())
-            + converter_warnings.render(WarningRenderContext::new());
+        let mut diagnostics = parser_warnings.render(WarningRenderContext::new());
+        diagnostics += converter_warnings.render(WarningRenderContext::new());
         return Ok(ConversionSummary {
-            warning_count,
+            diagnostics,
             ..ConversionSummary::default()
         });
     }
     let mut summary = ConversionSummary {
-        warning_count: parsed.warnings().render(WarningRenderContext::new()),
+        diagnostics: parsed.warnings().render(WarningRenderContext::new()),
         ..ConversionSummary::default()
     };
     summary.record(
@@ -1832,7 +1847,7 @@ fn run_terminal_through_pager(
     converter: &Pipeline<acdc_converters_terminal::Converter<'static>>,
     files: &[PathBuf],
     pager: std::process::Command,
-) -> Result<usize, TerminalError> {
+) -> Result<DiagnosticSummary, TerminalError> {
     let mut deferred: Vec<(Vec<Warning>, PathBuf)> = Vec::new();
     let mut converter_warnings = Vec::new();
     let mut text = Vec::new();
@@ -1856,12 +1871,12 @@ fn run_terminal_through_pager(
         });
     show_in_pager(pager, &converter.converter().take_graphics(), &text)?;
     rendered?;
-    let mut warning_count = 0;
+    let mut summary = DiagnosticSummary::default();
     for (warnings, file) in &deferred {
-        warning_count += warnings.render(WarningRenderContext::new().with_file(file));
+        summary += warnings.render(WarningRenderContext::new().with_file(file));
     }
-    warning_count += converter_warnings.render(WarningRenderContext::new());
-    Ok(warning_count)
+    summary += converter_warnings.render(WarningRenderContext::new());
+    Ok(summary)
 }
 
 #[cfg(feature = "terminal")]
@@ -1903,11 +1918,11 @@ fn run_terminal_files(
     let mut summary = ConversionSummary::default();
 
     if let Some(pager) = pager {
-        summary.warning_count = run_terminal_through_pager(converter, files_to_process, pager)?;
+        summary.diagnostics = run_terminal_through_pager(converter, files_to_process, pager)?;
     } else {
         for file in files_to_process {
             let parsed = parse_with_report(converter, file, || converter.parse_file(file))?;
-            summary.warning_count += parsed
+            summary.diagnostics += parsed
                 .warnings()
                 .render(WarningRenderContext::new().with_file(file));
             summary.record(

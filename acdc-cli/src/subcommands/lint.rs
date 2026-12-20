@@ -2,6 +2,7 @@ use std::{
     collections::HashMap,
     io::Read,
     path::{Path, PathBuf},
+    process::ExitCode,
 };
 
 use acdc_lint::{
@@ -9,6 +10,7 @@ use acdc_lint::{
 };
 use clap::{ArgAction, ArgMatches, Args as ClapArgs, ValueEnum};
 
+use super::FailureLevel;
 use crate::error::{LintDiagnosticReport, LintDiagnosticReportContext};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -93,18 +95,30 @@ pub(crate) struct Args {
     )]
     forbid: Vec<LintOverrideSelector>,
 
+    /// Exit with status 1 for lints at or above this level. Denied and forbidden lints always fail
+    #[arg(
+        long,
+        value_enum,
+        ignore_case = true,
+        value_name = "LEVEL",
+        default_value = "error"
+    )]
+    failure_level: FailureLevel,
+
     /// Diagnostic output style
     #[arg(long = "output-style", value_enum, default_value = "full")]
     pub(crate) output_style: OutputStyle,
 }
 
-pub(crate) fn run(args: &Args, matches: &ArgMatches) -> miette::Result<()> {
+pub(crate) fn run(args: &Args, matches: &ArgMatches) -> miette::Result<ExitCode> {
     let options = LintOptions::new(ordered_overrides(matches)?)
         .with_safe_mode(args.safe_mode)
         .with_compatibility_mode(args.compatibility_mode)
         .with_max_total_include_bytes(args.max_total_include_bytes)
         .with_nesting_limits(args.nesting.limits());
 
+    let mut stats = LintStats::default();
+    let mut denied = false;
     if args.stdin {
         let mut source = String::new();
         std::io::stdin()
@@ -113,26 +127,17 @@ pub(crate) fn run(args: &Args, matches: &ArgMatches) -> miette::Result<()> {
         let report = source.lint(&options).map_err(|error| {
             miette::miette!("lint failed: {}", acdc_parser::error_message(&error))
         })?;
-        report.render_with_stats(
+        report.render(
             LintReportRenderContext::new(args.output_style).with_source("<stdin>", &source),
         );
-        return if report.has_errors() {
-            Err(miette::miette!(
-                "lint diagnostics denied by configured lint levels"
-            ))
-        } else {
-            Ok(())
-        };
-    }
-
-    if args.files.is_empty() {
+        stats.record_report(&report);
+        denied = report.has_errors();
+    } else if args.files.is_empty() {
         return Err(miette::miette!(
             "lint requires at least one file, or --stdin to read from standard input"
         ));
     }
 
-    let mut failed = false;
-    let mut stats = LintStats::default();
     for file in &args.files {
         let report = file.lint(&options).map_err(|error| {
             miette::miette!(
@@ -143,16 +148,18 @@ pub(crate) fn run(args: &Args, matches: &ArgMatches) -> miette::Result<()> {
         })?;
         report.render(LintReportRenderContext::new(args.output_style).with_file(file));
         stats.record_report(&report);
-        failed |= report.has_errors();
+        denied |= report.has_errors();
     }
     stats.render(args.output_style);
 
-    if failed {
+    if denied {
         Err(miette::miette!(
             "lint diagnostics denied by configured lint levels"
         ))
+    } else if !stats.is_empty() && args.failure_level <= FailureLevel::Warn {
+        Ok(ExitCode::FAILURE)
     } else {
-        Ok(())
+        Ok(ExitCode::SUCCESS)
     }
 }
 
@@ -188,7 +195,6 @@ impl<'a> LintReportRenderContext<'a> {
 
 trait ReportRenderer {
     fn render(&self, context: LintReportRenderContext<'_>);
-    fn render_with_stats(&self, context: LintReportRenderContext<'_>);
     fn render_full(&self, context: LintReportRenderContext<'_>);
     fn render_compact(&self, context: LintReportRenderContext<'_>);
 }
@@ -200,13 +206,6 @@ impl ReportRenderer for LintReport {
         } else {
             self.render_compact(context);
         }
-    }
-
-    fn render_with_stats(&self, context: LintReportRenderContext<'_>) {
-        self.render(context);
-        let mut stats = LintStats::default();
-        stats.record_report(self);
-        stats.render(context.output_style);
     }
 
     fn render_full(&self, context: LintReportRenderContext<'_>) {

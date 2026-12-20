@@ -121,7 +121,8 @@ fn pipeline_cli_files_and_batches_require_explicit_activation() -> TestResult {
         OsString::from("html"),
         first.as_os_str().to_owned(),
     ])?;
-    run_with_extensions(&inactive, &available).map_err(|error| error.to_string())?;
+    let status = run_with_extensions(&inactive, &available).map_err(|error| error.to_string())?;
+    assert_eq!(status, ExitCode::SUCCESS);
     assert_eq!(created.load(Ordering::SeqCst), 0);
     assert!(std::fs::read_to_string(first.with_extension("html"))?.contains("probe::first[]"));
     let active = args([
@@ -132,7 +133,8 @@ fn pipeline_cli_files_and_batches_require_explicit_activation() -> TestResult {
         first.as_os_str().to_owned(),
         second.as_os_str().to_owned(),
     ])?;
-    run_with_extensions(&active, &available).map_err(|error| error.to_string())?;
+    let status = run_with_extensions(&active, &available).map_err(|error| error.to_string())?;
+    assert_eq!(status, ExitCode::SUCCESS);
     assert_eq!(created.load(Ordering::SeqCst), 2);
     let rendered = std::fs::read_to_string(first.with_extension("html"))?;
     assert!(rendered.contains("html5:first:1"));
@@ -166,7 +168,7 @@ fn pipeline_cli_reader_uses_selected_registrations_and_backend_options() -> Test
         "probe::reader[]\n\nifdef::ready[]\nprobe::later[]\nendif::[]".as_bytes(),
     )
     .map_err(|error| error.to_string())?;
-    assert_eq!(summary.warning_count, 0);
+    assert_eq!(summary.diagnostics.warning_count, 0);
     let rendered = std::fs::read_to_string(output)?;
     assert!(rendered.contains("html5:reader:1"));
     assert!(rendered.contains("html5:later:2"));
@@ -209,7 +211,8 @@ fn pipeline_cli_terminal_reader_files_and_pager_share_processing() -> TestResult
         file_output.as_os_str().to_owned(),
         input.as_os_str().to_owned(),
     ])?;
-    run_with_extensions(&args, &available).map_err(|error| error.to_string())?;
+    let status = run_with_extensions(&args, &available).map_err(|error| error.to_string())?;
+    assert_eq!(status, ExitCode::SUCCESS);
     assert!(std::fs::read_to_string(file_output)?.contains("file:1"));
     let options = Options::builder()
         .output_destination(OutputDestination::File(reader_output.clone()))
@@ -220,17 +223,17 @@ fn pipeline_cli_terminal_reader_files_and_pager_share_processing() -> TestResult
         false,
     );
     let summary = run_terminal_reader(&converter, "probe::reader[]".as_bytes(), None)?;
-    assert_eq!(summary.warning_count, 0);
+    assert_eq!(summary.diagnostics.warning_count, 0);
     assert!(std::fs::read_to_string(reader_output)?.contains("reader:1"));
     let summary = run_terminal_reader(
         &converter,
         "probe::pager[]\n\n<<missing>>".as_bytes(),
         Some(pager(&pager_output)),
     )?;
-    assert_eq!(summary.warning_count, 1);
+    assert_eq!(summary.diagnostics.warning_count, 1);
     assert!(std::fs::read_to_string(&pager_output)?.contains("pager:1"));
     assert_eq!(
-        run_terminal_through_pager(&converter, &[input], pager(&pager_output))?,
+        run_terminal_through_pager(&converter, &[input], pager(&pager_output))?.warning_count,
         0
     );
     assert!(std::fs::read_to_string(pager_output)?.contains("file:1"));
@@ -266,7 +269,9 @@ fn pipeline_cli_native_lists_use_terminal_reader_and_pager_paths() -> TestResult
             false,
         );
         assert_eq!(
-            run_terminal_reader(&converter, source.as_bytes(), None)?.warning_count,
+            run_terminal_reader(&converter, source.as_bytes(), None)?
+                .diagnostics
+                .warning_count,
             0
         );
         let reader = std::fs::read_to_string(&reader_output)?;
@@ -274,6 +279,7 @@ fn pipeline_cli_native_lists_use_terminal_reader_and_pager_paths() -> TestResult
         assert!(!reader.contains("list-of::"));
         assert_eq!(
             run_terminal_reader(&converter, source.as_bytes(), Some(pager(&pager_output)))?
+                .diagnostics
                 .warning_count,
             0
         );
@@ -283,7 +289,8 @@ fn pipeline_cli_native_lists_use_terminal_reader_and_pager_paths() -> TestResult
                 &converter,
                 std::slice::from_ref(&input),
                 pager(&pager_output),
-            )?,
+            )?
+            .warning_count,
             0
         );
         assert_eq!(std::fs::read_to_string(&pager_output)?, reader);

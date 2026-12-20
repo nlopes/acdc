@@ -26,7 +26,7 @@ use miette::{
 };
 
 mod source;
-use source::{IndexedSource, SourceIndex};
+use source::IndexedSource;
 
 /// An error with its source snippet.
 #[cfg(any(
@@ -330,8 +330,17 @@ impl Diagnostic for CompactLintDiagnostic {
     }
 }
 
+#[cfg(any(
+    test,
+    feature = "lint",
+    feature = "html",
+    feature = "manpage",
+    feature = "markdown",
+    feature = "pdf",
+    feature = "terminal"
+))]
 fn source_span_from_source_location(loc: &SourceLocation, source: &str) -> SourceSpan {
-    SourceIndex::new(source).span(loc, source)
+    source::SourceIndex::new(source).span(loc, source)
 }
 
 fn source_location_line_column(loc: &SourceLocation) -> (u32, u32) {
@@ -340,7 +349,7 @@ fn source_location_line_column(loc: &SourceLocation) -> (u32, u32) {
 
 #[cfg(test)]
 fn offset_from_position(source: &str, line: u32, column: u32) -> usize {
-    SourceIndex::new(source).offset_from_position(source, line, column)
+    source::SourceIndex::new(source).offset_from_position(source, line, column)
 }
 
 /// Attach a source snippet when the warning's file or the context's fallback is readable.

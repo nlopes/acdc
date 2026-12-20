@@ -6,18 +6,20 @@ use std::{
     ffi::OsString,
     io::{self, Write},
     path::PathBuf,
+    process::ExitCode,
 };
 
 use acdc_execute::{
     CommandGraph, CommandId, CommandState, ExecError, ExecutionOptions, ExecutionPlan,
     ExecutionReport, ProcessOptions, SkipReason,
 };
-use acdc_parser::{ParseResult, SafeMode};
+use acdc_parser::SafeMode;
 use clap::{ArgAction, Args as ClapArgs};
 use miette::{Diagnostic, IntoDiagnostic as _};
 use regex::Regex;
 
-use crate::error::{LocatedError, SourceCache, WarningReport, WarningReportContext};
+use super::{FailureLevel, report_parser_diagnostics};
+use crate::error::{LocatedError, SourceCache};
 
 /// Execute command blocks defined in an `AsciiDoc` file
 #[derive(ClapArgs, Debug)]
@@ -57,6 +59,17 @@ pub(crate) struct Args {
     #[arg(long)]
     exit_on_failure: bool,
 
+    /// Stop before selecting or running commands at or above this parser diagnostic level.
+    /// Recovered source is always rejected.
+    #[arg(
+        long,
+        value_enum,
+        ignore_case = true,
+        value_name = "LEVEL",
+        default_value = "fatal"
+    )]
+    failure_level: FailureLevel,
+
     /// Safe mode to use while parsing the document
     ///
     /// This limits document reads and includes; it does not sandbox commands.
@@ -83,7 +96,7 @@ fn parse_environment(value: &str) -> Result<(OsString, OsString), String> {
     Ok((name.into(), value.into()))
 }
 
-pub(crate) fn run(args: &Args) -> miette::Result<()> {
+pub(crate) fn run(args: &Args) -> miette::Result<ExitCode> {
     let parser_options = acdc_parser::Options::builder()
         .with_safe_mode(args.safe_mode)
         .with_compatibility_mode(args.compatibility_mode)
@@ -101,7 +114,10 @@ pub(crate) fn run(args: &Args) -> miette::Result<()> {
             .collect::<Vec<_>>();
         miette::Report::new(LocatedError::new(error, locations))
     })?;
-    report_warnings(&parsed)?;
+    let diagnostics = report_parser_diagnostics(parsed.warnings()).into_diagnostic()?;
+    if diagnostics.fails(args.failure_level) {
+        return Ok(ExitCode::FAILURE);
+    }
     drop(parsed);
     let selected = select(&graph, &args.ids, &args.id_regexes)?;
 
@@ -123,21 +139,12 @@ pub(crate) fn run(args: &Args) -> miette::Result<()> {
         });
         report_execution(report)?;
     }
-    Ok(())
+    Ok(ExitCode::SUCCESS)
 }
 
 fn parser_report(error: acdc_parser::Error) -> miette::Report {
     let location = error.location().cloned();
     miette::Report::new(LocatedError::new(error, location))
-}
-
-fn report_warnings(parsed: &ParseResult) -> miette::Result<()> {
-    let mut context = WarningReportContext::new();
-    let mut stderr = io::stderr().lock();
-    for warning in parsed.warnings() {
-        writeln!(stderr, "{:?}", warning.to_report(&mut context)).into_diagnostic()?;
-    }
-    Ok(())
 }
 
 /// Selectors form a union; each must match, and selected commands include their prerequisites.

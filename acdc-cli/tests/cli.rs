@@ -1,27 +1,11 @@
 use std::{
     error::Error,
+    fs,
     io::{self, Write},
     process::{Command, Output, Stdio},
 };
-#[cfg(any(
-    feature = "html",
-    feature = "terminal",
-    feature = "inspect",
-    feature = "manpage",
-    feature = "pdf"
-))]
-use tempfile::tempdir;
 
-#[cfg(any(
-    feature = "html",
-    feature = "terminal",
-    feature = "inspect",
-    feature = "execute",
-    feature = "lint",
-    feature = "manpage",
-    feature = "pdf"
-))]
-use std::fs;
+use tempfile::tempdir;
 
 fn spawn_acdc(
     working_dir: Option<&std::path::Path>,
@@ -98,6 +82,36 @@ fn document_commands() -> &'static [&'static [&'static str]] {
         #[cfg(feature = "execute")]
         &["execute", "--list"],
     ]
+}
+
+#[test]
+fn failure_level_applies_to_document_commands() -> Result<(), Box<dyn Error>> {
+    let directory = tempdir()?;
+    fs::write(directory.path().join("warning.adoc"), WARNING_SOURCE)?;
+    for command in document_commands() {
+        for (level, code) in [
+            ("info", 1),
+            ("WARN", 1),
+            ("warning", 1),
+            ("error", 0),
+            ("fatal", 0),
+        ] {
+            let mut args = command.to_vec();
+            args.extend(["--failure-level", level, "warning.adoc"]);
+            let output = spawn_acdc(Some(directory.path()), &args, None)?;
+            let stderr = output_text(&output.stderr);
+            assert_eq!(output.status.code(), Some(code), "{args:?}: {stderr}");
+            assert_eq!(
+                stderr.matches(SECTION_WARNING).count(),
+                1,
+                "{args:?}: {stderr}"
+            );
+            if matches!(*command, ["inspect" | "parse" | "convert", ..]) {
+                assert!(!output.stdout.is_empty(), "{args:?}");
+            }
+        }
+    }
+    Ok(())
 }
 
 #[test]
@@ -432,6 +446,43 @@ fn denied_lint_returns_a_failure() -> Result<(), Box<dyn Error>> {
 
 #[cfg(feature = "lint")]
 #[test]
+fn lint_failure_level_respects_effective_lint_levels() -> Result<(), Box<dyn Error>> {
+    let rule = "one-sentence-per-line";
+    for (flag, level, code, label) in [
+        ("-A", "info", 0, None),
+        ("-W", "warn", 1, Some("warn")),
+        ("-W", "error", 0, Some("warn")),
+        ("-D", "fatal", 1, Some("deny")),
+        ("-F", "fatal", 1, Some("forbid")),
+    ] {
+        let output = run_acdc(
+            &[
+                "lint",
+                "--stdin",
+                "--output-style",
+                "compact",
+                "-A",
+                "all",
+                "--failure-level",
+                level,
+                flag,
+                rule,
+            ],
+            Some("One sentence. Another sentence.\n"),
+        )?;
+        let stderr = output_text(&output.stderr);
+        assert_eq!(output.status.code(), Some(code), "{flag} {level}: {stderr}");
+        if let Some(label) = label {
+            assert!(stderr.starts_with(&format!("{label}[{rule}]")), "{stderr}");
+        } else {
+            assert!(stderr.is_empty(), "{stderr}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "lint")]
+#[test]
 fn one_sentence_per_line_accepts_formatted_sentences() -> Result<(), Box<dyn Error>> {
     let output = run_acdc(
         &[
@@ -635,10 +686,66 @@ fn converts_stdin_to_stdout() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-#[cfg(any(feature = "html", feature = "terminal"))]
 const WARNING_SOURCE: &str = "= Warnings\n\n== First\n\n==== Skipped\n\nRetained warning body.\n";
-#[cfg(any(feature = "html", feature = "terminal"))]
 const SECTION_WARNING: &str = "section title out of sequence";
+
+#[cfg(feature = "html")]
+#[test]
+fn convert_failure_level_finishes_all_files_and_distinguishes_converter_warnings()
+-> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    fs::write(
+        dir.path().join("error.adoc"),
+        "ifeval::[1 = 1]\nBody.\nendif::[]\n",
+    )?;
+    fs::write(
+        dir.path().join("style.adoc"),
+        "= Styles\n:stylesheet: missing.css\n\nLast file.\n",
+    )?;
+    for (level, code) in [("warn", 1), ("error", 0)] {
+        let output = run_acdc_in(
+            dir.path(),
+            &["convert", "--failure-level", level, "-o", "-", "style.adoc"],
+            None,
+        )?;
+        assert_eq!(output.status.code(), Some(code));
+        assert!(output_text(&output.stderr).contains("could not read custom stylesheet"));
+    }
+    let output = run_acdc_in(
+        dir.path(),
+        &[
+            "convert",
+            "--failure-level",
+            "ERROR",
+            "error.adoc",
+            "style.adoc",
+        ],
+        None,
+    )?;
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = output_text(&output.stderr);
+    assert_eq!(stderr.matches("invalid expression").count(), 1, "{stderr}");
+    assert_eq!(
+        stderr.matches("could not read custom stylesheet").count(),
+        1,
+        "{stderr}"
+    );
+    assert!(fs::read_to_string(dir.path().join("error.html"))?.contains("Body."));
+    assert!(fs::read_to_string(dir.path().join("style.html"))?.contains("Last file."));
+    let conflict = run_acdc_in(
+        dir.path(),
+        &[
+            "convert",
+            "--failure-level",
+            "error",
+            "--fail-on-warnings",
+            "style.adoc",
+        ],
+        None,
+    )?;
+    assert_eq!(conflict.status.code(), Some(2));
+    Ok(())
+}
 
 #[cfg(feature = "html")]
 #[test]
@@ -2013,6 +2120,43 @@ fn execute_dry_run_prints_the_plan_in_dependency_order() -> Result<(), Box<dyn s
     let test = stdout.find("test (sh)").ok_or("test plan missing")?;
     assert!(build < test, "dependency must print first: {stdout}");
     assert!(stdout.contains("  echo testing"));
+    Ok(())
+}
+
+#[cfg(all(feature = "execute", unix))]
+#[test]
+fn execute_failure_level_stops_before_running_commands() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let document = dir.path().join("commands.adoc");
+    let marker = dir.path().join("ran");
+    let command = "[.command,id=build]\n----\necho ran > ran\n----\n";
+    let execute = |level| {
+        spawn_acdc(
+            Some(dir.path()),
+            &["execute", "--failure-level", level, "commands.adoc"],
+            None,
+        )
+    };
+
+    fs::write(&document, format!("ifeval::[1 = 1]\n{command}endif::[]\n"))?;
+    let recovered = execute("fatal")?;
+    assert_eq!(recovered.status.code(), Some(1));
+    assert!(output_text(&recovered.stderr).contains("cannot execute recovered source"));
+    assert!(!marker.exists());
+
+    fs::write(&document, format!("{WARNING_SOURCE}\n{command}"))?;
+    let warning = execute("warn")?;
+    assert_eq!(warning.status.code(), Some(1));
+    assert!(output_text(&warning.stderr).contains(SECTION_WARNING));
+    assert!(!marker.exists());
+
+    let permitted = execute("error")?;
+    assert!(
+        permitted.status.success(),
+        "{}",
+        output_text(&permitted.stderr)
+    );
+    assert!(marker.exists());
     Ok(())
 }
 
