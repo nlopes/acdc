@@ -1,104 +1,34 @@
-= acdc - AsciiDoc™ parser, converters, linting, lsp, mcp
+= acdc
 
 image:https://github.com/nlopes/acdc/actions/workflows/ci.yml/badge.svg[alt="CI status",link=https://github.com/nlopes/acdc/actions/workflows/ci.yml] image:https://docs.rs/acdc-parser/badge.svg[alt="docs.rs",link=https://docs.rs/acdc-parser] image:https://img.shields.io/crates/v/acdc-parser.svg[alt="crates.io",link=https://crates.io/crates/acdc-parser] image:https://img.shields.io/badge/license-MIT-blue.svg[alt="MIT licensed",link=https://github.com/nlopes/acdc/blob/main/LICENSE]
 
-AsciiDoc parser, converters, and tools written in Rust.
-Includes a command-line processor, linter, LSP server, MCP server, and live editor.
-
-For architecture and design decisions, see link:./ARCHITECTURE.adoc[ARCHITECTURE.adoc].
+acdc is an AsciiDoc™ parser and toolchain written in Rust.
+Think of it as a swiss army knife for AsciiDoc documents.
+It checks documents and converts them to HTML, PDF, Markdown, man pages, or terminal output.
 
 == Quick start
 
-[source,bash]
+Download the `acdc-cli` archive for your platform from https://github.com/nlopes/acdc/releases[GitHub Releases].
+Extract it and put `acdc` (`acdc.exe` on Windows) on your `PATH`.
+
+Run `lint` to check your document and `convert` to generate HTML, PDF, Markdown, man pages, or terminal output.
+
+[source,console]
 ----
-# Parse and convert AsciiDoc to HTML
-cargo run --bin acdc -- convert document.adoc
-
-# Inspect the lint command and available lint-level flags
-cargo run --bin acdc -- lint --help
-
-# Run the test suite
-cargo nextest run --workspace --all-features
-----
-
-See link:./acdc-cli/README.adoc[acdc-cli README] for all CLI options, backends, and feature flags.
-
-== Tooling
-
-* link:./acdc-cli[acdc-cli] - AsciiDoc processor (CLI)
-* link:./acdc-editor-wasm[acdc-editor-wasm] - WASM live editor with syntax highlighting and preview
-* link:./acdc-lint[acdc-lint] - lint command support for AsciiDoc recommended-practice checks
-* link:./acdc-lsp[acdc-lsp] - Language Server Protocol implementation
-* link:./acdc-mcp[acdc-mcp] - Model Context Protocol server for AsciiDoc navigation
-* link:./acdc-parser[acdc-parser] - AsciiDoc parser library
-* link:./converters[converters] - collection of AsciiDoc converters (HTML, manpage, markdown, PDF, terminal)
-* link:./converters/dev[acdc-converters-dev] - internal dev-only converter utilities (unpublished)
-
-== Architecture overview
-
-=== Parser design
-
-PEG-based:: Uses the `peg` crate for grammar definition.
-Two-pass inline processing:: First identifies boundaries, then parses content.
-Errors and recovery:: Returns fatal errors and keeps recoverable content with structured warnings.
-Preprocessor:: Handles includes and conditionals before parsing.
-
-=== Testing strategy
-
-. Fixture tests compare against known good outputs.
-. Property tests verify invariants for generated input.
-. TCK tests check specification compliance.
-. Integration tests exercise end-to-end conversion.
-
-== Building & testing
-
-Before running all-features checks, install the development prerequisites in link:./CONTRIBUTING.md[CONTRIBUTING.md].
-
-[source,bash]
-----
-# Build all crates and features
-cargo build --workspace --all-features
-
-# Run tests with detailed output
-cargo nextest run --workspace --all-features --no-fail-fast
-
-# Run documentation examples
-cargo test --doc --workspace --all-features
-
-# Run clippy with pedantic lints
-cargo clippy --all-targets --all-features -- --deny clippy::pedantic --deny clippy::todo
-
-# Run property-based tests
-PROPTEST_CASES=1000 cargo nextest run -p acdc-parser --all-features -E 'test(/proptests/)'
+acdc lint document.adoc
+acdc convert document.adoc
 ----
 
-== Development workflow
+The converter writes `document.html` next to `document.adoc`.
+See the link:./acdc-cli/README.adoc[command-line guide] for other output formats and options.
 
-=== Debug parser issues
+== Guides
 
-[source,bash]
-----
-# Enable CLI trace logging for the grammar module
-ACDC_LOG=acdc_parser::grammar::document=trace cargo run --bin acdc -- convert file.adoc
-----
+* link:./acdc-parser/README.adoc[Parse AsciiDoc in Rust]
+* link:./acdc-lsp/README.md[Set up the language server in your editor]
+* link:./acdc-mcp/README.adoc[Search and read documents with the MCP server]
 
-=== Compare with reference implementation
+== Development
 
-[source,bash]
-----
-# asciidoctor is our reference
-asciidoctor -o file.asciidoctor.html file.adoc
-cargo run --bin acdc -- convert file.adoc
-diff -u file.asciidoctor.html file.html
-----
-
-== Contributing
-
-. Use conventional commits (`feat:`, `fix:`, `docs:`, etc.).
-. Run the full test suite before committing.
-
-== Acknowledgments
-
-* https://asciidoctor.org[asciidoctor] - Reference implementation
-* https://docs.asciidoctor.org/asciidoc/latest/[AsciiDoc documentation]
-* https://gitlab.eclipse.org/eclipse/asciidoc-lang/asciidoc-lang/-/blob/main/spec/outline.adoc?ref_type=heads[Language Specification]
+* link:./DEVELOPMENT.adoc[Build and test acdc]
+* link:./CONTRIBUTING.md[Contribute to acdc]

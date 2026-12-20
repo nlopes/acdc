@@ -1,32 +1,14 @@
 # Contributing to acdc
 
-Thank you for your interest in contributing! This guide covers the essentials. For detailed information, see the links below.
-
-## Quick Start
-
-1. **Fork and clone** the repository
-2. **Install Rust** via [rustup](https://rustup.rs/) (the correct version is specified in `rust-toolchain.toml`)
-3. **Install Zig 0.16.0** for the Ghostty-backed terminal converter tests:
-   ```bash
-   zig version
-   ```
-   Download version 0.16.0 from [ziglang.org/download](https://ziglang.org/download/)
-   or install it with your package manager. Ensure that `zig version` reports
-   `0.16.0`; an older `zig@0.15` installation can take precedence on `PATH`.
-   The pinned Ghostty revision supports the macOS 27 SDK without selecting an
-   older SDK.
-4. **Build and test**:
-   ```bash
-   cargo build --workspace --all-features
-   cargo nextest run --workspace --all-features
-   ```
+Fork and clone the repository. Follow the [development guide](DEVELOPMENT.adoc)
+to set up your tools and build acdc.
 
 ## Documentation
 
 Use American English in documentation, comments, and diagnostics. Preserve the
 spelling of identifiers, test data, and quoted external text.
 
-- [README.adoc](README.adoc) - Project overview, building, testing, and development workflow
+- [README.adoc](README.adoc) - Project overview and quick start
 - [ARCHITECTURE.adoc](ARCHITECTURE.adoc) - Design decisions and architecture
 - [acdc-cli/README.adoc](acdc-cli/README.adoc) - CLI usage and feature flags
 - [acdc-lint/README.adoc](acdc-lint/README.adoc) - lint support crate and lint-level model
@@ -37,20 +19,6 @@ spelling of identifiers, test data, and quoted external text.
 - [converters/README.adoc](converters/README.adoc) - Index of output backends (HTML, manpage, markdown, PDF, terminal)
 
 ## Code Quality
-
-Before submitting, ensure:
-
-- Code is formatted: `cargo fmt --all`
-- Lints pass: `cargo clippy --all-targets --all-features -- --deny clippy::pedantic --deny clippy::todo`
-- Tests pass: `cargo nextest run --workspace --all-features`
-- Documentation examples pass: `cargo test --doc --workspace --all-features`
-
-Use the stable toolchain for workspace checks. The published parser supports
-Rust 1.88 or later; CI also checks its library with that version.
-
-`--all-features` clippy and converter tests build `libghostty-vt-sys`, which
-uses Zig to compile Ghostty's virtual terminal library. Set `GHOSTTY_SOURCE_DIR`
-only if you want to reuse an existing local Ghostty checkout.
 
 The project uses strict linting (see `Cargo.toml` workspace lints). Key standards:
 - No unsafe code
@@ -71,7 +39,7 @@ Examples:
 
 1. Create a branch: `git checkout -b feat/your-feature-name`
 2. Make your changes (with tests!)
-3. Run the formatting, lint, test, and documentation checks above.
+3. Run the [workspace checks](DEVELOPMENT.adoc#check-your-changes).
 4. Commit using conventional commits
 5. Push and open a Pull Request
 

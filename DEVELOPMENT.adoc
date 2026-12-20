@@ -1,0 +1,86 @@
+= Developing acdc
+
+[#prerequisites]
+== Prerequisites
+
+* Install Rust with https://rustup.rs/[rustup].
+The workspace uses the stable toolchain in link:./rust-toolchain.toml[rust-toolchain.toml].
+The published parser supports Rust 1.88 or later.
+CI also checks the parser library with Rust 1.88.
+* Install https://nexte.st/[cargo-nextest] to run the test suite.
+* Install https://ziglang.org/download/[Zig 0.16.0] to build Ghostty's terminal library for the full workspace checks.
+Run `zig version` and check that it prints `0.16.0`.
+If it prints an older version, check the order of the directories on your `PATH`.
+
+The terminal converter tests and Clippy checks with all features build `libghostty-vt-sys`.
+The pinned Ghostty revision supports the macOS 27 SDK.
+To reuse a local Ghostty checkout, set `GHOSTTY_SOURCE_DIR` to the directory that contains `build.zig`.
+
+== Build and run
+
+Run these commands from the repository root to build the workspace and convert a local file.
+
+[source,console]
+----
+cargo build --workspace --all-features
+./target/debug/acdc convert document.adoc
+./target/debug/acdc lint --help
+----
+
+For a smaller build, select the features you need from the link:./acdc-cli/README.adoc[command-line guide].
+See the link:./ARCHITECTURE.adoc[architecture guide] for the workspace layout, PEG grammar, two-pass inline parser, and error recovery.
+
+[#check-your-changes]
+== Check your changes
+
+Run the workspace checks before you commit.
+
+[source,console]
+----
+cargo fmt --all -- --check
+cargo nextest run --workspace --all-features
+cargo test --doc --workspace --all-features
+cargo clippy --all-targets --all-features -- --deny clippy::pedantic --deny clippy::todo
+git diff --check
+----
+
+Add `--no-fail-fast` to the nextest command to continue after a failure.
+
+Fixture tests compare output with saved expectations.
+Integration tests exercise the full conversion process.
+CI also runs the link:./.github/tck/README.adoc[AsciiDoc TCK] in Draft mode.
+
+To check parser invariants with generated inputs, run the property tests.
+
+[source,console]
+----
+PROPTEST_CASES=1000 cargo nextest run -p acdc-parser --all-features -E 'test(/proptests/)'
+----
+
+== Debug parser issues
+
+The preprocessor handles includes and conditionals before the document grammar runs.
+Set `ACDC_LOG` to trace the stage you want to inspect.
+
+[source,console]
+----
+ACDC_LOG=acdc_parser::preprocessor=trace ./target/debug/acdc convert document.adoc
+ACDC_LOG=acdc_parser::grammar::document=trace ./target/debug/acdc convert document.adoc
+----
+
+== Compare HTML output
+
+Use https://asciidoctor.org[Asciidoctor] as the reference for the default compatibility mode.
+Render the same file with both tools.
+Embedded output keeps the page template and stylesheet out of the comparison.
+
+[source,console]
+----
+asciidoctor -s -o document-asciidoctor.html document.adoc
+./target/debug/acdc convert --embedded -o document-acdc.html document.adoc
+diff -u document-asciidoctor.html document-acdc.html
+----
+
+Check how differences affect the rendered document.
+The HTML does not need to match byte for byte.
+See the https://docs.asciidoctor.org/asciidoc/latest/[AsciiDoc documentation] for current syntax and the https://gitlab.eclipse.org/eclipse/asciidoc-lang/asciidoc-lang/-/blob/main/spec/outline.adoc?ref_type=heads[draft language specification] for proposed rules.

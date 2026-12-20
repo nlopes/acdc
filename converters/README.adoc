@@ -69,4 +69,4 @@ hold a borrow across `Next::render` or `render_children`.
 Converter tests are run with `cargo nextest run --all-features`. The terminal
 converter has headless rendering tests backed by Ghostty's virtual terminal
 library, so full converter test and clippy runs require the prerequisites listed
-in link:../CONTRIBUTING.md[CONTRIBUTING.md].
+in the link:../DEVELOPMENT.adoc#prerequisites[development guide].

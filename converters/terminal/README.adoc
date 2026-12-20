@@ -178,7 +178,7 @@ kind and document.
 The terminal converter includes headless integration tests that feed converter
 output through Ghostty's virtual terminal emulator and assert on rendered cells.
 These tests use `libghostty-vt`, whose native build requires the prerequisites
-listed in link:../../CONTRIBUTING.md[CONTRIBUTING.md].
+listed in the link:../../DEVELOPMENT.adoc#prerequisites[development guide].
 
 To reuse an existing Ghostty checkout instead of letting the build fetch one,
 set `GHOSTTY_SOURCE_DIR` to a checkout containing `build.zig`:

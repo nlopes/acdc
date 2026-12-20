@@ -1,7 +1,9 @@
 = Developing acdc-mcp
 :toc:
 
-See link:README.adoc[the server README] for setup and usage, and link:../CONTRIBUTING.md[the contribution guide] for workspace requirements and contribution steps.
+See the link:README.adoc[server README] for setup and usage.
+The link:../DEVELOPMENT.adoc#prerequisites[development guide] lists the workspace requirements.
+The link:../CONTRIBUTING.md[contribution guide] explains how to submit changes.
 
 == Select content and format
 
