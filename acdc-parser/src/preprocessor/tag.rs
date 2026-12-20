@@ -105,10 +105,6 @@ pub(super) fn extract_tag_directive(line: &str) -> Option<(&'static str, &str)> 
     None
 }
 
-pub(super) fn is_tag_directive_line(line: &str) -> bool {
-    extract_tag_directive(line).is_some()
-}
-
 /// Select tagged lines as the reader supplies them.
 /// Report tag issues in the same order as Asciidoctor.
 pub(super) struct Selector<'a> {

@@ -13,7 +13,7 @@
 //! another comment) is preserved so the grammar can model it as a `Comment`
 //! block. With Setext titles enabled, the underline beneath a two-line title is
 //! a heading boundary too. Comments inside verbatim blocks are preserved
-//! verbatim, and `tag::` / `end::` directives are kept for include tag filtering.
+//! verbatim. Include tag selection runs before this scan.
 //!
 //! [`CommentScanner`] holds the open comment/verbatim block and the preceding
 //! line context. It is shared by the two callers so the rule lives
@@ -274,7 +274,6 @@ impl CommentScanner {
         self.blocks.verbatim.is_none()
             && self.blocks.paragraph != ParagraphContext::Active
             && is_line_comment(line)
-            && !super::tag::is_tag_directive_line(line)
             && (self.prev_attaches || self.blocks.paragraph == ParagraphContext::Pending)
     }
 
