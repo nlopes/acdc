@@ -970,7 +970,7 @@ impl Preprocessor {
             }
             if let Some(options) = style_options.as_mut()
                 && line.starts_with(':')
-                && scanner.allows_attribute_entries()
+                && scanner.allows_style_entry()
             {
                 attribute::parse_line(options, line).ok()?;
             }
@@ -2246,6 +2246,38 @@ endif::inner[]";
         let source = format!("ifndef::missing[]\n{verse}\nendif::[]\n\nOutside\n// hidden");
         let slow = Preprocessor::process(&source, &options, Rc::default())?;
         assert_eq!(slow.text, format!("{verse}\n\nOutside"));
+        Ok(())
+    }
+
+    #[rstest::rstest]
+    #[case::paragraph(":kind: quote\n\nBody\n:kind: verse\n\n[{kind}]", false)]
+    #[case::paragraph_unset(":kind: verse\n\nBody\n:kind!:\n\n[{kind}]", true)]
+    #[case::body_entry("Body\n\n:kind: verse\n\n[{kind}]", true)]
+    #[case::later_entry("Body\n:kind: quote\n\n:kind: verse\n[{kind}]", true)]
+    #[case::after_table("|===\n| Row\n|===\n:kind: verse\n[{kind}]", true)]
+    #[case::after_comment("////\nComment\n////\n:kind: verse\n[{kind}]", true)]
+    #[case::after_break("'''\n:kind: verse\n[{kind}]", true)]
+    #[case::author("= Title\nJane Doe\n:kind: verse\n\n[{kind}]", true)]
+    #[case::revision("= Title\nJane Doe\nv1.0, 2025-11-18\n:kind: verse\n\n[{kind}]", true)]
+    #[case::body_after_author("= Title\nJane Doe\nBody\n:kind: verse\n\n[{kind}]", false)]
+    fn delimited_verse_style_requires_block_metadata(
+        #[values(crate::CompatibilityMode::Asciidoctor, crate::CompatibilityMode::Draft)]
+        mode: crate::CompatibilityMode,
+        #[case] prefix: &str,
+        #[case] verse: bool,
+    ) -> Result<(), Error> {
+        let options = Options::builder().with_compatibility_mode(mode).build()?;
+        let source = format!("{prefix}\n____\nA\n// line\nB\n____");
+        let expected = if verse {
+            source.clone()
+        } else {
+            source.replace("// line\n", "")
+        };
+        let result = Preprocessor::process(&source, &options, Rc::default())?;
+        assert_eq!(result.text, expected);
+        let wrapped = format!("ifndef::missing[]\n{source}\nendif::[]");
+        let slow = Preprocessor::process(&wrapped, &options, Rc::default())?;
+        assert_eq!(slow.text, expected);
         Ok(())
     }
 

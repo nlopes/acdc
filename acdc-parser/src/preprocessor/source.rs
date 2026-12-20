@@ -12,6 +12,7 @@ use bumpalo::Bump;
 
 use crate::{
     Error, Options,
+    document_attribute::RawAttributeValue,
     model::{LeveloffsetRange, SourceRange},
     warning::WarningCollection,
 };
@@ -143,6 +144,25 @@ impl<'a> SourceReader<'a> {
 
     pub(crate) fn options_mut(&mut self) -> &mut Options {
         Rc::make_mut(&mut self.options)
+    }
+
+    /// Committed extension assignments affect both styles and directives.
+    pub(crate) fn apply_assignment(
+        &mut self,
+        name: Cow<'static, str>,
+        value: RawAttributeValue<'static>,
+    ) -> Result<(), Error> {
+        if let Some(styles) = self
+            .cursor
+            .as_mut()
+            .and_then(InputCursor::style_attributes_mut)
+        {
+            styles.assign_document_value(name.clone(), value.clone(), false, false, None)?;
+        }
+        self.options_mut()
+            .document_attributes
+            .assign_document_value(name, value, false, false, None)?;
+        Ok(())
     }
 
     /// The preprocessor has proved that this complete source needs no edits.

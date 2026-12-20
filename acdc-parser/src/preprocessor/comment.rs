@@ -22,9 +22,11 @@
 //! [`super::Preprocessor::try_pass_through`] replays the same decision to detect
 //! whether that rebuild would change anything (and so can be skipped).
 
-use super::{Preprocessor, normalized_lines};
+use std::rc::Rc;
+
+use super::{Preprocessor, attribute, normalized_lines};
 use crate::{
-    CompatibilityMode, DocumentAttributes,
+    CompatibilityMode, DocumentAttributes, Error, Options,
     grammar::{block_attribute_line, block_attribute_style, style_overrides_block_form},
 };
 
@@ -82,10 +84,46 @@ fn delimiter_key(line: &str) -> Option<(u8, usize)> {
     line.bytes().next().map(|byte| (byte, line.len()))
 }
 
+fn is_table_delimiter(line: &str) -> bool {
+    let mut bytes = line.bytes();
+    line.len() >= 4
+        && matches!(bytes.next(), Some(b'|' | b'!' | b',' | b':'))
+        && bytes.all(|byte| byte == b'=')
+}
+
+fn is_comment_delimiter(line: &str) -> bool {
+    line.len() >= 4 && line.bytes().all(|byte| byte == b'/')
+}
+
+fn is_single_line_block(line: &str) -> bool {
+    matches!(line, "'''" | "---" | "- - -" | "***" | "* * *")
+        || line.starts_with("<<<") && line.bytes().all(|byte| byte == b'<')
+        || line.ends_with(']')
+            && line
+                .split_once("::")
+                .is_some_and(|(name, _)| matches!(name, "image" | "audio" | "video" | "toc"))
+}
+
+// After the author, only a revision can occupy another header text line.
+fn is_revision(line: &str, attributes: &DocumentAttributes<'_>) -> bool {
+    let text = attributes.substitute_attributes(line.trim());
+    let text = text.strip_prefix('v').unwrap_or(&text);
+    let (version, _) = text.split_once(": ").unwrap_or((text, ""));
+    let number = version
+        .split_once(", ")
+        .map_or(version, |(number, _)| number);
+    number
+        .split('.')
+        .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+}
+
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 enum ParagraphContext {
     #[default]
     None,
+    AfterTitle,
+    AfterAuthor,
+    Ordinary,
     Pending,
     Active,
 }
@@ -100,8 +138,7 @@ pub(super) struct BlockContext {
     block_comment: Option<(u8, usize)>,
     compound: Vec<(u8, usize)>,
     paragraph: ParagraphContext,
-    /// Whether a generated entry would continue ordinary paragraph text.
-    paragraph_continuation: bool,
+    style_attributes: Option<Rc<DocumentAttributes<'static>>>,
     pending_style: Option<String>,
     title_width: Option<usize>,
 }
@@ -114,7 +151,7 @@ impl BlockContext {
     }
 
     pub(super) fn allows_scope_entry(&self) -> bool {
-        self.allows_attribute_entries() && !self.paragraph_continuation
+        self.allows_attribute_entries() && self.paragraph != ParagraphContext::Ordinary
     }
 }
 
@@ -134,6 +171,35 @@ impl CommentScanner {
     /// paragraphs. Include and conditional directives still apply there.
     pub(super) fn allows_attribute_entries(&self) -> bool {
         self.blocks.allows_attribute_entries()
+    }
+
+    pub(super) fn allows_style_entry(&self) -> bool {
+        self.blocks.allows_scope_entry()
+    }
+
+    pub(super) fn style_attributes_mut(&mut self) -> Option<&mut DocumentAttributes<'static>> {
+        self.blocks.style_attributes.as_mut().map(Rc::make_mut)
+    }
+
+    /// Conditionals see reader assignments even in paragraph text. Only split
+    /// the style view from the reader when their first assignments differ.
+    pub(super) fn read_attribute(
+        &mut self,
+        options: &mut Options,
+        line: &str,
+    ) -> Result<(), Error> {
+        let mode = self.compatibility_mode;
+        let Some(declaration) = attribute::declaration(line, mode) else {
+            return Ok(());
+        };
+        if !self.allows_style_entry() {
+            self.blocks
+                .style_attributes
+                .get_or_insert_with(|| Rc::new(options.document_attributes.clone()));
+        } else if let Some(styles) = self.style_attributes_mut() {
+            attribute::apply_declaration(&declaration, styles, mode)?;
+        }
+        attribute::apply_declaration(&declaration, &mut options.document_attributes, mode)
     }
 
     /// Start as if at a blank boundary so a leading comment is preserved.
@@ -189,11 +255,7 @@ impl CommentScanner {
         if self.blocks.verbatim.is_some() || self.blocks.paragraph == ParagraphContext::Active {
             return false;
         }
-        let mut bytes = line.bytes();
-        if line.len() >= 4
-            && matches!(bytes.next(), Some(b'|' | b'!' | b',' | b':'))
-            && bytes.all(|byte| byte == b'=')
-        {
+        if is_table_delimiter(line) {
             self.blocks.table = delimiter_key(line);
             return true;
         }
@@ -214,7 +276,7 @@ impl CommentScanner {
         if self.blocks.verbatim.is_none()
             && self.blocks.table.is_none()
             && self.blocks.paragraph != ParagraphContext::Active
-            && (line.len() >= 4 && line.bytes().all(|byte| byte == b'/')
+            && (is_comment_delimiter(line)
                 || line == "--"
                     && self.blocks.pending_style.as_deref() == Some("comment")
                     && self.blocks.compound.last() != Some(&(b'-', 2)))
@@ -263,8 +325,6 @@ impl CommentScanner {
 
     /// Record an emitted `line` so the next decision sees the correct context.
     pub(super) fn record(&mut self, line: &str, attributes: &DocumentAttributes<'_>) {
-        let continued_paragraph = self.blocks.paragraph_continuation;
-        self.blocks.paragraph_continuation = !line.is_empty() && line != "+";
         let heading = self.at_setext_heading(line);
         let first_content = self.blocks.paragraph == ParagraphContext::Pending
             || self.blocks.paragraph == ParagraphContext::None && !self.prev_attaches;
@@ -292,16 +352,18 @@ impl CommentScanner {
             || self.blocks.block_comment.is_some()
         {
             self.blocks.paragraph = ParagraphContext::None;
-            self.blocks.paragraph_continuation = false;
             self.blocks.pending_style = None;
             return;
         }
 
         if heading {
             self.blocks.pending_style = None;
-            self.blocks.paragraph = ParagraphContext::None;
+            self.blocks.paragraph = if line.starts_with('=') {
+                ParagraphContext::AfterTitle
+            } else {
+                ParagraphContext::None
+            };
             self.blocks.title_width = None;
-            self.blocks.paragraph_continuation = false;
             return;
         }
         if let Some(index) = closing {
@@ -309,7 +371,6 @@ impl CommentScanner {
             self.blocks.verbatim = None;
             self.blocks.pending_style = None;
             self.blocks.paragraph = ParagraphContext::None;
-            self.blocks.paragraph_continuation = false;
         } else if self.blocks.paragraph == ParagraphContext::Active {
             // Only a real paragraph or enclosing-block boundary ends code;
             // apparent metadata and delimiters within it remain literal.
@@ -332,15 +393,34 @@ impl CommentScanner {
             }
             self.blocks.pending_style = None;
             self.blocks.paragraph = ParagraphContext::None;
-            self.blocks.paragraph_continuation = false;
-        } else if Preprocessor::is_verbatim_delimiter(line).is_some() || is_title_line(line, false)
+        } else if Preprocessor::is_verbatim_delimiter(line).is_some()
+            || is_table_delimiter(line)
+            || is_comment_delimiter(line)
         {
             self.blocks.pending_style = None;
             self.blocks.paragraph = ParagraphContext::None;
-            self.blocks.paragraph_continuation =
-                continued_paragraph && Preprocessor::is_verbatim_delimiter(line).is_none();
+        } else {
+            self.record_paragraph(line, attributes);
+        }
+    }
+
+    fn record_paragraph(&mut self, line: &str, attributes: &DocumentAttributes<'_>) {
+        let attributes = self
+            .blocks
+            .style_attributes
+            .as_deref()
+            .unwrap_or(attributes);
+        if is_title_line(line, false) && self.blocks.paragraph != ParagraphContext::Ordinary {
+            self.blocks.pending_style = None;
+            self.blocks.paragraph = if line.starts_with("= ") || line.starts_with("# ") {
+                ParagraphContext::AfterTitle
+            } else {
+                ParagraphContext::None
+            };
         } else if let Some(list) = block_attribute_line(line, attributes, self.compatibility_mode) {
-            self.blocks.paragraph_continuation = continued_paragraph;
+            if self.blocks.paragraph != ParagraphContext::Pending {
+                self.blocks.paragraph = ParagraphContext::None;
+            }
             if let Some(style) = block_attribute_style(list, attributes, self.compatibility_mode) {
                 self.blocks.paragraph =
                     if style_overrides_block_form(self.compatibility_mode, Some(&style)) {
@@ -352,25 +432,30 @@ impl CommentScanner {
             }
         } else if !line.is_empty()
             && !is_line_comment(line)
-            && !super::attribute::is_declaration(line, self.compatibility_mode)
+            && !attribute::is_declaration(line, self.compatibility_mode)
             && !line
                 .strip_prefix('.')
                 .is_some_and(|title| !title.is_empty() && !title.starts_with([' ', '\t', '.']))
         {
+            self.blocks.pending_style = None;
             if self.blocks.paragraph == ParagraphContext::Pending {
                 self.blocks.paragraph = ParagraphContext::Active;
-            }
-            self.blocks.pending_style = None;
-            if !continued_paragraph
-                && line.ends_with(']')
-                && line
-                    .split_once("::")
-                    .is_some_and(|(name, _)| matches!(name, "image" | "audio" | "video" | "toc"))
+            } else if self.blocks.paragraph == ParagraphContext::AfterTitle {
+                self.blocks.paragraph = ParagraphContext::AfterAuthor;
+            } else if line == "+"
+                || self.blocks.paragraph == ParagraphContext::AfterAuthor
+                    && is_revision(line, attributes)
             {
-                self.blocks.paragraph_continuation = false;
+                self.blocks.paragraph = ParagraphContext::None;
+            } else if self.blocks.paragraph != ParagraphContext::Ordinary {
+                self.blocks.paragraph = if is_single_line_block(line) {
+                    ParagraphContext::None
+                } else {
+                    ParagraphContext::Ordinary
+                };
             }
-        } else {
-            self.blocks.paragraph_continuation &= continued_paragraph;
+        } else if line.is_empty() && self.blocks.paragraph != ParagraphContext::Pending {
+            self.blocks.paragraph = ParagraphContext::None;
         }
     }
 

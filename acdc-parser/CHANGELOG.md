@@ -321,6 +321,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Verse blocks delimited by `____` now keep lines that start with `//`.
   An unclosed verse ends at the closing delimiter of its enclosing block.
+- Attribute entries written as paragraph text no longer change the style of
+  later blocks.
 - Expanding inline macros preserves section reference categories and numbers.
   Losing a category could cause checked ASG export to fail.
 - Inline and block images accept `data:` URIs in both modes.

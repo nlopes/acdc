@@ -184,8 +184,10 @@ fn source_driver_pass_through_keeps_committed_attribute_timing() -> TestResult {
     Ok(())
 }
 
-#[test]
-fn source_driver_resumes_attribute_driven_comment_styles() -> TestResult {
+#[rstest::rstest]
+#[case::header("")]
+#[case::reader_only("Paragraph.\n:reader-only:\n\n")]
+fn source_driver_resumes_attribute_driven_comment_styles(#[case] prefix: &str) -> TestResult {
     let directory = tempfile::tempdir()?;
     std::fs::write(directory.path().join("part.adoc"), "Exposed include.")?;
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
@@ -194,9 +196,11 @@ fn source_driver_resumes_attribute_driven_comment_styles() -> TestResult {
             .with_safe_mode(SafeMode::Safe)
             .with_base_dir(directory.path())
             .build()?;
-        let input = "= Entry\n:enabled: comment\n\nconfigure::first[]\n\n[{enabled}]\n--\ninclude::part.adoc[]\n--";
+        let input = format!(
+            "= Entry\n:enabled: comment\n\n{prefix}configure::first[]\n\n[{{enabled}}]\n--\ninclude::part.adoc[]\n--"
+        );
         let parsed = crate::parse_with_source_handler(
-            input,
+            &input,
             &options,
             None,
             Some(&mut Configure::default()),

@@ -9,17 +9,20 @@ use crate::{
 
 #[tracing::instrument(level = "trace", skip_all, fields(input_len = line.len()))]
 pub(super) fn parse_line(options: &mut Options, line: &str) -> Result<(), Error> {
-    match attribute_parser::document_attribute(line, options.compatibility_mode) {
-        Ok(declaration) => apply_declaration(
+    if let Some(declaration) = declaration(line, options.compatibility_mode) {
+        apply_declaration(
             &declaration,
             &mut options.document_attributes,
             options.compatibility_mode,
-        )?,
-        Err(_) => {
-            tracing::warn!("failed to parse attribute line");
-        }
+        )?;
     }
     Ok(())
+}
+
+pub(super) fn declaration(line: &str, mode: CompatibilityMode) -> Option<AttributeDeclaration<'_>> {
+    attribute_parser::document_attribute(line, mode)
+        .inspect_err(|_| tracing::warn!("failed to parse attribute line"))
+        .ok()
 }
 
 /// Resolve and apply document entries and include scope changes through one policy.
