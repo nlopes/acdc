@@ -117,6 +117,25 @@ fn is_revision(line: &str, attributes: &DocumentAttributes<'_>) -> bool {
         .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
 }
 
+// Ordered and unordered items consume attribute lines as principal text.
+// Description and callout items stop before those lines.
+fn starts_list_item(line: &str) -> bool {
+    let line = line.trim_start_matches([' ', '\t']);
+    let rest = match line.as_bytes().first() {
+        Some(b'*') => line.trim_start_matches('*'),
+        Some(b'-') => &line[1..],
+        Some(b'.' | b'0'..=b'9') => {
+            let marker = line.trim_start_matches(|c: char| c.is_ascii_digit());
+            if !marker.starts_with('.') {
+                return false;
+            }
+            marker.trim_start_matches('.')
+        }
+        _ => return false,
+    };
+    rest.starts_with([' ', '\t'])
+}
+
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 enum ParagraphContext {
     #[default]
@@ -124,6 +143,7 @@ enum ParagraphContext {
     AfterTitle,
     AfterAuthor,
     Ordinary,
+    ListItem,
     Pending,
     Active,
 }
@@ -151,7 +171,11 @@ impl BlockContext {
     }
 
     pub(super) fn allows_scope_entry(&self) -> bool {
-        self.allows_attribute_entries() && self.paragraph != ParagraphContext::Ordinary
+        self.allows_attribute_entries()
+            && !matches!(
+                self.paragraph,
+                ParagraphContext::Ordinary | ParagraphContext::ListItem
+            )
     }
 }
 
@@ -410,7 +434,12 @@ impl CommentScanner {
             .style_attributes
             .as_deref()
             .unwrap_or(attributes);
-        if is_title_line(line, false) && self.blocks.paragraph != ParagraphContext::Ordinary {
+        if self.blocks.paragraph == ParagraphContext::ListItem {
+            if matches!(line, "" | "+" | "[]") {
+                self.blocks.paragraph = ParagraphContext::None;
+            }
+        } else if is_title_line(line, false) && self.blocks.paragraph != ParagraphContext::Ordinary
+        {
             self.blocks.pending_style = None;
             self.blocks.paragraph = if line.starts_with("= ") || line.starts_with("# ") {
                 ParagraphContext::AfterTitle
@@ -450,6 +479,8 @@ impl CommentScanner {
             } else if self.blocks.paragraph != ParagraphContext::Ordinary {
                 self.blocks.paragraph = if is_single_line_block(line) {
                     ParagraphContext::None
+                } else if starts_list_item(line) {
+                    ParagraphContext::ListItem
                 } else {
                     ParagraphContext::Ordinary
                 };

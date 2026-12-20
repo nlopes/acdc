@@ -2260,6 +2260,11 @@ endif::inner[]";
     #[case::author("= Title\nJane Doe\n:kind: verse\n\n[{kind}]", true)]
     #[case::revision("= Title\nJane Doe\nv1.0, 2025-11-18\n:kind: verse\n\n[{kind}]", true)]
     #[case::body_after_author("= Title\nJane Doe\nBody\n:kind: verse\n\n[{kind}]", false)]
+    #[case::unordered("* Intro\n[verse]\n", false)]
+    #[case::ordered(". Intro\nMore text\n[verse]\n", false)]
+    #[case::continuation("* Intro\n+\n[verse]", true)]
+    #[case::separate_block("* Intro\n\n[verse]\n", true)]
+    #[case::after_paragraph("Intro\n[verse]", true)]
     fn delimited_verse_style_requires_block_metadata(
         #[values(crate::CompatibilityMode::Asciidoctor, crate::CompatibilityMode::Draft)]
         mode: crate::CompatibilityMode,
