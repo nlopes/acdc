@@ -2,6 +2,7 @@ use std::{
     error::Error,
     io::{self, IsTerminal, Write},
     path::PathBuf,
+    process::ExitCode,
 };
 
 use acdc_converters_core::{
@@ -16,6 +17,8 @@ use acdc_parser::{
     parse_file,
 };
 use crossterm::style::Stylize;
+
+use super::{FailureLevel, report_parser_diagnostics};
 
 /// Show a human-readable structural outline of an `AsciiDoc` document
 #[derive(clap::Args)]
@@ -36,6 +39,10 @@ pub(crate) struct Args {
 
     #[command(flatten)]
     nesting: super::NestingArgs,
+
+    /// Show parser diagnostics and exit with status 1 at or above this level. Keep the outline
+    #[arg(long, value_enum, ignore_case = true, value_name = "LEVEL")]
+    failure_level: Option<FailureLevel>,
 
     /// Input `AsciiDoc` file
     file: PathBuf,
@@ -404,7 +411,7 @@ impl<W: Write> TreeVisitor<W> {
     }
 }
 
-pub(crate) fn run(args: &Args) -> Result<(), Box<dyn Error>> {
+pub(crate) fn run(args: &Args) -> Result<ExitCode, Box<dyn Error>> {
     let options = Options::builder()
         .with_safe_mode(args.safe_mode)
         .with_compatibility_mode(args.compatibility_mode)
@@ -421,7 +428,10 @@ pub(crate) fn run(args: &Args) -> Result<(), Box<dyn Error>> {
         parsed.document(),
     )?;
 
-    Ok(())
+    if let Some(level) = args.failure_level {
+        return Ok(report_parser_diagnostics(parsed.warnings())?.exit_code(level));
+    }
+    Ok(ExitCode::SUCCESS)
 }
 
 #[cfg(test)]

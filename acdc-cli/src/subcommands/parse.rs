@@ -1,11 +1,15 @@
 use std::{
     io::{self, Read},
     path::{Path, PathBuf},
+    process::ExitCode,
 };
 
 use acdc_parser::{CompatibilityMode, Options, SafeMode};
 
-use super::json::{self, Error, Format};
+use super::{
+    FailureLevel,
+    json::{self, Error, Format},
+};
 use crate::timing::{report_timings, timing_format};
 
 /// Parse a document or inline fragment into native JSON or checked ASG
@@ -33,6 +37,16 @@ pub(crate) struct Args {
     #[command(flatten)]
     nesting: super::NestingArgs,
 
+    /// Exit with status 1 at or above this diagnostic level. Keep the JSON output
+    #[arg(
+        long,
+        value_enum,
+        ignore_case = true,
+        value_name = "LEVEL",
+        default_value = "fatal"
+    )]
+    failure_level: FailureLevel,
+
     /// Report parser stages in nanoseconds on stderr
     #[arg(short = 't', long)]
     timings: bool,
@@ -52,7 +66,7 @@ enum InputKind {
     Inline,
 }
 
-pub(crate) fn run(args: &Args) -> Result<(), Error> {
+pub(crate) fn run(args: &Args) -> Result<ExitCode, Error> {
     args.format.check_available()?;
     let format = timing_format(args.human_readable);
     let options = Options::builder()
@@ -63,7 +77,7 @@ pub(crate) fn run(args: &Args) -> Result<(), Error> {
         .with_nesting_limits(args.nesting.limits())
         .build()
         .map_err(acdc_parser::Error::from)?;
-    let value = match args.kind {
+    let (value, diagnostics) = match args.kind {
         InputKind::Block => {
             let parsed = if args.input == Path::new("-") {
                 acdc_parser::parse_from_reader(io::stdin().lock(), &options)
@@ -72,8 +86,8 @@ pub(crate) fn run(args: &Args) -> Result<(), Error> {
             }
             .inspect_err(|error| report_timings(&args.input, error.timings(), format))?;
             report_timings(&args.input, parsed.timings(), format);
-            json::warnings(parsed.warnings())?;
-            json::document(parsed.document(), args.format)?
+            let diagnostics = json::warnings(parsed.warnings())?;
+            (json::document(parsed.document(), args.format)?, diagnostics)
         }
         InputKind::Inline => {
             let mut source = String::new();
@@ -85,9 +99,10 @@ pub(crate) fn run(args: &Args) -> Result<(), Error> {
             let parsed = acdc_parser::parse_inline(&source, &options)
                 .inspect_err(|error| report_timings(&args.input, error.timings(), format))?;
             report_timings(&args.input, parsed.timings(), format);
-            json::warnings(parsed.warnings())?;
-            json::inlines(&parsed, args.format)?
+            let diagnostics = json::warnings(parsed.warnings())?;
+            (json::inlines(&parsed, args.format)?, diagnostics)
         }
     };
-    json::write(&value, &args.output)
+    json::write(&value, &args.output)?;
+    Ok(diagnostics.exit_code(args.failure_level))
 }

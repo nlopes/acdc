@@ -474,6 +474,97 @@ fn rejected_ifeval_reports_errors_and_returns_a_document() -> Result<(), Box<dyn
 }
 
 #[test]
+fn parse_failure_level_keeps_output_and_diagnostics() -> Result<(), Box<dyn Error>> {
+    let source = "ifeval::[1 = 1]\nBody.\nendif::[]\n\nAfter.";
+    for format in [
+        "native-json",
+        #[cfg(feature = "asg")]
+        "upstream-asg",
+        #[cfg(feature = "asg")]
+        "acdc-asg-v1",
+    ] {
+        let args = ["parse", "--format", format];
+        let baseline = run(&args, source)?;
+        assert!(baseline.status.success());
+        assert!(String::from_utf8_lossy(&baseline.stdout).contains("Body."));
+        for (level, code) in [("info", 1), ("WARN", 1), ("Error", 1), ("fatal", 0)] {
+            let mut args = args.to_vec();
+            args.extend(["--failure-level", level]);
+            let output = run(&args, source)?;
+            assert_eq!(output.status.code(), Some(code), "{args:?}");
+            assert_eq!(output.stdout, baseline.stdout);
+            assert_eq!(output.stderr, baseline.stderr);
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn parse_failure_level_info_includes_notices_but_allows_clean_input() -> Result<(), Box<dyn Error>>
+{
+    let args = ["parse", "--compatibility-mode", "draft", "--failure-level"];
+    for (level, code) in [("INFO", 1), ("warn", 0)] {
+        let mut args = args.to_vec();
+        args.push(level);
+        let output = run(&args, "ifeval::future[1 == 1]\nSelected.\nendif::[]")?;
+        assert_eq!(output.status.code(), Some(code));
+        let diagnostic: Value = serde_json::from_slice(&output.stderr)?;
+        assert_eq!(diagnostic.get("kind"), Some(&json!("parser-info")));
+        assert!(String::from_utf8(output.stdout)?.contains("Selected."));
+    }
+    let clean = run(&["parse", "--failure-level", "info"], "Clean.")?;
+    assert!(clean.status.success());
+    Ok(())
+}
+
+#[test]
+fn parse_failure_level_keeps_inline_output_files() -> Result<(), Box<dyn Error>> {
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("inline.json");
+    let output = run(
+        &[
+            "parse",
+            "--type",
+            "inline",
+            "--max-inline-depth",
+            "1",
+            "--failure-level",
+            "warn",
+            "-o",
+            path.to_str().ok_or("path")?,
+        ],
+        "Text *bold _italic_*.",
+    )?;
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(output.stdout, [] as [u8; 0]);
+    assert!(serde_json::from_slice::<Value>(&fs::read(path)?)?.is_array());
+    let diagnostic: Value = serde_json::from_slice(&output.stderr)?;
+    assert_eq!(diagnostic.get("kind"), Some(&json!("parser-warning")));
+    Ok(())
+}
+
+#[test]
+fn parse_failure_level_preserves_fatal_and_usage_errors() -> Result<(), Box<dyn Error>> {
+    let output = run(
+        &[
+            "parse",
+            "--failure-level",
+            "fatal",
+            "--max-block-depth",
+            "1",
+        ],
+        "====\nNested.\n====\n",
+    )?;
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(output.stdout, [] as [u8; 0]);
+    let diagnostic: Value = serde_json::from_slice(&output.stderr)?;
+    assert_eq!(diagnostic.get("kind"), Some(&json!("parse")));
+    let invalid = run(&["parse", "--failure-level", "unknown"], "")?;
+    assert_eq!(invalid.status.code(), Some(2));
+    Ok(())
+}
+
+#[test]
 fn draft_ifeval_target_is_informational_even_on_invalid_expressions() -> Result<(), Box<dyn Error>>
 {
     let output = run(

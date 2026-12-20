@@ -1,10 +1,13 @@
 use std::{
     io::{self, Write},
     path::Path,
+    process::ExitCode,
 };
 
-use acdc_parser::{DiagnosticSeverity, ParseInlineResult, Warning, ast::DocumentRef};
+use acdc_parser::{ParseInlineResult, Warning, ast::DocumentRef};
 use serde_json::{Value, json};
+
+use super::{DiagnosticSummary, FailureLevel};
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum Error {
@@ -70,22 +73,23 @@ pub(super) fn inlines(parsed: &ParseInlineResult, format: Format) -> Result<Valu
     }
 }
 
-pub(super) fn warnings(warnings: &[Warning]) -> Result<(), Error> {
+pub(super) fn warnings(warnings: &[Warning]) -> Result<DiagnosticSummary, Error> {
     let mut stderr = io::stderr().lock();
+    let mut diagnostics = DiagnosticSummary::default();
     for warning in warnings {
-        let (severity, kind) = if warning.severity() == DiagnosticSeverity::Info {
-            ("info", "parser-info")
-        } else if warning.severity() == DiagnosticSeverity::Error {
-            ("error", "parser-error")
-        } else {
-            ("warning", "parser-warning")
+        let level = FailureLevel::from(warning.severity());
+        diagnostics.record(level);
+        let (severity, kind) = match level {
+            FailureLevel::Info => ("info", "parser-info"),
+            FailureLevel::Warn => ("warning", "parser-warning"),
+            FailureLevel::Error | FailureLevel::Fatal => ("error", "parser-error"),
         };
         let value = json!({"severity":severity,"kind":kind,"message":warning.to_string(),
             "location":warning.source_location().map(|source| &source.location),"advice":warning.advice()});
         serde_json::to_writer(&mut stderr, &value)?;
         writeln!(stderr)?;
     }
-    Ok(())
+    Ok(diagnostics)
 }
 
 pub(super) fn write(value: &Value, output: &Path) -> Result<(), Error> {
@@ -99,14 +103,14 @@ pub(super) fn write(value: &Value, output: &Path) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn finish(result: Result<(), Error>) {
-    if let Err(error) = result {
+pub(crate) fn finish(result: Result<ExitCode, Error>) -> ExitCode {
+    result.unwrap_or_else(|error| {
         let value = diagnostic(&error);
         let mut stderr = io::stderr().lock();
         let _ = serde_json::to_writer(&mut stderr, &value);
         let _ = writeln!(stderr);
-        std::process::exit(1);
-    }
+        ExitCode::FAILURE
+    })
 }
 
 fn diagnostic(error: &Error) -> Value {

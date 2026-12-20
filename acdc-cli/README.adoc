@@ -620,35 +620,43 @@ A build with no optional command features still provides `parse --format native-
 
 == Diagnostics and exit status
 
-Parser and converter warnings are written to stderr with source snippets when available.
-
-Use `acdc convert --fail-on-warnings` to exit with status 1 when parsing,
-preprocessing, or conversion emits a structured warning. Each warning is shown
-once. Warnings do not stop processing of other selected inputs. Terminal pager
-warnings appear after the pager exits. Logging and CLI notices do not affect
-this option.
-
-Successful output is retained, including files, stdout, and pager output.
-`--open` does not open generated files when warnings make the command fail.
-Without this flag, warnings keep their existing behavior and permit status 0.
-`--strict` still makes its selected non-conformance and asset fallbacks fatal;
-the two flags can be used together. The warning exit and output retention are
-similar to Asciidoctor's `--failure-level WARN`.
+If the parser can recover from an error, `acdc parse` writes the JSON and exits with status 0.
+Use `--failure-level error` to keep the JSON and get status 1 instead.
+For example, this catches a malformed `ifeval` in Asciidoctor mode.
 
 [source,console]
 ....
-acdc convert --fail-on-warnings guide.adoc
-acdc convert --strict --fail-on-warnings -o - guide.adoc
+acdc parse --failure-level error guide.adoc > guide.json
+acdc convert --failure-level WARN guide.adoc
+acdc lint --failure-level warn docs/*.adoc
 ....
+
+The levels are `info`, `warn`, `error` and `fatal`, in increasing order.
+You can also write `warning` for `warn`. Case doesn't matter.
+A diagnostic at or above the selected level gives status 1.
+The level doesn't filter diagnostics on stderr. Log messages and CLI notices don't count.
+Processing failures always give status 1. Invalid arguments give status 2.
+
+* `parse` and `convert` default to `fatal`. Both keep successful output.
+  `convert` checks all selected inputs and skips `--open` if the command fails.
+  Converter warnings count as `warn`. Pager diagnostics appear after the pager exits.
+* `lint` defaults to `error`. It checks the lints left after your rule overrides.
+  Allowed lints stay silent. Denied and forbidden lints always fail.
+  Use `parse` to check parser diagnostics that have no lint rule.
+* `inspect` shows parser diagnostics on stderr only when you specify a level.
+  It still prints the outline.
+* `execute` defaults to `fatal`. It checks parser diagnostics before listing,
+  planning or running commands. It always rejects recovered source, even at `fatal`.
+
+`acdc convert --fail-on-warnings` still works. It sets the same threshold as
+`--failure-level warn`. Use one or the other. You can combine either with `--strict`,
+which makes selected non-conformance and asset fallbacks fatal.
 
 `--warn-unknown-block-macros` also warns about a paragraph that starts with a
 block macro line whose name acdc doesn't know, such as a typo like
 `+pagelsit::posts[]+`. The line still renders as paragraph text, as it does in
 Asciidoctor, which logs it only at debug level. Use it with
 `--fail-on-warnings` to stop a build on these typos.
-
-Lint diagnostics use the selected output style.
-Command-line usage errors exit with status 2; processing failures and denied lint diagnostics exit with status 1; successful commands exit with status 0.
 
 == Logging
 
