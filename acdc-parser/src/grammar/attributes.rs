@@ -425,6 +425,18 @@ fn scan_attributes(
     attributes
 }
 
+pub(crate) fn indented_style(mode: CompatibilityMode, style: Option<&str>) -> Option<&str> {
+    match style {
+        Some("paragraph") if mode == CompatibilityMode::Draft => Some("normal"),
+        Some(
+            "normal" | "source" | "listing" | "literal" | "verse" | "quote" | "sidebar" | "example"
+            | "abstract" | "partintro" | "pass" | "comment" | "NOTE" | "TIP" | "IMPORTANT"
+            | "CAUTION" | "WARNING",
+        ) => style,
+        _ => None,
+    }
+}
+
 pub(crate) fn style_overrides_block_form(mode: CompatibilityMode, style: Option<&str>) -> bool {
     mode == CompatibilityMode::Asciidoctor
         && matches!(style, Some("source" | "listing" | "literal" | "verse"))

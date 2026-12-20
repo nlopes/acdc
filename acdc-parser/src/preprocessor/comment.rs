@@ -27,7 +27,10 @@ use std::rc::Rc;
 use super::{Preprocessor, attribute, normalized_lines};
 use crate::{
     CompatibilityMode, DocumentAttributes, Error, Options,
-    grammar::{block_attribute_line, block_attribute_style, style_overrides_block_form},
+    grammar::{
+        attributes::indented_style, block_attribute_line, block_attribute_style,
+        helpers::title_looks_like_description_list, style_overrides_block_form,
+    },
 };
 
 /// A `//`-prefixed line comment, but not `///` (literal text) or `////` (a
@@ -146,6 +149,7 @@ enum ParagraphContext {
     ListItem,
     Pending,
     Active,
+    Indented,
 }
 
 /// Block and paragraph boundaries shared across include buffers.
@@ -167,7 +171,10 @@ impl BlockContext {
     fn allows_attribute_entries(&self) -> bool {
         self.verbatim.is_none()
             && self.table.is_none()
-            && self.paragraph != ParagraphContext::Active
+            && !matches!(
+                self.paragraph,
+                ParagraphContext::Active | ParagraphContext::Indented
+            )
     }
 
     pub(super) fn allows_scope_entry(&self) -> bool {
@@ -341,7 +348,10 @@ impl CommentScanner {
     /// comments is dropped together.
     pub(super) fn drops(&self, line: &str) -> bool {
         self.blocks.verbatim.is_none()
-            && self.blocks.paragraph != ParagraphContext::Active
+            && !matches!(
+                self.blocks.paragraph,
+                ParagraphContext::Active | ParagraphContext::Indented
+            )
             && is_line_comment(line)
             && (self.prev_attaches || self.blocks.paragraph == ParagraphContext::Pending)
     }
@@ -355,7 +365,7 @@ impl CommentScanner {
             && first_content
             && crate::grammar::setext::is_title(line)
             && !line.starts_with(['[', ':', '.', '/', '=', '#'])
-            && !crate::grammar::helpers::title_looks_like_description_list(line))
+            && !title_looks_like_description_list(line))
         .then(|| line.trim().chars().count());
         self.prev_attaches = is_attaching_content(line, self.setext);
         let compound = delimiter_key(line).filter(|&(byte, length)| {
@@ -437,7 +447,11 @@ impl CommentScanner {
             if matches!(line, "" | "+" | "[]") {
                 self.blocks.paragraph = ParagraphContext::None;
             }
-        } else if is_title_line(line, false) && self.blocks.paragraph != ParagraphContext::Ordinary
+        } else if is_title_line(line, false)
+            && !matches!(
+                self.blocks.paragraph,
+                ParagraphContext::Ordinary | ParagraphContext::Indented
+            )
         {
             self.blocks.pending_style = None;
             self.blocks.paragraph = if line.starts_with("= ") || line.starts_with("# ") {
@@ -465,7 +479,7 @@ impl CommentScanner {
                 .strip_prefix('.')
                 .is_some_and(|title| !title.is_empty() && !title.starts_with([' ', '\t', '.']))
         {
-            self.blocks.pending_style = None;
+            let style = self.blocks.pending_style.take();
             if self.blocks.paragraph == ParagraphContext::Pending {
                 self.blocks.paragraph = ParagraphContext::Active;
             } else if self.blocks.paragraph == ParagraphContext::AfterTitle {
@@ -475,11 +489,19 @@ impl CommentScanner {
                     && is_revision(line, attributes)
             {
                 self.blocks.paragraph = ParagraphContext::None;
-            } else if self.blocks.paragraph != ParagraphContext::Ordinary {
+            } else if !matches!(
+                self.blocks.paragraph,
+                ParagraphContext::Ordinary | ParagraphContext::Indented
+            ) {
                 self.blocks.paragraph = if is_single_line_block(line) {
                     ParagraphContext::None
                 } else if starts_list_item(line) {
                     ParagraphContext::ListItem
+                } else if line.starts_with([' ', '\t'])
+                    && indented_style(self.compatibility_mode, style.as_deref()).is_none()
+                    && !title_looks_like_description_list(line)
+                {
+                    ParagraphContext::Indented
                 } else {
                     ParagraphContext::Ordinary
                 };

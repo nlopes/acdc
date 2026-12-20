@@ -1155,7 +1155,7 @@ impl Preprocessor {
     /// - ` ``` ` (markdown code fences) - 3+ backticks
     #[tracing::instrument(level = "trace", skip_all, fields(input_len = line.len()))]
     fn is_verbatim_delimiter(line: &str) -> Option<&str> {
-        let trimmed = line.trim();
+        let trimmed = line.trim_end();
 
         // Check for markdown code fences (3+ backticks)
         if trimmed.starts_with("```") {

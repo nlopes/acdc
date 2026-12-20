@@ -97,6 +97,31 @@ fn out_of_sequence(warnings: &[acdc_parser::Warning]) -> usize {
         .count()
 }
 
+#[rstest::rstest]
+fn indented_list_attachments_keep_list_markers_and_tag_comments(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let text = "  code\n// tag::x[]\n  more\n* still literal\n// end::x[]\ntail";
+    let source = format!("* Item\n+\n{text}\n\nOutside\n// end::outside[]");
+    let parsed = assert_streamed_parity(&source, mode)?;
+    let mut blocks = parsed.document().blocks().map(BlockRef::kind);
+    let Some(BlockKind::UnorderedList(list)) = blocks.next() else {
+        return Err("expected list".into());
+    };
+    assert_eq!(list.items().count(), 1);
+    let item = list.items().next().ok_or("missing item")?;
+    let Some(BlockKind::Paragraph(body)) = item.blocks().next().map(BlockRef::kind) else {
+        return Err("expected attached paragraph".into());
+    };
+    assert_eq!(body.metadata().style(), Some("literal"));
+    assert_eq!(body.source_text(), Some(text));
+    assert!(
+        matches!(blocks.next(), Some(BlockKind::Paragraph(p)) if p.source_text() == Some("Outside"))
+    );
+    assert_eq!(parsed.warnings(), []);
+    Ok(())
+}
+
 #[test]
 fn out_of_sequence_warnings_survive_preprocessor_offset_shifts() -> TestResult {
     let source = "greet::x[]\n\nifdef::nothing[]\nhidden\nendif::[]\n\n== A\n\n==== B\n";

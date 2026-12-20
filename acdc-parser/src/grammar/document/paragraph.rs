@@ -3,10 +3,11 @@
 use std::str::FromStr;
 
 use crate::{
-    Admonition, AdmonitionVariant, Block, BlockMetadata, Comment, CommentKind, CompatibilityMode,
-    Error, InlineNode, Location, Paragraph, Raw,
+    Admonition, AdmonitionVariant, Block, BlockMetadata, Comment, CommentKind, Error, InlineNode,
+    Location, Paragraph, Raw,
     grammar::{
         ParserState,
+        attributes::indented_style,
         document::{
             callouts::resolve_verbatim_callouts,
             verbatim::{get_literal_paragraph, resolve_verbatim_inlines, verbatim_substitutions},
@@ -59,18 +60,6 @@ pub(super) fn plain_line<'a>(
     }
     let tokens = crate::grammar::inline_processing::line_tokens(state, line)?;
     Some((line, tokens))
-}
-
-fn indented_style(mode: CompatibilityMode, style: Option<&str>) -> Option<&str> {
-    match style {
-        Some("paragraph") if mode == CompatibilityMode::Draft => Some("normal"),
-        Some(
-            "normal" | "source" | "listing" | "literal" | "verse" | "quote" | "sidebar" | "example"
-            | "abstract" | "partintro" | "pass" | "comment" | "NOTE" | "TIP" | "IMPORTANT"
-            | "CAUTION" | "WARNING",
-        ) => style,
-        _ => None,
-    }
 }
 
 fn process_normal_indented<'a>(

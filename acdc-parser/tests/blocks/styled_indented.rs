@@ -1,10 +1,61 @@
 use acdc_parser::{
     CompatibilityMode, FormatKind, Options,
-    ast::{BlockKind, BlockRef, ElementIdRef, InlineKind},
+    ast::{BlockKind, BlockRef, ElementIdRef, InlineKind, InlineRef},
     parse,
 };
 
 type Error = Box<dyn std::error::Error>;
+
+#[rstest::rstest]
+#[case::spaces("", "  ")]
+#[case::tabs(".Code\n", "\t")]
+#[case::anchor("[#sample]\n", "   ")]
+fn implicit_literal_paragraphs_keep_unindented_comments(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[case] prefix: &str,
+    #[case] indent: &str,
+) -> Result<(), Error> {
+    let text =
+        format!("{indent}first\n// tag::x[]\n{indent}  code\n// plain\n// end::x[]\n{indent}last");
+    let source = format!("{prefix}{text}\n\nOutside\n// end::outside[]\nNext");
+    let parsed = parse(
+        &source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    let mut blocks = parsed.document().blocks().map(BlockRef::kind);
+    let Some(BlockKind::Paragraph(literal)) = blocks.next() else {
+        return Err("expected literal paragraph".into());
+    };
+    assert_eq!(literal.metadata().style(), Some("literal"));
+    assert_eq!(literal.source_text(), Some(text.as_str()));
+    assert!(
+        matches!(literal.content().inlines().next().map(InlineRef::kind), Some(InlineKind::Plain(plain)) if plain.text() == text)
+    );
+    assert!(
+        matches!(blocks.next(), Some(BlockKind::Paragraph(p)) if p.source_text() == Some("Outside\nNext"))
+    );
+    assert_eq!(parsed.warnings(), []);
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case::continuation("First\n  continued")]
+#[case::normal("[normal]\n  ordinary")]
+#[case::unordered("  * item")]
+#[case::ordered("  1. item")]
+#[case::description("  term:: definition")]
+fn indentation_alone_does_not_make_an_ordinary_line_literal(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[case] first: &str,
+) -> Result<(), Error> {
+    let source = format!("{first}\n// tag::x[]\nnext\n// end::x[]");
+    let parsed = parse(
+        &source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    assert_eq!(parsed.preprocessed_source(), format!("{first}\nnext"));
+    Ok(())
+}
 
 #[rstest::rstest]
 #[case("normal", "normal", true)]

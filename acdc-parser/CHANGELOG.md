@@ -348,7 +348,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   nested parentheses in a bare URL no longer overflow the stack.
 - A paragraph with many unclosed `[`, such as URL or `link:` macros missing
   their `]`, no longer takes cubic time to parse.
-- Paragraphs no longer show `// tag::name[]` and `// end::name[]` comments.
+- Ordinary paragraphs omit `// tag::name[]` and `// end::name[]` comments.
+  Indented literal paragraphs keep these lines and their indentation.
+- An indented paragraph attached to a list item keeps lines that look like
+  sibling items in its text.
 - Inline formatting after a comment now points to the correct line when
   removing the comment shifts the text that follows it.
 - Section reference locations include the complete heading when its title
