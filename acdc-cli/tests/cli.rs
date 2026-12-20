@@ -1940,6 +1940,60 @@ fn inspect_resolves_includes_and_omits_ansi_when_piped() -> Result<(), Box<dyn E
 }
 
 #[cfg(feature = "execute")]
+fn conditional_commands(expression: &str) -> String {
+    format!(
+        "[.command,id=first]\n----\ntouch marker\n----\n\n\
+         ifeval::[{expression}]\n\
+         [.command,id=second]\n----\ntouch marker\n----\n\
+         endif::[]\n"
+    )
+}
+
+#[cfg(feature = "execute")]
+#[test]
+fn execute_distinguishes_invalid_ifeval_from_a_false_condition() -> Result<(), Box<dyn Error>> {
+    let directory = tempfile::tempdir()?;
+    let document = directory.path().join("commands.adoc");
+    for mode in ["asciidoctor", "draft"] {
+        let run = |flags: &[&str]| {
+            let mut args = vec!["execute", "commands.adoc", "--compatibility-mode", mode];
+            args.extend_from_slice(flags);
+            spawn_acdc(Some(directory.path()), &args, None)
+        };
+
+        fs::write(&document, conditional_commands("1 = 1"))?;
+        for action in ["--list", "--dry-run"] {
+            let output = run(&[action, "--id", "first"])?;
+            let stderr = output_text(&output.stderr);
+            assert_eq!(output.status.code(), Some(1), "{mode} {action}: {stderr}");
+            assert_eq!(output.stdout, [] as [u8; 0]);
+            assert!(
+                stderr.contains("cannot execute recovered source"),
+                "{stderr}"
+            );
+            assert!(stderr.contains("ifeval"), "{stderr}");
+        }
+
+        fs::write(&document, conditional_commands(r#""high" == "low""#))?;
+        let output = run(&["--list"])?;
+        assert!(output.status.success(), "{}", output_text(&output.stderr));
+        assert_eq!(
+            output_text(&output.stdout),
+            "- id=first, interpreter=\"sh\"\n"
+        );
+
+        fs::write(&document, conditional_commands("1 == 1"))?;
+        let output = run(&["--list", "--id", "second"])?;
+        assert!(output.status.success(), "{}", output_text(&output.stderr));
+        assert_eq!(
+            output_text(&output.stdout),
+            "- id=second, interpreter=\"sh\"\n"
+        );
+    }
+    Ok(())
+}
+
+#[cfg(feature = "execute")]
 #[test]
 fn execute_dry_run_prints_the_plan_in_dependency_order() -> Result<(), Box<dyn std::error::Error>> {
     let temp = tempfile::tempdir()?;
@@ -2150,6 +2204,7 @@ mod execution {
         for source in [
             "[.command,id=incomplete]\n----\ntouch marker\n",
             "[.command,id=missing]\n----\ninclude::missing.sh[]\ntouch marker\n----\n",
+            &conditional_commands("1 = 1"),
         ] {
             let directory = tempfile::tempdir()?;
             let output = run_document(directory.path(), source, &[])?;
