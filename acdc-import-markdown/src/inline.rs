@@ -14,6 +14,7 @@ use super::{
 enum Context {
     Plain,
     Link,
+    Footnote,
 }
 
 /// Protect literal Markdown text from becoming an `AsciiDoc` block or macro.
@@ -36,8 +37,9 @@ fn text(out: &mut String, text: &str, block: bool, context: Context) {
                 // escapes resolved. Keep these literal across a second parse.
                 '\n' | '\r' => out.push(' '),
                 // Escape only literal text here. Generated macros inside
-                // links need their own balanced delimiters.
-                '[' | ']' | '=' | '"' | '\'' | ',' if context == Context::Link => entity(out, c),
+                // links and footnotes need their own balanced delimiters.
+                '[' | ']' if matches!(context, Context::Link | Context::Footnote) => entity(out, c),
+                '=' | '"' | '\'' | ',' if context == Context::Link => entity(out, c),
                 '\\' | '{' => entity(out, c),
                 '&' if tail.starts_with('#')
                     || tail
@@ -201,16 +203,24 @@ pub(super) fn before_word_or_span(next: Option<&Event<'_>>) -> bool {
         || matches!(
             next,
             Some(
-                Event::Start(Tag::Strong | Tag::Emphasis | Tag::Link { .. } | Tag::Image { .. })
-                    | Event::Code(_)
+                Event::Start(
+                    Tag::Strong
+                        | Tag::Emphasis
+                        | Tag::Strikethrough
+                        | Tag::Link { .. }
+                        | Tag::Image { .. }
+                ) | Event::Code(_)
+                    | Event::FootnoteReference(_)
             )
         )
 }
 
 fn formatting(out: &mut String, marker: &str, text: &str, double: bool) {
     // Keep literal brackets from supplying a role and adjacent spans from
-    // sharing delimiters.
-    if out.ends_with(']') || out.ends_with(marker) {
+    // sharing delimiters. A strikethrough needs its own role.
+    if marker == "#" {
+        out.push_str("[line-through]");
+    } else if out.ends_with(']') || out.ends_with(marker) {
         out.push_str("pass:c[]");
     }
     let marks = marker.repeat(if double { 2 } else { 1 });
@@ -458,11 +468,20 @@ impl Renderer<'_, '_> {
         double: bool,
         next: Option<&Event<'_>>,
     ) {
-        let mark = if *tag == Tag::Strong { "*" } else { "_" };
+        let mark = if *tag == Tag::Strong {
+            "*"
+        } else if *tag == Tag::Emphasis {
+            "_"
+        } else {
+            "#"
+        };
         // AsciiDoc has two delimiter widths. A third nested use needs
         // a separate quotes substitution to keep the delimiters local.
         let isolate = self.stack.iter().filter(|f| f.tag == *tag).nth(1).is_some()
             && !text.contains(['[', ']']);
+        // Keep a role from consuming the link's opening bracket. Isolate
+        // just the span so any adjacent image can use its own passthrough.
+        let protect_role = *tag == Tag::Strikethrough && self.in_link();
         let out = self.output();
         // A trailing hard break belongs after the closing delimiter. Carry
         // the complete run through any enclosing formatting spans.
@@ -485,7 +504,19 @@ impl Renderer<'_, '_> {
         if isolate {
             out.push_str("pass:c,q[");
         }
-        formatting(out, mark, body, double || before_word_or_span(next));
+        let start = out.len();
+        let before_closing_marks = *tag == Tag::Strikethrough
+            && matches!(next, Some(Event::End(TagEnd::Emphasis | TagEnd::Strong)));
+        formatting(
+            out,
+            mark,
+            body,
+            double || before_closing_marks || before_word_or_span(next),
+        );
+        if protect_role {
+            let span = out.split_off(start);
+            let _ = write!(out, "pass:normal[{}]", span.replace(']', "\\]"));
+        }
         if isolate {
             out.push(']');
         }
@@ -517,6 +548,8 @@ impl Renderer<'_, '_> {
             .is_none_or(|frame| matches!(frame.tag, Tag::Item | Tag::Paragraph));
         let context = if self.in_link() {
             Context::Link
+        } else if self.in_footnote() {
+            Context::Footnote
         } else {
             Context::Plain
         };

@@ -2,13 +2,16 @@
 
 use std::{
     borrow::Cow,
-    collections::{HashMap, HashSet},
+    collections::{HashMap, HashSet, hash_map::Entry},
+    fmt::Write as _,
 };
 
 use acdc_converters_core::{Diagnostics, Warning, WarningSource};
-use acdc_parser::NestingLimits;
-use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd, TextMergeStream};
+use acdc_parser::{NestingLimits, Position, SourceLocation};
+use pulldown_cmark::{CowStr, Event, HeadingLevel, Options, Parser, Tag, TagEnd, TextMergeStream};
+use unicase::UniCase;
 
+mod autolink;
 mod block;
 mod inline;
 
@@ -17,7 +20,9 @@ use block::Block;
 /// The Markdown syntax to recognize in the input.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Variant {
+    /// GitHub Flavored Markdown, including GitHub alerts and footnotes.
     #[default]
+    Gfm,
     /// `CommonMark` without GitHub extensions.
     CommonMark,
 }
@@ -33,6 +38,9 @@ pub struct Import {
 
 /// Import one Markdown document.
 ///
+/// In `CommonMark` mode, the first table, task list, GitHub alert and footnote
+/// definition each produce a warning. The selected dialect still controls the output.
+///
 /// ```
 /// use acdc_import_markdown::{Variant, import};
 ///
@@ -41,6 +49,7 @@ pub struct Import {
 /// ```
 #[must_use]
 pub fn import(markdown: &str, variant: Variant) -> Import {
+    // Both passes and the source ranges used for autolinks need the same text.
     let mut markdown = Cow::Borrowed(markdown.strip_prefix('\u{feff}').unwrap_or(markdown));
     if markdown.contains('\r') {
         markdown = Cow::Owned(markdown.replace("\r\n", "\n").replace('\r', "\n"));
@@ -52,11 +61,40 @@ pub fn import(markdown: &str, variant: Variant) -> Import {
     let mut warnings = Vec::new();
     let mut diagnostics = Diagnostics::new(&source, &mut warnings);
     let options = match variant {
-        Variant::CommonMark => Options::empty(),
+        Variant::CommonMark => {
+            warn_gfm_blocks(&markdown, &mut diagnostics);
+            Options::empty()
+        }
+        Variant::Gfm => gfm_options(),
     };
-    let events = collect_events(&markdown, options, &mut diagnostics);
-    let body = TextMergeStream::new(events.into_iter()).collect();
+    let autolinks = variant == Variant::Gfm && markdown.contains(['.', '@']);
+    let events = collect_events(&markdown, options, autolinks, &mut diagnostics);
+    // Definitions may themselves contain definitions. Keep both streams
+    // balanced so block rendering stays inside each document.
+    let mut body = Vec::new();
+    let mut definitions = Vec::new();
+    let mut depth = 0;
+    for event in TextMergeStream::new(events.into_iter()) {
+        if matches!(event, Event::Start(Tag::FootnoteDefinition(_))) {
+            depth += 1;
+        }
+        let stream = if depth == 0 {
+            &mut body
+        } else {
+            &mut definitions
+        };
+        if event == Event::End(TagEnd::FootnoteDefinition) {
+            depth -= 1;
+        }
+        stream.push(event);
+    }
     let mut renderer = Renderer::new(diagnostics);
+    if !definitions.is_empty() {
+        let mut notes = Renderer::new(renderer.diagnostics.reborrow());
+        notes.render(definitions);
+        renderer.notes = notes.notes;
+        renderer.fragments = notes.fragments;
+    }
     renderer.render(body);
     if !renderer.document.text.is_empty() {
         renderer.document.text.push('\n');
@@ -70,6 +108,7 @@ pub fn import(markdown: &str, variant: Variant) -> Import {
 fn collect_events<'a>(
     markdown: &'a str,
     options: Options,
+    autolinks: bool,
     diagnostics: &mut Diagnostics<'_>,
 ) -> Vec<Event<'a>> {
     let mut events = Vec::new();
@@ -91,9 +130,63 @@ fn collect_events<'a>(
         ranges.push(range);
     }
     if check_depth {
-        return block::limit_nesting(markdown, events, ranges, diagnostics).0;
+        (events, ranges) = block::limit_nesting(markdown, events, ranges, diagnostics);
     }
-    events
+    if autolinks {
+        autolink::expand(markdown, events, ranges)
+    } else {
+        events
+    }
+}
+
+fn gfm_options() -> Options {
+    Options::ENABLE_GFM
+        | Options::ENABLE_TABLES
+        | Options::ENABLE_TASKLISTS
+        | Options::ENABLE_STRIKETHROUGH
+        | Options::ENABLE_FOOTNOTES
+}
+
+fn warn_gfm_blocks(markdown: &str, diagnostics: &mut Diagnostics<'_>) {
+    // Every supported GFM block needs a pipe or an opening bracket. Let the
+    // same parser that imports GFM distinguish real blocks from examples.
+    if !markdown.contains(['|', '[']) {
+        return;
+    }
+
+    let mut seen = HashSet::new();
+    for (event, range) in Parser::new_ext(markdown, gfm_options()).into_offset_iter() {
+        let message = if matches!(event, Event::Start(Tag::Table(_))) {
+            "CommonMark treats this table as paragraph text"
+        } else if matches!(event, Event::TaskListMarker(_)) {
+            "CommonMark treats this task list as an ordinary list"
+        } else if matches!(event, Event::Start(Tag::BlockQuote(Some(_)))) {
+            "CommonMark treats this GitHub alert as a block quote"
+        } else if matches!(event, Event::Start(Tag::FootnoteDefinition(_))) {
+            "CommonMark does not recognize this footnote definition"
+        } else {
+            continue;
+        };
+        if !seen.insert(message) {
+            continue;
+        }
+
+        let prefix = markdown.get(..range.start).unwrap_or_default();
+        let line = 1 + prefix.matches('\n').count();
+        let column = prefix
+            .rsplit('\n')
+            .next()
+            .unwrap_or_default()
+            .chars()
+            .count()
+            + 1;
+        let position = Position::from_line_col(line, column);
+        diagnostics.emit(
+            Warning::new(diagnostics.source().clone(), message)
+                .at(SourceLocation::at_position(None, position))
+                .with_advice("Use --variant gfm to recognize GitHub extensions."),
+        );
+    }
 }
 
 // A frame buffers only the contents of an open element. Close elements
@@ -109,12 +202,20 @@ struct Frame<'a> {
 struct Content {
     text: String,
     last: Option<Block>,
+    task: Option<bool>,
+}
+
+struct Footnote {
+    id: usize,
+    // None means the definition has already been written, even if it was empty.
+    body: Option<String>,
 }
 
 struct Renderer<'a, 'd> {
     diagnostics: Diagnostics<'d>,
     stack: Vec<Frame<'a>>,
     document: Content,
+    notes: HashMap<UniCase<CowStr<'a>>, Footnote>,
     fragments: HashSet<String>,
     next_suffix: HashMap<String, usize>,
     heading_text: Option<String>,
@@ -127,6 +228,7 @@ impl<'a, 'd> Renderer<'a, 'd> {
             diagnostics,
             stack: Vec::new(),
             document: Content::default(),
+            notes: HashMap::new(),
             fragments: HashSet::new(),
             next_suffix: HashMap::new(),
             heading_text: None,
@@ -198,15 +300,19 @@ impl<'a, 'd> Renderer<'a, 'd> {
     fn event(&mut self, event: Event<'a>, next: Option<&Event<'_>>, separate_list: bool) {
         match event {
             Event::Start(tag) => {
-                if matches!(tag, Tag::Heading { .. }) && !self.fragments.is_empty() {
+                if matches!(tag, Tag::Heading { .. })
+                    && !self.fragments.is_empty()
+                    && !self.in_footnote()
+                {
                     self.heading_text = Some(String::new());
                 }
-                let double = matches!(tag, Tag::Strong | Tag::Emphasis)
+                let double = matches!(tag, Tag::Strong | Tag::Emphasis | Tag::Strikethrough)
                     && self.stack.iter().rev().find(|f| f.tag == tag).map_or_else(
                         || {
                             self.stack.last().is_some_and(|p| {
                                 inline::needs_double(&p.content.text)
-                                    || tag == Tag::Strong && p.tag == Tag::Emphasis
+                                    || tag == Tag::Strong
+                                        && matches!(p.tag, Tag::Emphasis | Tag::Strikethrough)
                             })
                         },
                         |f| !f.double,
@@ -234,10 +340,9 @@ impl<'a, 'd> Renderer<'a, 'd> {
                 }
             }
             Event::Code(code) => {
-                let nested = self
-                    .stack
-                    .last()
-                    .is_some_and(|f| matches!(f.tag, Tag::Emphasis | Tag::Strong));
+                let nested = self.stack.last().is_some_and(|f| {
+                    matches!(f.tag, Tag::Emphasis | Tag::Strong | Tag::Strikethrough)
+                });
                 let in_link = self.in_link();
                 inline::code(
                     self.output(),
@@ -247,8 +352,17 @@ impl<'a, 'd> Renderer<'a, 'd> {
                 );
             }
             Event::SoftBreak | Event::HardBreak => self.line_break(event == Event::HardBreak),
+            Event::Rule if self.in_footnote() => self.warn_footnote_block(),
             Event::Rule => self.block("'''", Block::Other),
-            Event::TaskListMarker(_) | Event::FootnoteReference(_) => {}
+            Event::TaskListMarker(checked) if self.in_footnote() => {
+                self.text(if checked { "[x] " } else { "[ ] " });
+            }
+            Event::TaskListMarker(checked) => {
+                // In loose lists the marker can be inside the first paragraph.
+                if let Some(item) = self.stack.iter_mut().rev().find(|f| f.tag == Tag::Item) {
+                    item.content.task = Some(checked);
+                }
+            }
             Event::Html(html) => {
                 if self.stack.last().is_some_and(|f| f.tag == Tag::HtmlBlock) {
                     self.output().push_str(&html);
@@ -260,7 +374,8 @@ impl<'a, 'd> Renderer<'a, 'd> {
                 self.warn_html();
                 self.text(&html);
             }
-            // Math parsing is disabled.
+            Event::FootnoteReference(label) => self.footnote_reference(label),
+            // Math parsing is disabled for both dialects.
             Event::InlineMath(text) | Event::DisplayMath(text) => {
                 self.text(&text);
             }
@@ -268,11 +383,12 @@ impl<'a, 'd> Renderer<'a, 'd> {
     }
 
     fn line_break(&mut self, hard: bool) {
-        let single_line = self
-            .stack
-            .iter()
-            .rev()
-            .any(|frame| matches!(frame.tag, Tag::Link { .. } | Tag::Heading { .. }));
+        let single_line = self.stack.iter().rev().any(|frame| {
+            matches!(
+                frame.tag,
+                Tag::Link { .. } | Tag::Heading { .. } | Tag::FootnoteDefinition(_)
+            )
+        });
         let out = self.output();
         if single_line {
             out.push(' ');
@@ -302,9 +418,24 @@ impl<'a, 'd> Renderer<'a, 'd> {
         } = frame;
         let text = content.text.as_str();
         match tag {
+            Tag::Paragraph
+            | Tag::Heading { .. }
+            | Tag::BlockQuote(_)
+            | Tag::CodeBlock(_)
+            | Tag::HtmlBlock
+            | Tag::List(_)
+            | Tag::Item
+            | Tag::Table(_)
+            | Tag::TableHead
+            | Tag::TableRow
+            | Tag::TableCell
+                if self.in_footnote() =>
+            {
+                self.footnote_block(&tag, text);
+            }
             Tag::Paragraph => self.block(text, Block::Paragraph),
             Tag::Heading { level, .. } => self.heading(level, text),
-            Tag::BlockQuote(_) => self.quote(text),
+            Tag::BlockQuote(kind) => self.quote(kind, text),
             Tag::CodeBlock(kind) => self.listing(&kind, text),
             Tag::HtmlBlock => {
                 self.warn_html();
@@ -312,7 +443,23 @@ impl<'a, 'd> Renderer<'a, 'd> {
             }
             Tag::List(start) => self.list(start, text, separate_list),
             Tag::Item => self.item(content),
-            Tag::Emphasis | Tag::Strong => {
+            Tag::Table(columns) => self.table(&columns, text),
+            Tag::TableHead | Tag::TableRow => {
+                let table = self.output();
+                if !table.is_empty() {
+                    table.push('\n');
+                }
+                table.push_str(text);
+            }
+            Tag::TableCell => {
+                let row = self.output();
+                if !row.is_empty() {
+                    row.push(' ');
+                }
+                row.push('|');
+                row.push_str(&text.replace('|', "\\|"));
+            }
+            Tag::Emphasis | Tag::Strong | Tag::Strikethrough => {
                 self.span(&tag, text, double, next);
             }
             Tag::Link {
@@ -324,14 +471,24 @@ impl<'a, 'd> Renderer<'a, 'd> {
             Tag::Image {
                 dest_url, title, ..
             } => self.image(&dest_url, &title, text),
-            // These extensions are disabled in CommonMark.
-            Tag::FootnoteDefinition(_)
-            | Tag::Table(_)
-            | Tag::TableHead
-            | Tag::TableRow
-            | Tag::TableCell
-            | Tag::Strikethrough
-            | Tag::DefinitionList
+            Tag::FootnoteDefinition(label) => {
+                let next_id = self.notes.len() + 1;
+                let body = Some(content.text);
+                match self.notes.entry(UniCase::new(label)) {
+                    Entry::Vacant(entry) => {
+                        entry.insert(Footnote { id: next_id, body });
+                    }
+                    Entry::Occupied(mut entry) => {
+                        self.diagnostics.warn(format!(
+                            "Duplicate footnote definition for [^{}]. Using the last definition.",
+                            entry.key()
+                        ));
+                        entry.get_mut().body = body;
+                    }
+                }
+            }
+            // These extensions aren't enabled in either dialect.
+            Tag::DefinitionList
             | Tag::DefinitionListTitle
             | Tag::DefinitionListDefinition
             | Tag::MetadataBlock(_)
@@ -340,11 +497,78 @@ impl<'a, 'd> Renderer<'a, 'd> {
         }
     }
 
+    fn in_footnote(&self) -> bool {
+        self.stack
+            .first()
+            .is_some_and(|f| matches!(f.tag, Tag::FootnoteDefinition(_)))
+    }
+
     fn in_link(&self) -> bool {
         self.stack
             .iter()
             .rev()
             .any(|f| matches!(f.tag, Tag::Link { .. }))
+    }
+
+    fn warn_footnote_block(&mut self) {
+        self.diagnostics.warn_once_with_advice(
+            "Block formatting inside footnotes was flattened to inline content",
+            "Move blocks into the document body to keep their layout.",
+        );
+    }
+
+    fn footnote_block(&mut self, tag: &Tag<'_>, text: &str) {
+        // A quote can be empty after extracting a nested definition.
+        if matches!(tag, Tag::BlockQuote(_)) && text.is_empty() {
+            return;
+        }
+        if *tag != Tag::Paragraph || !self.output().is_empty() {
+            self.warn_footnote_block();
+        }
+        let out = self.output();
+        if !out.is_empty() {
+            out.push_str(if matches!(tag, Tag::Item | Tag::TableRow) {
+                "; "
+            } else if *tag == Tag::TableCell {
+                " | "
+            } else {
+                " "
+            });
+        }
+        if matches!(tag, Tag::CodeBlock(_)) {
+            let code = text.strip_suffix('\n').unwrap_or(text).replace('\n', " ");
+            if !code.is_empty() {
+                inline::code(out, &code, false, false);
+            }
+        } else if *tag == Tag::HtmlBlock {
+            self.warn_html();
+            self.text(text.trim_end());
+        } else {
+            out.push_str(text);
+        }
+    }
+
+    fn footnote_reference(&mut self, label: CowStr<'a>) {
+        let key = UniCase::new(label);
+        if self.in_footnote() {
+            // A nested macro would also consume the definition before its
+            // first reference in the document.
+            self.diagnostics.warn_once_with_advice(
+                "Footnote references inside footnotes were preserved as text",
+                "Move these references into the document body.",
+            );
+        } else if let Some(note) = self.notes.get_mut(&key) {
+            let id = note.id;
+            let body = note.body.take();
+            let text = match body.as_deref() {
+                Some("") => "pass:c[]",
+                Some(text) => text,
+                None => "",
+            };
+            let _ = write!(self.output(), "footnote:md-{id}[{text}]");
+            return;
+        }
+        self.text(&format!("[^{key}]"));
     }
 }
 
