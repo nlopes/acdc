@@ -7,7 +7,7 @@ use std::{
 };
 
 use crate::{
-    Block, Document, DocumentAttributeAssignment, DocumentAttributes, Error,
+    Block, CompatibilityMode, Document, DocumentAttributeAssignment, DocumentAttributes, Error,
     document_attribute::{AttributeDeclaration, RawAttributeValue},
     grammar::{
         LineMap, ParserState,
@@ -60,6 +60,8 @@ pub(crate) trait SourceHandler {
             })
     }
 }
+
+impl SourceHandler for () {}
 
 #[derive(Clone, Copy)]
 pub(super) enum SourceLine<'a> {
@@ -118,6 +120,7 @@ pub(super) enum DelimitedLine<'a> {
 
 struct CellRead<'a> {
     enclosing_compound: Option<&'a str>,
+    saved_attributes: Option<Box<DocumentAttributes<'static>>>,
     separator: char,
     delimiter: &'a str,
     start: usize,
@@ -135,6 +138,9 @@ pub(super) struct SourceInput<'a> {
     updates: PendingAssignments<'a>,
     failed: bool,
     stream_open: bool,
+    /// The reader finishes the outer body before any of its document
+    /// entries can affect a directive. Macros still commit individually.
+    before_body: Option<Rc<DocumentAttributes<'a>>>,
     boundaries: Vec<&'a str>,
     cells: Vec<CellRead<'a>>,
     stream_table: bool,
@@ -154,6 +160,7 @@ impl<'a> SourceInput<'a> {
             failed: false,
             stream_open: false,
             boundaries: Vec::new(),
+            before_body: None,
             cells: Vec::new(),
             stream_table: false,
         }
@@ -226,6 +233,19 @@ impl<'a> SourceInput<'a> {
             let Some(reader) = self.reader.as_mut() else {
                 return Ok(None);
             };
+            if self.boundaries.is_empty()
+                && self.cells.is_empty()
+                && let Some(before) = self.before_body.take()
+                && !Rc::ptr_eq(&before, &state.document_attributes)
+            {
+                // Preserve reader-only attributes from earlier lookahead.
+                let mut pending = self.updates.assignments.borrow_mut();
+                for (name, assignment) in state.document_attributes.assignments() {
+                    if before.assignment(name) != Some(assignment) {
+                        pending.push((name.to_owned().into(), assignment.clone().into_static()));
+                    }
+                }
+            }
             for (name, assignment) in self.updates.assignments.borrow_mut().drain(..) {
                 let value = match assignment {
                     DocumentAttributeAssignment::Set(value) => RawAttributeValue::Resolved(value),
@@ -287,37 +307,47 @@ impl<'a> SourceInput<'a> {
             return Ok(self.available_end());
         };
         let offset = unit.offset + unit.line.len();
-        if self.boundaries.last().is_some_and(|delimiter| {
-            document_parser::source_block_close(unit.line, state, delimiter, false).is_ok()
-        }) {
+        if self.closes_body(unit.line, state) {
             return Ok(offset);
         }
+        let capture = unit.compound
+            && state.options.compatibility_mode == CompatibilityMode::Asciidoctor
+            && self.boundaries.is_empty()
+            && self.cells.is_empty();
         if let SourceLine::Delimited {
             delimiter, table, ..
         } = unit.form
-            && self.index.tail(offset).is_some_and(|tail| {
+        {
+            let buffered = self.index.tail(offset).is_some_and(|tail| {
                 tail.split_inclusive('\n').any(|line| {
                     document_parser::source_block_close(line, state, delimiter, table).is_ok()
                 })
-            })
-        {
-            return self.delimited_end(offset, delimiter, table, state);
-        }
-        if state.options.extensions.is_some()
-            && matches!(unit.form, SourceLine::Delimited { table: true, delimiter, .. } if delimiter.starts_with(['|', '!']))
-        {
-            self.stream_table = true;
-            return Ok(offset);
-        }
-        if state.options.extensions.is_some() && unit.compound {
-            self.stream_open = true;
-            return Ok(offset);
-        }
-        if let SourceLine::Delimited {
-            delimiter, table, ..
-        } = unit.form
-        {
-            return self.delimited_end(offset, delimiter, table, state);
+            });
+            if table
+                && !buffered
+                && let Some(reader) = self.reader.as_mut()
+            {
+                reader.begin_table(delimiter);
+            }
+            self.stream_table = !buffered
+                && state.options.extensions.is_some()
+                && table
+                && delimiter.starts_with(['|', '!']);
+            self.stream_open = !buffered
+                && unit.compound
+                && self
+                    .reader
+                    .as_ref()
+                    .is_some_and(|reader| reader.stream_compounds);
+            let end = if self.stream_table || self.stream_open {
+                offset
+            } else {
+                self.delimited_end(offset, delimiter, table, state)?
+            };
+            if capture {
+                self.before_body = Some(Rc::clone(&state.document_attributes));
+            }
+            return Ok(end);
         }
         if !unit.verbatim {
             match unit.form {
@@ -466,7 +496,11 @@ impl<'a> SourceInput<'a> {
                 close: None,
             });
         };
-        if table && closes_enclosing_compound(line, offset, self.boundary(), state) {
+        if (table || state.options.compatibility_mode == CompatibilityMode::Asciidoctor)
+            && self.closes_body(line, state)
+            && offset > 0
+            && state.source_byte(offset - 1) == Some(b'\n')
+        {
             // The newline before the enclosing close belongs to the compound.
             return Ok(DelimitedLine::End {
                 offset: offset - 1,
@@ -637,6 +671,11 @@ impl<'a> SourceInput<'a> {
         state: &mut ParserState<'a>,
     ) -> Result<usize, Error> {
         let parent = match request {
+            _ if state.options.compatibility_mode == CompatibilityMode::Asciidoctor
+                && line.starts_with([' ', '\t']) =>
+            {
+                None
+            }
             ReadRequest::ListNext(ListKind::Unordered(_), marker, _) => {
                 Some(super::lists::ListMarker::Unordered(marker))
             }
@@ -1032,7 +1071,7 @@ impl<'a> SourceInput<'a> {
             if let Some(content_end) = self.cells.last().and_then(|cell| cell.content_end) {
                 limit = limit.min(content_end.max(start));
             }
-            if let Some(delimiter) = self.boundaries.last() {
+            if !self.boundaries.is_empty() {
                 let mut offset = start;
                 for line in view
                     .input
@@ -1040,10 +1079,7 @@ impl<'a> SourceInput<'a> {
                     .unwrap_or_default()
                     .split_inclusive('\n')
                 {
-                    if offset != start
-                        && document_parser::source_block_close(line, state, delimiter, false)
-                            .is_ok()
-                    {
+                    if offset != start && self.closes_body(line, state) {
                         limit = offset.saturating_sub(usize::from(
                             state.source_byte(offset.saturating_sub(1)) == Some(b'\n'),
                         ));
@@ -1081,6 +1117,7 @@ impl<'a> SourceInput<'a> {
     pub(super) fn begin_cell(&mut self, separator: char, delimiter: &'a str, start: usize) {
         self.cells.push(CellRead {
             enclosing_compound: self.boundary(),
+            saved_attributes: None,
             separator,
             delimiter,
             start,
@@ -1088,8 +1125,22 @@ impl<'a> SourceInput<'a> {
             content_end: None,
         });
     }
-    pub(super) fn end_cell(&mut self) {
-        self.cells.pop();
+    pub(super) fn end_cell(&mut self, state: &ParserState<'a>) {
+        let saved = self.cells.pop().and_then(|cell| cell.saved_attributes);
+        if self.before_body.is_some() {
+            self.updates
+                .nested_parent
+                .replace(state.nested_parent_attributes.clone());
+            self.updates.assignments.borrow_mut().clear();
+            if let (Some(saved), Some(reader)) = (saved, self.reader.as_mut()) {
+                reader.options_mut().document_attributes = *saved;
+            }
+        } else {
+            self.reader_attributes(
+                &state.document_attributes,
+                state.nested_parent_attributes.as_ref(),
+            );
+        }
     }
     pub(super) fn reader_attributes(
         &mut self,
@@ -1099,13 +1150,32 @@ impl<'a> SourceInput<'a> {
         self.updates.nested_parent.replace(nested_parent.cloned());
         self.updates.assignments.borrow_mut().clear();
         if let Some(reader) = self.reader.as_mut() {
-            reader.options_mut().document_attributes = attributes.clone().into_static();
+            let current = &mut reader.options_mut().document_attributes;
+            if self.before_body.is_some()
+                && let Some(cell) = self.cells.last_mut()
+            {
+                // Inherit the reader's pre-body values. The parser can already
+                // see entries that must wait until the enclosing fence.
+                cell.saved_attributes = Some(Box::new(current.clone()));
+                crate::document_attribute::initialize_nested_attributes(current);
+            } else {
+                *current = attributes.clone().into_static();
+            }
         }
     }
 
     pub(super) fn streaming_compound(&self) -> bool {
         self.stream_open
     }
+    pub(super) fn closes_body(&self, line: &str, state: &ParserState<'_>) -> bool {
+        let fence = line.trim_end_matches('\n');
+        if state.options.compatibility_mode == CompatibilityMode::Asciidoctor {
+            self.boundaries.contains(&fence)
+        } else {
+            self.boundary() == Some(fence)
+        }
+    }
+
     pub(super) fn boundary(&self) -> Option<&'a str> {
         self.boundaries.last().copied()
     }

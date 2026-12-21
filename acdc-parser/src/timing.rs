@@ -116,7 +116,14 @@ impl Timer {
     }
 
     pub(crate) fn time_parse<T>(&mut self, parse: impl FnOnce(ProcessorTimer) -> T) -> T {
-        let start = self.start_stage();
+        self.time_parse_from(self.start_stage(), parse)
+    }
+
+    pub(crate) fn time_parse_from<T>(
+        &mut self,
+        start: Option<Instant>,
+        parse: impl FnOnce(ProcessorTimer) -> T,
+    ) -> T {
         let result = parse(self.processors.clone());
         if let Some(start) = start {
             self.parse = Some(start.elapsed());

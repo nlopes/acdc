@@ -1,0 +1,24 @@
+[verse]
+____
+// First line
+Second line
+// Third line
+////
+Fourth line
+////
+____
+
+====
+[verse]
+____
+Nested verse
+// Last line
+____
+====
+
+[quote]
+____
+First line
+// Hidden
+Last line
+____

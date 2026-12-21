@@ -202,11 +202,7 @@ impl<'a> TableReader<'a> {
                 }
             }
         };
-        input.end_cell();
-        input.reader_attributes(
-            &state.document_attributes,
-            state.nested_parent_attributes.as_ref(),
-        );
+        input.end_cell(state);
         let (end, cell) = match result {
             Ok(parsed) => parsed,
             Err(error) => {

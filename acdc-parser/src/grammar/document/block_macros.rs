@@ -2,7 +2,7 @@
 
 use crate::{
     Block, ColumnStyle, Location, Paragraph, Warning, WarningKind,
-    document_attribute::is_name_word_char, grammar::ParserState,
+    document_attribute::is_name_word_char, grammar::ParserState, preprocessor::is_line_comment,
 };
 
 /// Block macros acdc parses, and preprocessor directives, which an escape
@@ -158,7 +158,26 @@ fn source_start(input: &str, location: &Location, source: &str) -> Option<usize>
     let last = input.get(location.absolute_end..)?.chars().next()?;
     let end = location.absolute_end + last.len_utf8();
     let start = end.checked_sub(source.len())?;
-    (input.get(start..end) == Some(source)).then_some(start)
+    if input.get(start..end) == Some(source) {
+        return Some(start);
+    }
+
+    // A paragraph can omit full comment lines between its first and last
+    // lines. Match backwards to keep metadata outside the macro location.
+    let mut before = input.get(location.absolute_start..end)?;
+    let mut lines = source.rsplit('\n').peekable();
+    while let Some(line) = lines.next() {
+        before = before.strip_suffix(line)?;
+        if lines.peek().is_some() {
+            before = before.strip_suffix('\n')?;
+            while let Some((rest, last)) = before.rsplit_once('\n')
+                && is_line_comment(last)
+            {
+                before = rest;
+            }
+        }
+    }
+    Some(location.absolute_start + before.len())
 }
 
 /// The name of a line in Asciidoctor's custom block macro form,

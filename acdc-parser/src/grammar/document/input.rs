@@ -27,17 +27,12 @@ pub(super) trait BlockInput<'a> {
         cursor: &BlockCursor,
         state: &mut ParserState<'a>,
     ) -> bool {
-        self.source_input()
-            .and_then(|source| source.boundary())
-            .is_some_and(|delimiter| {
-                source
-                    .get(cursor.offset..)
-                    .and_then(|tail| tail.split_inclusive('\n').next())
-                    .is_some_and(|line| {
-                        super::document_parser::source_block_close(line, state, delimiter, false)
-                            .is_ok()
-                    })
-            })
+        self.source_input().is_some_and(|input| {
+            source
+                .get(cursor.offset..)
+                .and_then(|tail| tail.split_inclusive('\n').next())
+                .is_some_and(|line| input.closes_body(line, state))
+        })
     }
 
     /// Source failures cannot be recovered as malformed nested content.

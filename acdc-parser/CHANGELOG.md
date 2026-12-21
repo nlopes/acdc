@@ -319,6 +319,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- In Asciidoctor mode, verse blocks and indented literal paragraphs keep
+  `//` lines. Ordinary paragraphs omit comments from includes and conditionals.
+  `ParseResult::preprocessed_source()` now retains adjacent comments outside
+  buffered tables. Use `ParagraphRef::source_text()` for the paragraph body.
+  Trailing comments after a description term with no definition stay outside
+  the section and document source ranges. Indented literal paragraphs
+  attached with `+` keep list markers as text.
+- In Asciidoctor mode, an attribute entry in a quote, example, sidebar,
+  or open block takes effect for conditional and include directives after
+  the block closes. Entries in verse and comments have no effect. A fence
+  written inside verse no longer exposes directives in a later comment.
 - Expanding inline macros preserves section reference categories and numbers.
   Losing a category could cause checked ASG export to fail.
 - Inline and block images accept `data:` URIs in both modes.

@@ -367,7 +367,11 @@ impl BlockCursor {
             };
             self.offset = child.offset;
             self.base_offset = child.base_offset;
-            section.location = state.create_block_location(section.location.absolute_start, end, 0);
+            section.location = state.create_block_location(
+                section.location.absolute_start,
+                state.visible_end(end),
+                0,
+            );
             state.finish_section_warnings(section.heading_location.absolute_start);
         }
         if let Some(request) = request {

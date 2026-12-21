@@ -1573,6 +1573,12 @@ and tabs from each line. Asciidoctor mode also removes trailing carriage returns
 vertical tabs, form feeds, and NUL characters. Draft preserves these characters.
 Both modes preserve Unicode spaces such as the no-break space (U+00A0).
 These rules apply to the main document and to all include selections.
+
+In Asciidoctor mode, `ParseResult::preprocessed_source()` retains adjacent
+`//` lines outside buffered tables. Ordinary paragraphs and list items omit
+these comments before inline substitutions. Verse and literal text keep them.
+Use `ParagraphRef::source_text()` to read the paragraph body.
+
 Delimited text excludes metadata and delimiters but retains the newline before
 the closing delimiter. Blocks an extension builds return `None` unless they
 have retained text. This text does not change JSON or semantic equality.

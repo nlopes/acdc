@@ -12,6 +12,7 @@ mod finish;
 mod generated;
 mod header;
 mod input;
+mod lines;
 pub(super) mod lists;
 mod manpage;
 mod metadata;

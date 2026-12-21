@@ -44,8 +44,7 @@ fn titled_header_span_is_the_header_location(
 #[rstest::rstest]
 #[case::contiguous_entries(":a: 1\n:b: 2\n\nPara\n", Some((1, 1, 2, 5)))]
 #[case::interior_comment_line(":a: 1\n// note\n:b: 2\n\nPara\n", Some((1, 1, 3, 5)))]
-// The preprocessor drops a line comment that follows another line, as for a
-// titled header, so the span ends with the last attribute entry.
+// An adjacent line comment does not extend the last attribute entry.
 #[case::trailing_comment_line(":a: 1\n// note\n\nPara\n", Some((1, 1, 1, 5)))]
 #[case::trailing_comment_block(":a: 1\n////\nnote\n////\n\nPara\n", Some((1, 1, 4, 4)))]
 #[case::leading_comment_is_not_part_of_the_header("// note\n:a: 1\n\nPara\n", Some((2, 1, 2, 5)))]

@@ -30,13 +30,14 @@ use crate::{
                 DocumentTitle, ParsedHeader, header_span, merge_header_metadata,
                 parse_document_title,
             },
+            lines::Prose,
             lists::{
                 CalloutItem, CalloutItemHead, CalloutScope, DescriptionItemHead,
                 DescriptionItemSource, DescriptionListScope, DescriptionStep,
                 DescriptionTermSource, ListEntry, ListItemHead, ListItems, ListKind, ListMarker,
                 ListPhase, ListStep, ListStepKind, OrdinaryListKind, OrdinaryListLayout,
-                OrdinaryListScope, assemble_principal_text, build_callout_list,
-                build_description_list, build_ordinary_list, calculate_item_end, find_dlist_marker,
+                OrdinaryListScope, build_callout_list, build_description_list, build_ordinary_list,
+                calculate_item_end, find_dlist_marker,
             },
             manpage::{
                 ManpageNameSection, derive_manpage_header_attrs, derive_name_section_attrs,
@@ -399,7 +400,7 @@ peg::parser! {
         // Once an attribute entry matches, the rest of the line always matches,
         // so backtracking cannot apply the entry twice.
         rule header_leading_line() -> usize
-        = (document_attribute() / header_comment()) end:position!() (eol() / ![_]) { end }
+        = (document_attribute() / header_comment()) end:position!() (eol() / ![_]) adjacent_comments()? { end }
 
         rule asciidoctor_mode()
         = {?
@@ -814,11 +815,14 @@ peg::parser! {
             Ok(blocks)
         }
 
+        rule cell_comment()
+        = adjacent_comment_start() [^'\n']+ (eol() / ![_]) eol()*
+
         rule cell_paragraph(offset: usize, prepared: &mut Option<Vec<PreparedTableCellParagraph<'input>>>) -> Result<Block<'input>, Error>
         = start:position!()
             content:$(([^'\n']+ / !(eol()*<2,> / eol()* ![_]) [_])+)
             end:position!()
-            eol()*
+            eol()* cell_comment()*
             {
                 // Block-looking lines are text in normal cells. Keep inline
                 // substitutions without invoking document block recognition.
@@ -1195,7 +1199,7 @@ peg::parser! {
             }
 
             let level = section_level.1;
-            let location = state.create_block_location(span_start, span_end, offset);
+            let location = state.create_block_location(span_start + offset, state.visible_end(span_end + offset), 0);
 
             // Classify the section before the post-parse numbering pass applies
             // special-section rules to the complete section tree.
@@ -1303,7 +1307,7 @@ peg::parser! {
         )), Some(SectionKind::from_style(block_metadata.metadata.style.as_deref())))?
         {
             let ParsedSectionHeader { title, anchor, numbering, reference_text, id_settings, heading_location } = section_header?;
-            let location = state.create_block_location(span_start, span_end, offset);
+            let location = state.create_block_location(span_start + offset, state.visible_end(span_end + offset), 0);
 
             // Classify the section by its style (see the ATX section rule).
             let kind = SectionKind::from_style(block_metadata.metadata.style.as_deref());
@@ -1440,8 +1444,10 @@ peg::parser! {
         // Comments carry metadata forward only after an authored metadata line.
         rule block_metadata_lines(offset: usize) -> Vec<(BlockMetadataLine<'input>, usize)>
         = &block_metadata_line_match() lines:(
-            line:(block_metadata_line(offset) / comment:metadata_comment_line(offset) { BlockMetadataLine::Comment(comment) })
-            end:position!() eol()* { (line, end) }
+            line:(
+                line:block_metadata_line(offset) end:position!() adjacent_comments()? { (line, end) }
+                / comment:metadata_comment_line(offset) end:position!() { (BlockMetadataLine::Comment(comment), end) }
+            ) eol()* { line }
         )* { lines }
         / { Vec::new() }
 
@@ -1679,7 +1685,9 @@ peg::parser! {
             / ordered_construction(mode) params:markdown_blockquote_params(start, offset) { Ok(BlockStepKind::Quote(QuoteConstruction { metadata: BlockParsingMetadata::default(), params })) }
             / recursive_construction(mode) markdown_blockquote:markdown_blockquote(start, offset, &block_metadata) { markdown_blockquote.map(BlockStepKind::Block) }
             / !(eol()+ attached_list_marker())
-              paragraph:paragraph_with_list_boundary(start, offset, &block_metadata, parent_marker, None) { paragraph.map(BlockStepKind::Block) }
+              // An indented attachment keeps apparent sibling items in its text.
+              boundary:(&whitespace() asciidoctor_mode() { None } / { parent_marker })
+              paragraph:paragraph_with_list_boundary(start, offset, &block_metadata, boundary, None) { paragraph.map(BlockStepKind::Block) }
         ) {
             block.map(|content| commit_content(state, block_metadata, content))
         }
@@ -2434,21 +2442,18 @@ peg::parser! {
         = "//" [^'\n']* (&eol() / ![_])  // Line comment separator
         / whitespace()* "[" whitespace()* "]" whitespace()* (&eol() / ![_])  // Empty block attributes
 
-        rule unordered_list_principal_continuation(offset: usize, current_marker: &str, parent_ordered_marker: Option<&'input str>) -> &'input str
-        = eol() line:unordered_list_principal_line(offset, current_marker, parent_ordered_marker) { line }
-
         // A principal ends at the next LF. Leave it for the continuation
         // rules, which decide whether the next line belongs to this item.
-        rule list_line_text() -> &'input str
+        rule list_line_text()
         = #{|input, start| {
             let tail = &input[start..];
             let len = memchr::memchr(b'\n', tail.as_bytes()).unwrap_or(tail.len());
-            peg::RuleResult::Matched(start + len, &tail[..len])
+            peg::RuleResult::Matched(start + len, ())
         }}
 
-        rule unordered_list_principal_line(offset: usize, current_marker: &str, parent_ordered_marker: Option<&'input str>) -> &'input str
-        =
-          !(
+        rule unordered_list_principal_line(offset: usize, current_marker: &str, parent_ordered_marker: Option<&'input str>)
+        = adjacent_comment_start() list_line_text()
+        / !(
               &eol()
               / &at_list_item_start()
               / &("+" whitespace()* (eol() / ![_]))
@@ -2457,14 +2462,11 @@ peg::parser! {
               / at_callout_list_item()
               / check_line_is_description_list(offset)
           )
-          line:list_line_text() { line }
+          list_line_text()
 
-        rule ordered_list_principal_continuation(offset: usize, current_marker: &str, parent_unordered_marker: Option<&'input str>) -> &'input str
-        = eol() line:ordered_list_principal_line(offset, current_marker, parent_unordered_marker) { line }
-
-        rule ordered_list_principal_line(offset: usize, current_marker: &str, parent_unordered_marker: Option<&'input str>) -> &'input str
-        =
-          !(
+        rule ordered_list_principal_line(offset: usize, current_marker: &str, parent_unordered_marker: Option<&'input str>)
+        = adjacent_comment_start() list_line_text()
+        / !(
               &eol()
               / &at_list_item_start()
               / &("+" whitespace()* (eol() / ![_]))
@@ -2473,7 +2475,7 @@ peg::parser! {
               / at_callout_list_item()
               / check_line_is_description_list(offset)
           )
-          line:list_line_text() { line }
+          list_line_text()
 
         // Block metadata in column one after a blank line starts a new description list.
         // Indented metadata-like text remains part of the current item.
@@ -2982,68 +2984,62 @@ peg::parser! {
         marker:callout_list_marker()
         whitespace()
         first_line_start:position!()
-        // Parse first line (principal text)
-        first_line:list_line_text()
-        // Parse continuation lines that are part of the same paragraph
-        // Stop at list markers, explicit continuations, blank lines, or block attributes.
-        continuation_lines:(
-            eol()
-            line:callout_list_principal_line(offset) { line }
-        )*
-        first_line_end:position!()
-        principal:list_item_principal(offset, block_metadata, first_line_start, first_line_end, first_line, &continuation_lines)
+        text:$(list_line_text() (eol() callout_list_principal_line(offset))*)
+        principal:list_item_principal(offset, block_metadata, first_line_start, text)
         {
+            let (principal, end) = principal;
             CalloutItemHead {
                 principal, marker, start: span_start,
-                end: calculate_item_end(first_line.is_empty() && continuation_lines.is_empty(), span_start, first_line_end),
+                end: calculate_item_end(end == first_line_start, span_start, end),
             }
         }
 
-        rule callout_list_principal_line(offset: usize) -> &'input str
-        = !at_callout_list_item()
+        rule callout_list_principal_line(offset: usize)
+        = adjacent_comment_start() list_line_text()
+        / !at_callout_list_item()
           !check_line_is_description_list(offset)
           !(whitespace()* (unordered_list_marker() / ordered_list_marker() / "[" / "+" whitespace()* eol() / eol()))
-          line:list_line_text() { line }
+          list_line_text()
 
         rule unordered_list_head(offset: usize, metadata: &BlockParsingMetadata<'input>, marker: &'input str, item_start: usize, empty_start: usize, parent_ordered_marker: Option<&'input str>) -> ListItemHead<'input>
         = whitespace()
         checked:checklist_item()?
         first_line_start:position!()
-        first_line:list_line_text()
-        continuation_lines:unordered_list_principal_continuation(offset, marker, parent_ordered_marker)*
-        first_line_end:position!()
-        principal:list_item_principal(offset, metadata, first_line_start, first_line_end, first_line, &continuation_lines)
+        text:$(list_line_text() (eol() unordered_list_principal_line(offset, marker, parent_ordered_marker))*)
+        principal:list_item_principal(offset, metadata, first_line_start, text)
         {
+            let (principal, end) = principal;
             ListItemHead {
                 principal, marker, checked, start: item_start,
-                end: calculate_item_end(first_line.is_empty() && continuation_lines.is_empty(), empty_start, first_line_end),
+                end: calculate_item_end(end == first_line_start, empty_start, end),
             }
         }
 
         rule ordered_list_head(offset: usize, metadata: &BlockParsingMetadata<'input>, marker: &'input str, item_start: usize, empty_start: usize, parent_unordered_marker: Option<&'input str>) -> ListItemHead<'input>
         = whitespace()
         first_line_start:position!()
-        first_line:list_line_text()
-        continuation_lines:ordered_list_principal_continuation(offset, marker, parent_unordered_marker)*
-        first_line_end:position!()
-        principal:list_item_principal(offset, metadata, first_line_start, first_line_end, first_line, &continuation_lines)
+        text:$(list_line_text() (eol() ordered_list_principal_line(offset, marker, parent_unordered_marker))*)
+        principal:list_item_principal(offset, metadata, first_line_start, text)
         {
+            let (principal, end) = principal;
             ListItemHead {
                 principal, marker, checked: None, start: item_start,
-                end: calculate_item_end(first_line.is_empty() && continuation_lines.is_empty(), empty_start, first_line_end),
+                end: calculate_item_end(end == first_line_start, empty_start, end),
             }
         }
 
         // Run before child parsing to register footnotes in source order;
         // the item's final action runs after its children are parsed.
-        rule list_item_principal(offset: usize, metadata: &BlockParsingMetadata<'input>, start: usize, end: usize, first: &'input str, rest: &[&'input str]) -> Result<Vec<InlineNode<'input>>, Error>
+        rule list_item_principal(offset: usize, metadata: &BlockParsingMetadata<'input>, start: usize, text: &'input str) -> (Result<Vec<InlineNode<'input>>, Error>, usize)
         = {
-            let text = assemble_principal_text(state, first, rest);
-            if text.trim().is_empty() {
+            let prose = Prose::new(state, text, start + offset);
+            let end = prose.end() - offset;
+            let principal = if prose.text.trim().is_empty() {
                 Ok(Vec::new())
             } else {
-                process_inlines(state, metadata, start, end, offset, text)
-            }
+                prose.inlines(state, metadata)
+            };
+            (principal, end)
         }
 
         rule checklist_item() -> ListItemCheckedStatus
@@ -3128,7 +3124,8 @@ peg::parser! {
 
         // A missing principal can start after blank lines, with the same list boundaries.
         rule description_list_principal_line(offset: usize)
-        = !eol()
+        = adjacent_comment_start()
+        / !eol()
         !at_callout_list_item()
         !check_line_is_description_list(offset)
         !(whitespace()* (unordered_list_marker() / ordered_list_marker()) whitespace())
@@ -3156,6 +3153,7 @@ peg::parser! {
         = term:description_list_term_source() select_description_marker(term.delimiter)
         whitespace()*
         principal_start:position!()
+        comments:$((eol() adjacent_comment_start() comment())*)
         principal_content:$(
             (eol()+ &description_list_principal_line(offset))?
             (!eol() [_])*
@@ -3167,9 +3165,20 @@ peg::parser! {
              (!eol() [_])+                             // continuation line content
             )*
         )
-        principal:description_list_principal(offset, block_metadata, term.raw, term.start, term.end, principal_content, principal_start)
+        content:({
+            let start = principal_start + offset;
+            if principal_content.is_empty() {
+                // With no definition text, these comments trail the term.
+                Prose::new(state, comments, start)
+            } else {
+                let leading = principal_content.len() - principal_content.trim_start().len();
+                Prose::new(state, principal_content.trim(), start + comments.len() + leading)
+            }
+        })
+        principal:description_list_principal(offset, block_metadata, term.raw, term.start, term.end, &content)
         {
-            DescriptionItemHead { source: DescriptionItemSource { term, principal_content, principal_start }, principal }
+            let principal_start = content.start - offset;
+            DescriptionItemHead { source: DescriptionItemSource { term, principal_content: content.source, principal_start }, principal }
         }
 
         rule description_list_item(offset: usize, block_metadata: &BlockParsingMetadata<'input>) -> Result<DescriptionListItem<'input>, Error>
@@ -3179,7 +3188,7 @@ peg::parser! {
         { head.finish(state, attached, offset) }
 
         // As with list_item_principal, process parent macros before attachments.
-        rule description_list_principal(offset: usize, block_metadata: &BlockParsingMetadata<'input>, term: &'input str, term_start: usize, term_end: usize, principal_content: &'input str, principal_start: usize) -> Result<(Vec<InlineNode<'input>>, Vec<InlineNode<'input>>), Error>
+        rule description_list_principal(offset: usize, block_metadata: &BlockParsingMetadata<'input>, term: &'input str, term_start: usize, term_end: usize, principal: &Prose<'input>) -> Result<(Vec<InlineNode<'input>>, Vec<InlineNode<'input>>), Error>
         = {
             let trimmed_term = term.trim();
             let leading_whitespace = term.len() - term.trim_start().len();
@@ -3194,20 +3203,10 @@ peg::parser! {
                 trimmed_term,
             )?;
 
-            let trimmed_principal = principal_content.trim();
-            let principal_text = if trimmed_principal.is_empty() {
+            let principal_text = if principal.text.is_empty() {
                 Vec::new()
             } else {
-                let content_start = principal_start + principal_content.len()
-                    - principal_content.trim_start().len();
-                process_inlines(
-                    state,
-                    block_metadata,
-                    content_start,
-                    content_start + trimmed_principal.len(),
-                    offset,
-                    trimmed_principal,
-                )?
+                principal.inlines(state, block_metadata)?
             };
 
             Ok((term, principal_text))
@@ -3848,6 +3847,10 @@ peg::parser! {
         rule whitespace() = quiet!{ " " / "\t" }
         rule eol() = quiet!{ "\n" }
 
+        // Keep adjacent comments within the paragraph or list principal.
+        // Its text and locations are resolved together after block selection.
+        rule adjacent_comment_start() = &comment_line_prefix() asciidoctor_mode()
+        rule adjacent_comments() = adjacent_comment_start() comment_line()+
         rule comment_line() = quiet!{ comment() (eol() / ![_]) }
         rule comment() = quiet!{ "//" !"/" [^'\n']* (&eol() / ![_]) }
 
