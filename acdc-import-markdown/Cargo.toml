@@ -15,6 +15,7 @@ acdc-converters-core.workspace = true
 acdc-parser.workspace = true
 percent-encoding.workspace = true
 pulldown-cmark.workspace = true
+roxmltree = "0.21"
 unicase = "2"
 unicode-normalization = "0.1"
 url.workspace = true

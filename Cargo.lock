@@ -226,6 +226,7 @@ dependencies = [
  "percent-encoding",
  "pretty_assertions",
  "pulldown-cmark",
+ "roxmltree",
  "unicase",
  "unicode-normalization",
  "url",

@@ -13,15 +13,16 @@
   Trailing character references stay outside the link. Invalid web addresses
   stay visible as text and produce a warning.
   In CommonMark mode, warnings point to the first table, task list, GitHub
-  alert and footnote definition. Both modes preserve HTML as literal text and issue a warning.
-- Local links from Markdown keep their titles and can target
+  alert and footnote definition. Both modes warn when HTML needs review
+  and preserve that markup as literal text, even inside `<<name>>`.
+- Local links from Markdown and HTML keep their titles and can target
   headings with formatting, numbers, punctuation and Unicode combining marks.
   Links and images keep IPv6 hosts and preserve query strings and fragments
   in relative paths. Link labels keep leading single quotes, images with
   titles and code that contains commas, quotes and assignments.
   Inline code, link titles and image descriptions keep literal `::` and `;;`
   before whitespace.
-  Image descriptions also keep HTML.
+  Image descriptions also keep unsupported HTML.
   Local links still reach headings with underscores or names that conflict
   with generated HTML IDs.
 - Imports preserve nested list numbering, empty parent items, paragraphs

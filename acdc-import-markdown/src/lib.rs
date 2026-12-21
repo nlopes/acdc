@@ -13,6 +13,7 @@ use unicase::UniCase;
 
 mod autolink;
 mod block;
+mod html;
 mod inline;
 
 use block::Block;
@@ -74,7 +75,8 @@ pub fn import(markdown: &str, variant: Variant) -> Import {
     let mut body = Vec::new();
     let mut definitions = Vec::new();
     let mut depth = 0;
-    for event in TextMergeStream::new(events.into_iter()) {
+    let mut events = TextMergeStream::new(events.into_iter());
+    while let Some(event) = events.next() {
         if matches!(event, Event::Start(Tag::FootnoteDefinition(_))) {
             depth += 1;
         }
@@ -86,7 +88,11 @@ pub fn import(markdown: &str, variant: Variant) -> Import {
         if event == Event::End(TagEnd::FootnoteDefinition) {
             depth -= 1;
         }
-        stream.push(event);
+        if event == Event::Start(Tag::HtmlBlock) {
+            html::collect_block(&mut events, stream);
+        } else {
+            stream.push(event);
+        }
     }
     let mut renderer = Renderer::new(diagnostics);
     if !definitions.is_empty() {
@@ -131,6 +137,10 @@ fn collect_events<'a>(
     }
     if check_depth {
         (events, ranges) = block::limit_nesting(markdown, events, ranges, diagnostics);
+    }
+    // Pair HTML links before scanning so their labels cannot become links.
+    if events.iter().any(|e| matches!(e, Event::InlineHtml(_))) {
+        html::inline_tags(&mut events);
     }
     if autolinks {
         autolink::expand(markdown, events, ranges)
@@ -255,7 +265,10 @@ impl<'a, 'd> Renderer<'a, 'd> {
         &mut frame.content.text
     }
 
-    fn render(&mut self, events: Vec<Event<'a>>) {
+    fn render(&mut self, mut events: Vec<Event<'a>>) {
+        if events.iter().any(|e| matches!(e, Event::Html(_))) {
+            html::join_tables(&mut events);
+        }
         for event in &events {
             if let Event::Start(Tag::Link { dest_url, .. }) = event
                 && let Some(id) = inline::fragment(dest_url)
@@ -266,7 +279,21 @@ impl<'a, 'd> Renderer<'a, 'd> {
         let separate_lists = block::separate_lists(&events);
         let mut events = events.into_iter().enumerate().peekable();
         let mut image_depth = 0;
-        while let Some((index, event)) = events.next() {
+        while let Some((index, mut event)) = events.next() {
+            if let Event::InlineHtml(raw) = &event
+                && matches!(
+                    raw.to_ascii_lowercase().as_str(),
+                    "<br>" | "<br/>" | "<br />"
+                )
+            {
+                events.next_if(|(_, e)| *e == Event::SoftBreak);
+                if let Some((_, Event::Text(text))) = events.peek_mut()
+                    && text.starts_with([' ', '\t'])
+                {
+                    *text = text.trim_start_matches([' ', '\t']).to_owned().into();
+                }
+                event = Event::HardBreak;
+            }
             if event == Event::HardBreak {
                 let out = self.output();
                 out.truncate(out.trim_end_matches([' ', '\t']).len());
@@ -281,8 +308,10 @@ impl<'a, 'd> Renderer<'a, 'd> {
             }
             if in_image && image_depth > 0 {
                 if let Event::InlineHtml(raw) = &event {
-                    self.warn_html();
-                    self.output().push_str(raw);
+                    if !self.html_image(raw) {
+                        self.warn_html();
+                        self.output().push_str(raw);
+                    }
                 } else {
                     plain_text(self.output(), &event);
                 }
@@ -371,8 +400,10 @@ impl<'a, 'd> Renderer<'a, 'd> {
                 }
             }
             Event::InlineHtml(html) => {
-                self.warn_html();
-                self.text(&html);
+                if !self.html_image(&html) {
+                    self.warn_html();
+                    self.text(&html);
+                }
             }
             Event::FootnoteReference(label) => self.footnote_reference(label),
             // Math parsing is disabled for both dialects.
@@ -437,10 +468,7 @@ impl<'a, 'd> Renderer<'a, 'd> {
             Tag::Heading { level, .. } => self.heading(level, text),
             Tag::BlockQuote(kind) => self.quote(kind, text),
             Tag::CodeBlock(kind) => self.listing(&kind, text),
-            Tag::HtmlBlock => {
-                self.warn_html();
-                self.verbatim("", '.', text);
-            }
+            Tag::HtmlBlock => self.html_block(text),
             Tag::List(start) => self.list(start, text, separate_list),
             Tag::Item => self.item(content),
             Tag::Table(columns) => self.table(&columns, text),

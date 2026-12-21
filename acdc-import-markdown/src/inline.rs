@@ -120,6 +120,12 @@ pub(super) fn label(value: &str) -> String {
     escaped
 }
 
+pub(super) fn table_cell(value: &str) -> String {
+    let mut escaped = String::new();
+    text(&mut escaped, value, false, Context::Plain);
+    format!("|{}", escaped.replace('|', "\\|"))
+}
+
 // AsciiDoc recognizes macros and typography even inside monospace.
 fn replacement(before: &str, c: char, tail: &str) -> bool {
     match c {
@@ -213,6 +219,7 @@ pub(super) fn before_word_or_span(next: Option<&Event<'_>>) -> bool {
                     | Event::FootnoteReference(_)
             )
         )
+        || matches!(next, Some(Event::InlineHtml(raw)) if raw.starts_with("<img "))
 }
 
 fn formatting(out: &mut String, marker: &str, text: &str, double: bool) {
