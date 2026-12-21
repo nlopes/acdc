@@ -190,6 +190,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of a reference even when its name uses different capitalization.
 - Conditionals can use attributes derived from the author and revision
   lines, including lines from files such as `author.inc`.
+  An active inline conditional can set an attribute used in the byline.
 - `OptionsBuilder::with_unknown_block_macro_warnings(true)` adds a
   `WarningKind::UnknownBlockMacro` warning for a paragraph that starts with a
   block macro line whose name acdc doesn't know, such as `pagelsit::posts[]`.
