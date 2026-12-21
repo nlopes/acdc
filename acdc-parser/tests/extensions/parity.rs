@@ -1,12 +1,16 @@
 //! An active registry must not change how ordinary content parses.
 
-use std::sync::{
-    Arc,
-    atomic::{AtomicUsize, Ordering},
+use std::{
+    error::Error,
+    fs,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
 };
 
 use acdc_parser::{
-    AttributeValue, CompatibilityMode, Options, ParseResult, SafeMode, WarningKind,
+    AttributeValue, CompatibilityMode, Options, ParseResult, SafeMode, SourceLocation, WarningKind,
     ast::{BlockKind, BlockRef},
     extensions::{BlockBuilder, Extension, MacroExecutionContext, MacroInvocation, Registry},
 };
@@ -124,26 +128,50 @@ fn first_section_level_after_comments(
         .build()?;
     let parsed = assert_streamed_parity_with(&source, &options)?;
     if let Some(line) = warning_line {
-        let [warning] = parsed.warnings() else {
-            return Err(
-                format!("expected one section warning, got {:?}", parsed.warnings()).into(),
-            );
-        };
-        assert!(matches!(
-            warning.kind,
-            WarningKind::SectionLevelOutOfSequence {
-                expected: 1,
-                got: 2
-            }
-        ));
-        let location = warning
-            .source_location()
-            .ok_or("missing warning location")?;
-        assert_eq!(location.location.start.line, line);
+        assert_eq!(first_section_warning(&parsed)?.location.start.line, line);
     } else {
         assert_eq!(parsed.warnings(), &[]);
     }
     Ok(())
+}
+
+#[rstest::rstest]
+fn first_section_warning_points_to_the_included_heading_after_an_anchor(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let child = directory.path().join("child.adoc");
+    fs::write(&child, "=== Two\n\nText.\n")?;
+    let options = Options::builder()
+        .with_compatibility_mode(mode)
+        .with_safe_mode(SafeMode::Safe)
+        .with_base_dir(directory.path())
+        .build()?;
+    let parsed = assert_streamed_parity_with(
+        "[comment]\nHidden\n\n[#id]\ninclude::child.adoc[]\n",
+        &options,
+    )?;
+    let location = first_section_warning(&parsed)?;
+    let file = location.file.as_ref().ok_or("missing source file")?;
+    assert_eq!(file.canonicalize()?, child.canonicalize()?);
+    assert_eq!(location.location.start.line, 1);
+    Ok(())
+}
+
+fn first_section_warning(parsed: &ParseResult) -> Result<&SourceLocation, Box<dyn Error>> {
+    let [warning] = parsed.warnings() else {
+        return Err(format!("expected one section warning, got {:?}", parsed.warnings()).into());
+    };
+    assert!(matches!(
+        warning.kind,
+        WarningKind::SectionLevelOutOfSequence {
+            expected: 1,
+            got: 2
+        }
+    ));
+    warning
+        .source_location()
+        .ok_or_else(|| "missing warning location".into())
 }
 
 #[test]

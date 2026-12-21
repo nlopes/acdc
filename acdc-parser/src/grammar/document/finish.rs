@@ -172,7 +172,7 @@ fn warn_section_levels(
                         expected: 1,
                         got: section.level,
                     },
-                    Some(state.create_error_source_location(section.location.clone())),
+                    Some(state.create_error_source_location(section.heading_location.clone())),
                 ));
             }
         } else if !anchored {
