@@ -71,6 +71,8 @@ pub(crate) struct AttributeInlineFragment {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct AttributeInlineSource {
     pub(crate) text: Box<str>,
+    // Each placeholder keeps a scalar for macro targets and a profile for inline use.
+    pub(crate) passthroughs: Box<[crate::InlinePassthrough<'static>]>,
     // An absent value keeps a later definition from capturing an unresolved name.
     pub(crate) references: Box<[(Box<str>, Option<DocumentAttributeValue<'static>>)]>,
 }

@@ -183,11 +183,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Attribute entries also honor `attribute-missing=drop` and `drop-line`.
   `drop-line` removes only affected lines after expansion. Retained lines
   keep their formatting and escaping rules, even across attribute references.
-  Both policies remove the continuation backslash if the last line disappears.
+  Both policies remove the continuation backslash if the last line disappears,
+  including inside a nested passthrough.
 - Nested passthroughs in attribute entries preserve literal references inside
   monospace spans and use their declared substitution order. For example,
-  `pass:q,a[{name}]` keeps asterisks in `name` literal. Large entries with
-  many nested passthroughs parse faster.
+  `pass:q,a[{name}]` keeps asterisks in `name` literal. Aliases preserve
+  escaping, link targets keep the original attribute values, and image data
+  URIs retain their plus signs. Unsupported profiles warn at the declaration.
+  Large entries with many nested passthroughs parse faster.
 - In Asciidoctor mode, formatted attribute values keep the original value
   of a reference even when its name uses different capitalization.
 - Conditionals can use attributes derived from the author and revision

@@ -9,8 +9,7 @@ use crate::{
     Substitution, SubstitutionSpec, Symbol, SymbolKind, Warning,
     document_attribute::{AssignmentState, is_reference_name},
     model::substitution::{
-        SubstitutionPlan, character_reference_end, nested_entry_passthroughs,
-        resolve_passthrough_substitutions,
+        SubstitutionPlan, character_reference_end, resolve_passthrough_substitutions,
     },
     parsed::OwnedInput,
 };
@@ -18,7 +17,7 @@ use crate::{
 use super::{
     ParserState,
     character_references::{restore, whole},
-    inline_preprocessor::passthrough_marker,
+    inline_preprocessor::{SourceMap, passthrough_marker},
     inlines::{inline_parser, parse_nested_inlines, typography::Edges},
     location_mapping::{clamp_inline_node_locations, map_inline_locations},
     state::{InlineContext, InlineRules},
@@ -384,6 +383,7 @@ fn process_passthrough_stages<'a>(
                     ..raw.clone()
                 },
                 fragment,
+                passthrough.kind,
                 state,
             ));
             cursor = fragment.range.end;
@@ -409,9 +409,19 @@ fn process_passthrough_stages<'a>(
         return nodes;
     }
     let substitutions = resolve_passthrough_substitutions(&passthrough.substitutions);
-    if passthrough.kind != PassthroughKind::Macro || !content.contains(r"\]") {
-        return process_raw_substitutions(raw, &substitutions, state);
+    process_passthrough_body(raw, passthrough.kind, &substitutions, state)
+}
+
+fn process_passthrough_body<'a>(
+    raw: Raw<'a>,
+    kind: PassthroughKind,
+    substitutions: &[Substitution],
+    state: &ParserState<'a>,
+) -> Vec<InlineNode<'a>> {
+    if kind != PassthroughKind::Macro || !raw.content.contains(r"\]") {
+        return process_raw_substitutions(raw, substitutions, state);
     }
+    let content = state.intern_text(&raw.content);
 
     // Remove bracket escapes before substitutions. Keep source fragments so
     // subsequent parsing can map nodes across each removed backslash.
@@ -437,7 +447,7 @@ fn process_passthrough_stages<'a>(
     );
     process_inline_stages(
         fragments,
-        &substitutions,
+        substitutions,
         state,
         Edges {
             start: true,
@@ -449,6 +459,7 @@ fn process_passthrough_stages<'a>(
 fn process_attribute_fragment<'a>(
     raw: Raw<'a>,
     fragment: &crate::model::AttributeInlineFragment,
+    kind: PassthroughKind,
     state: &ParserState<'a>,
 ) -> Vec<InlineNode<'a>> {
     let Some(source) = &fragment.source else {
@@ -473,30 +484,28 @@ fn process_attribute_fragment<'a>(
     let location = child.create_block_location(0, text.len(), 0);
     // Keep nested passthroughs opaque through all outer stages so formatting
     // such as a bold span can cross them without expanding their references.
-    let nested = nested_entry_passthroughs(
-        text,
-        &fragment.substitutions,
-        &child.document_attributes,
-        child.arena,
-    );
-    let content = if let Some(entry) = &nested {
+    if !source.passthroughs.is_empty() {
         child.attribute_passthroughs = Rc::default();
-        child.intern_text(&entry.text)
-    } else {
-        text
-    };
-    let nodes = process_raw_substitutions(
+    }
+    let nodes = process_passthrough_body(
         Raw {
             metadata: None,
-            content: content.into(),
+            content: text.into(),
             location: location.clone(),
             subs: Vec::new(),
         },
+        kind,
         &fragment.substitutions,
         &child,
     );
-    if let Some(processed) = &nested {
-        return map_inline_locations(&child, processed, nodes, &location)
+    if !source.passthroughs.is_empty() {
+        let processed = ProcessedContent {
+            text: text.into(),
+            passthroughs: source.passthroughs.to_vec(),
+            source_map: SourceMap::default(),
+            attribute_substitutions: SubstitutionPlan::default(),
+        };
+        return map_inline_locations(&child, &processed, nodes, &location)
             .unwrap_or_else(|_| vec![InlineNode::raw(raw)]);
     }
     nodes

@@ -404,6 +404,7 @@
         "kind": "struct",
         "fields": [
           "text",
+          "passthroughs",
           "references"
         ],
         "variants": {}
@@ -413,6 +414,9 @@
       },
       "properties": {
         "text": {
+          "policy": "source-state"
+        },
+        "passthroughs": {
           "policy": "source-state"
         },
         "references": {

@@ -545,3 +545,76 @@ fn formatted_image_preserves_base64_pluses(
     assert_eq!(image.source().to_string(), target);
     Ok(())
 }
+
+#[test]
+fn nested_macro_unescapes_brackets_before_expanding_frozen_references() -> Result<(), Error> {
+    let source = ":name: Early\n:label: pass:normal[pass:a[a\\]b {name}]]\n:name: Late\n\n{label}";
+    let parsed = parse(source, &Options::default())?;
+    let Some(BlockKind::Paragraph(paragraph)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("missing paragraph".into());
+    };
+    assert_eq!(inline_text(paragraph.content())?, "a]b Early");
+    Ok(())
+}
+
+#[rstest::rstest]
+fn nested_link_target_uses_the_frozen_value(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> Result<(), Error> {
+    let source = ":url: https://example.org\n:label: pass:normal[link:pass:a[{url}][Open]]\n:url: later\n\n{label}";
+    let parsed = parse(
+        source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    let Some(BlockKind::Paragraph(paragraph)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("missing paragraph".into());
+    };
+    let Some(InlineKind::Link(link)) = paragraph.content().inlines().next().map(InlineRef::kind)
+    else {
+        return Err("missing link".into());
+    };
+    assert_eq!(link.target().to_string(), "https://example.org");
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case(
+    "drop",
+    "pass:normal[pass:a[Guide + \\\n{missing}]]",
+    "{part}",
+    "Guide +"
+)]
+fn nested_continuations_keep_the_retained_profile(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[case] policy: &str,
+    #[case] part: &str,
+    #[case] alias: &str,
+    #[case] expected: &str,
+) -> Result<(), Error> {
+    let source = format!(
+        ":attribute-missing: {policy}\n:input: *B*\n:part: {part}\n:label: {alias}\n:input: Changed\n:missing: Late\n:attribute-missing: skip\n\n{{label}}"
+    );
+    let parsed = parse(
+        &source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    assert_eq!(
+        parsed
+            .document()
+            .attributes()
+            .get("label")
+            .and_then(|v| v.text()),
+        Some(expected)
+    );
+    let Some(BlockKind::Paragraph(paragraph)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("missing paragraph".into());
+    };
+    assert_eq!(inline_text(paragraph.content())?, expected);
+    Ok(())
+}
