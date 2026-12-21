@@ -22,7 +22,7 @@
 //! when their substitution is active. Each converter decides how those nodes
 //! appear in its output.
 
-use std::{borrow::Cow, convert::Infallible, ops::Range, sync::Arc};
+use std::{borrow::Cow, convert::Infallible, mem::take, ops::Range, sync::Arc};
 
 use bumpalo::Bump;
 use serde::Serialize;
@@ -1655,13 +1655,12 @@ fn expand_inline_entry<'text>(
     let arena = Bump::new();
     let nested = nested_entry_passthroughs(text, substitutions, attributes, &arena);
     let outer = nested.as_ref().map_or(text, |entry| &entry.text);
-    let (value, filtered) = if substitutions.contains(&Substitution::Attributes)
-        && outer.contains('{')
+    let (value, kept) = if substitutions.contains(&Substitution::Attributes) && outer.contains('{')
     {
-        let (value, _, changed) = expand_attribute_entry_references(outer, &[], attributes, false);
-        (Some(value), changed)
+        let (value, _, kept) = expand_attribute_entry_references(outer, &[], attributes, false);
+        (Some(value), kept)
     } else {
-        (None, false)
+        (None, Vec::new())
     };
     let expanded = if let Some(entry) = &nested {
         Cow::Owned(replace_passthrough_placeholders(
@@ -1671,11 +1670,12 @@ fn expand_inline_entry<'text>(
     } else {
         value.map_or(Cow::Borrowed(text), Cow::Owned)
     };
-    let source = if filtered {
-        None
-    } else {
-        ordered_attribute_source(text, substitutions, attributes, nested.is_some())
-    };
+    let mut source = ordered_attribute_source(text, substitutions, attributes, nested.is_some());
+    if !kept.is_empty()
+        && let Some(source) = &mut source
+    {
+        retain_source_lines(Arc::make_mut(source), &kept, attributes);
+    }
     (expanded, source)
 }
 
@@ -1707,30 +1707,48 @@ pub(crate) fn nested_entry_passthroughs<'a>(
 
 // A single reference can introduce several lines. Missing offsets are byte
 // positions in the expanded value, so inserted text never needs a second scan.
-fn filter_entry_lines(
-    text: &str,
-    missing: &[usize],
-    attributes: &DocumentAttributes<'_>,
-    ranges: &mut Vec<super::AttributeTextFragment>,
-    fragments: &mut Vec<super::AttributeInlineFragment>,
-) -> Option<String> {
+fn retained_lines(text: &str, missing: &[usize], attributes: &DocumentAttributes<'_>) -> Vec<bool> {
     if missing.is_empty() {
-        return None;
+        return Vec::new();
     }
     let drop_line =
         AttributeMissingPolicy::from_attributes(attributes) == AttributeMissingPolicy::DropLine;
     if !drop_line && !text.contains('\n') {
-        return None;
+        return Vec::new();
     }
-    let mut output = String::new();
-    let mut kept = Vec::new();
+    let mut keep = Vec::new();
     let mut start = 0;
     let mut missing = missing.iter().copied().peekable();
     for line in text.split('\n') {
         let end = start + line.len();
         let affected = missing.peek().is_some_and(|&offset| offset <= end);
         while missing.next_if(|&offset| offset <= end).is_some() {}
-        if !affected || (!drop_line && !line.is_empty()) {
+        keep.push(!affected || (!drop_line && !line.is_empty()));
+        start = end + 1;
+    }
+    if keep.iter().all(|&retain| retain) {
+        keep.clear();
+    }
+    keep
+}
+
+fn select_lines(
+    text: &str,
+    keep: &[bool],
+    attributes: &DocumentAttributes<'_>,
+    ranges: &mut Vec<super::AttributeTextFragment>,
+    fragments: &mut Vec<super::AttributeInlineFragment>,
+) -> String {
+    let mut output = String::new();
+    let mut kept = Vec::new();
+    let mut start = 0;
+    let mut ends = Vec::new();
+    for (line, &retain) in text.split('\n').zip(keep) {
+        let end = start + line.len();
+        if !fragments.is_empty() {
+            ends.push(end);
+        }
+        if retain {
             if !kept.is_empty() {
                 output.push('\n');
             }
@@ -1738,9 +1756,6 @@ fn filter_entry_lines(
             output.push_str(line);
         }
         start = end + 1;
-    }
-    if output.len() == text.len() && !drop_line {
-        return None;
     }
     // A hard continuation keeps the plus, but its backslash belongs to
     // the newline that separated it from the discarded tail.
@@ -1762,10 +1777,115 @@ fn filter_entry_lines(
         !part.range.is_empty()
     });
     fragments.retain_mut(|part| {
-        part.set_range(map_offset(part.range.start)..map_offset(part.range.end));
-        !part.range.is_empty()
+        let range = map_offset(part.range.start)..map_offset(part.range.end);
+        if range.is_empty() {
+            return false;
+        }
+        if range.len() != part.range.len()
+            && let Some(source) = &mut part.source
+        {
+            let first = ends.partition_point(|&end| end < part.range.start);
+            let last = ends.partition_point(|&end| end < part.range.end);
+            if let Some(selection) = keep.get(first..=last) {
+                retain_source_lines(Arc::make_mut(source), selection, attributes);
+            }
+        }
+        part.range = range;
+        true
     });
-    Some(output)
+    output
+}
+
+// Keep the authored references until their substitution stage. A reference
+// can add line boundaries that do not appear in the source itself.
+fn retain_source_lines(
+    source: &mut super::AttributeInlineSource,
+    keep: &[bool],
+    attributes: &DocumentAttributes<'_>,
+) {
+    if source.text.split('\n').count() == keep.len() {
+        source.text = select_lines(
+            &source.text,
+            keep,
+            attributes,
+            &mut Vec::new(),
+            &mut Vec::new(),
+        )
+        .into();
+        return;
+    }
+    let mut retained = String::new();
+    let mut added = Vec::new();
+    let mut line_index = 0;
+    let mut kept_any = false;
+    for line in source.text.split('\n') {
+        let start = line_index;
+        let mut cursor = 0;
+        let mut content = String::new();
+        for (range, name) in attributes.reference_mode().attribute_references(line) {
+            let key = attributes.lookup_name(name);
+            let Some(value) = source.reference(&key) else {
+                continue;
+            };
+            let Some(text) = value.as_str().filter(|s| s.contains('\n')) else {
+                continue;
+            };
+            let end = line_index + text.matches('\n').count();
+            let Some(selection) = keep.get(line_index..=end) else {
+                continue;
+            };
+            if selection.first() == Some(&true) {
+                content.push_str(&line[cursor..range.start]);
+            }
+            if selection.iter().all(|&kept| kept) {
+                content.push_str(&line[range.clone()]);
+            } else if selection.iter().any(|&kept| kept) {
+                // Each use of a multiline reference can lose different lines.
+                let mut ranges = value.text_fragments().to_vec();
+                let mut fragments = value.inline_fragments().to_vec();
+                let text = select_lines(text, selection, attributes, &mut ranges, &mut fragments);
+                let clipped = DocumentAttributeValue::with_inline_fragments(
+                    Cow::Owned(text),
+                    ranges,
+                    fragments,
+                );
+                let mut alias = format!("retained-{}", added.len());
+                while source.reference_index(&alias).is_some() {
+                    alias.push('_');
+                }
+                content.push('{');
+                content.push_str(&alias);
+                content.push('}');
+                added.push((alias.into_boxed_str(), Some(clipped)));
+            }
+            line_index = end;
+            cursor = range.end;
+        }
+        if keep.get(line_index) == Some(&true) {
+            content.push_str(&line[cursor..]);
+        }
+        if keep
+            .get(start..=line_index)
+            .is_some_and(|mask| mask.iter().any(|&v| v))
+        {
+            if kept_any {
+                retained.push('\n');
+            }
+            retained.push_str(&content);
+            kept_any = true;
+        }
+        line_index += 1;
+    }
+    if keep.last() == Some(&false) && retained.ends_with(" + \\") {
+        retained.truncate(retained.len() - 2);
+    }
+    source.text = retained.into();
+    if !added.is_empty() {
+        let mut references = take(&mut source.references).into_vec();
+        references.extend(added);
+        references.sort_by(|(a, _), (b, _)| a.cmp(b));
+        source.references = references.into_boxed_slice();
+    }
 }
 
 fn entry_reference<'a>(
@@ -1871,10 +1991,15 @@ fn resolve_attribute_references<'text>(
             }));
         },
     );
-    if let Some(filtered) =
-        filter_entry_lines(&text, &missing, attributes, &mut ranges, &mut fragments)
-    {
-        text = Cow::Owned(filtered);
+    let keep = retained_lines(&text, &missing, attributes);
+    if !keep.is_empty() {
+        text = Cow::Owned(select_lines(
+            &text,
+            &keep,
+            attributes,
+            &mut ranges,
+            &mut fragments,
+        ));
     }
     if protect_gaps && !fragments.is_empty() {
         // An explicit `a` list imports referenced profiles but enables no
@@ -2034,7 +2159,7 @@ fn expand_attribute_entry_references(
     fragments: &[super::AttributeTextFragment],
     attributes: &DocumentAttributes<'_>,
     prepare_document_values: bool,
-) -> (String, Vec<super::AttributeTextFragment>, bool) {
+) -> (String, Vec<super::AttributeTextFragment>, Vec<bool>) {
     let mut output = String::with_capacity(text.len());
     let mut prepared = Vec::new();
     let mut missing = Vec::new();
@@ -2112,15 +2237,11 @@ fn expand_attribute_entry_references(
         fragments,
         0,
     );
-    let filtered = filter_entry_lines(
-        &output,
-        &missing,
-        attributes,
-        &mut prepared,
-        &mut Vec::new(),
-    );
-    let changed = filtered.is_some();
-    (filtered.unwrap_or(output), prepared, changed)
+    let keep = retained_lines(&output, &missing, attributes);
+    if !keep.is_empty() {
+        output = select_lines(&output, &keep, attributes, &mut prepared, &mut Vec::new());
+    }
+    (output, prepared, keep)
 }
 
 fn reference_spans(

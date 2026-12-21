@@ -68,26 +68,23 @@ pub(crate) struct AttributeInlineFragment {
     pub(crate) source: Option<Arc<AttributeInlineSource>>,
 }
 
-impl AttributeInlineFragment {
-    pub(super) fn set_range(&mut self, range: Range<usize>) {
-        if range.len() != self.range.len() && self.source.take().is_some() {
-            // Replaying the original reference would restore discarded text.
-            self.substitutions = self
-                .substitutions
-                .iter()
-                .filter(|&stage| *stage != crate::Substitution::Attributes)
-                .copied()
-                .collect();
-        }
-        self.range = range;
-    }
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct AttributeInlineSource {
     pub(crate) text: Box<str>,
     // An absent value keeps a later definition from capturing an unresolved name.
     pub(crate) references: Box<[(Box<str>, Option<DocumentAttributeValue<'static>>)]>,
+}
+
+impl AttributeInlineSource {
+    pub(super) fn reference_index(&self, key: &str) -> Option<usize> {
+        self.references
+            .binary_search_by(|(name, _)| name.as_ref().cmp(key))
+            .ok()
+    }
+
+    pub(super) fn reference(&self, key: &str) -> Option<&DocumentAttributeValue<'static>> {
+        self.references.get(self.reference_index(key)?)?.1.as_ref()
+    }
 }
 
 impl<'a> DocumentAttributeValue<'a> {
@@ -252,7 +249,16 @@ impl<'a> DocumentAttributeValue<'a> {
                 .filter(|fragment| fragment.range.start < end)
                 .cloned()
                 .map(|mut fragment| {
-                    fragment.set_range(fragment.range.start..fragment.range.end.min(end));
+                    if fragment.range.end > end && fragment.source.take().is_some() {
+                        // Replay would restore text removed by the value limit.
+                        fragment.substitutions = fragment
+                            .substitutions
+                            .iter()
+                            .filter(|&stage| *stage != crate::Substitution::Attributes)
+                            .copied()
+                            .collect();
+                    }
+                    fragment.range.end = fragment.range.end.min(end);
                     fragment
                 })
                 .collect();

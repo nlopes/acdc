@@ -1,5 +1,5 @@
 use acdc_parser::{
-    CompatibilityMode, FormatKind, Options,
+    CompatibilityMode, FormatKind, Options, Substitution,
     ast::{BlockKind, BlockRef, ContentRef, InlineKind, InlineRef},
     parse,
 };
@@ -175,6 +175,69 @@ fn missing_final_line_ends_the_continuation(
         return Err("conditional did not see the trimmed value".into());
     };
     assert_eq!(inline_text(paragraph.content())?, "Test Guide + end.");
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("pass:q,a[{missing} + \\\n{input}]")]
+#[case("{missing}{part}")]
+#[case("pass:a[{missing}{part}]")]
+#[case("pass:q,a[{missing}{part}]")]
+#[case("pass:q,a[{missing}{multiple}]")]
+fn retained_lines_preserve_substitution_order_and_escaping(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[case] expression: &str,
+) -> Result<(), Error> {
+    let source = format!(
+        ":attribute-missing: drop-line\n:input: *Bold* & <B>\n:part: pass:q,a[A + \\\n{{input}}]\n:multiple: A + \\\n{{input}}\n:label: {expression}\n:input: Changed\n\n{{label}}"
+    );
+    let parsed = parse(
+        &source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    let Some(BlockKind::Paragraph(paragraph)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("missing paragraph".into());
+    };
+    assert_eq!(inline_text(paragraph.content())?, "*Bold* & <B>");
+    for node in paragraph.content().inlines() {
+        let InlineKind::Raw(text) = node.kind() else {
+            return Err("expected literal text".into());
+        };
+        assert!(text.substitutions().eq([Substitution::SpecialChars]));
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("pass:q,a[{input} + \\\n{missing}]", "*Bold* +")]
+#[case(
+    "pass:q,a[{missing}{part} {retained-0} {part}{missing}]",
+    "*Bold* and A +"
+)]
+fn retained_lines_trim_only_the_discarded_tail(
+    #[case] expression: &str,
+    #[case] expected: &str,
+) -> Result<(), Error> {
+    let source = format!(
+        ":attribute-missing: drop-line\n:input: *Bold*\n:part: pass:q,a[A + \\\n{{input}}]\n:retained-0: and\n:label: {expression}\n\n{{label}}"
+    );
+    let parsed = parse(&source, &Options::default())?;
+    let Some(BlockKind::Paragraph(paragraph)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("missing paragraph".into());
+    };
+    assert_eq!(
+        parsed
+            .document()
+            .attributes()
+            .get("label")
+            .and_then(|v| v.text()),
+        Some(expected)
+    );
+    assert_eq!(inline_text(paragraph.content())?, expected);
     Ok(())
 }
 
