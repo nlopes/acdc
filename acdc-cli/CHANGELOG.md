@@ -10,8 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - If you want `acdc parse` to fail on a malformed `ifeval` and still get the JSON,
-  use `--failure-level error`. You can also set the level on `convert`, `lint`,
-  `inspect` and `execute`.
+  use `--failure-level error`. You can also set the level on `convert`, `import`,
+  `lint`, `inspect` and `execute`.
 
 - `acdc import README.md` creates an editable `README.adoc` from GitHub
   Flavored Markdown, including tables, task lists and bare links. Imports

@@ -125,7 +125,7 @@ fn main() -> ExitCode {
         Commands::Execute(args) => subcommands::execute::run(&args),
 
         #[cfg(feature = "import-markdown")]
-        Commands::Import(args) => subcommands::import::run(&args).map(|()| ExitCode::SUCCESS),
+        Commands::Import(args) => subcommands::import::run(&args),
 
         #[cfg(feature = "inspect")]
         Commands::Inspect(args) => {
