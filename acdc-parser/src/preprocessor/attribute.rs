@@ -22,6 +22,7 @@ pub(super) enum Header {
     Underline(usize),
     Author,
     Revision,
+    Entries,
     Body,
 }
 
@@ -48,7 +49,7 @@ impl Header {
             return true;
         }
         if line.is_empty() {
-            if matches!(self, Self::Author | Self::Revision)
+            if matches!(self, Self::Author | Self::Revision | Self::Entries)
                 || *self == Self::Leading && mode == CompatibilityMode::Draft
             {
                 *self = Self::Body;
@@ -59,6 +60,10 @@ impl Header {
             if *self == Self::Start {
                 *self = Self::Leading;
             }
+            return true;
+        }
+        if *self == Self::Entries {
+            *self = Self::Body;
             return true;
         }
         if matches!(self, Self::Start | Self::Leading) {
@@ -97,8 +102,9 @@ impl Header {
             *self = Self::Revision;
             document_parser::author_line(line, &mut state).is_ok()
         } else {
-            *self = Self::Body;
-            document_parser::revision_pre_substitution(line, &mut state).is_ok()
+            let revision = document_parser::revision_pre_substitution(line, &mut state).is_ok();
+            *self = if revision { Self::Entries } else { Self::Body };
+            revision
         };
         if matched {
             options.document_attributes =

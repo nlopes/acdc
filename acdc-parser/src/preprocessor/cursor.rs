@@ -546,7 +546,8 @@ impl<'input> InputCursor<'input> {
         if !has_include_directive_shape(line) {
             self.scanner.observe_header(line, options);
         }
-        if self.scanner.allows_attribute_entries() && has_attribute_continuation(line) {
+        let continuation = has_attribute_continuation(line);
+        if continuation && self.scanner.allows_generated_entry() {
             let start_line = self.line_number;
             let (content, continuation_lines) =
                 Preprocessor::process_continuation(line, &mut self.lines, &mut self.line_number);
@@ -559,7 +560,8 @@ impl<'input> InputCursor<'input> {
             }
             self.scanner.record(line, &options.document_attributes);
             return Ok(());
-        } else if self.scanner.allows_attribute_entries() && line.starts_with(':') {
+        } else if !continuation && line.starts_with(':') && self.scanner.allows_attribute_entries()
+        {
             attribute::parse_line(options, line.trim())?;
         }
         self.out.record_leveloffset(options);

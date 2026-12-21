@@ -1392,7 +1392,7 @@ impl Preprocessor {
             } else if active && let Some(include) = conditional.inline_include() {
                 return Ok(ConditionalLine::Include(include));
             } else if active {
-                if content.starts_with(':') && scanner.allows_attribute_entries() {
+                if content.starts_with(':') && scanner.allows_generated_entry() {
                     attribute::parse_line(options, content.trim_end())?;
                     out.record_leveloffset(options);
                 }

@@ -186,6 +186,12 @@ impl CommentScanner {
         self.blocks.allows_attribute_entries()
     }
 
+    /// Keep plain reader entries available during lookahead. Generated and
+    /// continued entries also need a block boundary in the emitted source.
+    pub(super) fn allows_generated_entry(&self) -> bool {
+        self.blocks.allows_scope_entry()
+    }
+
     /// Start as if at a blank boundary so a leading comment is preserved.
     pub(super) fn new(
         setext: bool,
@@ -432,7 +438,9 @@ impl CommentScanner {
             return;
         }
         let continued_paragraph = self.blocks.paragraph_continuation;
-        self.blocks.paragraph_continuation = !line.is_empty() && line != "+";
+        self.blocks.paragraph_continuation = !line.is_empty()
+            && line != "+"
+            && !matches!(self.blocks.header, Header::Revision | Header::Entries);
         let heading = self.at_setext_heading(line);
         let first_content = self.blocks.paragraph == ParagraphContext::Pending
             || self.blocks.paragraph == ParagraphContext::None && !self.prev_attaches;

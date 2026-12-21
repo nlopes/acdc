@@ -927,3 +927,38 @@ fn include_targets_follow_accepted_body_entries(
     );
     Ok(())
 }
+
+#[rstest::rstest]
+#[case("ifndef::missing[:flag: set]")]
+#[case(":flag: set + \\\nnext")]
+#[case(":flag: set \\\nnext")]
+fn conditional_entries_require_a_paragraph_boundary(
+    #[case] entry: &str,
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    for (separator, accepted) in [("\n", false), ("\n\n", true)] {
+        let source = format!("Ordinary.{separator}{entry}\nifdef::flag[Branch.]\n\n{{flag}}");
+        let parsed = assert_streamed_parity(&source, mode)?;
+        assert_eq!(
+            parsed.preprocessed_source().contains("Branch."),
+            accepted,
+            "{source}"
+        );
+        assert!(parsed.preprocessed_source().contains(":flag: set"));
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn conditional_end_does_not_separate_an_unset_from_its_paragraph(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = ":flag:\n\nifdef::flag[]\nOrdinary.\nendif::[]\nifndef::missing[:flag!:]\nifdef::flag[Still set.]";
+    let parsed = assert_streamed_parity(source, mode)?;
+    assert!(
+        parsed
+            .preprocessed_source()
+            .contains("Ordinary.\n:flag!:\nStill set.")
+    );
+    Ok(())
+}
