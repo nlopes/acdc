@@ -43,6 +43,10 @@ enum Commands {
     /// Execute command blocks defined in `AsciiDoc` documents
     Execute(subcommands::execute::Args),
 
+    #[cfg(feature = "import-markdown")]
+    /// Import Markdown as editable `AsciiDoc` source
+    Import(subcommands::import::Args),
+
     #[cfg(feature = "inspect")]
     /// Show a structural outline of an `AsciiDoc` document
     Inspect(subcommands::inspect::Args),
@@ -98,6 +102,8 @@ fn main() -> ExitCode {
         Commands::Convert(_) => true,
         #[cfg(feature = "execute")]
         Commands::Execute(_) => true,
+        #[cfg(feature = "import-markdown")]
+        Commands::Import(_) => true,
         #[cfg(feature = "inspect")]
         Commands::Inspect(_) => true,
         #[cfg(feature = "tck")]
@@ -117,6 +123,9 @@ fn main() -> ExitCode {
 
         #[cfg(feature = "execute")]
         Commands::Execute(args) => subcommands::execute::run(&args),
+
+        #[cfg(feature = "import-markdown")]
+        Commands::Import(args) => subcommands::import::run(&args).map(|()| ExitCode::SUCCESS),
 
         #[cfg(feature = "inspect")]
         Commands::Inspect(args) => {

@@ -20,6 +20,7 @@ acdc-converters-core.workspace = true
 acdc-execute = { workspace = true, optional = true }
 acdc-extensions-lists = { workspace = true, optional = true }
 acdc-converters-html = { workspace = true, optional = true }
+acdc-import-markdown = { workspace = true, optional = true }
 acdc-lint = { workspace = true, optional = true }
 acdc-parser.workspace = true
 acdc-converters-terminal = { workspace = true, optional = true }
@@ -58,6 +59,7 @@ pdf = ["dep:acdc-converters-pdf", "dep:chrono"] # PDF converter backed by the Ru
 terminal = ["dep:acdc-converters-terminal"]    # Terminal converter with ANSI color support
 
 # Document tools
+import-markdown = ["dep:acdc-import-markdown"] # Import CommonMark and GFM as AsciiDoc
 lint = ["dep:acdc-lint"]                       # AsciiDoc lint command
 lists = ["dep:acdc-extensions-lists"]           # Native list-of block macros; activate with --extension lists
 

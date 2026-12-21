@@ -24,6 +24,7 @@ See the link:./acdc-cli/README.adoc[command-line guide] for other output formats
 
 == Guides
 
+* link:./acdc-cli/README.adoc#_import[Import Markdown as AsciiDoc]
 * link:./acdc-parser/README.adoc[Parse AsciiDoc in Rust]
 * link:./acdc-lsp/README.md[Set up the language server in your editor]
 * link:./acdc-mcp/README.adoc[Search and read documents with the MCP server]
