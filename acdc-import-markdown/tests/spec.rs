@@ -1305,3 +1305,159 @@ See <a href="#badge" target="other"><img src="a"></a>.
     }
     Ok(())
 }
+
+#[test]
+fn aligned_html_navigation_keeps_links_labels_and_brackets() -> TestResult {
+    let source = r##"## Intro
+
+<p align="center">
+  <a href="#intro">Back</a> •
+  <a href="#next">Goals, alternatives</a><br>
+  [English]
+  [<a href="doc/fr.md">Français</a>]
+  [<a href="doc/ja.md">日本語</a>]
+</p>
+
+<p align="center"><a href="#next"><img src="badge.svg"></a></p>
+
+## Next"##;
+    for variant in [Variant::Gfm, Variant::CommonMark] {
+        let result = import(source, variant);
+        assert_eq!(result.warnings, []);
+        for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+            let html = render_with_mode(&result.asciidoc, mode)?;
+            let doc = Html::parse_fragment(&html);
+            let nav = doc
+                .select(&Selector::parse(".paragraph.text-center p")?)
+                .next()
+                .ok_or("missing navigation")?;
+            assert_eq!(nav.select(&Selector::parse("br")?).count(), 1);
+            assert_eq!(
+                nav.select(&Selector::parse("a")?)
+                    .map(|a| (a.attr("href"), a.text().collect::<String>()))
+                    .collect::<Vec<_>>(),
+                [
+                    (Some("#intro"), "Back".into()),
+                    (Some("#next"), "Goals, alternatives".into()),
+                    (Some("doc/fr.md"), "Français".into()),
+                    (Some("doc/ja.md"), "日本語".into())
+                ]
+            );
+            assert_eq!(
+                nav.text()
+                    .collect::<String>()
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" "),
+                "Back • Goals, alternatives [English] [Français] [日本語]"
+            );
+            for selector in [
+                "h2#intro",
+                "h2#next",
+                r##"a[href="#next"] > img[src="badge.svg"]"##,
+            ] {
+                assert_eq!(doc.select(&Selector::parse(selector)?).count(), 1, "{html}");
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn aligned_html_preserves_emphasis_around_links_and_collapses_indentation() -> TestResult {
+    let source = r#"<p align="center">
+  <em>
+    One
+    · Two &amp; Three
+  </em>
+  <br />
+  <em>
+    <a href="https://example.org/plugins?a=1&b=2">
+      Your favorite language?
+    </a>
+  </em>
+</p>
+
+<div align="right"><strong>Docs</strong> <a href="guide.md" title="Start here">Guide</a></div>"#;
+    for variant in [Variant::Gfm, Variant::CommonMark] {
+        let result = import(source, variant);
+        assert_eq!(result.warnings, []);
+        for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+            let html = render_with_mode(&result.asciidoc, mode)?;
+            let doc = Html::parse_fragment(&html);
+            for (selector, label) in [
+                (".text-center p > em:first-child", "One · Two & Three"),
+                (
+                    r#".text-center br + em > a[href="https://example.org/plugins?a=1&b=2"]"#,
+                    "Your favorite language?",
+                ),
+                (".text-right p > strong", "Docs"),
+                (
+                    r#".text-right a[href="guide.md"][title="Start here"]"#,
+                    "Guide",
+                ),
+            ] {
+                let item = doc
+                    .select(&Selector::parse(selector)?)
+                    .next()
+                    .ok_or_else(|| format!("{selector} missing in {html}"))?;
+                assert_eq!(item.text().collect::<String>(), label);
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn unsupported_aligned_html_stays_literal_without_registering_links() {
+    for body in [
+        "<span>other</span>",
+        r#"<a href="other" data-extra="x">other</a>"#,
+        r#"<a href="other" href="again">other</a>"#,
+        r#"<a href="data:text/plain,hello">other</a>"#,
+        r#"<a href="outer"><a href="inner">other</a></a>"#,
+        "<em>wrong</i>",
+        "<em>unclosed",
+        "<em>one<br>two</em>",
+        r#"<a href="empty"> </a>"#,
+        r#"<a href="other">unclosed"#,
+        "<br>include&#58;:secret[]",
+        r#"<img src="unsupported.svg">"#,
+    ] {
+        let raw = format!(r##"<p align="center"><a href="#intro">Back</a> {body}</p>"##);
+        for variant in [Variant::Gfm, Variant::CommonMark] {
+            let result = import(&format!("## Intro\n\n{raw}"), variant);
+            assert!(
+                matches!(result.warnings.as_slice(), [w] if w.message.contains("Raw HTML")),
+                "{raw}"
+            );
+            assert!(
+                result.asciidoc.ends_with(&format!("....\n{raw}\n....\n")),
+                "{}",
+                result.asciidoc
+            );
+            assert!(!result.asciidoc.contains("[[intro]]"));
+        }
+    }
+}
+
+#[test]
+fn aligned_html_keeps_asciidoc_block_markers_as_paragraph_text() -> TestResult {
+    let source = r#"<p align="center">NOTE: <a href="docs">Docs</a></p>
+
+<p align="center">1. <a href="page">Page</a></p>
+
+<p align="center"><del>Old</del> <a href="new">New</a></p>"#;
+    let result = import(source, Variant::Gfm);
+    assert_eq!(result.warnings, []);
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        let html = render_with_mode(&result.asciidoc, mode)?;
+        let doc = Html::parse_fragment(&html);
+        let paragraphs = doc
+            .select(&Selector::parse(".paragraph.text-center p")?)
+            .map(|p| p.text().collect::<String>())
+            .collect::<Vec<_>>();
+        assert_eq!(paragraphs, ["NOTE: Docs", "1. Page", "Old New"], "{html}");
+    }
+    Ok(())
+}
