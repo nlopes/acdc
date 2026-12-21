@@ -9,6 +9,7 @@ use pulldown_cmark::{
 use super::{
     Content, Renderer,
     inline::{heading_id, slug_char},
+    plain_text,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -198,9 +199,31 @@ impl Renderer<'_, '_> {
         }
     }
 
-    pub(super) fn heading(&mut self, level: HeadingLevel, text: &str) {
-        let mut heading = String::new();
-        if let Some(plain) = self.heading_text.take() {
+    // Reserve all linked heading IDs before an HTML anchor can claim one,
+    // including the suffixes assigned to repeated headings.
+    pub(super) fn assign_heading_ids(&mut self, events: &mut [Event<'_>]) {
+        if self.fragments.is_empty() {
+            return;
+        }
+        let mut events = events.iter_mut();
+        while let Some(event) = events.next() {
+            let Event::Start(Tag::Heading { id, .. }) = event else {
+                continue;
+            };
+            let mut plain = String::new();
+            let mut image_depth = 0;
+            for child in events.by_ref() {
+                if matches!(child, Event::End(TagEnd::Heading(_))) {
+                    break;
+                }
+                if matches!(child, Event::Start(Tag::Image { .. })) {
+                    image_depth += 1;
+                } else if matches!(child, Event::End(TagEnd::Image)) {
+                    image_depth -= 1;
+                } else if image_depth == 0 {
+                    plain_text(&mut plain, child);
+                }
+            }
             let base: String = plain
                 .to_lowercase()
                 .chars()
@@ -209,12 +232,19 @@ impl Renderer<'_, '_> {
                 .collect();
             let slug = self.unique_slug(base);
             if self.fragments.contains(&slug) {
-                let slug = heading_id(&slug);
-                if slug.starts_with(|c: char| c.is_ascii_digit()) {
-                    let _ = writeln!(heading, "[#{slug}]");
-                } else {
-                    let _ = writeln!(heading, "[[{slug}]]");
-                }
+                *id = Some(slug.into());
+            }
+        }
+    }
+
+    pub(super) fn heading(&mut self, level: HeadingLevel, id: Option<&str>, text: &str) {
+        let mut heading = String::new();
+        if let Some(id) = id {
+            let slug = heading_id(id);
+            if slug.starts_with(|c: char| c.is_ascii_digit()) {
+                let _ = writeln!(heading, "[#{slug}]");
+            } else {
+                let _ = writeln!(heading, "[[{slug}]]");
             }
         }
         // Keep the visual level of skipped headings without breaking

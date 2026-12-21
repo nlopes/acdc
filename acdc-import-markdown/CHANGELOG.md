@@ -30,6 +30,10 @@
   alignment and line breaks.
 - Aligned HTML navigation paragraphs keep links, emphasis and line breaks.
   Links to headings work before and after the navigation paragraph.
+- Links to an empty HTML anchor such as `<a name="guide"></a>` now work
+  when the anchor is alone before a heading or at the end of the document.
+  Duplicate names and conflicting heading IDs keep the HTML literal and
+  produce a warning.
 - Imports preserve nested list numbering, empty parent items, paragraphs
   after code blocks, leading hard breaks and breaks after formatted text.
   A backslash after spaces or tabs still produces a hard line break.
