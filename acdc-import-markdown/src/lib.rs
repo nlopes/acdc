@@ -75,8 +75,23 @@ pub fn import(markdown: &str, variant: Variant) -> Import {
     let mut body = Vec::new();
     let mut definitions = Vec::new();
     let mut depth = 0;
-    let mut events = TextMergeStream::new(events.into_iter());
-    while let Some(event) = events.next() {
+    let mut events = TextMergeStream::new(events.into_iter()).peekable();
+    while let Some(mut event) = events.next() {
+        if let Event::InlineHtml(raw) = &event
+            && matches!(
+                raw.to_ascii_lowercase().as_str(),
+                "<br>" | "<br/>" | "<br />"
+            )
+        {
+            events.next_if(|e| *e == Event::SoftBreak);
+            if let Some(Event::Text(text)) = events.peek_mut()
+                && text.starts_with([' ', '\t'])
+            {
+                *text = text.trim_start_matches([' ', '\t']).to_owned().into();
+            }
+            event = Event::HardBreak;
+        }
+
         if matches!(event, Event::Start(Tag::FootnoteDefinition(_))) {
             depth += 1;
         }
@@ -228,7 +243,6 @@ struct Renderer<'a, 'd> {
     notes: HashMap<UniCase<CowStr<'a>>, Footnote>,
     fragments: HashSet<String>,
     next_suffix: HashMap<String, usize>,
-    heading_text: Option<String>,
     section_level: usize,
 }
 
@@ -241,7 +255,6 @@ impl<'a, 'd> Renderer<'a, 'd> {
             notes: HashMap::new(),
             fragments: HashSet::new(),
             next_suffix: HashMap::new(),
-            heading_text: None,
             section_level: 1,
         }
     }
@@ -267,7 +280,11 @@ impl<'a, 'd> Renderer<'a, 'd> {
 
     // Links may follow their headings. Only collect destinations
     // after the entire fragment has passed validation.
-    fn collect_links(&mut self, events: &[Event<'_>]) -> Vec<(usize, html::fragments::Group)> {
+    fn collect_links(
+        &mut self,
+        events: &[Event<'_>],
+        names: &mut html::NamedAnchors,
+    ) -> Vec<(usize, html::fragments::Group)> {
         let mut groups = Vec::new();
         let mut nested = 0;
         for (index, event) in events.iter().enumerate() {
@@ -289,9 +306,12 @@ impl<'a, 'd> Renderer<'a, 'd> {
             } else if nested == 0
                 && matches!(event, Event::Start(Tag::HtmlBlock) | Event::InlineHtml(_))
                 && let Some(rest) = events.get(index..)
-                && let Some(group) = html::fragments::prepare(rest, self)
             {
-                groups.push((index, group));
+                if let Some(group) = html::fragments::prepare(rest, self) {
+                    groups.push((index, group));
+                } else if let Event::InlineHtml(raw) = event {
+                    names.record(index, raw);
+                }
             }
         }
         groups
@@ -301,30 +321,34 @@ impl<'a, 'd> Renderer<'a, 'd> {
         if events.iter().any(|e| matches!(e, Event::Html(_))) {
             html::join_tables(&mut events);
         }
-        let mut groups = self.collect_links(&events).into_iter().peekable();
+        let mut names = html::NamedAnchors::default();
+        let mut groups = self
+            .collect_links(&events, &mut names)
+            .into_iter()
+            .peekable();
+        self.assign_heading_ids(&mut events);
+        let mut anchors = names.resolve(&events);
         let separate_lists = block::separate_lists(&events);
         let mut events = events.into_iter().enumerate().peekable();
         let mut image_depth = 0;
-        while let Some((index, mut event)) = events.next() {
+        while let Some((index, event)) = events.next() {
+            if !anchors.is_empty()
+                && let Some(name) = anchors.remove(&index)
+            {
+                // Consume both tags and the paragraph end.
+                events.nth(2);
+                if let Some((_, Event::Start(Tag::Heading { id, .. }))) = events.peek_mut() {
+                    *id = Some(name.into());
+                } else {
+                    self.terminal_anchor(&name);
+                }
+                continue;
+            }
             if let Some((_, group)) = groups.next_if(|(at, _)| *at == index) {
                 // Both a collected HTML block and an inline image link span three events.
                 events.nth(1);
                 group.emit(self);
                 continue;
-            }
-            if let Event::InlineHtml(raw) = &event
-                && matches!(
-                    raw.to_ascii_lowercase().as_str(),
-                    "<br>" | "<br/>" | "<br />"
-                )
-            {
-                events.next_if(|(_, e)| *e == Event::SoftBreak);
-                if let Some((_, Event::Text(text))) = events.peek_mut()
-                    && text.starts_with([' ', '\t'])
-                {
-                    *text = text.trim_start_matches([' ', '\t']).to_owned().into();
-                }
-                event = Event::HardBreak;
             }
             if event == Event::HardBreak {
                 let out = self.output();
@@ -349,9 +373,6 @@ impl<'a, 'd> Renderer<'a, 'd> {
                 }
                 continue;
             }
-            if let Some(plain) = &mut self.heading_text {
-                plain_text(plain, &event);
-            }
             let separate =
                 matches!(event, Event::Start(Tag::List(_))) && separate_lists.contains(&index);
             self.event(event, events.peek().map(|(_, e)| e), separate);
@@ -361,12 +382,6 @@ impl<'a, 'd> Renderer<'a, 'd> {
     fn event(&mut self, event: Event<'a>, next: Option<&Event<'_>>, separate_list: bool) {
         match event {
             Event::Start(tag) => {
-                if matches!(tag, Tag::Heading { .. })
-                    && !self.fragments.is_empty()
-                    && !self.in_footnote()
-                {
-                    self.heading_text = Some(String::new());
-                }
                 let double = matches!(tag, Tag::Strong | Tag::Emphasis | Tag::Strikethrough)
                     && self.stack.iter().rev().find(|f| f.tag == tag).map_or_else(
                         || {
@@ -497,7 +512,7 @@ impl<'a, 'd> Renderer<'a, 'd> {
                 self.footnote_block(&tag, text);
             }
             Tag::Paragraph => self.block(text, Block::Paragraph),
-            Tag::Heading { level, .. } => self.heading(level, text),
+            Tag::Heading { level, id, .. } => self.heading(level, id.as_deref(), text),
             Tag::BlockQuote(kind) => self.quote(kind, text),
             Tag::CodeBlock(kind) => self.listing(&kind, text),
             Tag::HtmlBlock => self.html_block(text),

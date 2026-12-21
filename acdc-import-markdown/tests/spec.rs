@@ -1461,3 +1461,161 @@ fn aligned_html_keeps_asciidoc_block_markers_as_paragraph_text() -> TestResult {
     }
     Ok(())
 }
+
+#[test]
+fn named_anchors_target_headings_and_the_end_of_the_document() -> TestResult {
+    let source = r#"[Jump](#widely-used) [End](#last)
+
+<a name="widely-used"></a>
+## A *different* heading
+
+<a name="header"></a>
+## Reserved
+
+[Back](#header)
+
+<a name="last"></a>"#;
+    for variant in [Variant::Gfm, Variant::CommonMark] {
+        let result = import(source, variant);
+        assert_eq!(result.warnings, []);
+        assert!(
+            result
+                .asciidoc
+                .contains("[[widely-used]]\n== A _different_ heading")
+        );
+        assert!(result.asciidoc.ends_with("anchor:last[]\n"));
+        for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+            let html = render_with_mode(&result.asciidoc, mode)?;
+            for id in ["widely-used", "md:header", "last"] {
+                assert_eq!(html.matches(&format!(r#"id="{id}""#)).count(), 1, "{html}");
+                assert!(html.contains(&format!(r##"href="#{id}""##)), "{html}");
+            }
+            assert!(
+                html.contains(r#"<h2 id="widely-used">A <em>different</em> heading</h2>"#),
+                "{html}"
+            );
+            assert!(html.contains(r#"<a id="last"></a>"#), "{html}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn named_anchors_keep_existing_heading_targets_and_suffixes() -> TestResult {
+    let source = r#"[First](#same) [Second](#same-1) [Third](#same-2)
+
+<a name="same"></a>
+## Same
+
+<a name="other"></a>
+## Same
+
+## Same"#;
+    for variant in [Variant::Gfm, Variant::CommonMark] {
+        let result = import(source, variant);
+        assert!(matches!(result.warnings.as_slice(), [w] if w.message.contains("Raw HTML")));
+        assert!(!result.asciidoc.contains(r#"<a name="same">"#));
+        assert!(result.asciidoc.contains(r#"<a name="other"></a>"#));
+        assert!(!result.asciidoc.contains("[[other]]"));
+        for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+            let html = render_with_mode(&result.asciidoc, mode)?;
+            for id in ["same", "same-1", "same-2"] {
+                assert_eq!(
+                    html.matches(&format!(r#"<h2 id="{id}">"#)).count(),
+                    1,
+                    "{html}"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn ambiguous_named_anchors_stay_literal() -> TestResult {
+    for source in [
+        "<a name=\"x\"></a>\n## One\n\n<a name=\"x\"></a>\n## Two",
+        "<a name=\"x\"></a>\n## One\n\n<a name=\"x\"></a>",
+        "<a name=\"x\"></a>\n## One\n\n## X\n\n[Go](#x)",
+        "[Go](#x)\n\n## X\n\n<a name=\"x\"></a>",
+        "<a name=\"x\"></a>\n\nSome text\n\n## Heading",
+        "See <a name=\"x\"></a>\n## Heading",
+        "<a name=\"x\" class=\"other\"></a>\n## Heading",
+        "<a name=\"x\">label</a>\n## Heading",
+        "<a name=\"with space\"></a>\n## Heading",
+        "<a name=\"x]\"></a>\n## Heading",
+    ] {
+        for variant in [Variant::Gfm, Variant::CommonMark] {
+            let result = import(source, variant);
+            assert!(
+                matches!(result.warnings.as_slice(), [w] if w.message.contains("Raw HTML")),
+                "{source}"
+            );
+            assert_eq!(
+                result.asciidoc.matches("<a name=").count(),
+                source.matches("<a name=").count(),
+                "{source}"
+            );
+            for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+                let html = render_with_mode(&result.asciidoc, mode)?;
+                assert_eq!(
+                    html.matches(r#"id="x""#).count(),
+                    usize::from(source.contains("[Go](#x)")),
+                    "{source}"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn named_anchors_in_flattened_footnotes_remain_literal() {
+    let source = "Read[^a].\n\n[^a]: <a name=\"note\"></a>\n    ## Heading";
+    let result = import(source, Variant::Gfm);
+    assert!(
+        result
+            .warnings
+            .iter()
+            .any(|w| w.message.contains("Raw HTML"))
+    );
+    assert!(result.asciidoc.contains(r#"<a name="note"></a> Heading"#));
+}
+
+#[test]
+fn named_anchors_use_block_ids_when_inline_syntax_cannot_keep_the_name() -> TestResult {
+    for name in ["123", "one-_two_-", "one__two__"] {
+        let source = format!(
+            r#"[Go](#{name})
+
+<a name="{name}"></a>"#
+        );
+        let result = import(&source, Variant::Gfm);
+        assert_eq!(result.warnings, []);
+        for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+            let html = render_with_mode(&result.asciidoc, mode)?;
+            assert_eq!(
+                html.matches(&format!(r#"id="{name}""#)).count(),
+                1,
+                "{html}"
+            );
+            assert!(html.contains(&format!(r##"href="#{name}""##)), "{html}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn named_anchors_in_image_descriptions_do_not_claim_ids() -> TestResult {
+    let source = r#"[Go](#section)
+
+![<a name="section"></a>](pic.png)
+
+<a name="section"></a>
+## Landing"#;
+    let result = import(source, Variant::Gfm);
+    assert!(matches!(result.warnings.as_slice(), [w] if w.message.contains("Raw HTML")));
+    let html = render_asciidoc(&result.asciidoc)?;
+    assert!(html.contains(r#"<h2 id="section">Landing</h2>"#), "{html}");
+    Ok(())
+}

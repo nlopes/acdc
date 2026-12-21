@@ -311,6 +311,12 @@ pub(super) fn fragment(dest: &str) -> Option<String> {
     id.chars().all(slug_char).then(|| id.into_owned())
 }
 
+// Double underscores and single underscores at word boundaries can pair
+// across macros before the parser reads an inline ID.
+pub(super) fn needs_fragment_protection(id: &str) -> bool {
+    id.contains("__") || id.contains("-_") || id.contains("_-") || id.ends_with('_')
+}
+
 // Colons are valid in AsciiDoc IDs but never occur in a Markdown slug.
 // Reserve the default section ID prefix and the standalone HTML wrappers.
 // Links can precede their headings, so both must use the same mapping.
@@ -657,10 +663,7 @@ impl Renderer<'_, '_> {
             let _ = write!(attributes, ",title=\"{}\"", attribute(title));
         }
         if let Some(id) = fragment(dest) {
-            // Double underscores and single underscores at word boundaries
-            // can pair across links. Keep native xrefs for snake_case names.
-            let protect =
-                id.contains("__") || id.contains("-_") || id.contains("_-") || id.ends_with('_');
+            let protect = needs_fragment_protection(&id);
             let id = heading_id(&id);
             if title.is_empty() && !protect {
                 let _ = write!(out, "xref:{id}[{attributes}]");

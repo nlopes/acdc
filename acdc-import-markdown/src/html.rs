@@ -1,6 +1,8 @@
 //! Translate complete elements with native counterparts. Unknown HTML remains literal.
 pub(super) mod fragments;
 
+use std::collections::{HashMap, HashSet};
+
 use pulldown_cmark::{CodeBlockKind, Event, LinkType, Tag, TagEnd};
 use roxmltree::{Document, Node};
 
@@ -38,6 +40,71 @@ pub(super) fn join_tables(events: &mut [Event<'_>]) {
         ) {
             start = None;
         }
+    }
+}
+
+#[derive(Default)]
+pub(super) struct NamedAnchors(HashMap<String, Option<usize>>);
+
+impl NamedAnchors {
+    pub(super) fn record(&mut self, index: usize, raw: &str) {
+        if let Some(name) = fragments::anchor_name(raw) {
+            // A later duplicate also disqualifies the first occurrence.
+            self.0
+                .entry(name)
+                .and_modify(|slot| *slot = None)
+                .or_insert(Some(index));
+        }
+    }
+
+    // Only remove a paragraph containing exactly one empty anchor.
+    pub(super) fn resolve(self, events: &[Event<'_>]) -> HashMap<usize, String> {
+        let mut anchors = HashMap::new();
+        if self.0.is_empty() {
+            return anchors;
+        }
+        let occupied: HashSet<&str> = events
+            .iter()
+            .filter_map(|event| {
+                if let Event::Start(Tag::Heading { id, .. }) = event {
+                    id.as_deref()
+                } else {
+                    None
+                }
+            })
+            .collect();
+        for (name, index) in self.0 {
+            let Some(start) = index.and_then(|i| i.checked_sub(1)) else {
+                continue;
+            };
+            let Some(
+                [
+                    Event::Start(Tag::Paragraph),
+                    _,
+                    Event::InlineHtml(close),
+                    Event::End(TagEnd::Paragraph),
+                    rest @ ..,
+                ],
+            ) = events.get(start..)
+            else {
+                continue;
+            };
+            if !close.eq_ignore_ascii_case("</a>") {
+                continue;
+            }
+            let available = !occupied.contains(name.as_str());
+            let accept = match rest {
+                [Event::Start(Tag::Heading { id, .. }), ..] => {
+                    id.as_deref().map_or(available, |existing| existing == name)
+                }
+                [] => available,
+                _ => false,
+            };
+            if accept {
+                anchors.insert(start, name);
+            }
+        }
+        anchors
     }
 }
 
@@ -210,6 +277,17 @@ fn paragraph(root: Node<'_, '_>) -> Option<(Option<Tag<'static>>, String)> {
 }
 
 impl Renderer<'_, '_> {
+    pub(super) fn terminal_anchor(&mut self, name: &str) {
+        let id = inline::heading_id(name);
+        // A bare block ID needs content. Supply an empty paragraph only
+        // when an inline anchor would lose its ID to parsing or emphasis.
+        if id.starts_with(|c: char| c.is_ascii_digit()) || inline::needs_fragment_protection(&id) {
+            self.block(&format!("[#{id}]\n{{empty}}"), Block::Other);
+        } else {
+            self.block(&format!("anchor:{id}[]"), Block::Paragraph);
+        }
+    }
+
     pub(super) fn html_image(&mut self, raw: &str) -> bool {
         // A plain HTML anchor has already become a Markdown link. Its
         // image may still have dimensions or an unescaped query string.

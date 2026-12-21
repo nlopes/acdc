@@ -292,6 +292,21 @@ fn opens(raw: &str, name: &str) -> bool {
         .is_some_and(|s| s.eq_ignore_ascii_case(name))
 }
 
+pub(super) fn anchor_name(raw: &str) -> Option<String> {
+    if !opens(raw, "a") {
+        return None;
+    }
+    let tokens = tokenize(raw);
+    let [token] = tokens.as_slice() else {
+        return None;
+    };
+    let name = attr(start(token, "a", &["name"])?, "name")?;
+    let first = name.chars().next()?;
+    (name.chars().all(inline::slug_char)
+        && (first.is_alphabetic() || first.is_ascii_digit() || matches!(first, '-' | '_')))
+    .then(|| name.to_owned())
+}
+
 pub(super) fn linked_image(raw: &str) -> Option<String> {
     if !opens(raw, "img") {
         return None;
