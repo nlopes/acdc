@@ -370,6 +370,7 @@ acdc/
 ├── acdc-cli/          # Command-line interface
 ├── acdc-editor-wasm/  # WASM live editor (syntax highlight + HTML preview)
 ├── acdc-execute/      # Discovers and runs command blocks (`acdc execute`)
+├── acdc-import-markdown/ # Imports Markdown as AsciiDoc source (`acdc import`)
 ├── acdc-lint/         # Lint command support and lint registry
 ├── acdc-lsp/          # Language Server Protocol implementation
 ├── acdc-mcp/          # Model Context Protocol document navigation

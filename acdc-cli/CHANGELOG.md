@@ -13,6 +13,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   use `--failure-level error`. You can also set the level on `convert`, `lint`,
   `inspect` and `execute`.
 
+- `acdc import README.md` creates an editable `README.adoc` from GitHub
+  Flavored Markdown, including tables, task lists and bare links. Imports
+  preserve IPv6 hosts, email destinations, links to Unicode headings,
+  linked images, inline code in link labels, hard breaks after formatted
+  text and literal AsciiDoc examples. Use `-o -` to preview the result.
+  With `--variant commonmark`, acdc warns about tables,
+  task lists, GitHub alerts and footnote definitions. Review any HTML that
+  acdc flags and keeps as literal text, including HTML in image descriptions.
+  acdc warns about invalid web addresses and keeps them as text.
+  If a list or quote exceeds the default block depth, acdc keeps the excess
+  nesting as literal Markdown and issues a warning. GFM imports also warn about
+  ordered tasks, duplicate footnote labels and references inside footnotes.
+  Enable `import-markdown` when building from source.
 - `acdc parse --timings` and `acdc convert --timings=detailed` report parser
   stages on stderr, including time spent before a parse failure.
 - `acdc convert --timings` reports elapsed time and call counts for each

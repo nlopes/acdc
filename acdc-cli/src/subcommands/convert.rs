@@ -1138,6 +1138,8 @@ mod tests {
             Commands::Convert(args) => Ok(args),
             #[cfg(feature = "execute")]
             Commands::Execute(_) => Err(miette::miette!("test command selected execute")),
+            #[cfg(feature = "import-markdown")]
+            Commands::Import(_) => Err(miette::miette!("test command selected import")),
             #[cfg(feature = "inspect")]
             Commands::Inspect(_) => Err(miette::miette!("test command selected inspect")),
             #[cfg(feature = "lint")]

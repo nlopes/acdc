@@ -1,7 +1,7 @@
 = `acdc` command-line interface
 
 `acdc` is the command-line entry point for the acdc AsciiDoc toolchain.
-It converts documents, exports parsed JSON, runs project lints and command blocks, displays a structural parser outline, and provides the AsciiDoc TCK adapter.
+It imports Markdown, converts AsciiDoc documents, exports parsed JSON, runs project lints and command blocks, displays a structural parser outline, and provides the AsciiDoc TCK adapter.
 
 Use `acdc <command> --help` for the exhaustive option reference.
 This guide focuses on common workflows and build-time features.
@@ -29,7 +29,7 @@ cargo build -p acdc-cli --all-features
 == Native release packaging
 
 The link:../.github/workflows/release.yml[release workflow] builds `acdc` with `--all-features`.
-This includes all five output backends, highlighting, terminal emulation and HTML terminal previews, network support, linting, command execution, inspection, and the TCK adapter.
+This includes all five output backends, highlighting, terminal emulation and HTML terminal previews, network support, Markdown import, linting, command execution, inspection, and the TCK adapter.
 Rust and Zig are build prerequisites; users of the release binary do not need either toolchain.
 The PDF fonts and Ghostty terminal library are embedded in the binary.
 Command execution still needs the interpreter selected by each command block.
@@ -76,6 +76,51 @@ Once CI, the TCK, and every build pass on that commit, the release workflow publ
 Don't push `acdc-cli-v*` tags by hand: a tagged version counts as released, so it would never get any downloads.
 
 == Commands
+
+=== `import`
+
+Import a Markdown file as editable AsciiDoc.
+The release binary includes this command.
+When building from source, use `cargo build -p acdc-cli --features import-markdown`.
+
+[source,console]
+....
+acdc import --variant gfm README.md
+acdc import --variant commonmark guide.md -o draft.adoc
+acdc import README.md -o -
+cat notes.md | acdc import --stdin
+....
+
+The first command creates `README.adoc` next to `README.md`.
+Choose another path with `-o FILE` or preview the result on stdout with `-o -`.
+The importer refuses to overwrite an existing file.
+Use `--stdin` or `-` to read from stdin and write to stdout by default.
+
+Both variants import headings, paragraphs, lists, quotes, code, emphasis, links and images.
+If a list or quote would exceed the default block depth, acdc keeps the excess nesting as literal Markdown and issues a warning.
+The first level-one heading becomes the document title when it starts the document.
+GFM (the default) also recognizes tables, task lists, strikethrough, bare web and email addresses, GitHub alerts and footnotes.
+Tables keep their header, column alignment, inline formatting and escaped pipes.
+Use unordered lists for native checkboxes.
+In ordered lists, acdc keeps task markers as text and issues a warning.
+Footnote labels match without regard to case.
+If a label has multiple definitions, acdc warns and uses the last one.
+References inside footnotes stay as text and produce a warning.
+
+Use `--variant commonmark` to import without GitHub extensions.
+In this mode, acdc warns on stderr the first time it finds each kind of GFM block in a file.
+The warning points to the table, task list, GitHub alert or footnote definition.
+Use `--variant gfm` to convert these blocks.
+
+Review links after moving files.
+The importer keeps relative paths and adds anchors for matching local heading links.
+If acdc cannot parse a web address, it keeps the address as text and issues a warning.
+
+acdc converts simple HTML formatting, links, images, line breaks, preformatted text, comments and rectangular tables to AsciiDoc when it can preserve their meaning.
+In image descriptions, HTML line breaks become spaces.
+It keeps other HTML as literal text and reports a warning on stderr.
+For example, review layout containers, scripts and tags with unsupported attributes.
+Use `--fail-on-warnings` to exit with status 1 after writing a document that needs review.
 
 === `convert`
 
@@ -573,6 +618,10 @@ echo '{"contents":"= Hello","path":"test.adoc","type":"block"}' \
 | `lint`
 | yes
 | Lint command.
+
+| `import-markdown`
+| no
+| Import GitHub Flavored Markdown or CommonMark as AsciiDoc with `acdc import`.
 
 | `manpage`, `markdown`, `pdf`, `terminal`
 | no

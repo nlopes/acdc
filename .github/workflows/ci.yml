@@ -52,6 +52,7 @@ jobs:
               - '.github/workflows/ci.yml'
               - 'acdc-cli/**'
               - 'acdc-execute/**'
+              - 'acdc-import-markdown/**'
               - 'acdc-parser/**'
               - 'converters/**'
               - 'extensions/**'
@@ -234,12 +235,15 @@ jobs:
         with:
           env-vars: ImageOS
       - uses: taiki-e/install-action@nextest
-      - name: Run CLI and execute library tests
+      - name: Run CLI, execute, and Markdown import tests
         if: runner.os == 'Linux'
-        run: cargo nextest run -p acdc-cli -p acdc-execute --all-features --verbose --no-tests warn --test-threads 1 # we've added this until https://github.com/nextest-rs/nextest/pull/3553 gets merged
+        run: cargo nextest run -p acdc-cli -p acdc-execute -p acdc-import-markdown --all-features --verbose --no-tests warn --test-threads 1 # we've added this until https://github.com/nextest-rs/nextest/pull/3553 gets merged
       - name: Run CLI tests
         if: runner.os != 'Linux'
         run: cargo nextest run -p acdc-cli --all-features --verbose --test-threads 1 --no-fail-fast
+      - name: Test Markdown import without output backends
+        if: runner.os == 'Linux'
+        run: cargo nextest run -p acdc-cli --no-default-features --features import-markdown --test import
       - name: Run execute-only tests
         if: runner.os == 'Linux'
         run: cargo nextest run -p acdc-cli -p acdc-execute --no-default-features --features execute --verbose --test-threads 1
@@ -274,7 +278,7 @@ jobs:
           cargo run -p acdc-cli --no-default-features --features tck -- tck --help
       - name: Test native JSON without backends
         if: runner.os == 'Linux'
-        run: cargo nextest run -p acdc-cli --no-default-features --test cli --test json_output
+        run: cargo nextest run -p acdc-cli --no-default-features --test cli --test json_output --test import
       - name: Test standalone ASG and fixed TCK export
         if: runner.os == 'Linux'
         shell: bash

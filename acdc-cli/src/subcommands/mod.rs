@@ -21,6 +21,9 @@ pub(super) mod convert;
 #[cfg(feature = "execute")]
 pub(super) mod execute;
 
+#[cfg(feature = "import-markdown")]
+pub(super) mod import;
+
 #[cfg(feature = "inspect")]
 pub(super) mod inspect;
 
