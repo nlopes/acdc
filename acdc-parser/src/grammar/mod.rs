@@ -43,6 +43,7 @@ pub(crate) use document::{
 };
 pub(crate) use inline_preprocessor::{
     InlinePreprocessorParserState, ProcessedContent, attribute_passthroughs, inline_preprocessing,
+    passthrough_markers,
 };
 pub(crate) use inline_processing::process_inlines;
 pub(crate) use inlines::inline_parser;

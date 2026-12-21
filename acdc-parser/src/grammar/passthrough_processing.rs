@@ -17,7 +17,7 @@ use crate::{
 use super::{
     ParserState,
     character_references::{restore, whole},
-    inline_preprocessor::{SourceMap, passthrough_marker},
+    inline_preprocessor::{SourceMap, passthrough_markers},
     inlines::{inline_parser, parse_nested_inlines, typography::Edges},
     location_mapping::{clamp_inline_node_locations, map_inline_locations},
     state::{InlineContext, InlineRules},
@@ -1815,17 +1815,14 @@ pub(crate) fn replace_passthrough_placeholders(
     let mut cursor = 0;
     // Filtering can leave gaps in the indices. Only scan the input, so
     // marker-like text in a replacement stays literal.
-    for (start, _) in content.match_indices('�') {
-        if start >= cursor
-            && let Some((digits, len)) = passthrough_marker(&content[start..])
-            && (digits == "0" || !digits.starts_with('0'))
-            && let Ok(index) = digits.parse::<usize>()
+    for (range, index) in passthrough_markers(content) {
+        if range.start >= cursor
             && let Some(pass) = processed.passthroughs.get(index)
             && let Some(text) = &pass.text
         {
-            result.push_str(&content[cursor..start]);
+            result.push_str(&content[cursor..range.start]);
             result.push_str(text);
-            cursor = start + len;
+            cursor = range.end;
         }
     }
     result.push_str(&content[cursor..]);

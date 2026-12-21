@@ -23,6 +23,16 @@ pub(super) fn passthrough_marker(text: &str) -> Option<(&str, usize)> {
     Some((&tail[..digits], FENCE.len() * 2 + digits))
 }
 
+pub(crate) fn passthrough_markers(text: &str) -> impl Iterator<Item = (Range<usize>, usize)> + '_ {
+    text.match_indices('�').filter_map(|(start, _)| {
+        let (digits, len) = passthrough_marker(&text[start..])?;
+        if digits != "0" && digits.starts_with('0') {
+            return None;
+        }
+        Some((start..start + len, digits.parse().ok()?))
+    })
+}
+
 use bumpalo::Bump;
 use std::{
     borrow::Cow,

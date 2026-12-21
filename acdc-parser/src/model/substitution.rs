@@ -30,7 +30,7 @@ use serde::Serialize;
 use crate::{
     CompatibilityMode, DocumentAttributeValue, DocumentAttributes, InlinePassthrough,
     document_attribute::{AttributeMissingPolicy, is_reference_name, reference_name_len},
-    grammar::{attribute_passthroughs, replace_passthrough_placeholders},
+    grammar::{attribute_passthroughs, passthrough_markers, replace_passthrough_placeholders},
 };
 
 const SUBSTITUTION_STAGE_COUNT: usize = 7;
@@ -1810,6 +1810,50 @@ fn select_lines(
     output
 }
 
+enum Expansion<'a> {
+    Reference(&'a str),
+    Passthrough(usize),
+}
+
+fn line_expansions(line: &str, mode: CompatibilityMode) -> Vec<(Range<usize>, Expansion<'_>)> {
+    let mut expansions: Vec<_> = mode
+        .attribute_references(line)
+        .map(|(range, name)| (range, Expansion::Reference(name)))
+        .collect();
+    if line.contains('�') {
+        expansions.extend(
+            passthrough_markers(line).map(|(range, index)| (range, Expansion::Passthrough(index))),
+        );
+        expansions.sort_unstable_by_key(|(range, _)| range.start);
+    }
+    expansions
+}
+
+// Clip only the body. The placeholder still carries the entire substitution profile.
+fn retain_passthrough_lines(
+    pass: &mut InlinePassthrough<'_>,
+    keep: &[bool],
+    attributes: &DocumentAttributes<'_>,
+) {
+    if let Some(body) = &mut pass.text {
+        let mut fragments = take(&mut pass.attribute_fragments).into_vec();
+        *body = select_lines(body, keep, attributes, &mut Vec::new(), &mut fragments).into();
+        pass.attribute_fragments = fragments.into_boxed_slice();
+    }
+}
+
+fn retain_reference_lines(
+    value: &DocumentAttributeValue<'_>,
+    text: &str,
+    keep: &[bool],
+    attributes: &DocumentAttributes<'_>,
+) -> DocumentAttributeValue<'static> {
+    let mut ranges = value.text_fragments().to_vec();
+    let mut fragments = value.inline_fragments().to_vec();
+    let text = select_lines(text, keep, attributes, &mut ranges, &mut fragments);
+    DocumentAttributeValue::with_inline_fragments(Cow::Owned(text), ranges, fragments)
+}
+
 // Keep the authored references until their substitution stage. A reference
 // can add line boundaries that do not appear in the source itself.
 fn retain_source_lines(
@@ -1836,12 +1880,20 @@ fn retain_source_lines(
         let start = line_index;
         let mut cursor = 0;
         let mut content = String::new();
-        for (range, name) in attributes.reference_mode().attribute_references(line) {
-            let key = attributes.lookup_name(name);
-            let Some(value) = source.reference(&key) else {
+        for (range, expansion) in line_expansions(line, attributes.reference_mode()) {
+            if range.start < cursor {
                 continue;
+            }
+            let text = match expansion {
+                Expansion::Reference(name) => source
+                    .reference(&attributes.lookup_name(name))
+                    .and_then(DocumentAttributeValue::as_str),
+                Expansion::Passthrough(index) => source
+                    .passthroughs
+                    .get(index)
+                    .and_then(|pass| pass.text.as_deref()),
             };
-            let Some(text) = value.as_str().filter(|s| s.contains('\n')) else {
+            let Some(text) = text.filter(|s| s.contains('\n')) else {
                 continue;
             };
             let end = line_index + text.matches('\n').count();
@@ -1854,23 +1906,29 @@ fn retain_source_lines(
             if selection.iter().all(|&kept| kept) {
                 content.push_str(&line[range.clone()]);
             } else if selection.iter().any(|&kept| kept) {
-                // Each use of a multiline reference can lose different lines.
-                let mut ranges = value.text_fragments().to_vec();
-                let mut fragments = value.inline_fragments().to_vec();
-                let text = select_lines(text, selection, attributes, &mut ranges, &mut fragments);
-                let clipped = DocumentAttributeValue::with_inline_fragments(
-                    Cow::Owned(text),
-                    ranges,
-                    fragments,
-                );
-                let mut alias = format!("retained-{}", added.len());
-                while source.reference_index(&alias).is_some() {
-                    alias.push('_');
+                match expansion {
+                    Expansion::Passthrough(index) => {
+                        if let Some(pass) = source.passthroughs.get_mut(index) {
+                            retain_passthrough_lines(pass, selection, attributes);
+                        }
+                        content.push_str(&line[range.clone()]);
+                    }
+                    Expansion::Reference(name) => {
+                        let Some(value) = source.reference(&attributes.lookup_name(name)) else {
+                            continue;
+                        };
+                        // Each use of a multiline reference can lose different lines.
+                        let clipped = retain_reference_lines(value, text, selection, attributes);
+                        let mut alias = format!("retained-{}", added.len());
+                        while source.reference_index(&alias).is_some() {
+                            alias.push('_');
+                        }
+                        content.push('{');
+                        content.push_str(&alias);
+                        content.push('}');
+                        added.push((alias.into_boxed_str(), Some(clipped)));
+                    }
                 }
-                content.push('{');
-                content.push_str(&alias);
-                content.push('}');
-                added.push((alias.into_boxed_str(), Some(clipped)));
             }
             line_index = end;
             cursor = range.end;

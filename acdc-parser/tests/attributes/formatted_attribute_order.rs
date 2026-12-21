@@ -588,6 +588,24 @@ fn nested_link_target_uses_the_frozen_value(
     "{part}",
     "Guide +"
 )]
+#[case(
+    "drop-line",
+    "pass:normal[pass:[A + \\\n*B*]]",
+    "{missing}{part}",
+    "*B*"
+)]
+#[case(
+    "drop-line",
+    "pass:normal[pass:q,a[A + \\\n{input}]]",
+    "{missing}{part}",
+    "*B*"
+)]
+#[case(
+    "drop-line",
+    "pass:normal[pass:[*A* + \\\nB]]",
+    "{part}{missing}",
+    "*A* +"
+)]
 fn nested_continuations_keep_the_retained_profile(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
     #[case] policy: &str,
