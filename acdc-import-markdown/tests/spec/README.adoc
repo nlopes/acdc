@@ -34,6 +34,7 @@ Each probe has a name, a list of dialects, Markdown input and hand-written HTML 
 These cases cover rules without numbered examples, interactions with AsciiDoc syntax and controls for known failures.
 Report them separately from the published examples.
 The numbered examples do not cover every combination of Markdown features.
+See the separate link:../readmes/README.adoc[README audit] for whole documents, editing examples and replay instructions.
 
 Run these commands from the workspace root with Python 3.10 or later and Asciidoctor on the path.
 Use a new output directory for each run.
