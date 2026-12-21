@@ -156,7 +156,7 @@ fn warn_section_levels(
         return;
     }
     let mut anchored = has_preamble
-        || header.is_some_and(|header| !header.title.is_empty())
+        || header.is_some()
         || attributes
             .text("doctitle")
             .is_some_and(|title| !title.is_empty());

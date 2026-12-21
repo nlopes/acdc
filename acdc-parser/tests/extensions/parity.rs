@@ -113,6 +113,8 @@ fn out_of_sequence(warnings: &[acdc_parser::Warning]) -> usize {
 #[case::unset_fragment("[comment]\nHidden", Some(("fragment", false.into())), Some(4))]
 #[case::doctitle("////\nHidden\n////", Some(("doctitle", "Doc".into())), Some(5))]
 #[case::empty_doctitle("////\nHidden\n////", Some(("doctitle", "".into())), None)]
+#[case::empty_title("////\nHidden\n////\n\n= {empty}", None, Some(7))]
+#[case::empty_title_with_subtitle("////\nHidden\n////\n\n= {empty}: Guide", None, Some(7))]
 #[case::header_doctitle(":doctitle: Doc\n\n////\nHidden\n////", None, Some(7))]
 #[case::titled_fragment(":fragment:\n\n////\nHidden\n////", Some(("doctitle", "Doc".into())), None)]
 fn first_section_level_after_comments(
