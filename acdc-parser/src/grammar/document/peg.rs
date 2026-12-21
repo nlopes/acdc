@@ -815,11 +815,14 @@ peg::parser! {
             Ok(blocks)
         }
 
+        rule cell_comment()
+        = adjacent_comment_start() [^'\n']+ (eol() / ![_]) eol()*
+
         rule cell_paragraph(offset: usize, prepared: &mut Option<Vec<PreparedTableCellParagraph<'input>>>) -> Result<Block<'input>, Error>
         = start:position!()
             content:$(([^'\n']+ / !(eol()*<2,> / eol()* ![_]) [_])+)
             end:position!()
-            eol()*
+            eol()* cell_comment()*
             {
                 // Block-looking lines are text in normal cells. Keep inline
                 // substitutions without invoking document block recognition.

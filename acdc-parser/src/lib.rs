@@ -161,6 +161,7 @@ use std::{
     rc::Rc,
 };
 
+use bumpalo::Bump;
 use tracing::instrument;
 
 #[cfg(feature = "asg")]
@@ -393,10 +394,11 @@ fn parse_source<'s>(
             })
             .map(|session| session as &mut dyn grammar::SourceHandler)
     });
-    if let Some(handler) = handler {
-        timer.time_parse(|processors| {
-            parse_ordered_source(input, options, path, warnings, handler, processors)
-        })
+    if handler.is_some()
+        || options.compatibility_mode == CompatibilityMode::Asciidoctor
+            && preprocessor::may_need_body_parse(input)
+    {
+        parse_ordered_source(input, options, path, warnings, handler, timer)
     } else {
         let start = timer.start_stage();
         let result = {
@@ -495,23 +497,15 @@ fn peg_error_to_source_location(
 
 #[instrument(skip_all)]
 fn parse_input(
-    result: preprocessor::PreprocessorResult<'_>,
-    mut options: Options,
+    mut result: preprocessor::PreprocessorResult<'_>,
+    options: Options,
     file_path: Option<PathBuf>,
     warnings_handle: Rc<RefCell<WarningCollection>>,
     processors: timing::ProcessorTimer,
 ) -> Result<ParseResult, Error> {
-    if let Some(front_matter) = result.front_matter {
-        options
-            .document_attributes
-            .set_text("front-matter".into(), front_matter.into());
-    }
-    let input = result.text.into_owned().into_boxed_str();
-    let _span = tracing::info_span!("grammar_parse", input_len = input.len()).entered();
-    let source_ranges = result.source_ranges;
-    let mut leveloffset_scopes = result.leveloffset_scopes;
-    leveloffset_scopes.sort_unstable_by_key(|scope| scope.range.start);
-    tracing::trace!(input_len = input.len(), "post preprocessor");
+    let input = std::mem::take(&mut result.text)
+        .into_owned()
+        .into_boxed_str();
     // Pin the preprocessed source text and a fresh `bumpalo::Bump` arena
     // together. The grammar borrows `&owner.source` and allocates every owned
     // string into `arena` via `ParserState::intern_str`. The returned
@@ -527,54 +521,76 @@ fn parse_input(
     // unwraps it.
     let warnings_for_state = Rc::clone(&warnings_handle);
 
-    let source_files = parsed::SourceFiles::new(file_path.clone(), &source_ranges);
+    let source_files = parsed::SourceFiles::new(file_path.clone(), &result.source_ranges);
     ParseResult::try_new(
         owner,
         warnings_handle,
         source_files,
-        result.conditionals,
+        std::mem::take(&mut result.conditionals),
         move |owner, arena| {
-            let mut state = grammar::ParserState::new(&owner.source, arena, Rc::new(options));
-            state.current_file = file_path.map(std::sync::Arc::new);
-            state.leveloffset_ranges = result.leveloffset_ranges;
-            state.leveloffset_scopes = leveloffset_scopes;
-            state.source_ranges = source_ranges;
-            state.included_files = result.included_files;
-            state.processor_timer = processors;
-            state.warnings = warnings_for_state;
-            state.warn_unsupported_compat_mode(None);
-            if state.document_attributes.contains_key("toc2") {
-                state.add_warning(Warning::new(WarningKind::DeprecatedToc2Attribute, None));
-            }
-            // An extension session can still edit the document. Ordinary
-            // document parses retain source spans directly, including includes.
-            let direct = (state.options.extensions.is_none()
-                && u32::try_from(owner.source.len()).is_ok())
-            .then(|| storage::Direct::new(&owner.source, &state.line_map, &state.source_ranges));
-            let result = match grammar::parse_document_with_storage(
+            parse_complete_document(
                 &owner.source,
-                &mut state,
-                direct.as_ref(),
-            ) {
-                Ok(Ok(doc)) => {
-                    finish_parsed_document(doc, &mut state, &owner.source, direct.as_ref())
-                }
-                Ok(Err(e)) => Err(e),
-                Err(error) => {
-                    tracing::error!("error parsing document content");
-                    let source_location = peg_error_to_source_location(&error, &state);
-                    Err(Error::grammar(source_location, error))
-                }
-            };
-            state.emit_warnings();
-            drop(state);
-            let mut document = result?;
-            if let Some(builder) = direct {
-                builder.finish(&mut document);
-            }
-            Ok(document)
+                arena,
+                result,
+                options,
+                file_path,
+                processors,
+                warnings_for_state,
+            )
         },
     )
+}
+
+fn parse_complete_document<'a>(
+    source: &'a str,
+    arena: &'a Bump,
+    mut result: preprocessor::PreprocessorResult<'_>,
+    mut options: Options,
+    file_path: Option<PathBuf>,
+    processors: timing::ProcessorTimer,
+    warnings: Rc<RefCell<WarningCollection>>,
+) -> Result<Document<'a>, Error> {
+    let _span = tracing::info_span!("grammar_parse", input_len = source.len()).entered();
+    if let Some(value) = result.front_matter {
+        options
+            .document_attributes
+            .set_text("front-matter".into(), value.into());
+    }
+    let mut state = grammar::ParserState::new(source, arena, Rc::new(options));
+    state.current_file = file_path.map(std::sync::Arc::new);
+    state.leveloffset_ranges = result.leveloffset_ranges;
+    result
+        .leveloffset_scopes
+        .sort_unstable_by_key(|scope| scope.range.start);
+    state.leveloffset_scopes = result.leveloffset_scopes;
+    state.source_ranges = result.source_ranges;
+    state.included_files = result.included_files;
+    state.processor_timer = processors;
+    state.warnings = warnings;
+    state.warn_unsupported_compat_mode(None);
+    if state.document_attributes.contains_key("toc2") {
+        state.add_warning(Warning::new(WarningKind::DeprecatedToc2Attribute, None));
+    }
+    // An extension session can still edit the document. Ordinary
+    // document parses retain source spans directly, including includes.
+    let direct = (state.options.extensions.is_none() && u32::try_from(source.len()).is_ok())
+        .then(|| storage::Direct::new(source, &state.line_map, &state.source_ranges));
+    let result = match grammar::parse_document_with_storage(source, &mut state, direct.as_ref()) {
+        Ok(Ok(doc)) => finish_parsed_document(doc, &mut state, source, direct.as_ref()),
+        Ok(Err(e)) => Err(e),
+        Err(error) => {
+            tracing::error!("error parsing document content");
+            let source_location = peg_error_to_source_location(&error, &state);
+            Err(Error::grammar(source_location, error))
+        }
+    };
+    state.emit_warnings();
+    drop(state);
+    let mut document = result?;
+    if let Some(builder) = direct {
+        builder.finish(&mut document);
+    }
+    Ok(document)
 }
 
 #[inline]
@@ -601,9 +617,10 @@ fn parse_ordered_source(
     options: Options,
     file_path: Option<PathBuf>,
     warnings_handle: Rc<RefCell<WarningCollection>>,
-    handler: &mut dyn grammar::SourceHandler,
-    processors: timing::ProcessorTimer,
+    handler: Option<&mut dyn grammar::SourceHandler>,
+    timer: &mut Timer,
 ) -> Result<ParseResult, Error> {
+    let start = timer.start_stage();
     let owner = parsed::OwnedInput::new(
         Preprocessor::normalize(input, options.compatibility_mode)
             .into_owned()
@@ -614,43 +631,83 @@ fn parse_ordered_source(
         owner,
         warnings_handle,
         move |owner, arena, source_files, conditionals| {
-            // Ordinary parsing preprocesses the whole source before the
-            // grammar runs, so the reader's diagnostics come first.
             let reader_warnings: Rc<RefCell<WarningCollection>> = Rc::default();
-            let reader = preprocessor::SourceReader::from_normalized(
+            let prepared = preprocessor::SourceReader::from_normalized(
                 &owner.source,
                 file_path.as_deref(),
                 options,
                 Rc::clone(&reader_warnings),
                 arena,
-            )?;
-            let mut state = grammar::ParserState::new(
-                reader.pass_through_input().unwrap_or(""),
-                arena,
-                Rc::clone(&reader.options),
             );
-            state.current_file = file_path.clone().map(std::sync::Arc::new);
-            state.processor_timer = processors;
-            state.warnings = warnings_for_state;
-            state.warn_unsupported_compat_mode(None);
-            if state.document_attributes.contains_key("toc2") {
-                state.add_warning(Warning::new(WarningKind::DeprecatedToc2Attribute, None));
-            }
-            let result = grammar::document_from_source(
-                reader,
-                &mut state,
-                handler,
-                conditionals,
-                |source| owner.finish_source(source),
-            )
-            .and_then(|document| {
-                *source_files = parsed::SourceFiles::new(file_path, &state.source_ranges);
-                finish_parsed_document(document, &mut state, owner.preprocessed_source(), None)
+            let prepared = prepared.and_then(|mut reader| {
+                let initial = Rc::clone(&reader.options);
+                // Registered processors can run before the first include.
+                let complete = if handler.is_none() {
+                    reader.prepare()?
+                } else {
+                    None
+                };
+                Ok((reader, initial, complete))
             });
-            let reader_warnings = std::mem::take(&mut *reader_warnings.borrow_mut());
-            state.warnings.borrow_mut().prepend(reader_warnings);
-            state.emit_warnings();
-            result
+            let parse_start = if handler.is_some() {
+                start
+            } else {
+                timer.preprocess = start.map(|start| start.elapsed());
+                if let Err(error) = prepared {
+                    return Err(error);
+                }
+                timer.start_stage()
+            };
+            timer.time_parse_from(parse_start, |processors| {
+                let (reader, initial, complete) = prepared?;
+                if let Some(mut result) = complete {
+                    let source = owner.finish_source(std::mem::take(&mut result.text));
+                    *conditionals = std::mem::take(&mut result.conditionals);
+                    *source_files =
+                        parsed::SourceFiles::new(file_path.clone(), &result.source_ranges);
+                    warnings_for_state
+                        .borrow_mut()
+                        .prepend(std::mem::take(&mut *reader_warnings.borrow_mut()));
+                    drop(reader);
+                    let options = Rc::unwrap_or_clone(initial);
+                    return parse_complete_document(
+                        source,
+                        arena,
+                        result,
+                        options,
+                        file_path,
+                        processors,
+                        warnings_for_state,
+                    );
+                }
+                let mut state = grammar::ParserState::new(
+                    reader.pass_through_input().unwrap_or(""),
+                    arena,
+                    initial,
+                );
+                state.current_file = file_path.clone().map(std::sync::Arc::new);
+                state.processor_timer = processors;
+                state.warnings = warnings_for_state;
+                state.warn_unsupported_compat_mode(None);
+                if state.document_attributes.contains_key("toc2") {
+                    state.add_warning(Warning::new(WarningKind::DeprecatedToc2Attribute, None));
+                }
+                let result = grammar::document_from_source(
+                    reader,
+                    &mut state,
+                    handler.unwrap_or(&mut ()),
+                    conditionals,
+                    |source| owner.finish_source(source),
+                )
+                .and_then(|document| {
+                    *source_files = parsed::SourceFiles::new(file_path, &state.source_ranges);
+                    finish_parsed_document(document, &mut state, owner.preprocessed_source(), None)
+                });
+                let reader_warnings = std::mem::take(&mut *reader_warnings.borrow_mut());
+                state.warnings.borrow_mut().prepend(reader_warnings);
+                state.emit_warnings();
+                result
+            })
         },
     )
 }

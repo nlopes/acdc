@@ -325,6 +325,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   buffered tables. Use `ParagraphRef::source_text()` for the paragraph body.
   Trailing comments after a description term with no definition stay outside
   the section and document source ranges.
+- In Asciidoctor mode, an attribute entry in a quote, example, sidebar,
+  or open block takes effect for conditional and include directives after
+  the block closes. Entries in verse and comments have no effect. A fence
+  written inside verse no longer exposes directives in a later comment.
 - Expanding inline macros preserves section reference categories and numbers.
   Losing a category could cause checked ASG export to fail.
 - Inline and block images accept `data:` URIs in both modes.

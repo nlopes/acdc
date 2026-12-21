@@ -6,7 +6,7 @@ use std::sync::{
 };
 
 use acdc_parser::{
-    CompatibilityMode, Options, ParseResult, WarningKind,
+    CompatibilityMode, Options, ParseResult, SafeMode, WarningKind,
     ast::{BlockKind, BlockRef},
     extensions::{BlockBuilder, Extension, MacroExecutionContext, MacroInvocation, Registry},
 };
@@ -558,5 +558,144 @@ fn streamed_block_anchor_warnings_keep_their_location(
         .ok_or("unplaced warning")?
         .location;
     assert_eq!((location.start.line, location.start.column), (line, 3));
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case::inside(
+    "include::part.adoc[]",
+    "____\n:trialflag:\n\nifdef::trialflag[Inner.]\n____"
+)]
+#[case::opening(
+    "include::part.adoc[]\n\nifdef::trialflag[Inner.]\n____",
+    "____\n:trialflag:"
+)]
+#[case::closing(
+    "____\ninclude::part.adoc[]",
+    ":trialflag:\n\nifdef::trialflag[Inner.]\n____"
+)]
+#[case::nested(
+    "include::chapter.adoc[]",
+    "____\n:trialflag:\n\nifdef::trialflag[Inner.]\n____"
+)]
+fn buffered_entries_cross_include_boundaries(
+    #[case] source: &str,
+    #[case] part: &str,
+) -> TestResult {
+    let directory = tempfile::tempdir()?;
+    std::fs::write(
+        directory.path().join("chapter.adoc"),
+        "Chapter.\n\ninclude::part.adoc[]\n",
+    )?;
+    std::fs::write(directory.path().join("part.adoc"), part)?;
+    let options = Options::builder()
+        .with_safe_mode(SafeMode::Safe)
+        .with_base_dir(directory.path())
+        .build()?;
+    let parsed = assert_streamed_parity_with(
+        &format!("Before.\n\n{source}\n\nifdef::trialflag[Outer.]"),
+        &options,
+    )?;
+    assert!(!parsed.preprocessed_source().contains("Inner."));
+    assert!(parsed.preprocessed_source().ends_with("Outer."));
+    assert_eq!(parsed.warnings(), []);
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case::top_level("")]
+#[case::quote("____")]
+#[case::open("--")]
+#[case::sidebar("****")]
+#[case::example("====")]
+fn tables_in_compound_blocks_filter_cell_comments(
+    #[case] delimiter: &str,
+    #[values("", "\n")] blank: &str,
+) -> TestResult {
+    let source = format!(
+        "{delimiter}\n|===\n|First\n{blank}// Hidden\n*Last*\n|===\n{delimiter}{STREAMED_TAIL}"
+    );
+    let parsed = assert_streamed_parity(&source, CompatibilityMode::Asciidoctor)?;
+    let document = serde_json::to_string(&parsed.document())?;
+    assert!(!document.contains("Hidden"), "{document}");
+    assert!(document.contains("Last"));
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case::before_include("Text\n// tag::x[]\ninclude::part.adoc[]", "----\nlong content\n----")]
+#[case::inside_include("Text\ninclude::part.adoc[]\n----\nlong content\n----", "// tag::x[]")]
+#[case::after_include("include::part.adoc[]\n----\nlong content\n----", "Text\n// tag::x[]")]
+#[case::whole_include("include::part.adoc[]", "Text\n// tag::x[]\n----\nlong content\n----")]
+fn comments_interrupt_setext_across_includes(
+    #[case] source: &str,
+    #[case] included: &str,
+) -> TestResult {
+    let directory = tempfile::tempdir()?;
+    std::fs::write(directory.path().join("part.adoc"), included)?;
+    let options = Options::builder()
+        .with_safe_mode(SafeMode::Safe)
+        .with_base_dir(directory.path())
+        .build()?;
+    let parsed = assert_streamed_parity_with(source, &options)?;
+    assert_eq!(
+        parsed.preprocessed_source(),
+        "Text\n// tag::x[]\n----\nlong content\n----"
+    );
+    let mut blocks = parsed.document().blocks().map(BlockRef::kind);
+    assert!(matches!(blocks.next(), Some(BlockKind::Paragraph(_))));
+    assert!(matches!(
+        blocks.next(),
+        Some(BlockKind::DelimitedListing(_))
+    ));
+    assert_eq!(parsed.warnings(), []);
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case::ordinary("|First\n// Hidden | extra\nLast")]
+#[case::literal("l|First\n// Hidden\nLast")]
+#[case::asciidoc("a|----\nFirst\n// Hidden\nLast\n----")]
+fn nested_tables_drop_comments_before_cell_selection(#[case] cell: &str) -> TestResult {
+    let source = format!("====\n|===\n{cell}\n|===\n====");
+    let parsed = assert_streamed_parity(&source, CompatibilityMode::Asciidoctor)?;
+    assert_eq!(
+        parsed.preprocessed_source(),
+        source
+            .replace("// Hidden | extra\n", "")
+            .replace("// Hidden\n", "")
+    );
+    assert_eq!(parsed.warnings(), []);
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case::unlocked(false, "Later.")]
+#[case::locked(true, "Original.")]
+fn include_targets_follow_accepted_body_entries(
+    #[case] locked: bool,
+    #[case] after: &str,
+) -> TestResult {
+    let dir = tempfile::tempdir()?;
+    std::fs::write(dir.path().join("original.adoc"), "Original.")?;
+    std::fs::write(dir.path().join("later.adoc"), "Later.")?;
+    let builder = Options::builder()
+        .with_safe_mode(SafeMode::Safe)
+        .with_base_dir(dir.path());
+    let options = if locked {
+        builder.with_attribute("target", "original").build()?
+    } else {
+        builder
+            .with_default_attribute("target", "original")
+            .build()?
+    };
+    let source =
+        "____\n:target: later\n\ninclude::{target}.adoc[]\n____\n\ninclude::{target}.adoc[]";
+    let parsed = assert_streamed_parity_with(source, &options)?;
+    assert_eq!(parsed.warnings(), []);
+    assert_eq!(
+        parsed.preprocessed_source(),
+        format!("____\n:target: later\n\nOriginal.\n____\n\n{after}")
+    );
     Ok(())
 }

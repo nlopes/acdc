@@ -1,0 +1,141 @@
+{
+  "name": "document",
+  "type": "block",
+  "blocks": [
+    {
+      "name": "comment",
+      "type": "block",
+      "content": " tag::x[]",
+      "location": [
+        {
+          "line": 1,
+          "col": 1
+        },
+        {
+          "line": 1,
+          "col": 12
+        }
+      ]
+    },
+    {
+      "name": "paragraph",
+      "type": "block",
+      "inlines": [
+        {
+          "name": "text",
+          "type": "string",
+          "value": "First line\nSecond line",
+          "location": [
+            {
+              "line": 2,
+              "col": 1
+            },
+            {
+              "line": 4,
+              "col": 11
+            }
+          ]
+        }
+      ],
+      "location": [
+        {
+          "line": 2,
+          "col": 1
+        },
+        {
+          "line": 4,
+          "col": 11
+        }
+      ]
+    },
+    {
+      "name": "comment",
+      "type": "block",
+      "content": " end::x[]",
+      "location": [
+        {
+          "line": 7,
+          "col": 1
+        },
+        {
+          "line": 7,
+          "col": 12
+        }
+      ]
+    },
+    {
+      "name": "paragraph",
+      "type": "block",
+      "inlines": [
+        {
+          "name": "text",
+          "type": "string",
+          "value": "Third line\nFourth line",
+          "location": [
+            {
+              "line": 8,
+              "col": 1
+            },
+            {
+              "line": 10,
+              "col": 11
+            }
+          ]
+        }
+      ],
+      "location": [
+        {
+          "line": 8,
+          "col": 1
+        },
+        {
+          "line": 10,
+          "col": 11
+        }
+      ]
+    },
+    {
+      "name": "listing",
+      "type": "block",
+      "form": "delimited",
+      "delimiter": "----",
+      "inlines": [
+        {
+          "name": "text",
+          "type": "string",
+          "value": "Example\n// tag::x[]\nCode\n// end::x[]",
+          "location": [
+            {
+              "line": 14,
+              "col": 1
+            },
+            {
+              "line": 17,
+              "col": 11
+            }
+          ]
+        }
+      ],
+      "location": [
+        {
+          "line": 13,
+          "col": 1
+        },
+        {
+          "line": 18,
+          "col": 4
+        }
+      ]
+    }
+  ],
+  "location": [
+    {
+      "line": 1,
+      "col": 1
+    },
+    {
+      "line": 18,
+      "col": 4
+    }
+  ]
+}

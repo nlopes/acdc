@@ -1,15 +1,8 @@
-//! Comment context tracking for the preprocessor.
+//! Reader context shared by the pass-through check, input cursor and includes.
 //!
-//! Comment blocks bypass preprocessing on both paths. Verbatim and raw
-//! blocks keep slash lines literal while still processing directives.
-//! Asciidoctor mode extends this rule to explicitly styled verbatim paragraphs.
-//! Tables are buffered before their cell styles are parsed, so their slash
-//! lines do not start comment blocks during outer preprocessing.
-//!
-//! In Asciidoctor mode the block parser decides whether a `//` line is
-//! prose commentary or literal content. The reader filters table bodies
-//! before the cell styles are known. Draft retains its adjacent-line rule.
-//! Both the pass-through check and the input cursor use the same scanner.
+//! In Asciidoctor mode a delimited body is one read. Only its closing fence
+//! matters to the reader. The block grammar interprets the buffered lines.
+//! Draft retains its nested delimiter and adjacent comment rules.
 
 use super::{Preprocessor, normalized_lines};
 use crate::{
@@ -71,6 +64,72 @@ fn delimiter_key(line: &str) -> Option<(u8, usize)> {
     line.bytes().next().map(|byte| (byte, line.len()))
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Body {
+    Comment,
+    Table,
+    Raw,
+    Compound,
+}
+
+/// The fence can start in one file and end in another.
+#[derive(Debug, Clone, Copy)]
+struct ReadScope {
+    fence: (u8, usize),
+    body: Body,
+}
+
+impl ReadScope {
+    fn open(line: &str, style: Option<&str>) -> Option<Self> {
+        let (byte, mut len) = delimiter_key(line)?;
+        let body = if line == "--" {
+            if style == Some("comment") {
+                Body::Comment
+            } else {
+                Body::Compound
+            }
+        } else if line.starts_with("```") {
+            len = line.bytes().take_while(|&b| b == byte).count();
+            if !line
+                .bytes()
+                .skip(len)
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'+' | b'-'))
+            {
+                return None;
+            }
+            Body::Raw
+        } else if len < 4 {
+            return None;
+        } else if matches!(byte, b'|' | b'!' | b',' | b':')
+            && line.bytes().skip(1).all(|b| b == b'=')
+        {
+            Body::Table
+        } else if !line.bytes().all(|b| b == byte) {
+            return None;
+        } else {
+            match byte {
+                b'/' => Body::Comment,
+                b'-' | b'.' | b'+' => Body::Raw,
+                b'=' | b'_' | b'*' | b'~' => Body::Compound,
+                _ => return None,
+            }
+        };
+        Some(Self {
+            fence: (byte, len),
+            body,
+        })
+    }
+
+    fn closes(self, line: &str) -> bool {
+        let fill = if self.body == Body::Table {
+            b'='
+        } else {
+            self.fence.0
+        };
+        delimiter_key(line) == Some(self.fence) && line.bytes().skip(1).all(|b| b == fill)
+    }
+}
+
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 enum ParagraphContext {
     #[default]
@@ -82,8 +141,8 @@ enum ParagraphContext {
 /// Block and paragraph boundaries shared across include buffers.
 #[derive(Debug, Default, Clone)]
 pub(super) struct BlockContext {
-    /// The open verbatim/raw block delimiter, or `None` when outside one
-    /// (so "inside a verbatim block" is `verbatim.is_some()`).
+    scope: Option<ReadScope>,
+    // Draft tracks nested delimiters while reading the source.
     verbatim: Option<(u8, usize)>,
     table: Option<(u8, usize)>,
     block_comment: Option<(u8, usize)>,
@@ -97,7 +156,8 @@ pub(super) struct BlockContext {
 
 impl BlockContext {
     fn allows_attribute_entries(&self) -> bool {
-        self.verbatim.is_none()
+        self.scope.is_none()
+            && self.verbatim.is_none()
             && self.table.is_none()
             && self.paragraph != ParagraphContext::Active
     }
@@ -139,11 +199,16 @@ impl CommentScanner {
         }
     }
 
+    pub(super) fn at_draft_delimiter(&mut self, line: &str) -> bool {
+        self.compatibility_mode == CompatibilityMode::Draft
+            && (self.at_table_delimiter(line) || self.at_verbatim_delimiter(line))
+    }
+
     /// Outside table buffers, whether `line` is a verbatim/raw block delimiter.
     /// The caller must then push and [`record`](Self::record) it. A non-matching
     /// delimiter inside a block leaves it open but is still reported as a
     /// delimiter line.
-    pub(super) fn at_verbatim_delimiter(&mut self, line: &str) -> bool {
+    fn at_verbatim_delimiter(&mut self, line: &str) -> bool {
         if self.blocks.table.is_some()
             || self.blocks.paragraph == ParagraphContext::Active
             || self.at_setext_heading(line)
@@ -182,7 +247,7 @@ impl CommentScanner {
 
     /// Track the outer table fence without interpreting its cell contents.
     /// `AsciiDoc` cell comments are handled when the buffered cells are parsed.
-    pub(super) fn at_table_delimiter(&mut self, line: &str) -> bool {
+    fn at_table_delimiter(&mut self, line: &str) -> bool {
         if let Some(delimiter) = self.blocks.table {
             if delimiter_key(line) == Some(delimiter)
                 && line.bytes().skip(1).all(|byte| byte == b'=')
@@ -209,6 +274,17 @@ impl CommentScanner {
     /// Comment contents bypass preprocessing, unlike listing and passthrough
     /// contents, where include and conditional directives still apply.
     pub(super) fn preserves_comment_line(&mut self, line: &str) -> bool {
+        if self.compatibility_mode == CompatibilityMode::Asciidoctor {
+            return self.blocks.scope.map_or_else(
+                || {
+                    self.blocks.paragraph != ParagraphContext::Active
+                        && (line.starts_with("////") && line.bytes().all(|b| b == b'/')
+                            || line == "--"
+                                && self.blocks.pending_style.as_deref() == Some("comment"))
+                },
+                |scope| scope.body == Body::Comment,
+            );
+        }
         if let Some(delimiter) = self.blocks.block_comment {
             if delimiter_key(line) == Some(delimiter)
                 && line.bytes().all(|byte| byte == delimiter.0)
@@ -220,9 +296,6 @@ impl CommentScanner {
         if self.blocks.verbatim.is_none()
             && self.blocks.table.is_none()
             && self.blocks.paragraph != ParagraphContext::Active
-            // Asciidoctor reads a compound body before recognizing comment
-            // blocks inside it. Directives in the buffered lines have run.
-            && (self.compatibility_mode == CompatibilityMode::Draft || self.blocks.compound.is_empty())
             && (line.len() >= 4 && line.bytes().all(|byte| byte == b'/')
                 || line == "--"
                     && self.blocks.pending_style.as_deref() == Some("comment")
@@ -235,6 +308,28 @@ impl CommentScanner {
             return true;
         }
         false
+    }
+
+    /// A table opener inside a buffered body might be literal verse text.
+    /// Wait for the driver to confirm the table before filtering its lines.
+    pub(super) fn needs_body_parse(&self, line: &str) -> bool {
+        self.blocks
+            .scope
+            .is_some_and(|scope| scope.body == Body::Compound)
+            && (line.starts_with(':')
+                || ReadScope::open(line, None).is_some_and(|scope| scope.body == Body::Table)
+                || super::has_conditional_prefix(line)
+                    && (line.contains("[:") || line.contains("===")))
+    }
+
+    pub(super) fn begin_table(&mut self, delimiter: &str) {
+        if self
+            .blocks
+            .scope
+            .is_some_and(|scope| scope.body == Body::Compound)
+        {
+            self.blocks.table = delimiter_key(delimiter);
+        }
     }
 
     pub(super) fn block_context(&self) -> BlockContext {
@@ -252,8 +347,8 @@ impl CommentScanner {
     /// opened or closed in a different source file.
     pub(super) fn record_expansion(&mut self, text: &str, attributes: &DocumentAttributes<'_>) {
         for line in normalized_lines(text) {
-            if !self.preserves_comment_line(line) && !self.at_table_delimiter(line) {
-                self.at_verbatim_delimiter(line);
+            if !self.preserves_comment_line(line) {
+                self.at_draft_delimiter(line);
             }
             self.record(line, attributes);
         }
@@ -264,7 +359,13 @@ impl CommentScanner {
     /// comments is dropped together.
     pub(super) fn drops(&self, line: &str) -> bool {
         if self.compatibility_mode == CompatibilityMode::Asciidoctor {
-            return self.blocks.table.is_some() && self.prev_attaches && is_line_comment(line);
+            return (self.blocks.table.is_some()
+                || self
+                    .blocks
+                    .scope
+                    .is_some_and(|scope| scope.body == Body::Table))
+                && self.prev_attaches
+                && is_line_comment(line);
         }
         self.blocks.verbatim.is_none()
             && self.blocks.paragraph != ParagraphContext::Active
@@ -273,8 +374,45 @@ impl CommentScanner {
             && (self.prev_attaches || self.blocks.paragraph == ParagraphContext::Pending)
     }
 
-    /// Record an emitted `line` so the next decision sees the correct context.
+    fn record_scope(&mut self, line: &str) -> bool {
+        if let Some(scope) = self.blocks.scope {
+            if scope.closes(line) {
+                self.blocks.scope = None;
+                self.blocks.table = None;
+            } else if let Some(fence) = self.blocks.table
+                && (ReadScope {
+                    fence,
+                    body: Body::Table,
+                })
+                .closes(line)
+            {
+                self.blocks.table = None;
+            }
+            self.prev_attaches = is_attaching_content(line, self.setext);
+            return true;
+        }
+        if self.blocks.paragraph == ParagraphContext::Active {
+            return false;
+        }
+        let Some(scope) = ReadScope::open(line, self.blocks.pending_style.as_deref()) else {
+            return false;
+        };
+        if self.at_setext_heading(line) {
+            return false;
+        }
+        self.blocks = BlockContext {
+            scope: Some(scope),
+            ..BlockContext::default()
+        };
+        self.prev_attaches = true;
+        true
+    }
+
+    /// Record an emitted line so the next decision sees the correct context.
     pub(super) fn record(&mut self, line: &str, attributes: &DocumentAttributes<'_>) {
+        if self.compatibility_mode == CompatibilityMode::Asciidoctor && self.record_scope(line) {
+            return;
+        }
         let continued_paragraph = self.blocks.paragraph_continuation;
         self.blocks.paragraph_continuation = !line.is_empty() && line != "+";
         let heading = self.at_setext_heading(line);
@@ -305,7 +443,9 @@ impl CommentScanner {
             return;
         }
         let compound = delimiter_key(line).filter(|&(byte, length)| {
-            (matches!(byte, b'=' | b'*' | b'_') && length >= 4 || byte == b'-' && length == 2)
+            self.compatibility_mode == CompatibilityMode::Draft
+                && (matches!(byte, b'=' | b'*' | b'_') && length >= 4
+                    || byte == b'-' && length == 2)
                 && line.bytes().all(|character| character == byte)
         });
         if compound.is_some() && compound.as_ref() == self.blocks.compound.last() {

@@ -27,12 +27,16 @@ pub(super) struct InputCursor<'input> {
     front_matter: Option<String>,
     include: Option<IncludeFrame<'input>>,
     bulk_consumed: bool,
+    prefix_pending: bool,
 }
 
 enum ReadMode<'a> {
     Complete,
     Resumable,
-    Drain(&'a mut Option<Box<CompleteInclude>>),
+    Drain {
+        pending: &'a mut Option<Box<CompleteInclude>>,
+        pause: bool,
+    },
 }
 
 struct CompleteInclude {
@@ -168,6 +172,14 @@ impl<'input> InputCursor<'input> {
         &self.out.leveloffset_ranges
     }
 
+    pub(super) fn begin_table(&mut self, delimiter: &str) {
+        if let Some(include) = &mut self.include {
+            include.cursor.begin_table(delimiter);
+        } else {
+            self.scanner.begin_table(delimiter);
+        }
+    }
+
     pub(super) fn table_header_lookahead(&self) -> Vec<&'input str> {
         if let Some(include) = &self.include {
             include.cursor.table_header_lookahead()
@@ -200,6 +212,18 @@ impl<'input> InputCursor<'input> {
         &mut self,
         options: &mut Options,
     ) -> Result<Advance<'input>, Error> {
+        if std::mem::take(&mut self.prefix_pending) {
+            self.out.flush_run();
+            if let Some(text) = self.emitted_text(0) {
+                return Ok(Advance::Progress(vec![Emission {
+                    start: 0,
+                    text,
+                    source_ranges: self.out.source_ranges.clone(),
+                    leveloffset_ranges: self.out.leveloffset_ranges.clone(),
+                    leveloffset_scopes: self.out.leveloffset_scopes.clone(),
+                }]));
+            }
+        }
         if let Some(include) = self.include.take() {
             return self.advance_include_emitted(include, options);
         }
@@ -445,6 +469,7 @@ impl<'input> InputCursor<'input> {
             front_matter,
             include: None,
             bulk_consumed: false,
+            prefix_pending: false,
         }
     }
 
@@ -535,7 +560,7 @@ impl<'input> InputCursor<'input> {
             attribute::parse_line(options, line.trim())?;
         }
         self.out.record_leveloffset(options);
-        if self.scanner.at_table_delimiter(line) || self.scanner.at_verbatim_delimiter(line) {
+        if self.scanner.at_draft_delimiter(line) {
             self.out.push_source_line(line, self.line_number);
         } else if line.starts_with("//") {
             if self.scanner.drops(line) {
@@ -695,7 +720,9 @@ impl<'input> InputCursor<'input> {
             self.accept_include(included, self.line_number, options);
             return;
         }
-        if let ReadMode::Drain(pending) = mode {
+        if let ReadMode::Drain { pending, pause } = mode
+            && (!pause || !super::may_supply_body_input(normalized))
+        {
             *pending = Some(Box::new(CompleteInclude {
                 result: included,
                 preprocessor,
@@ -789,13 +816,18 @@ impl<'input> InputCursor<'input> {
         self.scanner = scanner;
     }
 
-    pub(super) fn read_all(
-        mut self,
-        options: &mut Options,
-    ) -> Result<PreprocessorResult<'static>, Error> {
+    /// Drain ordinary input without retaining completed include buffers.
+    /// When a body entry could affect later reads, leave every enclosing
+    /// cursor in place and expose the accumulated prefix exactly once.
+    pub(super) fn drain(&mut self, options: &mut Options, pause: bool) -> Result<bool, Error> {
         self.skip_unchanged_input(options, false);
         loop {
-            if let Some(include) = self.include.take() {
+            if let Some(mut include) = self.include.take() {
+                if pause && !include.cursor.drain(options, true)? {
+                    self.include = Some(include);
+                    self.prefix_pending = true;
+                    return Ok(false);
+                }
                 let result = include.cursor.read_all(options)?;
                 self.finish_include(
                     include.result,
@@ -805,9 +837,24 @@ impl<'input> InputCursor<'input> {
                     options,
                 )?;
             } else {
+                if pause
+                    && self
+                        .lines
+                        .peek()
+                        .is_some_and(|line| self.scanner.needs_body_parse(line))
+                {
+                    self.prefix_pending = true;
+                    return Ok(false);
+                }
                 let mut pending = None;
-                if !self.advance_in(options, ReadMode::Drain(&mut pending))? {
-                    break;
+                if !self.advance_in(
+                    options,
+                    ReadMode::Drain {
+                        pending: &mut pending,
+                        pause,
+                    },
+                )? {
+                    return Ok(true);
                 }
                 if let Some(include) = pending {
                     let result = InputCursor::new(
@@ -830,6 +877,13 @@ impl<'input> InputCursor<'input> {
                 }
             }
         }
+    }
+
+    pub(super) fn read_all(
+        mut self,
+        options: &mut Options,
+    ) -> Result<PreprocessorResult<'static>, Error> {
+        self.drain(options, false)?;
         let file = self.source_origin.as_ref().and_then(SourceOrigin::as_path);
         for frame in self.conditionals {
             self.preprocessor.recover_content_at(

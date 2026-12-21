@@ -13,6 +13,108 @@ use crate::{
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
+#[rstest::rstest]
+#[case::unclosed(
+    "____\n:trialflag:\n\nifdef::trialflag[Inner.]\n====\n____",
+    false,
+    true
+)]
+#[case::table(
+    "____\n:trialflag:\n\n[cols=\"a\"]\n|===\n|Text.\n|===\n\nifdef::trialflag[Inner.]\n____",
+    false,
+    true
+)]
+#[case::generated(
+    "____\nifndef::absent[:trialflag:]\n\nifdef::trialflag[Inner.]\n____",
+    false,
+    true
+)]
+#[case::quote("____\n:trialflag:\n\nifdef::trialflag[Inner.]\n____", false, true)]
+#[case::example("====\n:trialflag:\n\nifdef::trialflag[Inner.]\n====", false, true)]
+#[case::attached(
+    "* First\n+\n--\n:trialflag:\n\nifdef::trialflag[Inner.]\n--",
+    false,
+    true
+)]
+#[case::comment(
+    "****\n////\n:trialflag:\n////\nifdef::trialflag[Inner.]\n****",
+    false,
+    false
+)]
+#[case::verse(
+    "[verse]\n____\n:trialflag:\nifdef::trialflag[Inner.]\n____",
+    false,
+    false
+)]
+#[case::paragraph(
+    "____\nBody\n:trialflag:\n\nifdef::trialflag[Inner.]\n____",
+    false,
+    false
+)]
+#[case::unset(
+    ":trialflag:\n\n____\n:trialflag!:\n\nifdef::trialflag[Inner.]\n____",
+    true,
+    false
+)]
+#[case::nested(
+    "====\n____\n:trialflag:\n____\n\nifdef::trialflag[Inner.]\n====",
+    false,
+    true
+)]
+fn buffered_body_entries_apply_after_the_outer_fence(
+    #[case] body: &str,
+    #[case] inner: bool,
+    #[case] outer: bool,
+) -> TestResult {
+    let input = format!("{body}\n\nifdef::trialflag[Outer.]");
+    let streamed = options(CompatibilityMode::Asciidoctor)?;
+    for parsed in [
+        crate::parse(&input, &Options::default())?,
+        crate::parse_with_source_handler(&input, &streamed, None, Some(&mut ()))?,
+    ] {
+        assert_eq!(
+            parsed.preprocessed_source().contains("Inner."),
+            inner,
+            "{}",
+            parsed.preprocessed_source()
+        );
+        assert_eq!(
+            parsed.preprocessed_source().contains("Outer."),
+            outer,
+            "{}",
+            parsed.preprocessed_source()
+        );
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case::example("[verse]\n____\n====\n____")]
+#[case::table("[verse]\n____\n|===\n____")]
+#[case::listing("[verse]\n____\n----\n____")]
+#[case::conditional("[verse]\n____\nifndef::absent[====]\n____")]
+#[case::comment("====\n////\n****\n////\n====")]
+#[case::open("--\n////\n____\n////\n--")]
+#[case::length("[verse]\n_____\n____\n// visible\n_____")]
+#[case::ancestor("=====\n****\n[verse]\n____\nA.\n=====")]
+#[case::tilde("~~~~\n[verse]\n____\nA.\n~~~~")]
+fn buffered_body_closes_only_at_its_own_fence(#[case] body: &str) -> TestResult {
+    let input = format!("{body}\n\n////\nifdef::absent[]\n////\n\nAfter.");
+    let streamed = options(CompatibilityMode::Asciidoctor)?;
+    for parsed in [
+        crate::parse(&input, &Options::default())?,
+        crate::parse_with_source_handler(&input, &streamed, None, Some(&mut ()))?,
+    ] {
+        assert!(parsed.preprocessed_source().ends_with("After."));
+        assert!(
+            parsed
+                .conditionals()
+                .all(crate::ConditionalEvaluation::is_active)
+        );
+    }
+    Ok(())
+}
+
 #[derive(Default)]
 struct CountAccepted(usize);
 
@@ -206,16 +308,6 @@ fn source_driver_resumes_attribute_driven_comment_styles() -> TestResult {
     Ok(())
 }
 
-impl SourceHandler for () {
-    fn accepted<'a>(
-        &mut self,
-        _: &Block<'a>,
-        _: &DocumentAttributes<'a>,
-    ) -> Result<Vec<(Cow<'a, str>, DocumentAttributeAssignment<'a>)>, String> {
-        Ok(Vec::new())
-    }
-}
-
 #[test]
 fn source_driver_preserves_selected_include_origins_and_nested_base_directory() -> TestResult {
     let directory = tempfile::tempdir()?;
@@ -256,8 +348,8 @@ fn source_driver_preserves_selected_include_origins_and_nested_base_directory() 
             prepared,
             None,
             std::rc::Rc::default(),
-            &mut (),
-            crate::timing::ProcessorTimer::default(),
+            Some(&mut ()),
+            &mut crate::Timer::new(false, false),
         )?;
         assert_eq!(actual.preprocessed_source(), expected.preprocessed_source());
         assert_eq!(
@@ -331,8 +423,8 @@ pub(crate) fn assert_equivalent(input: &str, mode: CompatibilityMode) -> TestRes
             prepared,
             None,
             std::rc::Rc::default(),
-            &mut (),
-            crate::timing::ProcessorTimer::default(),
+            Some(&mut ()),
+            &mut crate::Timer::new(false, false),
         )?;
         assert_eq!(
             actual.preprocessed_source(),
@@ -809,8 +901,8 @@ fn block_nesting_limit_reports_the_first_excess_block(
                     .prepare_for_parse(crate::document_attribute::InputKind::String),
                 None,
                 std::rc::Rc::default(),
-                &mut (),
-                crate::timing::ProcessorTimer::default(),
+                Some(&mut ()),
+                &mut crate::Timer::new(false, false),
             );
             for result in [ordinary, ordered] {
                 if limit == 14 {

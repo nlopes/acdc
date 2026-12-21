@@ -41,6 +41,8 @@ pub(crate) struct SourceReader<'a> {
     /// The include byte budget, shared with block macros that read local targets.
     pub(crate) remaining_include_bytes: Rc<Cell<usize>>,
     pub(crate) options: Rc<Options>,
+    /// A suspended ordinary read must see nested table openers as blocks commit.
+    pub(crate) stream_compounds: bool,
 }
 
 impl<'a> SourceReader<'a> {
@@ -69,6 +71,7 @@ impl<'a> SourceReader<'a> {
         warnings: Rc<RefCell<WarningCollection>>,
         arena: &'a Bump,
     ) -> Result<Self, Error> {
+        let stream_compounds = options.extensions.is_some();
         let mut options = Rc::new(options);
         let origin = match file {
             Some(file) => SourceOrigin::entry_file(file, options.base_dir.as_deref())?,
@@ -113,6 +116,7 @@ impl<'a> SourceReader<'a> {
                 pending: VecDeque::new(),
                 initial_leveloffset_ranges,
                 options,
+                stream_compounds,
             });
         }
         let cursor = InputCursor::new(
@@ -132,7 +136,30 @@ impl<'a> SourceReader<'a> {
             result: None,
             pending: VecDeque::new(),
             options,
+            stream_compounds,
         })
+    }
+
+    /// Pause an ordinary read only when the body might contain an entry
+    /// or table. In either case the grammar decides how to read it.
+    pub(crate) fn prepare(&mut self) -> Result<Option<PreprocessorResult<'a>>, Error> {
+        if let Some(cursor) = &mut self.cursor {
+            if !cursor.drain(Rc::make_mut(&mut self.options), true)? {
+                self.stream_compounds = true;
+                self.initial_leveloffset_ranges.clear();
+                return Ok(None);
+            }
+            if let Some(cursor) = self.cursor.take() {
+                return cursor.read_all(Rc::make_mut(&mut self.options)).map(Some);
+            }
+        }
+        Ok(self.take_pass_through())
+    }
+
+    pub(crate) fn begin_table(&mut self, delimiter: &str) {
+        if let Some(cursor) = &mut self.cursor {
+            cursor.begin_table(delimiter);
+        }
     }
 
     pub(crate) fn table_header_lookahead(&self) -> Vec<&'a str> {

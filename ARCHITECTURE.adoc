@@ -72,9 +72,24 @@ The preprocessor (`acdc-parser/src/preprocessor/`) handles text-level transforma
 * Evaluating conditional directives like `ifdef::[]`, `ifndef::[]`, and `ifeval::[]`
 * Processing document attribute definitions (`:attr:`) and multi-line attribute continuations
 
-Why keep this separate?
-Because the AsciiDoc spec says these expansions must happen before parsing.
-The preprocessor works on raw text and produces expanded content that the parser then processes.
+The reader expands source lines before the grammar consumes them.
+In Draft mode the reader keeps its own rules for comments and document entries.
+The following rules apply only in Asciidoctor mode.
+
+* A top-level delimited comment bypasses directive processing.
+  For other delimited blocks, read up to the exact opening fence, including its length.
+  A fence written inside verse or a nested comment cannot change the end of that read.
+  Includes and conditionals still run inside the body.
+* The block grammar decides whether a `//` line is text or a comment and which document entries take effect.
+  For example, an entry inside a quote can affect a conditional after the quote.
+  It cannot affect a conditional inside the same read.
+  An entry in verse or a comment has no effect.
+* If a body can contain an entry or a nested table, the source driver can pause the reader.
+  It confirms a table before the reader filters comments from the rows.
+  It passes accepted attribute changes to the reader when the outer block closes.
+  The reader has no access to the syntax tree.
+  Registered macros still apply their changes at committed block boundaries.
+  Table cell changes stay local to the cell.
 
 === Stage 2: parser (PEG + inline preprocessing)
 

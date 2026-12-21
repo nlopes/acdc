@@ -38,6 +38,27 @@ pub(crate) use include::uri_scheme;
 use include::{Include, IncludeResult, LocationContext};
 pub(crate) use source::SourceReader;
 
+/// Includes and single-line conditionals can supply part or all of a body.
+fn may_supply_body_input(text: &str) -> bool {
+    text.starts_with(':')
+        || text.contains("\n:")
+        || text.contains("[:")
+        || text.contains("===")
+        || text.contains("include::")
+}
+
+pub(crate) fn may_need_body_parse(input: &str) -> bool {
+    input.contains("include::")
+        || input.contains("===")
+            && input.contains("//")
+            && ["|===", "!===", ",===", ":==="]
+                .iter()
+                .any(|marker| input.contains(marker))
+        || input.contains("::")
+            && may_supply_body_input(input)
+            && normalized_lines(input).any(has_conditional_prefix)
+}
+
 /// Allows Secure-mode fallback processing when include loading is disabled.
 #[derive(Clone, Copy, Debug, Default)]
 struct DeniedIncludeSourceProvider;
@@ -942,6 +963,9 @@ impl Preprocessor {
         );
         let mut style_options = has_attribute_driven_styles(text).then(|| options.clone());
         for line in normalized_lines(text) {
+            if scanner.needs_body_parse(line) {
+                return None;
+            }
             if scanner.preserves_comment_line(line) {
                 scanner.record(line, attributes);
                 continue;
@@ -975,7 +999,7 @@ impl Preprocessor {
             let attributes = style_options
                 .as_ref()
                 .map_or(attributes, |options| &options.document_attributes);
-            if scanner.at_table_delimiter(line) || scanner.at_verbatim_delimiter(line) {
+            if scanner.at_draft_delimiter(line) {
                 scanner.record(line, attributes);
                 continue;
             }

@@ -1,0 +1,18 @@
+// tag::x[]
+First line
+// end::x[]
+Second line
+// tag::x[]
+
+// end::x[]
+Third line
+// tag::x[]
+Fourth line
+// end::x[]
+
+----
+Example
+// tag::x[]
+Code
+// end::x[]
+----

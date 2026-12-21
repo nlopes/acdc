@@ -48,21 +48,31 @@ fn comments_preserve_the_next_span(#[case] middle: &str) -> Result<(), Error> {
 #[rstest::rstest]
 #[case::verse("[verse]")]
 #[case::resolved(":kind: verse\n\n[{kind}]")]
+#[case::after_table("|===\n| Row\n|===\n:kind: verse\n[{kind}]")]
+#[case::after_comment("////\nComment\n////\n:kind: verse\n[{kind}]")]
+#[case::after_break("'''\n:kind: verse\n[{kind}]")]
+#[case::author("= Title\nJane Doe\n:kind: verse\n\n[{kind}]")]
+#[case::revision("= Title\nJane Doe\nv1.0, 2025-11-18\n:kind: verse\n\n[{kind}]")]
 fn verse_and_quote_read_the_same_lines_differently(#[case] metadata: &str) -> Result<(), Error> {
     let body = "// First\nText\n// Last\n";
     let input = format!("{metadata}\n____\n{body}____\n\n[quote]\n____\nText\n// Last\n____");
     let parsed = parse(&input, &Options::default())?;
-    let [
-        BlockKind::DelimitedVerse(verse),
-        BlockKind::DelimitedQuote(quote),
-    ] = &*parsed
+    let mut blocks = parsed
         .document()
         .blocks()
         .map(BlockRef::kind)
-        .collect::<Vec<_>>()
+        .filter(|kind| {
+            matches!(
+                kind,
+                BlockKind::DelimitedVerse(_) | BlockKind::DelimitedQuote(_)
+            )
+        });
+    let (Some(BlockKind::DelimitedVerse(verse)), Some(BlockKind::DelimitedQuote(quote))) =
+        (blocks.next(), blocks.next())
     else {
         return Err("expected verse and quote".into());
     };
+    assert!(blocks.next().is_none());
     assert_eq!(verse.source_text(), Some(body));
     let Some(BlockKind::Paragraph(p)) = quote.blocks().next().map(BlockRef::kind) else {
         return Err("expected quoted paragraph".into());
@@ -373,6 +383,23 @@ fn comments_after_a_bare_term_do_not_extend_enclosing_spans(
         assert_eq!(span.absolute_end(), source.len() - 1);
         assert_eq!(span.end().line() as usize, source.lines().count());
         assert_eq!(span.end().column(), 6);
+    }
+    Ok(())
+}
+
+#[test]
+fn verse_with_table_fences_keeps_slash_lines() -> Result<(), Error> {
+    let body = "|===\nFirst\n// visible\n|===\n";
+    for prefix in ["", "ifndef::absent[]\n"] {
+        let suffix = if prefix.is_empty() { "" } else { "\nendif::[]" };
+        let input = format!("{prefix}[verse]\n____\n{body}____{suffix}");
+        let parsed = parse(&input, &Options::default())?;
+        let Some(BlockKind::DelimitedVerse(verse)) =
+            parsed.document().blocks().next().map(BlockRef::kind)
+        else {
+            return Err("expected verse".into());
+        };
+        assert_eq!(verse.source_text(), Some(body));
     }
     Ok(())
 }
