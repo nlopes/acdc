@@ -9,7 +9,7 @@ use acdc_parser::{CompatibilityMode, Options as ParserOptions, SafeMode, parse};
 use pulldown_cmark::{
     CodeBlockKind, Event, Options as MarkdownOptions, Parser, Tag, TagEnd, html::push_html,
 };
-use scraper::{ElementRef, Html};
+use scraper::{ElementRef, Html, Selector};
 
 type TestResult = Result<(), Box<dyn Error>>;
 
@@ -1157,5 +1157,151 @@ fn gfm_keeps_unpaired_url_punctuation_as_text() -> TestResult {
         normalized(&html, false),
         r#"<p><a href="https://example.com/foo*bar">https://example.com/foo*bar</a>*.</p>"#
     );
+    Ok(())
+}
+
+#[test]
+fn linked_html_images_keep_their_destinations_and_layout() -> TestResult {
+    let source = r#"*See*<a href="site?a=1&b=2" target="_blank"><img src="a.svg?x=3&amp;y=4" alt="A &amp; B"></a>.
+See <a href="docs"><img src="guide.png" width="70"></a>.
+<a href="https://example.org/a--b?q=++a++" target="_blank"><img src="c.svg"></a>
+
+<p align="center"><a href="home"><img src="pic.svg" title="Hint"></a></p>
+
+<div align="right">
+<a href="https://example.org/run?edition=2018&gist=1" target="_blank">
+<img align="center" width="85" src="run.png">
+</a>
+</div>
+
+<a href="home">
+  <img width="60px" height="60px" src="logo.svg" align="right" />
+</a>
+
+<img align="right" height="150px" src="mascot.svg" alt="Dino">"#;
+    for variant in [Variant::Gfm, Variant::CommonMark] {
+        let result = import(source, variant);
+        assert_eq!(result.warnings, []);
+        for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+            let html = render_with_mode(&result.asciidoc, mode)?;
+            let doc = Html::parse_fragment(&html);
+            for selector in [
+                r#"p > .image > a[href="site?a=1&b=2"][target="_blank"][rel="noopener"] > img[src="a.svg?x=3&y=4"][alt="A & B"]"#,
+                "p > em + .image",
+                r#"a[href="https://example.org/a--b?q=++a++"] > img[src="c.svg"]"#,
+                r#"p > .image > a[href="docs"] > img[src="guide.png"][width="70"]"#,
+                r#".paragraph.text-center a[href="home"] > img[src="pic.svg"][title="Hint"]"#,
+                r#".imageblock.text-right a[href="https://example.org/run?edition=2018&gist=1"][target="_blank"] > img[src="run.png"][width="85"][alt=""]"#,
+                r#".imageblock.right a[href="home"] > img[src="logo.svg"][width="60"][height="60"]"#,
+                r#".imageblock.right img[src="mascot.svg"][height="150"][alt="Dino"]"#,
+            ] {
+                assert_eq!(doc.select(&Selector::parse(selector)?).count(), 1, "{html}");
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn html_badge_rows_collect_fragments_and_preserve_breaks() -> TestResult {
+    let source = r##"## Before
+
+<p align="center">
+  <img src="logo.svg" alt="Logo"><br>
+  <a href="#before"><img src="ci.svg" alt="CI"></a>
+  <a href="#badge"><img src="b.svg" alt="Build"></a><br/>
+  A <i>small</i> example.
+</p>
+
+## Badge"##;
+    for variant in [Variant::Gfm, Variant::CommonMark] {
+        let result = import(source, variant);
+        assert_eq!(result.warnings, []);
+        assert!(result.asciidoc.contains(" +\nA _small_ example.\n"));
+        for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+            let html = render_with_mode(&result.asciidoc, mode)?;
+            let doc = Html::parse_fragment(&html);
+            let paragraph = doc
+                .select(&Selector::parse(".paragraph.text-center p")?)
+                .next()
+                .ok_or("missing badge row")?;
+            assert_eq!(paragraph.select(&Selector::parse("br")?).count(), 2);
+            assert_eq!(
+                paragraph
+                    .select(&Selector::parse("img")?)
+                    .map(|i| i.attr("alt"))
+                    .collect::<Vec<_>>(),
+                [Some("Logo"), Some("CI"), Some("Build")]
+            );
+            for selector in [
+                "h2#before",
+                "h2#badge",
+                r##"a[href="#before"] > img[src="ci.svg"]"##,
+                r##"a[href="#badge"] > img[src="b.svg"]"##,
+            ] {
+                assert_eq!(doc.select(&Selector::parse(selector)?).count(), 1, "{html}");
+            }
+            assert!(html.contains("A <em>small</em> example."), "{html}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn html_badge_rows_reject_incomplete_or_unsupported_content_as_a_unit() -> TestResult {
+    for source in [
+        r#"<p><a href="ok"><img src="a"></a> <widget>text</widget></p>"#,
+        r#"<div><a href="ok"><img src="a" data-extra="x"></a></div>"#,
+        r#"<p><a href="ok"><img src="a" width="half"></a></p>"#,
+        r#"<p><a href="ok"><img src="a" src="b"></a></p>"#,
+        r#"<p><a href="ok"><img src="a"></p>"#,
+        r#"<p><a href="ok"><img src="a"></a></p>trailing"#,
+        r#"<p><a href="ok"><img src="a"></a>trailing</p>"#,
+        r#"<p><a href="ok"><img src="a"></a><br>include::secret[]</p>"#,
+        r#"<p><a href="ok"><img src="a"></a><br>include&#58;:secret[]</p>"#,
+        r#"<p><a href="data:text/plain,hello"><img src="a"></a></p>"#,
+        r#"<p><a href="ok"><img src="data:text/plain,hello"></a></p>"#,
+    ] {
+        for variant in [Variant::Gfm, Variant::CommonMark] {
+            let result = import(source, variant);
+            assert!(
+                matches!(result.warnings.as_slice(), [w] if w.message.contains("Raw HTML")),
+                "{source}"
+            );
+            assert_eq!(result.asciidoc, format!("....\n{source}\n....\n"));
+            for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+                let html = render_with_mode(&result.asciidoc, mode)?;
+                assert!(!html.contains("<img ") && !html.contains("<a "), "{html}");
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn rejected_image_links_stay_literal_and_do_not_assign_heading_ids() -> TestResult {
+    let source = r##"## Badge
+
+See <a href="#badge" target="other"><img src="a"></a>.
+
+<p><a href="#badge"><img src="ok"></a> <span>more</span></p>"##;
+    let result = import(source, Variant::Gfm);
+    assert_eq!(result.warnings.len(), 1);
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        let html = render_with_mode(&result.asciidoc, mode)?;
+        let doc = Html::parse_fragment(&html);
+        assert!(
+            doc.select(&Selector::parse("img, a, #badge")?)
+                .next()
+                .is_none(),
+            "{html}"
+        );
+        assert!(
+            doc.root_element()
+                .text()
+                .collect::<String>()
+                .contains(r##"See <a href="#badge" target="other"><img src="a"></a>."##)
+        );
+    }
     Ok(())
 }

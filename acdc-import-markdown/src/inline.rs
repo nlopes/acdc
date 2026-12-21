@@ -219,10 +219,10 @@ pub(super) fn before_word_or_span(next: Option<&Event<'_>>) -> bool {
                     | Event::FootnoteReference(_)
             )
         )
-        || matches!(next, Some(Event::InlineHtml(raw)) if raw.starts_with("<img "))
+        || matches!(next, Some(Event::InlineHtml(raw)) if raw.starts_with("<img ") || raw.starts_with("<a "))
 }
 
-fn formatting(out: &mut String, marker: &str, text: &str, double: bool) {
+pub(super) fn formatting(out: &mut String, marker: &str, text: &str, double: bool) {
     // Keep literal brackets from supplying a role and adjacent spans from
     // sharing delimiters. A strikethrough needs its own role.
     if marker == "#" {
@@ -355,7 +355,7 @@ fn ipv6_parts(url: &str) -> Option<(&str, &str, &str)> {
 
 // Percent-encode the bytes Markdown escapes in a destination, including
 // delimiters that would otherwise end the AsciiDoc macro.
-fn target(url: &str) -> String {
+pub(super) fn target(url: &str) -> String {
     const ESCAPE: &AsciiSet = &CONTROLS
         .add(b' ')
         .add(b'"')
@@ -389,7 +389,7 @@ fn target(url: &str) -> String {
 
 // Restrict unquoted paths to the common link and media grammar. Even valid
 // path characters can trigger quotes or typographic substitutions.
-fn macro_target(url: &str, image: bool) -> Cow<'_, str> {
+pub(super) fn macro_target(url: &str, image: bool) -> Cow<'_, str> {
     if url.is_empty() || url.contains("++") || url.starts_with('+') || url.ends_with('+') {
         return Cow::Owned(format!("pass:c[{url}]"));
     }
@@ -418,6 +418,23 @@ fn attribute(text: &str) -> String {
     escaped_literal(text, true)
         .replace('\n', "&#10;")
         .replace('"', "&quot;")
+}
+
+pub(super) fn image_start(out: &mut String, url: &str, title: &str, alt: &str, block: bool) {
+    out.push_str(if block { "image::" } else { "image:" });
+    let _ = write!(
+        out,
+        "{}[alt=\"{}\"",
+        macro_target(url, true),
+        attribute(alt)
+    );
+    if !title.is_empty() {
+        let _ = write!(out, ",title=\"{}\"", attribute(title));
+    }
+}
+
+pub(super) fn html_text(out: &mut String, value: &str) {
+    text(out, value, true, Context::Plain);
 }
 
 // The native mailto macro requires a dotted domain and a restricted local
@@ -592,15 +609,9 @@ impl Renderer<'_, '_> {
             self.literal_destination(dest, title);
             return;
         };
-        let mut attributes = format!("alt=\"{}\"", attribute(alt));
-        if !title.is_empty() {
-            let _ = write!(attributes, ",title=\"{}\"", attribute(title));
-        }
-        let _ = write!(
-            self.output(),
-            "image:{}[{attributes}]",
-            macro_target(&url, true)
-        );
+        let out = self.output();
+        image_start(out, &url, title, alt, false);
+        out.push(']');
     }
 
     pub(super) fn link(&mut self, kind: LinkType, dest: &str, title: &str, label: &str) {
