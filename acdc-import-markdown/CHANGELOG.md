@@ -30,6 +30,9 @@
   alignment and line breaks.
 - Aligned HTML navigation paragraphs keep links, emphasis and line breaks.
   Links to headings work before and after the navigation paragraph.
+- Plain-text HTML headings with `align="left"`, `align="center"` or
+  `align="right"` keep their level and alignment as discrete headings.
+  They leave the surrounding Markdown section hierarchy intact.
 - Links to an empty HTML anchor such as `<a name="guide"></a>` now work
   when the anchor is alone before a heading or at the end of the document.
   Duplicate names and conflicting heading IDs keep the HTML literal and

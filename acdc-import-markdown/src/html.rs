@@ -47,6 +47,10 @@ pub(super) fn join_tables(events: &mut [Event<'_>]) {
 pub(super) struct NamedAnchors(HashMap<String, Option<usize>>);
 
 impl NamedAnchors {
+    pub(super) fn contains(&self, name: &str) -> bool {
+        self.0.contains_key(name)
+    }
+
     pub(super) fn record(&mut self, index: usize, raw: &str) {
         if let Some(name) = fragments::anchor_name(raw) {
             // A later duplicate also disqualifies the first occurrence.
@@ -208,7 +212,7 @@ pub(super) fn inline_tags(events: &mut [Event<'_>]) {
     }
 }
 
-// Translate complete HTML paragraphs before collecting fragment targets.
+// Translate complete HTML headings and paragraphs before collecting fragment targets.
 // An HTML block may span several raw events, even for a single link.
 pub(super) fn collect_block<'a>(
     source: &mut impl Iterator<Item = Event<'a>>,
@@ -222,7 +226,14 @@ pub(super) fn collect_block<'a>(
         }
     }
     let fragment = raw.trim();
-    if !fragment.starts_with("<table")
+    if let Some((heading, text)) = fragments::aligned_heading(fragment) {
+        let end = heading.to_end();
+        events.extend([
+            Event::Start(heading),
+            Event::Text(text.into()),
+            Event::End(end),
+        ]);
+    } else if !fragment.starts_with("<table")
         && !fragment.starts_with("<pre")
         && let Ok(doc) = Document::parse(fragment)
         && doc.root().children().count() == 1

@@ -326,7 +326,7 @@ impl<'a, 'd> Renderer<'a, 'd> {
             .collect_links(&events, &mut names)
             .into_iter()
             .peekable();
-        self.assign_heading_ids(&mut events);
+        self.assign_heading_ids(&mut events, &names);
         let mut anchors = names.resolve(&events);
         let separate_lists = block::separate_lists(&events);
         let mut events = events.into_iter().enumerate().peekable();
@@ -512,7 +512,16 @@ impl<'a, 'd> Renderer<'a, 'd> {
                 self.footnote_block(&tag, text);
             }
             Tag::Paragraph => self.block(text, Block::Paragraph),
-            Tag::Heading { level, id, .. } => self.heading(level, id.as_deref(), text),
+            Tag::Heading {
+                level, id, classes, ..
+            } => {
+                self.heading(
+                    level,
+                    id.as_deref(),
+                    classes.first().map(AsRef::as_ref),
+                    text,
+                );
+            }
             Tag::BlockQuote(kind) => self.quote(kind, text),
             Tag::CodeBlock(kind) => self.listing(&kind, text),
             Tag::HtmlBlock => self.html_block(text),

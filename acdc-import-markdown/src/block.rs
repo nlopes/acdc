@@ -8,6 +8,7 @@ use pulldown_cmark::{
 
 use super::{
     Content, Renderer,
+    html::NamedAnchors,
     inline::{heading_id, slug_char},
     plain_text,
 };
@@ -201,13 +202,14 @@ impl Renderer<'_, '_> {
 
     // Reserve all linked heading IDs before an HTML anchor can claim one,
     // including the suffixes assigned to repeated headings.
-    pub(super) fn assign_heading_ids(&mut self, events: &mut [Event<'_>]) {
+    pub(super) fn assign_heading_ids(&mut self, events: &mut [Event<'_>], names: &NamedAnchors) {
         if self.fragments.is_empty() {
             return;
         }
+        let mut aligned = Vec::new();
         let mut events = events.iter_mut();
         while let Some(event) = events.next() {
-            let Event::Start(Tag::Heading { id, .. }) = event else {
+            let Event::Start(Tag::Heading { id, classes, .. }) = event else {
                 continue;
             };
             let mut plain = String::new();
@@ -230,14 +232,32 @@ impl Renderer<'_, '_> {
                 .map(|c| if c == ' ' { '-' } else { c })
                 .filter(|&c| slug_char(c))
                 .collect();
+            if classes.is_empty() {
+                let slug = self.unique_slug(base);
+                if self.fragments.contains(&slug) {
+                    *id = Some(slug.into());
+                }
+            } else {
+                aligned.push((id, base));
+            }
+        }
+        // Give aligned HTML headings the remaining IDs, without redirecting
+        // links to Markdown sections or explicit named anchors.
+        for (id, base) in aligned {
             let slug = self.unique_slug(base);
-            if self.fragments.contains(&slug) {
+            if self.fragments.contains(&slug) && !names.contains(&slug) {
                 *id = Some(slug.into());
             }
         }
     }
 
-    pub(super) fn heading(&mut self, level: HeadingLevel, id: Option<&str>, text: &str) {
+    pub(super) fn heading(
+        &mut self,
+        level: HeadingLevel,
+        id: Option<&str>,
+        role: Option<&str>,
+        text: &str,
+    ) {
         let mut heading = String::new();
         if let Some(id) = id {
             let slug = heading_id(id);
@@ -247,10 +267,11 @@ impl Renderer<'_, '_> {
                 let _ = writeln!(heading, "[[{slug}]]");
             }
         }
-        // Keep the visual level of skipped headings without breaking
-        // the section hierarchy or introducing another document title.
+        // An aligned HTML heading does not open or close a Markdown section.
         let depth = level as usize;
-        if !self.stack.is_empty()
+        if let Some(role) = role {
+            let _ = writeln!(heading, "[discrete.{role}]");
+        } else if !self.stack.is_empty()
             || depth > self.section_level + 1
             || (level == HeadingLevel::H1 && !self.document.text.is_empty())
         {
@@ -273,8 +294,11 @@ impl Renderer<'_, '_> {
                 heading.push_str("&#61;");
             }
         }
-        if self.stack.last().is_some_and(|f| f.tag == Tag::Item) {
-            // A continuation alone turns a heading into paragraph text.
+        // A continuation alone turns a heading into paragraph text. An
+        // unwrapped H1 at the start of a document becomes the document title.
+        if self.stack.last().is_some_and(|f| f.tag == Tag::Item)
+            || role.is_some() && level == HeadingLevel::H1 && self.stack.is_empty()
+        {
             self.block(&format!("--\n{heading}\n--"), Block::Other);
         } else {
             self.block(&heading, Block::Other);

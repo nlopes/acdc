@@ -1619,3 +1619,154 @@ fn named_anchors_in_image_descriptions_do_not_claim_ids() -> TestResult {
     assert!(html.contains(r#"<h2 id="section">Landing</h2>"#), "{html}");
     Ok(())
 }
+
+#[test]
+fn aligned_html_headings_keep_level_and_alignment() -> TestResult {
+    for (level, align) in [
+        (1, "center"),
+        (2, "center"),
+        (3, "left"),
+        (4, "right"),
+        (5, "center"),
+        (6, "right"),
+    ] {
+        let source = format!(r#"<h{level} align="{align}">Tools</h{level}>"#);
+        for variant in [Variant::Gfm, Variant::CommonMark] {
+            let result = import(&source, variant);
+            assert_eq!(result.warnings, []);
+            if level == 2 {
+                assert_eq!(result.asciidoc, "[discrete.text-center]\n== Tools\n");
+            }
+            for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+                let html = render_with_mode(&result.asciidoc, mode)?;
+                let doc = Html::parse_fragment(&html);
+                let selector = Selector::parse(&format!("h{level}.discrete.text-{align}"))
+                    .map_err(|e| e.to_string())?;
+                let headings = doc
+                    .select(&selector)
+                    .map(|h| h.text().collect::<String>())
+                    .collect::<Vec<_>>();
+                assert_eq!(headings, ["Tools"], "{html}");
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn aligned_html_headings_leave_the_section_hierarchy_intact() -> TestResult {
+    let source = r#"[Jump](#tools)
+
+## Parent
+
+### Child
+
+<a name="tools"></a>
+<h2 align="center">Opinionated Code Formatter</h2>
+
+#### Grandchild
+
+After."#;
+    for variant in [Variant::Gfm, Variant::CommonMark] {
+        let result = import(source, variant);
+        assert_eq!(result.warnings, []);
+        for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+            let html = render_with_mode(&result.asciidoc, mode)?;
+            let doc = Html::parse_fragment(&html);
+            for selector in [
+                r##"a[href="#tools"]"##,
+                ".sect1 .sect2 > h2#tools.discrete.text-center",
+                ".sect1 .sect2 > .sect3 > h4",
+                ".sect3 p",
+            ] {
+                assert_eq!(doc.select(&Selector::parse(selector)?).count(), 1, "{html}");
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn aligned_html_heading_text_stays_literal() -> TestResult {
+    let source = r#"<h2 align="right">
+  Tools &amp; scripts
+  *literal* {name} link:page[Go] ==
+</h2>"#;
+    for variant in [Variant::Gfm, Variant::CommonMark] {
+        let result = import(source, variant);
+        assert_eq!(result.warnings, []);
+        for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+            let html = render_with_mode(&result.asciidoc, mode)?;
+            let doc = Html::parse_fragment(&html);
+            let heading = doc
+                .select(&Selector::parse("h2.discrete.text-right")?)
+                .next()
+                .ok_or("missing aligned heading")?;
+            assert_eq!(
+                heading.text().collect::<String>(),
+                "Tools & scripts *literal* {name} link:page[Go] =="
+            );
+            assert!(heading.child_elements().next().is_none(), "{html}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn unsupported_aligned_html_headings_stay_literal() {
+    for source in [
+        "<h1 align=\"center\">\n  <br>\n  <img src=\"logo.svg\" alt=\"Tool\">\n  <br>\n</h1>",
+        r#"<h2 align="right"><em>Tools</em></h2>"#,
+        r#"<h2 align="center" id="title">Tools</h2>"#,
+        r#"<h2 align="justify">Tools</h2>"#,
+        r#"<h2 align="center" align="left">Tools</h2>"#,
+        r#"<h2 align="center">Tools</h3>"#,
+        r#"<h2 align="center">Tools</h2>trailing"#,
+        r#"<h2 align="center">   </h2>"#,
+        r#"<h2 align="center">include&#58;:file[]</h2>"#,
+    ] {
+        for variant in [Variant::Gfm, Variant::CommonMark] {
+            let result = import(source, variant);
+            assert!(
+                matches!(result.warnings.as_slice(), [w] if w.message.contains("Raw HTML")),
+                "{source}"
+            );
+            assert_eq!(result.asciidoc, format!("....\n{source}\n....\n"));
+        }
+    }
+}
+
+#[test]
+fn aligned_html_headings_preserve_markdown_link_targets() -> TestResult {
+    let source = r#"[First](#tools) [Second](#tools-1) [Guide](#guide) [Next](#next)
+
+<h2 align="center">Tools</h2>
+
+## Tools
+
+## Tools
+
+<h3 align="left">Guide</h3>
+
+<h2 align="center">Next</h2>
+
+<a name="next"></a>
+## Details"#;
+    for variant in [Variant::Gfm, Variant::CommonMark] {
+        let result = import(source, variant);
+        assert_eq!(result.warnings, []);
+        for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+            let html = render_with_mode(&result.asciidoc, mode)?;
+            let doc = Html::parse_fragment(&html);
+            for selector in [
+                ".sect1 > h2#tools",
+                ".sect1 > h2#tools-1",
+                "h3.discrete.text-left#guide",
+                ".sect1 > h2#next",
+            ] {
+                assert_eq!(doc.select(&Selector::parse(selector)?).count(), 1, "{html}");
+            }
+        }
+    }
+    Ok(())
+}
