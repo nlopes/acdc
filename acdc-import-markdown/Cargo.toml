@@ -21,4 +21,8 @@ unicode-normalization = "0.1"
 url.workspace = true
 
 [dev-dependencies]
+acdc-converters-html.workspace = true
 pretty_assertions.workspace = true
+pulldown-cmark = { workspace = true, features = ["html"] }
+scraper = { version = "0.29", default-features = false }
+serde_json.workspace = true

@@ -1,0 +1,27 @@
+= Markdown specification examples
+
+Each JSON line contains the published example number, Markdown input and expected HTML.
+The examples come from John MacFarlane's https://spec.commonmark.org/0.31.2/spec.json[CommonMark 0.31.2]
+and GitHub's https://github.github.com/gfm/[GitHub Flavored Markdown 0.29], based on CommonMark.
+Both sets of examples retain their https://creativecommons.org/licenses/by-sa/4.0/[CC BY-SA 4.0] license.
+
+The CommonMark data omits section and line metadata.
+The GFM data comes from the two code columns in each numbered example.
+The extraction removes space markers, decodes HTML entities once and restores tab characters.
+
+Run both suites offline with `cargo nextest run --all-features -p acdc-import-markdown --test spec`.
+Append the example number to the specification URL as `#example-514` to inspect a case.
+
+== What the tests compare
+
+Each example goes through Markdown import, secure AsciiDoc parsing and the acdc HTML converter.
+The tests compare the rendered document with the published HTML after normalizing presentation wrappers, generated IDs and layout whitespace.
+They check the text, nesting, link destinations, image descriptions, code whitespace, list starts and table alignment.
+
+Two cases need a different comparison.
+
+* The tests list the raw HTML examples that must produce a warning.
+  For each one, the tests compare the entire document against Markdown rendered with HTML blocks treated as code and inline tags treated as text.
+  An unexpected fallback fails the suite.
+* https://github.github.com/gfm/#example-620[GFM examples 620 and 621] show the base autolink rules.
+  The tests check those examples as written in CommonMark mode and check for links in GFM mode under https://github.github.com/gfm/#autolinks-extension-[section 6.9].
