@@ -50,6 +50,19 @@ fn setup_state(content: &str) -> InlinePreprocessorParserState<'_> {
 }
 
 #[test]
+fn restore_only_original_passthrough_markers() -> Result<(), Error> {
+    let input = "pass:[���2���] pass:[discarded] pass:[last]";
+    let state = setup_state(input);
+    let processed = inline_preprocessing::run(input, &setup_attributes(), &state)?;
+    let restored = crate::grammar::replace_passthrough_placeholders(
+        "α���0������2��� ���12��� ���02��� ���x���",
+        &processed,
+    );
+    assert_eq!(restored, "α���2���last ���12��� ���02��� ���x���");
+    Ok(())
+}
+
+#[test]
 fn test_preprocess_inline_passthrough_single() -> Result<(), Error> {
     let attributes = setup_attributes();
     let input = "+hello+";

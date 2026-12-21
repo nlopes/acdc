@@ -12,6 +12,17 @@ pub(super) fn unchanged(text: &str) -> bool {
     recognition::unprocessed_end(text, 0) == text.len()
 }
 
+/// Return the index text and byte length, even if the index overflows `usize`.
+pub(super) fn passthrough_marker(text: &str) -> Option<(&str, usize)> {
+    const FENCE: &str = "���";
+    let tail = text.strip_prefix(FENCE)?;
+    let digits = tail.bytes().take_while(u8::is_ascii_digit).count();
+    if digits == 0 || !tail[digits..].starts_with(FENCE) {
+        return None;
+    }
+    Some((&tail[..digits], FENCE.len() * 2 + digits))
+}
+
 use bumpalo::Bump;
 use std::{
     borrow::Cow,

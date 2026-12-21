@@ -8,6 +8,7 @@ use crate::{
     grammar::{
         ParserState,
         inline_boundaries::check_constrained_opening_boundary,
+        inline_preprocessor::passthrough_marker,
         state::{InlineRules, InlineUrlBoundary},
     },
 };
@@ -170,14 +171,8 @@ pub(super) fn plain_text_start(state: &ParserState<'_>, start: usize) -> bool {
 /// Unprofiled placeholders remain plain text until source mapping expands them.
 /// Attribute profiles must still run at their grammar position for side effects.
 fn plain_placeholder_end(state: &ParserState<'_>, start: usize) -> Option<usize> {
-    const MARKER: &str = "���";
-    let tail = state.input.get(start..)?.strip_prefix(MARKER)?;
-    let digits = tail.bytes().take_while(u8::is_ascii_digit).count();
-    if digits == 0 || !tail.get(digits..)?.starts_with(MARKER) {
-        return None;
-    }
-    if let Some(pass) = tail
-        .get(..digits)?
+    let (index, len) = passthrough_marker(state.input.get(start..)?)?;
+    if let Some(pass) = index
         .parse::<usize>()
         .ok()
         .and_then(|index| state.attribute_passthroughs.get(index))
@@ -185,7 +180,7 @@ fn plain_placeholder_end(state: &ParserState<'_>, start: usize) -> Option<usize>
     {
         return None;
     }
-    Some(start + MARKER.len() * 2 + digits)
+    Some(start + len)
 }
 
 // A plain run can contain many words that look like macro names. Check
