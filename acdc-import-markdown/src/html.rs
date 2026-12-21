@@ -1,5 +1,5 @@
 //! Translate complete elements with native counterparts. Unknown HTML remains literal.
-pub(super) mod images;
+pub(super) mod fragments;
 
 use pulldown_cmark::{CodeBlockKind, Event, LinkType, Tag, TagEnd};
 use roxmltree::{Document, Node};
@@ -58,16 +58,16 @@ fn link(node: Node<'_, '_>) -> Option<Tag<'static>> {
     {
         return None;
     }
-    Some(Tag::Link {
+    Some(link_tag(node.attribute("href")?, node.attribute("title")))
+}
+
+fn link_tag(href: &str, title: Option<&str>) -> Tag<'static> {
+    Tag::Link {
         link_type: LinkType::Inline,
-        dest_url: node.attribute("href")?.to_owned().into(),
-        title: node
-            .attribute("title")
-            .unwrap_or_default()
-            .to_owned()
-            .into(),
+        dest_url: href.to_owned().into(),
+        title: title.unwrap_or_default().to_owned().into(),
         id: "".into(),
-    })
+    }
 }
 
 fn opening_link(raw: &str) -> Option<Tag<'static>> {
@@ -217,7 +217,7 @@ impl Renderer<'_, '_> {
             .stack
             .last()
             .is_some_and(|frame| matches!(frame.tag, Tag::Link { .. }))
-            && let Some(image) = images::linked_image(raw)
+            && let Some(image) = fragments::linked_image(raw)
         {
             self.output().push_str(&image);
             return true;

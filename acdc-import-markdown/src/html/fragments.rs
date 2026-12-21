@@ -1,5 +1,7 @@
-//! Accept complete image links and badge rows without HTML tree repair.
-use std::{cell::RefCell, collections::HashSet, fmt::Write as _};
+//! Accept complete HTML fragments without repairing malformed markup.
+mod navigation;
+
+use std::{cell::RefCell, fmt::Write as _};
 
 use html5ever::tokenizer::{
     BufferQueue, EndTag, StartTag, Tag, Token, TokenSink, TokenSinkResult, Tokenizer, TokenizerOpts,
@@ -92,7 +94,7 @@ fn trim(tokens: &[Token]) -> &[Token] {
     tokens
 }
 
-fn destination(value: &str) -> Option<String> {
+fn checked_url(value: &str) -> Option<&str> {
     if value.is_empty() || value.contains(char::is_control) || value.trim() != value {
         return None;
     }
@@ -102,7 +104,7 @@ fn destination(value: &str) -> Option<String> {
             return None;
         }
     }
-    Some(inline::target(value))
+    Some(value)
 }
 
 #[derive(Default)]
@@ -119,7 +121,7 @@ impl Images {
         block: bool,
         align: Option<&str>,
     ) -> Option<()> {
-        let src = destination(attr(tag, "src")?)?;
+        let src = inline::target(checked_url(attr(tag, "src")?)?);
         let alt = attr(tag, "alt").unwrap_or_default();
         let title = attr(tag, "title").unwrap_or_default();
         if alt.contains('\r') || title.contains('\r') {
@@ -153,7 +155,7 @@ impl Images {
                 self.fragments.push(id);
                 url
             } else {
-                destination(href)?
+                inline::target(checked_url(href)?)
             };
             // Inline attributes undergo normal substitutions. Block attributes do not.
             if block {
@@ -229,26 +231,24 @@ fn caption(out: &mut String, mut tokens: &[Token]) -> Option<()> {
     Some(())
 }
 
-fn render(raw: &str, block: bool) -> Option<Images> {
-    let source = tokenize(raw);
-    let mut tokens = trim(&source);
-    let mut align = None;
-    let mut wrapped = false;
-    if let [first, body @ .., last] = tokens {
-        for name in ["p", "div"] {
-            if let Some(wrapper) = start(first, name, &["align"]) {
-                if !block || !end(last, name) {
-                    return None;
-                }
-                wrapped = true;
-                align = attr(wrapper, "align");
-                if !matches!(align, None | Some("left" | "right" | "center")) {
-                    return None;
-                }
-                tokens = trim(body);
+fn wrapper(tokens: &[Token]) -> Option<(&[Token], Option<&str>)> {
+    let [first, body @ .., last] = tokens else {
+        return None;
+    };
+    for name in ["p", "div"] {
+        if let Some(tag) = start(first, name, &["align"]) {
+            let align = attr(tag, "align");
+            if end(last, name) && matches!(align, None | Some("left" | "right" | "center")) {
+                return Some((trim(body), align));
             }
         }
     }
+    None
+}
+
+fn render_images(tokens: &[Token], block: bool) -> Option<Images> {
+    let container = wrapper(tokens);
+    let (mut tokens, align) = container.unwrap_or((tokens, None));
     let mut row = Images::default();
     let (img, link) = take_image(&mut tokens)?;
     // A block image turns a tooltip into a numbered caption.
@@ -266,7 +266,7 @@ fn render(raw: &str, block: bool) -> Option<Images> {
         if start(rest.first()?, "br", &[]).is_some() {
             row.text.push_str(" +\n");
             tokens = trim_start(rest.get(1..)?);
-            if wrapped
+            if container.is_some()
                 && linked
                 && !matches!(tokens.first()?, Token::TagToken(tag) if matches!(&*tag.name, "img" | "a"))
             {
@@ -296,7 +296,7 @@ pub(super) fn linked_image(raw: &str) -> Option<String> {
     if !opens(raw, "img") {
         return None;
     }
-    Some(render(raw, false)?.text)
+    Some(render_images(&tokenize(raw), false)?.text)
 }
 
 pub(crate) enum Group {
@@ -318,21 +318,28 @@ impl Group {
     }
 }
 
-pub(crate) fn prepare(events: &[Event<'_>], fragments: &mut HashSet<String>) -> Option<Group> {
+pub(crate) fn prepare(events: &[Event<'_>], renderer: &mut Renderer<'_, '_>) -> Option<Group> {
     match events {
         [
             Event::Start(MarkdownTag::HtmlBlock),
             Event::Html(raw),
             Event::End(TagEnd::HtmlBlock),
             ..,
-        ] if raw
-            .as_bytes()
-            .windows(4)
-            .any(|s| s.eq_ignore_ascii_case(b"<img")) =>
+        ] if opens(raw.trim_start(), "p")
+            || opens(raw.trim_start(), "div")
+            || raw
+                .as_bytes()
+                .windows(4)
+                .any(|s| s.eq_ignore_ascii_case(b"<img")) =>
         {
-            let row = render(raw, true)?;
-            fragments.extend(row.fragments);
-            Some(Group::Block(row.text))
+            let source = tokenize(raw);
+            let tokens = trim(&source);
+            if let Some(row) = render_images(tokens, true) {
+                renderer.fragments.extend(row.fragments);
+                return Some(Group::Block(row.text));
+            }
+            let (body, align) = wrapper(tokens)?;
+            navigation::render(body, align?, renderer).map(Group::Block)
         }
         [
             Event::InlineHtml(a),
@@ -341,10 +348,10 @@ pub(crate) fn prepare(events: &[Event<'_>], fragments: &mut HashSet<String>) -> 
             ..,
         ] if opens(a, "a") && opens(img, "img") && close.eq_ignore_ascii_case("</a>") => {
             let raw = format!("{a}{img}{close}");
-            let Some(row) = render(&raw, false) else {
+            let Some(row) = render_images(&tokenize(&raw), false) else {
                 return Some(Group::Literal(raw));
             };
-            fragments.extend(row.fragments);
+            renderer.fragments.extend(row.fragments);
             Some(Group::Inline(row.text))
         }
         _ => None,
