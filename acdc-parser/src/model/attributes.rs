@@ -816,7 +816,7 @@ impl<'a> DocumentAttributes<'a> {
     }
 
     /// The stored spelling of `name`.
-    fn lookup_name<'n>(&self, name: &'n str) -> Cow<'n, str> {
+    pub(super) fn lookup_name<'n>(&self, name: &'n str) -> Cow<'n, str> {
         if self.name_mode != Some(CompatibilityMode::Asciidoctor) {
             return Cow::Borrowed(name);
         }

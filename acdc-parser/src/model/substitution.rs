@@ -1728,7 +1728,7 @@ fn ordered_attribute_source(
     for (_, name) in attributes.reference_mode().attribute_references(text) {
         let value = entry_reference(attributes, name);
         references
-            .entry(Box::<str>::from(name))
+            .entry(Box::<str>::from(attributes.lookup_name(name)))
             .or_insert_with(|| value.cloned().map(DocumentAttributeValue::into_static));
     }
     let mut references: Vec<_> = references.into_iter().collect();

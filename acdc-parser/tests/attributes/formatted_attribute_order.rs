@@ -7,6 +7,32 @@ use acdc_parser::{
 type Error = Box<dyn std::error::Error>;
 
 #[rstest::rstest]
+#[case(CompatibilityMode::Asciidoctor, ":optional: Early\n", "Early")]
+#[case(CompatibilityMode::Draft, ":optional: Early\n", "")]
+#[case(CompatibilityMode::Asciidoctor, "", "")]
+fn formatted_references_freeze_the_mode_specific_name(
+    #[case] mode: CompatibilityMode,
+    #[case] initial: &str,
+    #[case] expected: &str,
+) -> Result<(), Error> {
+    let source = format!(
+        ":attribute-missing: drop\n{initial}:label: pass:q,a[{{OPTIONAL}}]\n:optional: Late\n\nifeval::[\"{{label}}\" == \"{expected}\"]\nValue: {{label}}.\nendif::[]"
+    );
+    let parsed = parse(
+        &source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    let Some(BlockKind::Paragraph(paragraph)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("conditional did not see the original value".into());
+    };
+    let text = inline_text(paragraph.content())?;
+    assert_eq!(text, format!("Value: {expected}."));
+    Ok(())
+}
+
+#[rstest::rstest]
 #[case("missing", "{future}")]
 #[case("escaped", "{name}")]
 #[case("alias", "{future}")]
@@ -36,26 +62,28 @@ fn formatted_values_keep_missing_and_escaped_references_literal(
         return Err(format!("missing bold span: {:?}", paragraph.content()).into());
     };
     assert_eq!(bold.kind(), FormatKind::Bold);
-    let text = bold
-        .content()
-        .inlines()
-        .filter_map(|node| {
-            if let InlineKind::Raw(text) = node.kind() {
-                Some(text.text())
-            } else if let InlineKind::Plain(text) = node.kind() {
-                Some(text.text())
-            } else {
-                None
-            }
-        })
-        .collect::<String>();
-    assert_eq!(text, expected);
+    assert_eq!(inline_text(bold.content())?, expected);
     assert_eq!(
         source.get(bold.location().absolute_start()..=bold.location().absolute_end()),
         Some(format!("{{{name}}}").as_str())
     );
     assert_eq!(parsed.warnings(), []);
     Ok(())
+}
+
+fn inline_text(content: ContentRef<'_>) -> Result<String, Error> {
+    content
+        .inlines()
+        .map(|node| {
+            if let InlineKind::Raw(text) = node.kind() {
+                Ok(text.text())
+            } else if let InlineKind::Plain(text) = node.kind() {
+                Ok(text.text())
+            } else {
+                Err("unexpected inline".into())
+            }
+        })
+        .collect()
 }
 
 fn active_stage(nodes: ContentRef<'_>, stage: &str) -> usize {
