@@ -1953,20 +1953,22 @@ fn ordered_attribute_source(
         let position = substitutions
             .iter()
             .position(|stage| *stage == Substitution::Attributes)?;
-        if !text.contains('{')
-            || !substitutions.iter().take(position).any(|stage| {
-                matches!(
-                    stage,
-                    Substitution::Quotes
-                        | Substitution::Macros
-                        | Substitution::Replacements
-                        | Substitution::PostReplacements
-                )
-            }) && resolve_attribute_references(text, attributes, false)
-                .text_fragments()
-                .is_empty()
-        {
+        if !text.contains('{') {
             return None;
+        }
+        if !substitutions.iter().take(position).any(|stage| {
+            matches!(
+                stage,
+                Substitution::Quotes
+                    | Substitution::Macros
+                    | Substitution::Replacements
+                    | Substitution::PostReplacements
+            )
+        }) {
+            let value = resolve_attribute_references(text, attributes, false);
+            if value.text_fragments().is_empty() && value.inline_fragments().is_empty() {
+                return None;
+            }
         }
     }
     let mut references = rustc_hash::FxHashMap::default();

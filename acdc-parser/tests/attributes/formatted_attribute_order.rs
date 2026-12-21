@@ -499,3 +499,26 @@ fn formatted_values_preserve_macro_stage_bodies_without_unused_registrations(
     assert_eq!(parsed.warnings(), []);
     Ok(())
 }
+
+#[rstest::rstest]
+fn formatted_alias_preserves_nested_escaping(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> Result<(), Error> {
+    let source = ":inner: pass:normal[pass:c[<b>example</b>]]\n:outer: pass:a,m[{inner}]\n:inner: Changed\n\n{outer}";
+    let parsed = parse(
+        source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    let Some(BlockKind::Paragraph(paragraph)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("missing paragraph".into());
+    };
+    assert_eq!(inline_text(paragraph.content())?, "<b>example</b>");
+    for node in paragraph.content().inlines() {
+        assert!(
+            matches!(node.kind(), InlineKind::Raw(text) if text.substitutions().eq([Substitution::SpecialChars]))
+        );
+    }
+    Ok(())
+}
