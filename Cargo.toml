@@ -3,6 +3,7 @@ members = [
   "acdc-cli",
   "acdc-editor-wasm",
   "acdc-execute",
+  "acdc-import-markdown",
   "acdc-lint",
   "acdc-lsp",
   "acdc-mcp",
@@ -22,6 +23,7 @@ members = [
 default-members = [
   "acdc-cli",
   "acdc-editor-wasm",
+  "acdc-import-markdown",
   "acdc-lint",
   "acdc-lsp",
   "acdc-mcp",
@@ -53,6 +55,7 @@ acdc-converters-pdf = { path = "converters/pdf", default-features = false }
 acdc-converters-terminal = { path = "converters/terminal", default-features = false }
 acdc-execute = { path = "acdc-execute", default-features = false }
 acdc-extensions-terminal = { path = "extensions/terminal" }
+acdc-import-markdown = { path = "acdc-import-markdown" }
 acdc-lint = { path = "acdc-lint", default-features = false }
 acdc-parser = { path = "acdc-parser", default-features = false }
 acdc-extensions-lists = { path = "extensions/lists", default-features = false }
@@ -70,6 +73,7 @@ mockito = "1"
 petgraph = { version = "0.8", default-features = false, features = ["std"] }
 png = "0.18.1"
 pretty_assertions = "1.4"
+pulldown-cmark = { version = "0.13.4", default-features = false }
 rayon = "1.11"
 relative-path = "2.0.1"
 rstest = "0.29"

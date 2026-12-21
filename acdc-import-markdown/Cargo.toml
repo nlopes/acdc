@@ -1,0 +1,22 @@
+[package]
+name = "acdc-import-markdown"
+version = "0.1.0"
+edition.workspace = true
+description = "Import CommonMark as AsciiDoc source."
+license.workspace = true
+repository = "https://github.com/nlopes/acdc"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+acdc-converters-core.workspace = true
+acdc-parser.workspace = true
+percent-encoding.workspace = true
+pulldown-cmark.workspace = true
+unicode-normalization = "0.1"
+url.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true

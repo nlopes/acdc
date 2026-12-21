@@ -16,7 +16,7 @@ tracing.workspace = true
 acdc-converters-dev.workspace = true
 acdc-converters-html.workspace = true
 pretty_assertions.workspace = true
-pulldown-cmark = { version = "0.13.4", default-features = false }
+pulldown-cmark.workspace = true
 rstest.workspace = true
 tracing-test.workspace = true
 tempfile.workspace = true
