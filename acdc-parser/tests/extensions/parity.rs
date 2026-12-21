@@ -167,6 +167,34 @@ fn conditional_entries_follow_the_emitted_header(#[case] header: &str) -> TestRe
 }
 
 #[rstest::rstest]
+#[case("[comment]\n--\nHidden\n--", false)]
+#[case("////\nHidden\n////", true)]
+#[case("Body.\n\n////\nHidden\n////", false)]
+fn book_author_condition_follows_the_header_boundary(
+    #[case] prefix: &str,
+    #[case] has_author: bool,
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = format!(
+        "{prefix}\n\n= Part\nIntro\n\n== Chapter\n\nifdef::author[]\nHas author.\nendif::[]"
+    );
+    let options = Options::builder()
+        .with_compatibility_mode(mode)
+        .with_attribute("doctype", "book")
+        .build()?;
+    let parsed = assert_streamed_parity_with(&source, &options)?;
+    assert_eq!(
+        parsed.preprocessed_source().contains("Has author."),
+        has_author
+    );
+    assert_eq!(
+        parsed.document().attributes().contains("author"),
+        has_author
+    );
+    Ok(())
+}
+
+#[rstest::rstest]
 fn conditional_entries_do_not_derive_authors_in_the_body(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
 ) -> TestResult {

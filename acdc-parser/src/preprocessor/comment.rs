@@ -4,7 +4,7 @@
 //! matters to the reader. The block grammar interprets the buffered lines.
 //! Draft retains its nested delimiter and adjacent comment rules.
 
-use super::{Preprocessor, normalized_lines};
+use super::{Preprocessor, attribute::Header, normalized_lines};
 use crate::{
     CompatibilityMode, DocumentAttributes, Options,
     grammar::{block_attribute_line, block_attribute_style, style_overrides_block_form},
@@ -141,7 +141,7 @@ enum ParagraphContext {
 /// Block and paragraph boundaries shared across include buffers.
 #[derive(Debug, Default, Clone)]
 pub(super) struct BlockContext {
-    header: super::attribute::Header,
+    header: Header,
     scope: Option<ReadScope>,
     // Draft tracks nested delimiters while reading the source.
     verbatim: Option<(u8, usize)>,
@@ -304,6 +304,7 @@ impl CommentScanner {
         {
             self.blocks.block_comment = delimiter_key(line);
             if line == "--" {
+                self.blocks.header = Header::Body;
                 self.blocks.compound.push((b'-', 2));
             }
             return true;
@@ -411,6 +412,13 @@ impl CommentScanner {
             return false;
         }
         self.blocks = BlockContext {
+            // A slash comment can interrupt the header. Every other block,
+            // including an open block styled as a comment, starts the body.
+            header: if scope.fence.0 == b'/' {
+                self.blocks.header
+            } else {
+                Header::Body
+            },
             scope: Some(scope),
             ..BlockContext::default()
         };
