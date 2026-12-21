@@ -1,4 +1,6 @@
 //! Translate complete elements with native counterparts. Unknown HTML remains literal.
+pub(super) mod images;
+
 use pulldown_cmark::{CodeBlockKind, Event, LinkType, Tag, TagEnd};
 use roxmltree::{Document, Node};
 
@@ -209,6 +211,17 @@ fn paragraph(root: Node<'_, '_>) -> Option<(Option<Tag<'static>>, String)> {
 
 impl Renderer<'_, '_> {
     pub(super) fn html_image(&mut self, raw: &str) -> bool {
+        // A plain HTML anchor has already become a Markdown link. Its
+        // image may still have dimensions or an unescaped query string.
+        if self
+            .stack
+            .last()
+            .is_some_and(|frame| matches!(frame.tag, Tag::Link { .. }))
+            && let Some(image) = images::linked_image(raw)
+        {
+            self.output().push_str(&image);
+            return true;
+        }
         let Some(tag) = raw.strip_prefix("<img ").and_then(|s| s.strip_suffix('>')) else {
             return false;
         };

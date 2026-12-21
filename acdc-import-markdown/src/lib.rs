@@ -265,21 +265,53 @@ impl<'a, 'd> Renderer<'a, 'd> {
         &mut frame.content.text
     }
 
-    fn render(&mut self, mut events: Vec<Event<'a>>) {
-        if events.iter().any(|e| matches!(e, Event::Html(_))) {
-            html::join_tables(&mut events);
-        }
-        for event in &events {
+    // Links may follow their headings. Only collect image destinations
+    // after the entire fragment has passed validation.
+    fn collect_links(&mut self, events: &[Event<'_>]) -> Vec<(usize, html::images::Group)> {
+        let mut images = Vec::new();
+        let mut nested = 0;
+        for (index, event) in events.iter().enumerate() {
             if let Event::Start(Tag::Link { dest_url, .. }) = event
                 && let Some(id) = inline::fragment(dest_url)
             {
                 self.fragments.insert(id);
             }
+            if matches!(
+                event,
+                Event::Start(Tag::Link { .. } | Tag::Image { .. } | Tag::FootnoteDefinition(_))
+            ) {
+                nested += 1;
+            } else if matches!(
+                event,
+                Event::End(TagEnd::Link | TagEnd::Image | TagEnd::FootnoteDefinition)
+            ) {
+                nested -= 1;
+            } else if nested == 0
+                && matches!(event, Event::Start(Tag::HtmlBlock) | Event::InlineHtml(_))
+                && let Some(rest) = events.get(index..)
+                && let Some(group) = html::images::prepare(rest, &mut self.fragments)
+            {
+                images.push((index, group));
+            }
         }
+        images
+    }
+
+    fn render(&mut self, mut events: Vec<Event<'a>>) {
+        if events.iter().any(|e| matches!(e, Event::Html(_))) {
+            html::join_tables(&mut events);
+        }
+        let mut images = self.collect_links(&events).into_iter().peekable();
         let separate_lists = block::separate_lists(&events);
         let mut events = events.into_iter().enumerate().peekable();
         let mut image_depth = 0;
         while let Some((index, mut event)) = events.next() {
+            if let Some((_, group)) = images.next_if(|(at, _)| *at == index) {
+                // Both a collected HTML block and an inline image link span three events.
+                events.nth(1);
+                group.emit(self);
+                continue;
+            }
             if let Event::InlineHtml(raw) = &event
                 && matches!(
                     raw.to_ascii_lowercase().as_str(),

@@ -25,6 +25,9 @@
   Image descriptions also keep unsupported HTML.
   Local links still reach headings with underscores or names that conflict
   with generated HTML IDs.
+- HTML image links and badge rows keep their destinations, descriptions,
+  pixel dimensions and `target="_blank"`. Centered badge rows keep their
+  alignment and line breaks.
 - Imports preserve nested list numbering, empty parent items, paragraphs
   after code blocks, leading hard breaks and breaks after formatted text.
   A backslash after spaces or tabs still produces a hard line break.
