@@ -7,6 +7,36 @@ use acdc_parser::{
 type Error = Box<dyn std::error::Error>;
 
 #[rstest::rstest]
+#[case("{missing}{part}")]
+#[case("pass:a[{missing}{part}]")]
+#[case("pass:q,a[{missing}{part}]")]
+fn drop_line_preserves_expanded_formatting(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[case] expression: &str,
+) -> Result<(), Error> {
+    let source = format!(
+        ":attribute-missing: drop-line\n:name: Guía\n:part: pass:q,a[A + \\\n*{{name}}*]\n:label: {expression}\n:name: Later\n\n{{label}}"
+    );
+    let parsed = parse(
+        &source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    let Some(BlockKind::Paragraph(paragraph)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("missing paragraph".into());
+    };
+    let Some(InlineKind::Formatted(span)) =
+        paragraph.content().inlines().next().map(InlineRef::kind)
+    else {
+        return Err(format!("missing bold span: {:?}", paragraph.content()).into());
+    };
+    assert_eq!(span.kind(), FormatKind::Bold);
+    assert_eq!(inline_text(span.content())?, "Guía");
+    Ok(())
+}
+
+#[rstest::rstest]
 #[case(CompatibilityMode::Asciidoctor, ":optional: Early\n", "Early")]
 #[case(CompatibilityMode::Draft, ":optional: Early\n", "")]
 #[case(CompatibilityMode::Asciidoctor, "", "")]

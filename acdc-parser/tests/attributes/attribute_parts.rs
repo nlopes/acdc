@@ -26,6 +26,32 @@ fn spans<'a>(value: &'a DocumentAttributeValue<'_>) -> Vec<(&'a str, usize)> {
 }
 
 #[rstest::rstest]
+#[case("{missing}{part}", 0)]
+#[case("pass:a,c[{missing}{part}]", 1)]
+#[case("pass:c,a[{missing}{part}]", 0)]
+fn drop_line_preserves_expanded_parts(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[case] expression: &str,
+    #[case] escapes: usize,
+) -> Result<(), Error> {
+    let source = format!(
+        ":attribute-missing: drop-line\n:part: pass:[A + \\\nGuía &]\n:label: {expression}\n\nifeval::[\"{{label}}\" == \"Guía &\"]\nVisible.\nendif::[]"
+    );
+    let parsed = parse(
+        &source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    let label = parsed
+        .document()
+        .attributes()
+        .get("label")
+        .ok_or("missing label")?;
+    assert_eq!(spans(label), [("Guía &", escapes)]);
+    assert!(parsed.preprocessed_source().contains("Visible."));
+    Ok(())
+}
+
+#[rstest::rstest]
 fn attribute_parts_preserves_definition_order_and_aliases(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
 ) -> Result<(), Error> {

@@ -193,6 +193,11 @@ fn conditional_entries_do_not_derive_authors_in_the_body(
 )]
 #[case::drop_part(":attribute-missing: drop\n:doctitle: Guide{suffix}", None, Some(4))]
 #[case::drop_line(":attribute-missing: drop-line\n:doctitle: Guide{suffix}", None, None)]
+#[case::expanded_title(
+    ":attribute-missing: drop-line\n:part: A + \\\nGuide\n:doctitle: {missing}{part}",
+    None,
+    Some(6)
+)]
 #[case::titled_fragment(":fragment:\n\n////\nHidden\n////", Some(("doctitle", "Doc".into())), None)]
 fn first_section_level_after_comments(
     #[case] prefix: &str,
