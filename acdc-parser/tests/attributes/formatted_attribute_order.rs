@@ -522,3 +522,26 @@ fn formatted_alias_preserves_nested_escaping(
     }
     Ok(())
 }
+
+#[rstest::rstest]
+fn formatted_image_preserves_base64_pluses(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> Result<(), Error> {
+    let target = "data:image/png;base64,++ab++cd";
+    let source = format!(":logo: pass:normal[See image:{target}[dot]]\n\n{{logo}}");
+    let parsed = parse(
+        &source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    let Some(BlockKind::Paragraph(paragraph)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("missing paragraph".into());
+    };
+    let Some(InlineKind::Image(image)) = paragraph.content().inlines().last().map(InlineRef::kind)
+    else {
+        return Err("missing image".into());
+    };
+    assert_eq!(image.source().to_string(), target);
+    Ok(())
+}

@@ -88,7 +88,8 @@ peg::parser! {
         // Leave attribute references and their escapes for the enclosing context.
         rule passthrough_text() -> &'input str
             = source:$((
-                [^'+' | '`' | 'p' | '\\']+
+                [^'+' | '`' | 'p' | 'i' | '\\']+
+                / image_data_pattern()
                 / !(escaped_passthrough_pattern() / passthrough_pattern(false) / monospace_pattern()) [_]
             )+) { state.advance(source); source }
 
