@@ -6,7 +6,7 @@ use std::{cell::RefCell, fmt::Write as _};
 use html5ever::tokenizer::{
     BufferQueue, EndTag, StartTag, Tag, Token, TokenSink, TokenSinkResult, Tokenizer, TokenizerOpts,
 };
-use pulldown_cmark::{Event, Tag as MarkdownTag, TagEnd};
+use pulldown_cmark::{Event, HeadingLevel, Tag as MarkdownTag, TagEnd};
 use url::Url;
 
 use crate::{
@@ -290,6 +290,39 @@ fn opens(raw: &str, name: &str) -> bool {
     raw.strip_prefix('<')
         .and_then(|s| s.split_ascii_whitespace().next())
         .is_some_and(|s| s.eq_ignore_ascii_case(name))
+}
+
+pub(super) fn aligned_heading(raw: &str) -> Option<(MarkdownTag<'static>, String)> {
+    let [b'<', b'h' | b'H', digit @ b'1'..=b'6', ..] = raw.as_bytes() else {
+        return None;
+    };
+    let level = HeadingLevel::try_from(usize::from(digit - b'0')).ok()?;
+    let name = level.to_string();
+    let tokens = tokenize(raw);
+    let [open, Token::CharacterTokens(text), close] = tokens.as_slice() else {
+        return None;
+    };
+    let tag = start(open, &name, &["align"])?;
+    if !end(close, &name) || text.lines().any(|line| directive(line.trim_ascii_start())) {
+        return None;
+    }
+    let role = match attr(tag, "align")?.to_ascii_lowercase().as_str() {
+        "left" => "text-left",
+        "center" => "text-center",
+        "right" => "text-right",
+        _ => return None,
+    };
+    let text = text.split_ascii_whitespace().collect::<Vec<_>>().join(" ");
+    if text.is_empty() {
+        return None;
+    }
+    let heading = MarkdownTag::Heading {
+        level,
+        id: None,
+        classes: vec![role.into()],
+        attrs: Vec::new(),
+    };
+    Some((heading, text))
 }
 
 pub(super) fn anchor_name(raw: &str) -> Option<String> {
