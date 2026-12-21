@@ -2,7 +2,9 @@ use std::{borrow::Cow, collections::HashSet, fmt::Write as _, ops::Range};
 
 use acdc_converters_core::Diagnostics;
 use acdc_parser::NestingLimits;
-use pulldown_cmark::{CodeBlockKind, CowStr, Event, HeadingLevel, Tag, TagEnd};
+use pulldown_cmark::{
+    Alignment, BlockQuoteKind, CodeBlockKind, CowStr, Event, HeadingLevel, Tag, TagEnd,
+};
 
 use super::{
     Content, Renderer,
@@ -67,7 +69,7 @@ pub(super) fn limit_nesting<'a>(
             usize::from(
                 matches!(
                     event,
-                    Event::Start(Tag::CodeBlock(_) | Tag::HtmlBlock) | Event::Rule
+                    Event::Start(Tag::CodeBlock(_) | Tag::HtmlBlock | Tag::Table(_)) | Event::Rule
                 ) || event == Event::Start(Tag::Paragraph)
                     && !matches!(events.last(), Some(Event::Start(Tag::Item))),
             )
@@ -270,6 +272,7 @@ impl Renderer<'_, '_> {
     pub(super) fn item(&mut self, mut content: Content) {
         content.finish_tight_paragraph();
         let text = &content.text;
+        let task = content.task;
         let scope = self
             .stack
             .iter()
@@ -285,6 +288,12 @@ impl Renderer<'_, '_> {
         let ordered = lists.next().unwrap_or(false);
         let depth = 1 + lists.filter(|&kind| kind == ordered).count();
         let marker = if ordered { "." } else { "*" };
+        if ordered && task.is_some() {
+            self.diagnostics.warn_once_with_advice(
+                "Ordered task lists keep their check marks as text",
+                "Use an unordered list for native AsciiDoc checkboxes.",
+            );
+        }
         let Some(frame) = self.stack.last_mut() else {
             return;
         };
@@ -304,6 +313,9 @@ impl Renderer<'_, '_> {
         }
         list.push_str(&marker.repeat(depth));
         list.push(' ');
+        if let Some(checked) = task {
+            list.push_str(if checked { "[x] " } else { "[ ] " });
+        }
         list.push_str(if text.is_empty() { "{empty}" } else { text });
     }
 
@@ -327,9 +339,16 @@ impl Renderer<'_, '_> {
         }
     }
 
-    pub(super) fn quote(&mut self, text: &str) {
-        let style = "[quote]";
-        let fence = delimiter("", '_', text);
+    pub(super) fn quote(&mut self, kind: Option<BlockQuoteKind>, text: &str) {
+        let style = match kind {
+            None => "[quote]",
+            Some(BlockQuoteKind::Note) => "[NOTE]",
+            Some(BlockQuoteKind::Tip) => "[TIP]",
+            Some(BlockQuoteKind::Important) => "[IMPORTANT]",
+            Some(BlockQuoteKind::Warning) => "[WARNING]",
+            Some(BlockQuoteKind::Caution) => "[CAUTION]",
+        };
+        let fence = delimiter("", if kind.is_none() { '_' } else { '=' }, text);
         self.block(&format!("{style}\n{fence}\n{text}\n{fence}"), Block::Other);
     }
 
@@ -404,6 +423,20 @@ impl Renderer<'_, '_> {
         block.push_str(&fence);
         self.block(&block, Block::Other);
     }
+
+    pub(super) fn table(&mut self, columns: &[Alignment], text: &str) {
+        let columns = columns
+            .iter()
+            .map(|alignment| match alignment {
+                Alignment::None => "1",
+                Alignment::Left => "<1",
+                Alignment::Center => "^1",
+                Alignment::Right => ">1",
+            })
+            .collect::<Vec<_>>()
+            .join(",");
+        self.block(&table_block(&columns, "header", text), Block::Other);
+    }
 }
 
 pub(super) fn directive(line: &str) -> bool {
@@ -432,6 +465,11 @@ pub(super) fn complete_directive(line: &str) -> bool {
     } else {
         !target.contains(char::is_whitespace)
     }
+}
+
+pub(super) fn table_block(columns: &str, option: &str, text: &str) -> String {
+    let fence = delimiter("|", '=', text);
+    format!("[cols=\"{columns}\",options=\"{option}\"]\n{fence}\n{text}\n{fence}")
 }
 
 fn delimiter(prefix: &str, marker: char, text: &str) -> String {

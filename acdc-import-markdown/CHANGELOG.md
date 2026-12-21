@@ -4,8 +4,16 @@
 
 ### Added
 
-- Import Markdown as AsciiDoc source with `import(markdown, Variant::CommonMark)`.
-  HTML stays visible as literal text and produces a warning.
+- Import Markdown as AsciiDoc source with `import(markdown, Variant::Gfm)`
+  or `import(markdown, Variant::CommonMark)`. GFM recognizes bare web and
+  email addresses and retains table headers and column alignment.
+  Emphasis stays outside web and email addresses. Email links keep apostrophes
+  and domains such as `localhost`. Escaped address delimiters stay literal.
+  Bare URLs keep interior formatting characters and escaped pipes in tables.
+  Trailing character references stay outside the link. Invalid web addresses
+  stay visible as text and produce a warning.
+  In CommonMark mode, warnings point to the first table, task list, GitHub
+  alert and footnote definition. Both modes preserve HTML as literal text and issue a warning.
 - Local links from Markdown keep their titles and can target
   headings with formatting, numbers, punctuation and Unicode combining marks.
   Links and images keep IPv6 hosts and preserve query strings and fragments
@@ -19,15 +27,21 @@
 - Imports preserve nested list numbering, empty parent items, paragraphs
   after code blocks, leading hard breaks and breaks after formatted text.
   A backslash after spaces or tabs still produces a hard line break.
+  Strikethrough works inside bold and italic text, next to brackets and
+  before links after a code block in a tight list.
   Adjacent inline formatting, literal code and callout examples stay intact.
   Quotes and apostrophes next to inline code stay literal. Formatting
   after a colon or closing brace stays intact. Escaped quote markers,
-  directive and macro examples and heading underlines stay literal.
-  A directive followed by a hard break or inline formatting stays visible
-  without an extra backslash.
-  Line breaks become spaces in link labels, image descriptions and headings.
-  The importer accepts LF, CRLF and CR line endings.
-  It ignores a leading UTF-8 byte order mark and replaces NUL characters
+  directive and macro examples, heading underlines and table cells that
+  resemble block delimiters stay literal. A directive followed by a hard
+  break or inline formatting stays visible without an extra backslash.
+  Line breaks become spaces in link labels, image descriptions, headings
+  and footnotes. Both dialects accept LF, CRLF and CR line endings.
+  Both ignore a leading UTF-8 byte order mark and replace NUL characters
   with U+FFFD, including in code blocks.
 - When a list or quote would exceed the default block depth, the importer
   keeps the excess nesting as literal Markdown and issues a warning.
+- GFM keeps empty checkboxes and warns when ordered task markers or nested
+  footnote references must stay as text. Duplicate footnote labels produce
+  a warning and use the last definition. Empty footnotes resolve on first
+  use. Block content in footnotes becomes inline content with a warning.

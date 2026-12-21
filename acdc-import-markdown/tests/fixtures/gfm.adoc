@@ -1,0 +1,17 @@
+= Checklist
+
+* [x] Review [line-through]#old# notes
+* [ ] Publish
+
+[WARNING]
+====
+Review *before* publishing.
+====
+
+[cols="<1,^1,>1",options="header"]
+|===
+|Name |Status |Count
+|A \| B |`ready` |2
+|===
+
+See the notefootnote:md-1[A _single_ note.] and againfootnote:md-1[].
