@@ -26,6 +26,7 @@ mod source;
 mod table;
 mod verbatim;
 
+pub(crate) use author::authors_from_attribute;
 #[cfg(test)]
 pub(crate) use coordinator::document;
 pub(crate) use coordinator::document_with_storage;

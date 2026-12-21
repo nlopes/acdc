@@ -1,28 +1,34 @@
 mod peg;
 
-use std::rc::Rc;
+use std::{
+    mem::{replace, take},
+    rc::Rc,
+};
 
 use bumpalo::Bump;
 use peg::attribute_parser;
 
 use crate::{
     CompatibilityMode, DocumentAttributes, Error, Options,
+    author_attributes::{build_author_full_name, set_author_attrs},
     document_attribute::{AttributeDeclaration, RawAttributeValue},
-    grammar::{ParserState, document_parser, setext},
+    grammar::{ParserState, authors_from_attribute, document_parser, setext},
 };
 
 /// The reader evaluates conditionals before the document grammar runs.
 /// Register implicit fields at their own line so a later entry sees the
 /// same values, including any substitutions made in the byline itself.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) enum Header {
     #[default]
     Start,
     Leading,
     Underline(usize),
     Author,
-    Revision,
-    Entries,
+    Byline {
+        first: String,
+        revision: bool,
+    },
     Body,
 }
 
@@ -49,9 +55,10 @@ impl Header {
             return true;
         }
         if line.is_empty() {
-            if matches!(self, Self::Author | Self::Revision | Self::Entries)
-                || *self == Self::Leading && mode == CompatibilityMode::Draft
-            {
+            if matches!(self, Self::Author | Self::Byline { .. }) {
+                return false;
+            }
+            if *self == Self::Leading && mode == CompatibilityMode::Draft {
                 *self = Self::Body;
             }
             return true;
@@ -60,10 +67,6 @@ impl Header {
             if *self == Self::Start {
                 *self = Self::Leading;
             }
-            return true;
-        }
-        if *self == Self::Entries {
-            *self = Self::Body;
             return true;
         }
         if matches!(self, Self::Start | Self::Leading) {
@@ -96,20 +99,52 @@ impl Header {
         if self.skip_line(line, options) {
             return;
         }
+        if line.is_empty() || matches!(self, Self::Byline { revision: true, .. }) {
+            self.finish(options);
+            return;
+        }
         let arena = Bump::new();
         let mut state = ParserState::new(line, &arena, Rc::new(options.clone()));
-        let matched = if *self == Self::Author {
-            *self = Self::Revision;
-            document_parser::author_line(line, &mut state).is_ok()
+        if let Self::Byline { revision, .. } = self {
+            if document_parser::revision_pre_substitution(line, &mut state).is_err() {
+                self.finish(options);
+                return;
+            }
+            *revision = true;
+        } else if let Ok(authors) = document_parser::author_line(line, &mut state)
+            && let Some(first) = authors.first()
+        {
+            *self = Self::Byline {
+                first: build_author_full_name(first),
+                revision: false,
+            };
         } else {
-            let revision = document_parser::revision_pre_substitution(line, &mut state).is_ok();
-            *self = if revision { Self::Entries } else { Self::Body };
-            revision
-        };
-        if matched {
-            options.document_attributes =
-                Rc::unwrap_or_clone(state.document_attributes).into_static();
+            self.finish(options);
+            return;
         }
+        options.document_attributes = Rc::unwrap_or_clone(state.document_attributes).into_static();
+    }
+
+    fn finish(&mut self, options: &mut Options) {
+        let header = replace(self, Self::Body);
+        let attrs = &options.document_attributes;
+        let Some(author) = attrs.text("author").filter(|name| !name.is_empty()) else {
+            return;
+        };
+        // An unchanged first author must keep the rest of the byline intact.
+        if matches!(header, Self::Byline { first, .. } if first == author) {
+            return;
+        }
+        let arena = Bump::new();
+        let authors = authors_from_attribute(
+            &arena,
+            author,
+            attrs.text("email"),
+            &Rc::new(options.clone()),
+        );
+        let mut attrs = take(&mut options.document_attributes);
+        set_author_attrs(&authors, &mut attrs, true);
+        options.document_attributes = attrs.into_static();
     }
 }
 

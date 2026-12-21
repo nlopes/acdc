@@ -4,6 +4,8 @@
 //! matters to the reader. The block grammar interprets the buffered lines.
 //! Draft retains its nested delimiter and adjacent comment rules.
 
+use std::mem::take;
+
 use super::{Preprocessor, attribute::Header, normalized_lines};
 use crate::{
     CompatibilityMode, DocumentAttributes, Options,
@@ -421,7 +423,7 @@ impl CommentScanner {
             // A slash comment can interrupt the header. Every other block,
             // including an open block styled as a comment, starts the body.
             header: if scope.fence.0 == b'/' {
-                self.blocks.header
+                take(&mut self.blocks.header)
             } else {
                 Header::Body
             },
@@ -438,9 +440,8 @@ impl CommentScanner {
             return;
         }
         let continued_paragraph = self.blocks.paragraph_continuation;
-        self.blocks.paragraph_continuation = !line.is_empty()
-            && line != "+"
-            && !matches!(self.blocks.header, Header::Revision | Header::Entries);
+        self.blocks.paragraph_continuation =
+            !line.is_empty() && line != "+" && !matches!(self.blocks.header, Header::Byline { .. });
         let heading = self.at_setext_heading(line);
         let first_content = self.blocks.paragraph == ParagraphContext::Pending
             || self.blocks.paragraph == ParagraphContext::None && !self.prev_attaches;

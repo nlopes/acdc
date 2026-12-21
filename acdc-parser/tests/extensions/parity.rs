@@ -962,3 +962,23 @@ fn conditional_end_does_not_separate_an_unset_from_its_paragraph(
     );
     Ok(())
 }
+
+#[rstest::rstest]
+#[case("Ada Lovelace\n", "Ada")]
+#[case("Ada Lovelace\nv1.0, 2026-01-01\n", "Ada")]
+#[case("", "{firstname}")]
+fn conditional_entries_refresh_author_fields_after_the_header(
+    #[case] byline: &str,
+    #[case] early: &str,
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = format!(
+        "= Doc\n{byline}:author: Grace Hopper\n:early: {{firstname}}\n:lastname: Custom\n\nifeval::[\"{{firstname}} {{lastname}}\" == \"Grace Custom\"]\nVisible.\nendif::[]"
+    );
+    let parsed = assert_streamed_parity(&source, mode)?;
+    let attrs = parsed.document().attributes();
+    assert_eq!(attrs.get("early").and_then(|v| v.text()), Some(early));
+    assert_eq!(attrs.get("firstname").and_then(|v| v.text()), Some("Grace"));
+    assert!(parsed.preprocessed_source().contains("Visible."));
+    Ok(())
+}

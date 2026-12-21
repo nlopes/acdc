@@ -37,9 +37,9 @@ pub(crate) use attributes::{
 #[cfg(test)]
 pub(crate) use document::document as parse_document;
 pub(crate) use document::{
-    GeneratedContext, SourceAssignments, SourceHandler, document_from_source, document_parser,
-    document_with_storage as parse_document_with_storage, order_block_prefix_events,
-    prepare_generated, replace_generated_source,
+    GeneratedContext, SourceAssignments, SourceHandler, authors_from_attribute,
+    document_from_source, document_parser, document_with_storage as parse_document_with_storage,
+    order_block_prefix_events, prepare_generated, replace_generated_source,
 };
 pub(crate) use inline_preprocessor::{
     InlinePreprocessorParserState, ProcessedContent, attribute_passthroughs, inline_preprocessing,

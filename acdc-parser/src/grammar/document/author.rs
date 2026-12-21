@@ -59,6 +59,16 @@ fn ingest_author_attribute<'a>(
         }
         return false;
     }
+    header.authors = authors_from_attribute(arena, author, attrs.text("email"), options);
+    true
+}
+
+pub(crate) fn authors_from_attribute<'a>(
+    arena: &'a Bump,
+    author: &str,
+    email: Option<&str>,
+    options: &Rc<Options>,
+) -> Vec<Author<'a>> {
     // Parsed names borrow from the temporary arena. Copy them to the document
     // arena before the temporary arena is dropped.
     let scratch = Bump::new();
@@ -91,10 +101,9 @@ fn ingest_author_attribute<'a>(
 
     if let Some(first) = authors.first_mut()
         && first.email.is_none()
-        && let Some(email) = attrs.text("email")
+        && let Some(email) = email
     {
         first.email = Some(std::borrow::Cow::Borrowed(arena.alloc_str(email)));
     }
-    header.authors = authors;
-    true
+    authors
 }
