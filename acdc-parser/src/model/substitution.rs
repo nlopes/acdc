@@ -27,8 +27,8 @@ use std::{borrow::Cow, convert::Infallible, ops::Range, sync::Arc};
 use serde::Serialize;
 
 use crate::{
-    CompatibilityMode, DocumentAttributes,
-    document_attribute::{is_reference_name, reference_name_len},
+    CompatibilityMode, DocumentAttributeValue, DocumentAttributes,
+    document_attribute::{AttributeMissingPolicy, is_reference_name, reference_name_len},
 };
 
 const SUBSTITUTION_STAGE_COUNT: usize = 7;
@@ -1577,13 +1577,14 @@ pub(crate) fn resolve_attribute_entry_text<'text>(
     if let Some(profile) = attribute_inline_profile(text, attributes) {
         return match profile {
             Ok((inner, mut substitutions)) => {
-                let source = ordered_attribute_source(inner, &substitutions, attributes);
-                let inner = if substitutions.contains(&Substitution::Attributes) {
-                    expand_attribute_entry_references(inner, &[], attributes, false)
-                        .0
-                        .into()
+                let (inner, source) = if substitutions.contains(&Substitution::Attributes) {
+                    let inner = entry_lines(inner, attributes);
+                    let source = ordered_attribute_source(&inner, &substitutions, attributes);
+                    let (expanded, _) =
+                        expand_attribute_entry_references(&inner, &[], attributes, false);
+                    (Cow::Owned(expanded), source)
                 } else {
-                    Cow::Borrowed(inner)
+                    (Cow::Borrowed(inner), None)
                 };
                 if source.is_none() {
                     substitutions.retain(|stage| *stage != Substitution::Attributes);
@@ -1617,17 +1618,21 @@ pub(crate) fn resolve_attribute_entry_text<'text>(
         };
     }
     if let Some((inner, substitutions)) = attribute_text_substitutions(text) {
+        let mut inner = if substitutions.contains(&AttributeTextSubstitution::Attributes) {
+            entry_lines(inner, attributes)
+        } else {
+            Cow::Borrowed(inner)
+        };
         if substitutions == [AttributeTextSubstitution::Attributes] {
-            let value = resolve_attribute_references(inner, attributes, true);
+            let value = resolve_attribute_references(&inner, attributes, true);
             if !value.inline_fragments().is_empty() {
-                return (value, None);
+                return (value.into_static(), None);
             }
         }
         let mut ranges = vec![super::AttributeTextFragment {
             range: 0..inner.len(),
             special_chars: 0,
         }];
-        let mut inner = Cow::Borrowed(inner);
         for substitution in substitutions {
             match substitution {
                 AttributeTextSubstitution::Attributes => {
@@ -1649,7 +1654,49 @@ pub(crate) fn resolve_attribute_entry_text<'text>(
             None,
         );
     }
-    (resolve_attribute_references(text, attributes, false), None)
+    let value = match entry_lines(text, attributes) {
+        Cow::Borrowed(text) => resolve_attribute_references(text, attributes, false),
+        Cow::Owned(text) => resolve_attribute_references(&text, attributes, false).into_static(),
+    };
+    (value, None)
+}
+
+// Drop lines before computing fragment offsets. A hard continuation can
+// leave other lines in the same attribute value.
+fn entry_lines<'a>(text: &'a str, attributes: &DocumentAttributes<'_>) -> Cow<'a, str> {
+    if !text.contains('{')
+        || AttributeMissingPolicy::from_attributes(attributes) != AttributeMissingPolicy::DropLine
+    {
+        return Cow::Borrowed(text);
+    }
+    let keep = |line: &str| {
+        attributes
+            .reference_mode()
+            .attribute_references(line)
+            .all(|(_, name)| attributes.contains_key(name))
+    };
+    if text.contains('\n') {
+        text.split('\n')
+            .filter(|line| keep(line))
+            .collect::<Vec<_>>()
+            .join("\n")
+            .into()
+    } else if keep(text) {
+        Cow::Borrowed(text)
+    } else {
+        Cow::Borrowed("")
+    }
+}
+
+fn entry_reference<'a>(
+    attributes: &'a DocumentAttributes<'_>,
+    name: &str,
+) -> Option<&'a DocumentAttributeValue<'a>> {
+    static EMPTY: DocumentAttributeValue<'static> = DocumentAttributeValue::presence();
+    attributes.get(name).or_else(|| {
+        (AttributeMissingPolicy::from_attributes(attributes) == AttributeMissingPolicy::Drop)
+            .then_some(&EMPTY)
+    })
 }
 
 fn ordered_attribute_source(
@@ -1678,15 +1725,12 @@ fn ordered_attribute_source(
         return None;
     }
     let mut references = rustc_hash::FxHashMap::default();
-    let _ = substitute_attributes(text, attributes.reference_mode(), |name| {
-        let value = attributes.get(name);
-        references.entry(Box::<str>::from(name)).or_insert_with(|| {
-            value
-                .cloned()
-                .map(super::DocumentAttributeValue::into_static)
-        });
-        value
-    });
+    for (_, name) in attributes.reference_mode().attribute_references(text) {
+        let value = entry_reference(attributes, name);
+        references
+            .entry(Box::<str>::from(name))
+            .or_insert_with(|| value.cloned().map(DocumentAttributeValue::into_static));
+    }
     let mut references: Vec<_> = references.into_iter().collect();
     references.sort_by(|(left, _), (right, _)| left.cmp(right));
     Some(Arc::new(super::AttributeInlineSource {
@@ -1705,7 +1749,7 @@ fn resolve_attribute_references<'text>(
     let Ok(text) = substitute_attributes_with_ranges(
         text,
         attributes.reference_mode(),
-        |name| Ok::<_, Infallible>(attributes.get(name)),
+        |name| Ok::<_, Infallible>(entry_reference(attributes, name)),
         |value, offset| {
             fragments.extend(
                 value
@@ -1926,7 +1970,7 @@ fn expand_attribute_entry_references(
                 &[],
                 escaping,
             );
-        } else if let Some(value) = attributes.get(name) {
+        } else if let Some(value) = entry_reference(attributes, name) {
             append_attribute_slice(
                 &mut output,
                 &mut prepared,

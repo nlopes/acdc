@@ -180,6 +180,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In body text, `attribute-missing=warn` keeps undefined references and reports
   each one with its source location. Use `drop` to remove the reference or
   `drop-line` to remove its line. The default `skip` keeps the text silently.
+- Attribute entries also honor `attribute-missing=drop` and `drop-line`.
+  If this leaves `doctitle` empty, the first section can start at any level
+  in an otherwise untitled document without a preamble.
 - `OptionsBuilder::with_unknown_block_macro_warnings(true)` adds a
   `WarningKind::UnknownBlockMacro` warning for a paragraph that starts with a
   block macro line whose name acdc doesn't know, such as `pagelsit::posts[]`.

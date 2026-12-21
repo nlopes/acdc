@@ -116,6 +116,15 @@ fn out_of_sequence(warnings: &[acdc_parser::Warning]) -> usize {
 #[case::empty_title("////\nHidden\n////\n\n= {empty}", None, Some(7))]
 #[case::empty_title_with_subtitle("////\nHidden\n////\n\n= {empty}: Guide", None, Some(7))]
 #[case::header_doctitle(":doctitle: Doc\n\n////\nHidden\n////", None, Some(7))]
+#[case::missing_title(":doctitle: {optional-title}", None, Some(3))]
+#[case::drop_title(":attribute-missing: drop\n:doctitle: {optional-title}", None, None)]
+#[case::drop_title_line(
+    ":attribute-missing: drop-line\n:doctitle: {optional-title}",
+    None,
+    None
+)]
+#[case::drop_part(":attribute-missing: drop\n:doctitle: Guide{suffix}", None, Some(4))]
+#[case::drop_line(":attribute-missing: drop-line\n:doctitle: Guide{suffix}", None, None)]
 #[case::titled_fragment(":fragment:\n\n////\nHidden\n////", Some(("doctitle", "Doc".into())), None)]
 fn first_section_level_after_comments(
     #[case] prefix: &str,
