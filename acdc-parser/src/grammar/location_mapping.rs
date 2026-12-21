@@ -2,7 +2,7 @@ use std::{borrow::Cow, mem::take};
 
 use crate::{
     Anchor, AttributeValue, CompatibilityMode, Error, IndexTermKind, IndexTermRelationship,
-    InlineNode, Location, PassthroughKind, Plain, ProcessedContent, Source, Substitution,
+    InlineNode, Location, PassthroughKind, Plain, ProcessedContent, Raw, Source, Substitution,
     model::substitution::{SubstitutionPlan, character_reference_end},
 };
 
@@ -218,16 +218,7 @@ pub(super) fn map_inner_content_locations<'a>(
             InlineNode::Symbol(symbol) => {
                 symbol.location = ctx.map_symbol_location(&symbol.location)?;
             }
-            InlineNode::Raw(raw) => {
-                raw.location = ctx.map_location(&raw.location)?;
-                if let Some(id) = raw
-                    .metadata
-                    .as_mut()
-                    .and_then(|metadata| metadata.id.as_mut())
-                {
-                    id.location = ctx.map_location(&id.location)?;
-                }
-            }
+            InlineNode::Raw(raw) => return map_raw_inline_locations(raw, ctx),
             // Invisible nodes and resolved escapes still use the enclosing text's local coordinates.
             InlineNode::Verbatim(_)
             | InlineNode::StandaloneCurvedApostrophe(_)
@@ -355,37 +346,7 @@ fn map_locations<'a>(
             | InlineNode::Stem(_)
             | InlineNode::UrlMacro(_)) => map_inline_macro(inline_macro, &ctx)?,
             InlineNode::LineBreak(lb) => lb.location = ctx.map_location(&lb.location)?,
-            InlineNode::Raw(raw) => {
-                if contains_passthrough_placeholders(&raw.content, processed) {
-                    let mut plain = Plain {
-                        content: raw.content.clone(),
-                        location: raw.location.clone(),
-                        escaped: false,
-                    };
-                    let expanded = map_plain_text_inline_locations(&mut plain, &ctx)?;
-                    return Ok(expanded.map(|mut nodes| {
-                        for node in &mut nodes {
-                            if let InlineNode::Plain(plain) = node {
-                                *node = InlineNode::raw(crate::Raw {
-                                    metadata: None,
-                                    content: plain.content.clone(),
-                                    location: plain.location.clone(),
-                                    subs: raw.subs.clone(),
-                                });
-                            }
-                        }
-                        nodes
-                    }));
-                }
-                raw.location = ctx.map_location(&raw.location)?;
-                if let Some(id) = raw
-                    .metadata
-                    .as_mut()
-                    .and_then(|metadata| metadata.id.as_mut())
-                {
-                    id.location = ctx.map_location(&id.location)?;
-                }
-            }
+            InlineNode::Raw(raw) => return map_raw_inline_locations(raw, &ctx),
             InlineNode::Verbatim(verbatim) => {
                 verbatim.location = ctx.map_location(&verbatim.location)?;
             }
@@ -1132,6 +1093,42 @@ fn attribute_fragments<'a>(
             fragments.extend(expanded.unwrap_or_else(|| vec![InlineNode::Plain(fragment)]));
         }
         return Ok(Some(fragments));
+    }
+    Ok(None)
+}
+
+fn map_raw_inline_locations<'a>(
+    raw: &mut Raw<'a>,
+    ctx: &LocationMappingContext<'_, 'a>,
+) -> Result<Option<Vec<InlineNode<'a>>>, Error> {
+    if contains_passthrough_placeholders(&raw.content, ctx.processed) {
+        let mut plain = Plain {
+            content: raw.content.clone(),
+            location: raw.location.clone(),
+            escaped: false,
+        };
+        let expanded = map_plain_text_inline_locations(&mut plain, ctx)?;
+        return Ok(expanded.map(|mut nodes| {
+            for node in &mut nodes {
+                if let InlineNode::Plain(plain) = node {
+                    *node = InlineNode::raw(Raw {
+                        metadata: None,
+                        content: plain.content.clone(),
+                        location: plain.location.clone(),
+                        subs: raw.subs.clone(),
+                    });
+                }
+            }
+            nodes
+        }));
+    }
+    raw.location = ctx.map_location(&raw.location)?;
+    if let Some(id) = raw
+        .metadata
+        .as_mut()
+        .and_then(|metadata| metadata.id.as_mut())
+    {
+        id.location = ctx.map_location(&id.location)?;
     }
     Ok(None)
 }

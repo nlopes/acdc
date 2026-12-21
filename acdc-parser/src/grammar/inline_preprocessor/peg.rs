@@ -59,12 +59,12 @@ peg::parser! {
                 if text == input { Cow::Borrowed(input) } else { text }
             }
 
-        pub(in crate::grammar::inline_preprocessor) rule stem_content() -> String
+        pub(in crate::grammar::inline_preprocessor) rule passthrough_content() -> String
             = parts:(
                 source:$(monospace_pattern()) { state.advance(source); Cow::Borrowed(source) }
                 / text:escaped_passthrough() { Cow::Owned(text) }
                 / text:passthrough() { Cow::Owned(text) }
-                / source:stem_text() { Cow::Borrowed(source) }
+                / source:passthrough_text() { Cow::Borrowed(source) }
             )+ {
                 let mut output = String::with_capacity(parts.iter().map(|part| part.len()).sum());
                 for part in parts {
@@ -73,8 +73,8 @@ peg::parser! {
                 output
             }
 
-        // Attribute references and their escapes are formula text in this context.
-        rule stem_text() -> &'input str
+        // Leave attribute references and their escapes for the enclosing context.
+        rule passthrough_text() -> &'input str
             = source:$((
                 [^'+' | '`' | 'p' | '\\']+
                 / !(escaped_passthrough_pattern() / passthrough_pattern(false) / monospace_pattern()) [_]

@@ -193,6 +193,11 @@ fn conditional_entries_do_not_derive_authors_in_the_body(
 )]
 #[case::drop_part(":attribute-missing: drop\n:doctitle: Guide{suffix}", None, Some(4))]
 #[case::drop_line(":attribute-missing: drop-line\n:doctitle: Guide{suffix}", None, None)]
+#[case::protected_title(
+    ":attribute-missing: drop-line\n:doctitle: pass:normal[Keep pass:[{missing}] text]",
+    None,
+    Some(4)
+)]
 #[case::expanded_title(
     ":attribute-missing: drop-line\n:part: A + \\\nGuide\n:doctitle: {missing}{part}",
     None,

@@ -24,11 +24,13 @@
 
 use std::{borrow::Cow, convert::Infallible, ops::Range, sync::Arc};
 
+use bumpalo::Bump;
 use serde::Serialize;
 
 use crate::{
     CompatibilityMode, DocumentAttributeValue, DocumentAttributes,
     document_attribute::{AttributeMissingPolicy, is_reference_name, reference_name_len},
+    grammar::{ProcessedContent, attribute_passthroughs, replace_passthrough_placeholders},
 };
 
 const SUBSTITUTION_STAGE_COUNT: usize = 7;
@@ -1578,13 +1580,7 @@ pub(crate) fn resolve_attribute_entry_text<'text>(
         return match profile {
             Ok((inner, mut substitutions)) => {
                 let (inner, source) = if substitutions.contains(&Substitution::Attributes) {
-                    let (expanded, _, filtered) =
-                        expand_attribute_entry_references(inner, &[], attributes, false);
-                    let source = if filtered {
-                        None
-                    } else {
-                        ordered_attribute_source(inner, &substitutions, attributes)
-                    };
+                    let (expanded, source) = expand_inline_entry(inner, &substitutions, attributes);
                     (Cow::Owned(expanded), source)
                 } else {
                     (Cow::Borrowed(inner), None)
@@ -1654,6 +1650,53 @@ pub(crate) fn resolve_attribute_entry_text<'text>(
         );
     }
     (resolve_attribute_references(text, attributes, false), None)
+}
+
+fn expand_inline_entry(
+    text: &str,
+    substitutions: &[Substitution],
+    attributes: &DocumentAttributes<'_>,
+) -> (String, Option<Arc<super::AttributeInlineSource>>) {
+    let arena = Bump::new();
+    let nested = nested_entry_passthroughs(text, substitutions, attributes, &arena);
+    let outer = nested.as_ref().map_or(text, |entry| &entry.text);
+    let (mut expanded, _, filtered) =
+        expand_attribute_entry_references(outer, &[], attributes, false);
+    if let Some(entry) = &nested {
+        expanded = replace_passthrough_placeholders(&expanded, entry);
+    }
+    let source = if filtered {
+        None
+    } else {
+        ordered_attribute_source(text, substitutions, attributes, nested.is_some())
+    };
+    (expanded, source)
+}
+
+// A missing reference inside a passthrough can discard an inner line only.
+// Apply the same profile when storing the value and replaying its source.
+pub(crate) fn nested_entry_passthroughs<'a>(
+    text: &'a str,
+    substitutions: &[Substitution],
+    attributes: &DocumentAttributes<'a>,
+    arena: &'a Bump,
+) -> Option<ProcessedContent<'a>> {
+    if !substitutions.contains(&Substitution::Macros) {
+        return None;
+    }
+    let mut entry = attribute_passthroughs(text, attributes, arena)?;
+    for pass in &mut entry.passthroughs {
+        if pass.substitutions.contains(&Substitution::Attributes)
+            && let Some(body) = &mut pass.text
+        {
+            *body = expand_attribute_entry_references(body, &[], attributes, false)
+                .0
+                .into();
+            pass.substitutions
+                .retain(|stage| *stage != Substitution::Attributes);
+        }
+    }
+    Some(entry)
 }
 
 // A single reference can introduce several lines. Missing offsets are byte
@@ -1740,15 +1783,13 @@ fn ordered_attribute_source(
     text: &str,
     substitutions: &[Substitution],
     attributes: &DocumentAttributes<'_>,
+    nested: bool,
 ) -> Option<Arc<super::AttributeInlineSource>> {
     let position = substitutions
         .iter()
         .position(|stage| *stage == Substitution::Attributes)?;
-    let prepared_references = !resolve_attribute_references(text, attributes, false)
-        .text_fragments()
-        .is_empty();
     if !text.contains('{')
-        || !prepared_references
+        || !nested
             && !substitutions.iter().take(position).any(|stage| {
                 matches!(
                     stage,
@@ -1758,12 +1799,27 @@ fn ordered_attribute_source(
                         | Substitution::PostReplacements
                 )
             })
+            && resolve_attribute_references(text, attributes, false)
+                .text_fragments()
+                .is_empty()
     {
         return None;
     }
     let mut references = rustc_hash::FxHashMap::default();
-    for (_, name) in attributes.reference_mode().attribute_references(text) {
-        let value = entry_reference(attributes, name, || {});
+    let names = attributes
+        .reference_mode()
+        .attribute_references(text)
+        .map(|(_, name)| name);
+    // Keep an absent reference distinct from an empty one until the nested
+    // profile has applied its original line policy.
+    let keep_missing = nested
+        && AttributeMissingPolicy::from_attributes(attributes) == AttributeMissingPolicy::DropLine;
+    for name in names.chain(nested.then_some("attribute-missing")) {
+        let value = if keep_missing {
+            attributes.get(name)
+        } else {
+            entry_reference(attributes, name, || {})
+        };
         references
             .entry(Box::<str>::from(attributes.lookup_name(name)))
             .or_insert_with(|| value.cloned().map(DocumentAttributeValue::into_static));

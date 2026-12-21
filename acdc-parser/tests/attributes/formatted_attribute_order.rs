@@ -7,6 +7,113 @@ use acdc_parser::{
 type Error = Box<dyn std::error::Error>;
 
 #[rstest::rstest]
+#[case("drop-line", "Keep  text")]
+#[case("drop", "Keep Other  text")]
+fn nested_attribute_expansion_applies_the_original_policy(
+    #[case] policy: &str,
+    #[case] expected: &str,
+) -> Result<(), Error> {
+    let source = format!(
+        ":attribute-missing: {policy}\n:label: pass:normal[Keep pass:a[Other {{missing}}] text]\n:attribute-missing: skip\n:missing: Late\n\n{{label}}"
+    );
+    let parsed = parse(&source, &Options::default())?;
+    let label = parsed
+        .document()
+        .attributes()
+        .get("label")
+        .ok_or("missing label")?;
+    assert_eq!(label.text(), Some(expected));
+    let Some(BlockKind::Paragraph(paragraph)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("missing paragraph".into());
+    };
+    assert_eq!(inline_text(paragraph.content())?, expected);
+    Ok(())
+}
+
+#[rstest::rstest]
+fn formatting_spans_a_protected_reference(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> Result<(), Error> {
+    let source = ":attribute-missing: drop-line\n:label: pass:normal[*Start pass:[{missing}] end*]\n:missing: Late\n\n{label}";
+    let parsed = parse(
+        source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    let Some(BlockKind::Paragraph(paragraph)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("missing paragraph".into());
+    };
+    let Some(InlineKind::Formatted(span)) =
+        paragraph.content().inlines().next().map(InlineRef::kind)
+    else {
+        return Err(format!("missing bold span: {:?}", paragraph.content()).into());
+    };
+    assert_eq!(span.kind(), FormatKind::Bold);
+    assert_eq!(inline_text(span.content())?, "Start {missing} end");
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("normal", "pass:[{missing}]", "Keep {missing} text")]
+#[case("a,m", "pass:c[{missing}]", "Keep {missing} text")]
+#[case("m,a", "pass:[{missing}]", "Keep {missing} text")]
+#[case("normal", "+{missing}+", "Keep {missing} text")]
+#[case("normal", "++{missing}++", "Keep {missing} text")]
+#[case("normal", "+++{missing}+++", "Keep {missing} text")]
+#[case("normal", "pass:[{known}] {known}", "Keep {known} Early text")]
+#[case("normal", "pass:a[{missing}]", "Keep  text")]
+fn nested_passthroughs_use_their_own_attribute_profile(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[values("drop", "drop-line")] policy: &str,
+    #[case] profile: &str,
+    #[case] inner: &str,
+    #[case] expected: &str,
+) -> Result<(), Error> {
+    let source = format!(
+        ":attribute-missing: {policy}\n:known: Early\n:label: pass:{profile}[Keep {inner} text]\n:missing: Late\n:known: Late\n\nTest {{label}} end."
+    );
+    let parsed = parse(
+        &source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    let Some(BlockKind::Paragraph(paragraph)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("missing paragraph".into());
+    };
+    let label = parsed
+        .document()
+        .attributes()
+        .get("label")
+        .ok_or("missing label")?;
+    assert_eq!(label.text(), Some(expected));
+    assert_eq!(
+        inline_text(paragraph.content())?,
+        format!("Test {expected} end.")
+    );
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("pass:q,a[Keep pass:[{missing}] text]")]
+#[case("pass:normal[Keep pass:[{missing}] {missing} text]")]
+#[case("pass:normal[Keep \\pass:[{missing}] text]")]
+fn drop_line_applies_to_unprotected_references(#[case] expression: &str) -> Result<(), Error> {
+    let source = format!(":attribute-missing: drop-line\n:label: {expression}\n\nBody.");
+    let parsed = parse(&source, &Options::default())?;
+    let label = parsed
+        .document()
+        .attributes()
+        .get("label")
+        .ok_or("missing label")?;
+    assert_eq!(label.text(), Some(""));
+    Ok(())
+}
+
+#[rstest::rstest]
 #[case("drop", "{optional}")]
 #[case("drop-line", "{optional}")]
 #[case("drop", "{optional}{another}")]

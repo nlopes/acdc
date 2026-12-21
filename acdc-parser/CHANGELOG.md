@@ -181,10 +181,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   each one with its source location. Use `drop` to remove the reference or
   `drop-line` to remove its line. The default `skip` keeps the text silently.
 - Attribute entries also honor `attribute-missing=drop` and `drop-line`.
-  With `drop-line`, other lines from a multiline reference remain in the value.
-  If either policy removes the last line, the preceding line loses its
-  continuation backslash.
-  If this leaves `doctitle` empty, the first section can start at any level
+  Both preserve literal references in nested passthroughs and remove the
+  continuation backslash if the last line disappears. `drop-line` removes
+  only the affected lines after expansion.
+  If `doctitle` becomes empty, the first section can start at any level
   in an otherwise untitled document without a preamble.
 - In Asciidoctor mode, formatted attribute values keep the original value
   of a reference even when its name uses different capitalization.

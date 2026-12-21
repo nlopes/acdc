@@ -9,7 +9,8 @@ use crate::{
     Substitution, SubstitutionSpec, Symbol, SymbolKind, Warning,
     document_attribute::{AssignmentState, is_reference_name},
     model::substitution::{
-        SubstitutionPlan, character_reference_end, resolve_passthrough_substitutions,
+        SubstitutionPlan, character_reference_end, nested_entry_passthroughs,
+        resolve_passthrough_substitutions,
     },
     parsed::OwnedInput,
 };
@@ -18,7 +19,7 @@ use super::{
     ParserState,
     character_references::{restore, whole},
     inlines::{inline_parser, parse_nested_inlines, typography::Edges},
-    location_mapping::clamp_inline_node_locations,
+    location_mapping::{clamp_inline_node_locations, map_inline_locations},
     state::{InlineContext, InlineRules},
     utf8_utils::{RoundDirection, step_char},
 };
@@ -468,16 +469,36 @@ fn process_attribute_fragment<'a>(
             AssignmentState::PROCESSOR,
         );
     }
-    process_raw_substitutions(
+    let location = child.create_block_location(0, text.len(), 0);
+    // Keep nested passthroughs opaque through all outer stages so formatting
+    // such as a bold span can cross them without expanding their references.
+    let nested = nested_entry_passthroughs(
+        text,
+        &fragment.substitutions,
+        &child.document_attributes,
+        child.arena,
+    );
+    let content = if let Some(entry) = &nested {
+        child.attribute_passthroughs = Rc::default();
+        child.intern_text(&entry.text)
+    } else {
+        text
+    };
+    let nodes = process_raw_substitutions(
         Raw {
             metadata: None,
-            content: text.into(),
-            location: child.create_block_location(0, text.len(), 0),
+            content: content.into(),
+            location: location.clone(),
             subs: Vec::new(),
         },
         &fragment.substitutions,
         &child,
-    )
+    );
+    if let Some(processed) = &nested {
+        return map_inline_locations(&child, processed, nodes, &location)
+            .unwrap_or_else(|_| vec![InlineNode::raw(raw)]);
+    }
+    nodes
 }
 
 fn passthrough_content_location(
@@ -1776,7 +1797,7 @@ fn merge_adjacent_plain_text_nodes<'a>(
     result
 }
 
-pub(super) fn replace_passthrough_placeholders(
+pub(crate) fn replace_passthrough_placeholders(
     content: &str,
     processed: &ProcessedContent,
 ) -> String {

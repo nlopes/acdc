@@ -25,9 +25,35 @@ use crate::{
     SourceLocation, Substitution, Warning, WarningKind,
     document_attribute::{AttributeMissingPolicy, reference_name_len},
     grammar::{source::SourceView, utf8_utils::RoundDirection},
-    model::substitution::parse_passthrough_substitutions,
+    model::substitution::{SubstitutionPlan, parse_passthrough_substitutions},
     warning::WarningCollection,
 };
+
+pub(crate) fn attribute_passthroughs<'a>(
+    text: &'a str,
+    attributes: &DocumentAttributes<'a>,
+    arena: &'a Bump,
+) -> Option<ProcessedContent<'a>> {
+    if !text.contains('{') || !(text.contains('+') || text.contains("pass:")) {
+        return None;
+    }
+    let state =
+        InlinePreprocessorParserState::new(text, SourceView::local(text), arena, true, false);
+    let text = inline_preprocessing::passthrough_content(text, attributes, &state).ok()?;
+    let passthroughs = state.passthroughs.into_inner();
+    if !passthroughs
+        .iter()
+        .any(|pass| pass.text.as_deref().is_some_and(|body| body.contains('{')))
+    {
+        return None;
+    }
+    Some(ProcessedContent {
+        text: text.into(),
+        passthroughs,
+        source_map: state.source_map.into_inner(),
+        attribute_substitutions: SubstitutionPlan::default(),
+    })
+}
 
 /// Parser state for the inline preprocessor.
 ///
@@ -168,7 +194,7 @@ impl<'a> InlinePreprocessorParserState<'a> {
         let saved_input = self.input.replace(source);
         let saved_start = self.substring_start_offset.replace(self.get_offset());
         let saved_attributes = self.attributes_enabled.replace(false);
-        let result = inline_preprocessing::stem_content(source, document_attributes, self);
+        let result = inline_preprocessing::passthrough_content(source, document_attributes, self);
         self.attributes_enabled.set(saved_attributes);
         self.input.replace(saved_input);
         self.substring_start_offset.set(saved_start);
