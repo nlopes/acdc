@@ -120,7 +120,7 @@ acdc converts simple HTML formatting, links, images, line breaks, preformatted t
 In image descriptions, HTML line breaks become spaces.
 It keeps other HTML as literal text and reports a warning on stderr.
 For example, review layout containers, scripts and tags with unsupported attributes.
-Use `--fail-on-warnings` to exit with status 1 after writing a document that needs review.
+Use `--failure-level warn` to exit with status 1 after writing a document that needs review.
 
 === `convert`
 
@@ -689,6 +689,8 @@ Processing failures always give status 1. Invalid arguments give status 2.
 * `parse` and `convert` default to `fatal`. Both keep successful output.
   `convert` checks all selected inputs and skips `--open` if the command fails.
   Converter warnings count as `warn`. Pager diagnostics appear after the pager exits.
+* `import` defaults to `fatal`. Import warnings count as `warn`.
+  The command writes the AsciiDoc to the output file or stdout before it checks the level.
 * `lint` defaults to `error`. It checks the lints left after your rule overrides.
   Allowed lints stay silent. Denied and forbidden lints always fail.
   Use `parse` to check parser diagnostics that have no lint rule.
@@ -697,9 +699,9 @@ Processing failures always give status 1. Invalid arguments give status 2.
 * `execute` defaults to `fatal`. It checks parser diagnostics before listing,
   planning or running commands. It always rejects recovered source, even at `fatal`.
 
-`acdc convert --fail-on-warnings` still works. It sets the same threshold as
-`--failure-level warn`. Use one or the other. You can combine either with `--strict`,
-which makes selected non-conformance and asset fallbacks fatal.
+On `convert` and `import`, `--fail-on-warnings` sets the same threshold as
+`--failure-level warn`. Use one or the other. On `convert`, you can combine either
+with `--strict`, which makes selected non-conformance and asset fallbacks fatal.
 
 `--warn-unknown-block-macros` also warns about a paragraph that starts with a
 block macro line whose name acdc doesn't know, such as a typo like

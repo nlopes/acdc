@@ -2,11 +2,14 @@ use std::{
     fs::{self, File},
     io::{self, Read, Write},
     path::{Path, PathBuf},
+    process::ExitCode,
 };
 
 use acdc_import_markdown::{Variant, import};
 use clap::ValueEnum;
 use miette::{Context, IntoDiagnostic, Result, miette};
+
+use super::{DiagnosticSummary, FailureLevel};
 
 #[derive(Clone, Copy, ValueEnum)]
 enum MarkdownVariant {
@@ -36,12 +39,22 @@ pub(crate) struct Args {
     #[arg(short = 'o', long = "out-file", value_name = "FILE")]
     out_file: Option<PathBuf>,
 
-    /// Exit with status 1 after writing output if the import produced warnings
-    #[arg(long)]
+    /// Exit with status 1 at or above this diagnostic level. Keep the imported document
+    #[arg(
+        long,
+        value_enum,
+        ignore_case = true,
+        value_name = "LEVEL",
+        default_value = "fatal"
+    )]
+    failure_level: FailureLevel,
+
+    /// Equivalent to --failure-level warn
+    #[arg(long, conflicts_with = "failure_level")]
     fail_on_warnings: bool,
 }
 
-pub(crate) fn run(args: &Args) -> Result<()> {
+pub(crate) fn run(args: &Args) -> Result<ExitCode> {
     let input = args.input.as_deref().filter(|path| *path != Path::new("-"));
     let markdown = if let Some(path) = input {
         fs::read_to_string(path)
@@ -60,7 +73,9 @@ pub(crate) fn run(args: &Args) -> Result<()> {
         MarkdownVariant::CommonMark => Variant::CommonMark,
     };
     let result = import(&markdown, variant);
+    let mut diagnostics = DiagnosticSummary::default();
     for warning in &result.warnings {
+        diagnostics.record(FailureLevel::Warn);
         if let Some(location) = warning.source_location() {
             let path = input.unwrap_or_else(|| Path::new("<stdin>"));
             let start = &location.location.start;
@@ -97,10 +112,10 @@ pub(crate) fn run(args: &Args) -> Result<()> {
             .into_diagnostic()?;
         stdout.flush().into_diagnostic()?;
     }
-    if args.fail_on_warnings && !result.warnings.is_empty() {
+    if args.fail_on_warnings && diagnostics.fails(FailureLevel::Warn) {
         return Err(miette!(
             "import emitted warnings and --fail-on-warnings is set"
         ));
     }
-    Ok(())
+    Ok(diagnostics.exit_code(args.failure_level))
 }

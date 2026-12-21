@@ -88,7 +88,34 @@ mod enabled {
         let output = pipe(&["--fail-on-warnings", "--stdin"], "<div>text</div>")?;
         assert_eq!(output.status.code(), Some(1));
         assert_eq!(output.stdout, b"....\n<div>text</div>\n....\n");
-        assert!(String::from_utf8(output.stderr)?.contains("Raw HTML"));
+        let stderr = String::from_utf8(output.stderr)?;
+        assert!(stderr.contains("Raw HTML"));
+        assert!(stderr.contains("--fail-on-warnings is set"));
+        Ok(())
+    }
+
+    #[test]
+    fn failure_level_changes_only_the_exit_status() -> TestResult {
+        let source = "<div>text</div>";
+        let baseline = pipe(&["--stdin"], source)?;
+        assert!(baseline.status.success(), "{baseline:?}");
+        assert!(String::from_utf8_lossy(&baseline.stderr).contains("Raw HTML"));
+        for (level, code) in [
+            ("info", 1),
+            ("WARN", 1),
+            ("warning", 1),
+            ("error", 0),
+            ("fatal", 0),
+        ] {
+            let output = pipe(&["--stdin", "--failure-level", level], source)?;
+            assert_eq!(output.status.code(), Some(code), "{level}");
+            assert_eq!(output.stdout, baseline.stdout);
+            assert_eq!(output.stderr, baseline.stderr);
+        }
+        let clean = pipe(&["--stdin", "--failure-level", "info"], "# Guide")?;
+        assert!(clean.status.success(), "{clean:?}");
+        assert_eq!(clean.stdout, b"= Guide\n");
+        assert_eq!(clean.stderr, b"");
         Ok(())
     }
 
@@ -123,7 +150,7 @@ mod enabled {
     }
 
     #[test]
-    fn commonmark_table_warning_keeps_output_and_honors_fail_on_warnings() -> TestResult {
+    fn commonmark_table_warning_keeps_file_and_stdout_output() -> TestResult {
         let source = "# Café\r\n\r\n| A | B |\r\n|---|---|\r\n| 1 | 2 |\r\n";
         let dir = tempdir()?;
         fs::write(dir.path().join("notes.md"), source)?;
@@ -142,6 +169,22 @@ mod enabled {
             output.stdout,
             "= Café\n\n| A | B |\n|---|---|\n| 1 | 2 |\n".as_bytes()
         );
+
+        let file = acdc()
+            .current_dir(dir.path())
+            .args([
+                "import",
+                "--variant",
+                "commonmark",
+                "--failure-level",
+                "warn",
+                "notes.md",
+            ])
+            .output()?;
+        assert_eq!(file.status.code(), Some(1));
+        assert_eq!(file.stdout, b"");
+        assert_eq!(fs::read(dir.path().join("notes.adoc"))?, output.stdout);
+        assert_eq!(String::from_utf8(file.stderr)?, stderr);
 
         let strict = pipe(
             &["--variant", "commonmark", "--fail-on-warnings", "--stdin"],
@@ -181,6 +224,8 @@ mod enabled {
             vec![],
             vec!["--variant", "unknown", "notes.md"],
             vec!["--stdin", "notes.md"],
+            vec!["--failure-level", "unknown", "notes.md"],
+            vec!["--failure-level", "warn", "--fail-on-warnings", "notes.md"],
         ] {
             let output = acdc()
                 .current_dir(dir.path())
