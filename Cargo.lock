@@ -218,6 +218,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "acdc-import-markdown"
+version = "0.1.0"
+dependencies = [
+ "acdc-converters-core",
+ "acdc-parser",
+ "percent-encoding",
+ "pretty_assertions",
+ "pulldown-cmark",
+ "unicode-normalization",
+ "url",
+]
+
+[[package]]
 name = "acdc-lint"
 version = "0.3.0"
 dependencies = [

@@ -1,0 +1,30 @@
+= Import guide
+
+*Read* _this_ xref:quick-start[section] and link:https://example.com/guide[the docs]. +
+Next line with `+{author}+`.
+
+[[quick-start]]
+== Quick start
+
+[start=3]
+. Install
++
+[source,sh]
+----
+echo Hello
+----
++
+Check the output.
+
+. Done
+* Child
+** Grandchild
+
+[quote]
+____
+A quote with *strong text*.
+____
+
+'''
+
+image:bird.jpg[alt="Bird",title="Flight"]
