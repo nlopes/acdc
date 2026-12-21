@@ -172,7 +172,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Without a value, it sets a zero-byte cap. An explicit unset disables it.
 - Include attribute lists accept quoted values, `options=`, open-ended
   `lines=` and `depth=`.
-- Body entries for header-only attributes, such as `doctype` and `toc`, add a
+- Setting or unsetting a header-only attribute such as `doctype`, `toc`,
+  `doctitle` or `fragment` in the body produces a
   `WarningKind::HeaderOnlyAttribute` warning. Asciidoctor doesn't warn.
 - `SectionRef::effective_id()` and `DiscreteHeadingRef::effective_id()` return
   a heading's ID, or `None` when it has none.
