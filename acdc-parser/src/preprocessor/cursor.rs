@@ -550,7 +550,8 @@ impl<'input> InputCursor<'input> {
         if continuation && self.scanner.allows_generated_entry() {
             let start_line = self.line_number;
             let (content, continuation_lines) =
-                Preprocessor::process_continuation(line, &mut self.lines, &mut self.line_number);
+                Preprocessor::process_continuation(line, &mut self.lines);
+            self.line_number += continuation_lines.len();
             attribute::parse_line(options, &content)?;
             self.out.record_leveloffset(options);
             self.out.push_source_line(line, start_line);
@@ -668,7 +669,8 @@ impl<'input> InputCursor<'input> {
         if let Some(input) = included.input.take() {
             self.start_include(included, input, options, mode);
         } else {
-            self.accept_include(included, self.line_number, options);
+            self.scanner.record_expansion(&included.content, options)?;
+            Preprocessor::handle_include_result(included, &mut self.out, self.line_number);
         }
         Ok(())
     }
@@ -721,8 +723,9 @@ impl<'input> InputCursor<'input> {
                 out.flush_run();
                 out.source_ranges
             };
-            included.comment_context = Some(scanner.block_context());
-            self.accept_include(included, self.line_number, options);
+            self.scanner
+                .record_preprocessed(&included.content, scanner.block_context());
+            Preprocessor::handle_include_result(included, &mut self.out, self.line_number);
             return;
         }
         if let ReadMode::Drain { pending, pause } = mode
@@ -760,15 +763,6 @@ impl<'input> InputCursor<'input> {
         });
     }
 
-    fn accept_include(&mut self, mut included: IncludeResult, line: usize, options: &mut Options) {
-        if let Some(context) = included.comment_context.take() {
-            self.scanner.record_preprocessed(&included.content, context);
-        } else {
-            self.scanner.record_expansion(&included.content, options);
-        }
-        Preprocessor::handle_include_result(included, &mut self.out, line);
-    }
-
     fn finish_include(
         &mut self,
         mut included: IncludeResult,
@@ -786,8 +780,9 @@ impl<'input> InputCursor<'input> {
         included.source_ranges = result.source_ranges;
         included.included_files.extend(result.included_files);
         included.conditionals = result.conditionals;
-        included.comment_context = Some(result.comment_context);
-        self.accept_include(included, line, options);
+        self.scanner
+            .record_preprocessed(&included.content, result.comment_context);
+        Preprocessor::handle_include_result(included, &mut self.out, line);
         Ok(())
     }
 

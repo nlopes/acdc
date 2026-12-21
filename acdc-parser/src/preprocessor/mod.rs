@@ -1129,11 +1129,10 @@ impl Preprocessor {
     /// Join a wrapped attribute entry into one line for the preprocessor's
     /// attribute state. Returns the joined entry and the continuation lines
     /// it consumed, as written.
-    #[tracing::instrument(skip_all, fields(line_number = line_number))]
+    #[tracing::instrument(skip_all)]
     fn process_continuation<'a, I: Iterator<Item = &'a str>>(
         line: &str,
         lines: &mut std::iter::Peekable<I>,
-        line_number: &mut usize,
     ) -> (String, Vec<&'a str>) {
         let mut attribute_content = String::with_capacity(line.len() * 2);
         let mut continuation_lines = Vec::new();
@@ -1152,7 +1151,6 @@ impl Preprocessor {
             }
             lines.next();
             continuation_lines.push(written);
-            *line_number += 1;
             // If we get here, and we get a hard wrap, keep everything as is.
             // If we get here, and we get a soft wrap, then remove the newline.
             // Anything else means we're at the end of the wrapped attribute, so
@@ -1392,11 +1390,8 @@ impl Preprocessor {
             } else if active && let Some(include) = conditional.inline_include() {
                 return Ok(ConditionalLine::Include(include));
             } else if active {
-                if content.starts_with(':') && scanner.allows_generated_entry() {
-                    attribute::parse_line(options, content.trim_end())?;
-                    out.record_leveloffset(options);
-                }
-                scanner.record_expansion(&content, options);
+                scanner.record_expansion(&content, options)?;
+                out.record_leveloffset(options);
                 out.push_chunk(content, ctx.input_line);
             }
             return Ok(ConditionalLine::Handled);
@@ -1756,7 +1751,6 @@ mod tests {
                 source_ranges: Vec::new(),
                 included_files: HashSet::new(),
                 conditionals: Vec::new(),
-                comment_context: None,
                 input: None,
             };
             Preprocessor::handle_regular_include_result(included, &mut state);

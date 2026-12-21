@@ -6,9 +6,13 @@
 
 use std::mem::take;
 
-use super::{Preprocessor, attribute::Header, normalized_lines};
+use super::{
+    Preprocessor,
+    attribute::{self, Header},
+    has_attribute_continuation, normalized_lines,
+};
 use crate::{
-    CompatibilityMode, DocumentAttributes, Options,
+    CompatibilityMode, DocumentAttributes, Error, Options,
     grammar::{block_attribute_line, block_attribute_style, style_overrides_block_form},
 };
 
@@ -363,14 +367,28 @@ impl CommentScanner {
 
     /// Includes share block boundaries with their caller, even when a fence is
     /// opened or closed in a different source file.
-    pub(super) fn record_expansion(&mut self, text: &str, options: &mut Options) {
-        for line in normalized_lines(text) {
+    pub(super) fn record_expansion(
+        &mut self,
+        text: &str,
+        options: &mut Options,
+    ) -> Result<(), Error> {
+        let mut lines = normalized_lines(text).peekable();
+        while let Some(line) = lines.next() {
             if !self.preserves_comment_line(line) {
                 self.observe_header(line, options);
+                if line.starts_with(':') && self.allows_generated_entry() {
+                    if has_attribute_continuation(line) {
+                        let (entry, _) = Preprocessor::process_continuation(line, &mut lines);
+                        attribute::parse_line(options, &entry)?;
+                    } else {
+                        attribute::parse_line(options, line.trim_end())?;
+                    }
+                }
                 self.at_draft_delimiter(line);
             }
             self.record(line, &options.document_attributes);
         }
+        Ok(())
     }
 
     /// Whether `line` is an adjacent line comment the reader drops. Pure

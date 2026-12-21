@@ -376,7 +376,6 @@ pub(super) struct IncludeResult {
     pub(crate) source_ranges: Vec<SourceRange>,
     pub(crate) included_files: HashSet<String>,
     pub(crate) conditionals: Vec<crate::ConditionalEvaluation>,
-    pub(super) comment_context: Option<super::comment::BlockContext>,
     pub(super) input: Option<IncludeInput>,
 }
 
@@ -454,7 +453,6 @@ impl IncludeResult {
             source_ranges: Vec::new(),
             included_files: HashSet::new(),
             conditionals: Vec::new(),
-            comment_context: None,
             input: None,
         }
     }
@@ -476,7 +474,6 @@ impl IncludeResult {
             source_ranges: Vec::new(),
             included_files: HashSet::new(),
             conditionals: Vec::new(),
-            comment_context: None,
             input: None,
         }
     }
@@ -492,7 +489,6 @@ impl IncludeResult {
             source_ranges: Vec::new(),
             included_files: HashSet::new(),
             conditionals: Vec::new(),
-            comment_context: None,
             input: None,
         }
     }
@@ -904,7 +900,6 @@ impl Include {
             source_ranges: Vec::new(),
             included_files: HashSet::new(),
             conditionals: Vec::new(),
-            comment_context: None,
             input: None,
         };
         if is_asciidoc {

@@ -193,11 +193,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Large entries with many nested passthroughs parse faster.
 - In Asciidoctor mode, formatted attribute values keep the original value
   of a reference even when its name uses different capitalization.
-- Conditionals can use attributes derived from the author and revision
-  lines, including lines from files such as `author.inc`.
-  An active inline conditional can set an attribute used in the byline.
-  A `[comment]` open block ends the header, so a later book part cannot
-  supply an author.
+- Conditionals use the final author and revision fields after the header.
+  Entries in an active conditional or an included file such as `author.inc`
+  can supply values for the byline. A `[comment]` open block or a blank line
+  from a `leveloffset` include ends a titled header.
+- Inside a paragraph, an inline conditional or a wrapped line that looks
+  like an attribute entry leaves later conditions unchanged. Insert a blank
+  line before the entry to set or unset the attribute.
 - `OptionsBuilder::with_unknown_block_macro_warnings(true)` adds a
   `WarningKind::UnknownBlockMacro` warning for a paragraph that starts with a
   block macro line whose name acdc doesn't know, such as `pagelsit::posts[]`.

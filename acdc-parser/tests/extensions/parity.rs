@@ -143,6 +143,7 @@ endif::[]"#
 #[case("= Doc\n:writer: Grace\nifdef::backend[:writer: Ada]\n{writer} Lovelace")]
 #[case("= Doc\n:writer: Ada\nifndef::backend[:writer: Grace]\n{writer} Lovelace")]
 #[case("= Doc\n:writer: Ada\nifdef::backend[:by: {writer}]\n:writer: Grace\n{by} Lovelace")]
+#[case("= Doc\n:writer: Grace\ninclude::writer.inc[]")]
 #[case("= Doc\ninclude::author.adoc[]")]
 #[case("include::title.adoc[]\nAda Lovelace")]
 #[case("= Doc\ninclude::author.inc[]\nv2.0, 2026-01-02")]
@@ -151,6 +152,10 @@ fn conditional_entries_follow_the_emitted_header(#[case] header: &str) -> TestRe
     let dir = tempfile::tempdir()?;
     fs::write(dir.path().join("title.adoc"), "= Doc\n")?;
     fs::write(dir.path().join("author.adoc"), "Ada Lovelace\n")?;
+    fs::write(
+        dir.path().join("writer.inc"),
+        ":writer: Ada\n{writer} Lovelace\n",
+    )?;
     fs::write(dir.path().join("author.inc"), "Ada Lovelace\n")?;
     fs::write(dir.path().join("header.inc"), "= Doc\nAda Lovelace\n")?;
     let options = Options::builder()
