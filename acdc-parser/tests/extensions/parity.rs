@@ -652,6 +652,29 @@ fn comments_interrupt_setext_across_includes(
     Ok(())
 }
 
+#[test]
+fn indented_list_attachments_keep_list_markers_and_tag_comments() -> TestResult {
+    let text = "  code\n// tag::x[]\n  more\n* still literal\n// end::x[]\ntail";
+    let source = format!("* Item\n+\n{text}\n\nOutside\n// end::outside[]");
+    let parsed = assert_streamed_parity(&source, CompatibilityMode::Asciidoctor)?;
+    let mut blocks = parsed.document().blocks().map(BlockRef::kind);
+    let Some(BlockKind::UnorderedList(list)) = blocks.next() else {
+        return Err("expected list".into());
+    };
+    assert_eq!(list.items().count(), 1);
+    let item = list.items().next().ok_or("missing item")?;
+    let Some(BlockKind::Paragraph(body)) = item.blocks().next().map(BlockRef::kind) else {
+        return Err("expected attached paragraph".into());
+    };
+    assert_eq!(body.metadata().style(), Some("literal"));
+    assert_eq!(body.source_text(), Some(text));
+    assert!(
+        matches!(blocks.next(), Some(BlockKind::Paragraph(p)) if p.source_text() == Some("Outside"))
+    );
+    assert_eq!(parsed.warnings(), []);
+    Ok(())
+}
+
 #[rstest::rstest]
 #[case::ordinary("|First\n// Hidden | extra\nLast")]
 #[case::literal("l|First\n// Hidden\nLast")]

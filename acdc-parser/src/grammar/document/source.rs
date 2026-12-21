@@ -671,6 +671,11 @@ impl<'a> SourceInput<'a> {
         state: &mut ParserState<'a>,
     ) -> Result<usize, Error> {
         let parent = match request {
+            _ if state.options.compatibility_mode == CompatibilityMode::Asciidoctor
+                && line.starts_with([' ', '\t']) =>
+            {
+                None
+            }
             ReadRequest::ListNext(ListKind::Unordered(_), marker, _) => {
                 Some(super::lists::ListMarker::Unordered(marker))
             }

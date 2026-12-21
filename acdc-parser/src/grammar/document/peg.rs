@@ -1685,7 +1685,9 @@ peg::parser! {
             / ordered_construction(mode) params:markdown_blockquote_params(start, offset) { Ok(BlockStepKind::Quote(QuoteConstruction { metadata: BlockParsingMetadata::default(), params })) }
             / recursive_construction(mode) markdown_blockquote:markdown_blockquote(start, offset, &block_metadata) { markdown_blockquote.map(BlockStepKind::Block) }
             / !(eol()+ attached_list_marker())
-              paragraph:paragraph_with_list_boundary(start, offset, &block_metadata, parent_marker, None) { paragraph.map(BlockStepKind::Block) }
+              // An indented attachment keeps apparent sibling items in its text.
+              boundary:(&whitespace() asciidoctor_mode() { None } / { parent_marker })
+              paragraph:paragraph_with_list_boundary(start, offset, &block_metadata, boundary, None) { paragraph.map(BlockStepKind::Block) }
         ) {
             block.map(|content| commit_content(state, block_metadata, content))
         }
