@@ -181,15 +181,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   each one with its source location. Use `drop` to remove the reference or
   `drop-line` to remove its line. The default `skip` keeps the text silently.
 - Attribute entries also honor `attribute-missing=drop` and `drop-line`.
-  Both preserve literal references in nested passthroughs, including in
-  monospace spans. Both remove the continuation backslash if the last line
-  disappears. `drop-line` removes only the affected lines after expansion.
-  The remaining lines keep their formatting and escaping rules, including
-  when the value comes from another attribute.
-  Large attribute entries with many nested passthroughs parse faster.
-  If `doctitle` becomes empty, including after a nested `pass:[]`,
-  the first section can start at any level
-  in an otherwise untitled document without a preamble.
+  `drop-line` removes only affected lines after expansion. Retained lines
+  keep their formatting and escaping rules, even across attribute references.
+  Both policies remove the continuation backslash if the last line disappears.
+- Nested passthroughs in attribute entries preserve literal references inside
+  monospace spans and use their declared substitution order. For example,
+  `pass:q,a[{name}]` keeps asterisks in `name` literal. Large entries with
+  many nested passthroughs parse faster.
 - In Asciidoctor mode, formatted attribute values keep the original value
   of a reference even when its name uses different capitalization.
 - Conditionals can use attributes derived from the author and revision
@@ -400,8 +398,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In an untitled document, the first section can start at any level if only
   `//` lines or `////` blocks precede it. After a `[comment]` paragraph or
   open block, skipping level 1 produces a warning. An explicit document
-  title counts even if its text expands to an empty string. A nonempty
-  `doctitle` also counts. Set `fragment` to allow any starting level.
+  title counts even if its text expands to an empty string. The `doctitle`
+  attribute counts only if it is nonempty after substitutions, including
+  nested passthroughs. Set `fragment` to allow any starting level.
 - Section level warnings point to the heading, even when its anchor is in
   the file that includes it.
 - Block attributes, anchors and titles before a comment now apply to the next

@@ -1653,7 +1653,19 @@ fn expand_inline_entry<'text>(
     attributes: &DocumentAttributes<'_>,
 ) -> (Cow<'text, str>, Option<Arc<super::AttributeInlineSource>>) {
     let arena = Bump::new();
-    let nested = nested_entry_passthroughs(text, substitutions, attributes, &arena);
+    let mut nested = attribute_passthroughs(text, substitutions, attributes, &arena);
+    if let Some(entry) = &mut nested {
+        for pass in &mut entry.passthroughs {
+            if pass.substitutions.contains(&Substitution::Attributes)
+                && let Some(body) = &mut pass.text
+                && body.contains('{')
+            {
+                *body = expand_attribute_entry_references(body, &[], attributes, false)
+                    .0
+                    .into();
+            }
+        }
+    }
     let outer = nested.as_ref().map_or(text, |entry| &entry.text);
     let (value, kept) = if substitutions.contains(&Substitution::Attributes) && outer.contains('{')
     {
@@ -1674,32 +1686,58 @@ fn expand_inline_entry<'text>(
     if !kept.is_empty()
         && let Some(source) = &mut source
     {
-        retain_source_lines(Arc::make_mut(source), &kept, attributes);
+        let source = Arc::make_mut(source);
+        if let Some(mut entry) = nested {
+            // The outer line selection counts a nested passthrough as one
+            // placeholder, even when the passthrough has its own continuations.
+            source.text = entry.text.as_ref().into();
+            retain_source_lines(source, &kept, attributes);
+            for pass in &mut entry.passthroughs {
+                let location = &pass.location;
+                pass.text = text
+                    .get(location.absolute_start..location.absolute_end)
+                    .map(Cow::Borrowed);
+            }
+            source.text = replace_passthrough_placeholders(&source.text, &entry).into();
+        } else {
+            retain_source_lines(source, &kept, attributes);
+        }
     }
     (expanded, source)
 }
 
-// A missing reference inside a passthrough can discard an inner line only.
-// Apply the same profile when storing the value and replaying its source.
+// Inline consumers have the frozen attributes. Leave references for their
+// declared stage and replay only the lines that survived the nested policy.
 pub(crate) fn nested_entry_passthroughs<'a>(
     text: &'a str,
     substitutions: &[Substitution],
     attributes: &DocumentAttributes<'a>,
     arena: &'a Bump,
 ) -> Option<ProcessedContent<'a>> {
-    if !substitutions.contains(&Substitution::Macros) {
-        return None;
+    let mut entry = attribute_passthroughs(text, substitutions, attributes, arena)?;
+    if AttributeMissingPolicy::from_attributes(attributes) != AttributeMissingPolicy::DropLine {
+        return Some(entry);
     }
-    let mut entry = attribute_passthroughs(text, attributes, arena)?;
     for pass in &mut entry.passthroughs {
         if pass.substitutions.contains(&Substitution::Attributes)
             && let Some(body) = &mut pass.text
+            && body.contains('{')
         {
-            *body = expand_attribute_entry_references(body, &[], attributes, false)
-                .0
-                .into();
-            pass.substitutions
-                .retain(|stage| *stage != Substitution::Attributes);
+            let (value, _, kept) = expand_attribute_entry_references(body, &[], attributes, false);
+            if value.is_empty() {
+                *body = value.into();
+            } else if !kept.is_empty()
+                && let Some(mut source) =
+                    ordered_attribute_source(body, &pass.substitutions, attributes, true)
+            {
+                retain_source_lines(Arc::make_mut(&mut source), &kept, attributes);
+                pass.attribute_fragments = Box::new([super::AttributeInlineFragment {
+                    range: 0..value.len(),
+                    substitutions: pass.substitutions.clone().into_boxed_slice(),
+                    source: Some(source),
+                }]);
+                *body = value.into();
+            }
         }
     }
     Some(entry)

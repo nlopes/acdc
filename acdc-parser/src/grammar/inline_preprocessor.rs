@@ -42,10 +42,13 @@ use crate::{
 
 pub(crate) fn attribute_passthroughs<'a>(
     text: &'a str,
+    substitutions: &[Substitution],
     attributes: &DocumentAttributes<'a>,
     arena: &'a Bump,
 ) -> Option<ProcessedContent<'a>> {
-    if !text.contains('+') && !text.contains("pass:") {
+    if !substitutions.contains(&Substitution::Macros)
+        || !text.contains('+') && !text.contains("pass:")
+    {
         return None;
     }
     let state =

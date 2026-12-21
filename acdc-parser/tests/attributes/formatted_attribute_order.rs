@@ -7,6 +7,51 @@ use acdc_parser::{
 type Error = Box<dyn std::error::Error>;
 
 #[rstest::rstest]
+#[case("q,a", "{input}", "skip", false)]
+#[case("normal", "{input}", "skip", false)]
+#[case("q,a", "{missing}{input}", "drop", false)]
+#[case("q,a", "{missing} + \\\n{input}", "drop-line", false)]
+#[case("a,q", "{input}", "skip", true)]
+fn nested_profiles_expand_frozen_references_at_the_declared_stage(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[case] profile: &str,
+    #[case] body: &str,
+    #[case] policy: &str,
+    #[case] bold: bool,
+) -> Result<(), Error> {
+    let source = format!(
+        ":attribute-missing: {policy}\n:input: *Bold* & <B>\n:label: pass:normal[Keep pass:{profile}[{body}] text]\n:input: Changed\n:missing: Late\n\n{{label}}"
+    );
+    let parsed = parse(
+        &source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    assert_eq!(
+        parsed
+            .document()
+            .attributes()
+            .get("label")
+            .and_then(|v| v.text()),
+        Some("Keep *Bold* & <B> text")
+    );
+    let Some(BlockKind::Paragraph(paragraph)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("missing paragraph".into());
+    };
+    let content = paragraph.content();
+    assert_eq!(active_stage(content, "q"), usize::from(bold));
+    if !bold {
+        assert_eq!(inline_text(content)?, "Keep *Bold* & <B> text");
+    }
+    assert!(content.inlines().any(|node| matches!(
+        node.kind(), InlineKind::Raw(text) if text.text().contains("& <B>")
+            && text.substitutions().eq([Substitution::SpecialChars])
+    )));
+    Ok(())
+}
+
+#[rstest::rstest]
 #[case("drop-line", "Keep  text")]
 #[case("drop", "Keep Other  text")]
 fn nested_attribute_expansion_applies_the_original_policy(
@@ -184,6 +229,7 @@ fn missing_final_line_ends_the_continuation(
 #[case("pass:a[{missing}{part}]")]
 #[case("pass:q,a[{missing}{part}]")]
 #[case("pass:q,a[{missing}{multiple}]")]
+#[case("pass:normal[{missing} + \\\npass:q,a[{missing} + \\\n{input}]]")]
 fn retained_lines_preserve_substitution_order_and_escaping(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
     #[case] expression: &str,
