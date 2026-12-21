@@ -219,6 +219,10 @@ fn conditional_entries_do_not_derive_authors_in_the_body(
 #[case::empty_title("////\nHidden\n////\n\n= {empty}", None, Some(7))]
 #[case::empty_title_with_subtitle("////\nHidden\n////\n\n= {empty}: Guide", None, Some(7))]
 #[case::header_doctitle(":doctitle: Doc\n\n////\nHidden\n////", None, Some(7))]
+#[case::empty_pass(":doctitle: pass:normal[pass:[]]", None, None)]
+#[case::empty_macros(":doctitle: pass:m[pass:[]pass:c[]]", None, None)]
+#[case::literal_pass(":doctitle: pass:q[pass:[]]", None, Some(3))]
+#[case::partial_pass(":doctitle: pass:normal[Guide pass:[]]", None, Some(3))]
 #[case::missing_title(":doctitle: {optional-title}", None, Some(3))]
 #[case::drop_title(":attribute-missing: drop\n:doctitle: {optional-title}", None, None)]
 #[case::drop_title_line(

@@ -185,7 +185,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   continuation backslash if the last line disappears. `drop-line` removes
   only the affected lines after expansion.
   Large attribute entries with many nested passthroughs parse faster.
-  If `doctitle` becomes empty, the first section can start at any level
+  If `doctitle` becomes empty, including after a nested `pass:[]`,
+  the first section can start at any level
   in an otherwise untitled document without a preamble.
 - In Asciidoctor mode, formatted attribute values keep the original value
   of a reference even when its name uses different capitalization.

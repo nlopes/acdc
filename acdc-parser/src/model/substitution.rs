@@ -1579,12 +1579,7 @@ pub(crate) fn resolve_attribute_entry_text<'text>(
     if let Some(profile) = attribute_inline_profile(text, attributes) {
         return match profile {
             Ok((inner, mut substitutions)) => {
-                let (inner, source) = if substitutions.contains(&Substitution::Attributes) {
-                    let (expanded, source) = expand_inline_entry(inner, &substitutions, attributes);
-                    (Cow::Owned(expanded), source)
-                } else {
-                    (Cow::Borrowed(inner), None)
-                };
+                let (inner, source) = expand_inline_entry(inner, &substitutions, attributes);
                 if source.is_none() {
                     substitutions.retain(|stage| *stage != Substitution::Attributes);
                 }
@@ -1652,19 +1647,30 @@ pub(crate) fn resolve_attribute_entry_text<'text>(
     (resolve_attribute_references(text, attributes, false), None)
 }
 
-fn expand_inline_entry(
-    text: &str,
+fn expand_inline_entry<'text>(
+    text: &'text str,
     substitutions: &[Substitution],
     attributes: &DocumentAttributes<'_>,
-) -> (String, Option<Arc<super::AttributeInlineSource>>) {
+) -> (Cow<'text, str>, Option<Arc<super::AttributeInlineSource>>) {
     let arena = Bump::new();
     let nested = nested_entry_passthroughs(text, substitutions, attributes, &arena);
     let outer = nested.as_ref().map_or(text, |entry| &entry.text);
-    let (mut expanded, _, filtered) =
-        expand_attribute_entry_references(outer, &[], attributes, false);
-    if let Some(entry) = &nested {
-        expanded = replace_passthrough_placeholders(&expanded, entry);
-    }
+    let (value, filtered) = if substitutions.contains(&Substitution::Attributes)
+        && outer.contains('{')
+    {
+        let (value, _, changed) = expand_attribute_entry_references(outer, &[], attributes, false);
+        (Some(value), changed)
+    } else {
+        (None, false)
+    };
+    let expanded = if let Some(entry) = &nested {
+        Cow::Owned(replace_passthrough_placeholders(
+            value.as_deref().unwrap_or(outer),
+            entry,
+        ))
+    } else {
+        value.map_or(Cow::Borrowed(text), Cow::Owned)
+    };
     let source = if filtered {
         None
     } else {
@@ -1785,12 +1791,12 @@ fn ordered_attribute_source(
     attributes: &DocumentAttributes<'_>,
     nested: bool,
 ) -> Option<Arc<super::AttributeInlineSource>> {
-    let position = substitutions
-        .iter()
-        .position(|stage| *stage == Substitution::Attributes)?;
-    if !text.contains('{')
-        || !nested
-            && !substitutions.iter().take(position).any(|stage| {
+    if !nested {
+        let position = substitutions
+            .iter()
+            .position(|stage| *stage == Substitution::Attributes)?;
+        if !text.contains('{')
+            || !substitutions.iter().take(position).any(|stage| {
                 matches!(
                     stage,
                     Substitution::Quotes
@@ -1798,12 +1804,12 @@ fn ordered_attribute_source(
                         | Substitution::Replacements
                         | Substitution::PostReplacements
                 )
-            })
-            && resolve_attribute_references(text, attributes, false)
+            }) && resolve_attribute_references(text, attributes, false)
                 .text_fragments()
                 .is_empty()
-    {
-        return None;
+        {
+            return None;
+        }
     }
     let mut references = rustc_hash::FxHashMap::default();
     let names = attributes

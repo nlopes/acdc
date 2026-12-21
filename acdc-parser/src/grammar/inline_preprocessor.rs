@@ -45,17 +45,14 @@ pub(crate) fn attribute_passthroughs<'a>(
     attributes: &DocumentAttributes<'a>,
     arena: &'a Bump,
 ) -> Option<ProcessedContent<'a>> {
-    if !text.contains('{') || !(text.contains('+') || text.contains("pass:")) {
+    if !text.contains('+') && !text.contains("pass:") {
         return None;
     }
     let state =
         InlinePreprocessorParserState::new(text, SourceView::local(text), arena, true, false);
     let text = inline_preprocessing::passthrough_content(text, attributes, &state).ok()?;
     let passthroughs = state.passthroughs.into_inner();
-    if !passthroughs
-        .iter()
-        .any(|pass| pass.text.as_deref().is_some_and(|body| body.contains('{')))
-    {
+    if passthroughs.is_empty() {
         return None;
     }
     Some(ProcessedContent {
