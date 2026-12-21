@@ -1579,7 +1579,8 @@ pub(crate) fn resolve_attribute_entry_text<'text>(
     if let Some(profile) = attribute_inline_profile(text, attributes) {
         return match profile {
             Ok((inner, mut substitutions)) => {
-                let (inner, source) = expand_inline_entry(inner, &substitutions, attributes);
+                let (inner, source, warning) =
+                    expand_inline_entry(inner, &substitutions, attributes);
                 if source.is_none() {
                     substitutions.retain(|stage| *stage != Substitution::Attributes);
                 }
@@ -1594,7 +1595,7 @@ pub(crate) fn resolve_attribute_entry_text<'text>(
                         Vec::new(),
                         vec![fragment],
                     ),
-                    None,
+                    warning,
                 )
             }
             Err(message) => (
@@ -1651,9 +1652,14 @@ fn expand_inline_entry<'text>(
     text: &'text str,
     substitutions: &[Substitution],
     attributes: &DocumentAttributes<'_>,
-) -> (Cow<'text, str>, Option<Arc<super::AttributeInlineSource>>) {
+) -> (
+    Cow<'text, str>,
+    Option<Arc<super::AttributeInlineSource>>,
+    Option<String>,
+) {
     let arena = Bump::new();
-    let mut nested = attribute_passthroughs(text, substitutions, attributes, &arena);
+    let (mut nested, warning) =
+        attribute_passthroughs(text, substitutions, attributes, &arena).unzip();
     if let Some(entry) = &mut nested {
         for pass in &mut entry.passthroughs {
             if pass.substitutions.contains(&Substitution::Attributes)
@@ -1703,7 +1709,7 @@ fn expand_inline_entry<'text>(
             retain_source_lines(source, &kept, attributes);
         }
     }
-    (expanded, source)
+    (expanded, source, warning.flatten())
 }
 
 // Inline consumers have the frozen attributes. Leave references for their
@@ -1714,7 +1720,7 @@ pub(crate) fn nested_entry_passthroughs<'a>(
     attributes: &DocumentAttributes<'a>,
     arena: &'a Bump,
 ) -> Option<ProcessedContent<'a>> {
-    let mut entry = attribute_passthroughs(text, substitutions, attributes, arena)?;
+    let (mut entry, _) = attribute_passthroughs(text, substitutions, attributes, arena)?;
     if AttributeMissingPolicy::from_attributes(attributes) != AttributeMissingPolicy::DropLine {
         return Some(entry);
     }

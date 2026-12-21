@@ -304,10 +304,12 @@ fn formatted_attribute_warnings_follow_assignment_policy() -> Result<(), Error> 
         "pass:m,c[https://example.org[Site]]",
         "pass:a,c[{bold}]",
         "pass:typo[*Unknown*]",
+        "pass:normal[pass:bad[Hi]]",
     ] {
         for prefix in ["", "\nBefore.\n\n"] {
-            let source =
-                format!("= T\n:bold: pass:q[*Bold*]\n{prefix}:value: {value}\n\n{{value}}\n");
+            let source = format!(
+                "= T\n:bold: pass:q[*Bold*]\n{prefix}:value: {value}\n\n{{value}} {{value}}\n"
+            );
             for options in [
                 Options::default(),
                 Options::builder()

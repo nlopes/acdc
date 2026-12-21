@@ -45,7 +45,7 @@ pub(crate) fn attribute_passthroughs<'a>(
     substitutions: &[Substitution],
     attributes: &DocumentAttributes<'a>,
     arena: &'a Bump,
-) -> Option<ProcessedContent<'a>> {
+) -> Option<(ProcessedContent<'a>, Option<String>)> {
     if !substitutions.contains(&Substitution::Macros)
         || !text.contains('+') && !text.contains("pass:")
     {
@@ -54,16 +54,30 @@ pub(crate) fn attribute_passthroughs<'a>(
     let state =
         InlinePreprocessorParserState::new(text, SourceView::local(text), arena, true, false);
     let text = inline_preprocessing::passthrough_content(text, attributes, &state, true).ok()?;
+    let warnings = state.drain_warnings();
     let passthroughs = state.passthroughs.into_inner();
     if passthroughs.is_empty() {
         return None;
     }
-    Some(ProcessedContent {
-        text: text.into(),
-        passthroughs,
-        source_map: state.source_map.into_inner(),
-        attribute_substitutions: SubstitutionPlan::default(),
-    })
+    // The local scan has no document coordinates. Report recovery once at
+    // the declaration, after the document grammar accepts the assignment.
+    let warning = warnings
+        .into_iter()
+        .map(|warning| warning.kind.to_string())
+        .reduce(|mut messages, message| {
+            messages.push('\n');
+            messages.push_str(&message);
+            messages
+        });
+    Some((
+        ProcessedContent {
+            text: text.into(),
+            passthroughs,
+            source_map: state.source_map.into_inner(),
+            attribute_substitutions: SubstitutionPlan::default(),
+        },
+        warning,
+    ))
 }
 
 /// Parser state for the inline preprocessor.
