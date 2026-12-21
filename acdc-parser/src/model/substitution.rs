@@ -1661,10 +1661,16 @@ pub(crate) fn resolve_attribute_entry_text<'text>(
 fn filter_entry_lines(
     text: &str,
     missing: &[usize],
+    attributes: &DocumentAttributes<'_>,
     ranges: &mut Vec<super::AttributeTextFragment>,
     fragments: &mut Vec<super::AttributeInlineFragment>,
 ) -> Option<String> {
     if missing.is_empty() {
+        return None;
+    }
+    let drop_line =
+        AttributeMissingPolicy::from_attributes(attributes) == AttributeMissingPolicy::DropLine;
+    if !drop_line && !text.contains('\n') {
         return None;
     }
     let mut output = String::new();
@@ -1673,9 +1679,9 @@ fn filter_entry_lines(
     let mut missing = missing.iter().copied().peekable();
     for line in text.split('\n') {
         let end = start + line.len();
-        if missing.peek().is_some_and(|&offset| offset <= end) {
-            while missing.next_if(|&offset| offset <= end).is_some() {}
-        } else {
+        let affected = missing.peek().is_some_and(|&offset| offset <= end);
+        while missing.next_if(|&offset| offset <= end).is_some() {}
+        if !affected || (!drop_line && !line.is_empty()) {
             if !kept.is_empty() {
                 output.push('\n');
             }
@@ -1683,6 +1689,18 @@ fn filter_entry_lines(
             output.push_str(line);
         }
         start = end + 1;
+    }
+    if output.len() == text.len() && !drop_line {
+        return None;
+    }
+    // A hard continuation keeps the plus, but its backslash belongs to
+    // the newline that separated it from the discarded tail.
+    if let Some((last, _)) = kept.last_mut()
+        && last.end < text.len()
+        && output.ends_with(" + \\")
+    {
+        last.end -= 2;
+        output.truncate(output.len() - 2);
     }
     let map_offset = |offset: usize| {
         let index = kept.partition_point(|(line, _)| line.end < offset);
@@ -1704,16 +1722,15 @@ fn filter_entry_lines(
 fn entry_reference<'a>(
     attributes: &'a DocumentAttributes<'_>,
     name: &str,
-    drop_line: impl FnOnce(),
+    on_missing: impl FnOnce(),
 ) -> Option<&'a DocumentAttributeValue<'a>> {
     static EMPTY: DocumentAttributeValue<'static> = DocumentAttributeValue::presence();
     attributes.get(name).or_else(
         || match AttributeMissingPolicy::from_attributes(attributes) {
-            AttributeMissingPolicy::DropLine => {
-                drop_line();
+            AttributeMissingPolicy::Drop | AttributeMissingPolicy::DropLine => {
+                on_missing();
                 Some(&EMPTY)
             }
-            AttributeMissingPolicy::Drop => Some(&EMPTY),
             AttributeMissingPolicy::Warn | AttributeMissingPolicy::Skip => None,
         },
     )
@@ -1792,7 +1809,9 @@ fn resolve_attribute_references<'text>(
             }));
         },
     );
-    if let Some(filtered) = filter_entry_lines(&text, &missing, &mut ranges, &mut fragments) {
+    if let Some(filtered) =
+        filter_entry_lines(&text, &missing, attributes, &mut ranges, &mut fragments)
+    {
         text = Cow::Owned(filtered);
     }
     if protect_gaps && !fragments.is_empty() {
@@ -2031,7 +2050,13 @@ fn expand_attribute_entry_references(
         fragments,
         0,
     );
-    let filtered = filter_entry_lines(&output, &missing, &mut prepared, &mut Vec::new());
+    let filtered = filter_entry_lines(
+        &output,
+        &missing,
+        attributes,
+        &mut prepared,
+        &mut Vec::new(),
+    );
     let changed = filtered.is_some();
     (filtered.unwrap_or(output), prepared, changed)
 }

@@ -26,6 +26,33 @@ fn spans<'a>(value: &'a DocumentAttributeValue<'_>) -> Vec<(&'a str, usize)> {
 }
 
 #[rstest::rstest]
+#[case("drop", "{optional}", "Guide +")]
+#[case("drop-line", "{optional}", "Guide +")]
+#[case("drop", "{optional}Last", "Guide + \\\nLast")]
+#[case("drop-line", "{optional} + \\\nLast", "Guide + \\\nLast")]
+fn missing_reference_only_ends_a_dangling_continuation(
+    #[case] policy: &str,
+    #[case] tail: &str,
+    #[case] expected: &str,
+) -> Result<(), Error> {
+    let source =
+        format!(":attribute-missing: {policy}\n:label: pass:a,c[Guide + \\\n{tail}]\n\nBody.");
+    let parsed = parse(&source, &Options::default())?;
+    let label = parsed
+        .document()
+        .attributes()
+        .get("label")
+        .ok_or("missing label")?;
+    let parts = spans(label);
+    assert!(parts.iter().all(|(_, escapes)| *escapes == 1));
+    assert_eq!(
+        parts.iter().map(|(text, _)| *text).collect::<String>(),
+        expected
+    );
+    Ok(())
+}
+
+#[rstest::rstest]
 #[case("{missing}{part}", 0)]
 #[case("pass:a,c[{missing}{part}]", 1)]
 #[case("pass:c,a[{missing}{part}]", 0)]

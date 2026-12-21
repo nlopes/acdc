@@ -182,6 +182,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `drop-line` to remove its line. The default `skip` keeps the text silently.
 - Attribute entries also honor `attribute-missing=drop` and `drop-line`.
   With `drop-line`, other lines from a multiline reference remain in the value.
+  If either policy removes the last line, the preceding line loses its
+  continuation backslash.
   If this leaves `doctitle` empty, the first section can start at any level
   in an otherwise untitled document without a preamble.
 - In Asciidoctor mode, formatted attribute values keep the original value

@@ -7,6 +7,40 @@ use acdc_parser::{
 type Error = Box<dyn std::error::Error>;
 
 #[rstest::rstest]
+#[case("drop", "{optional}")]
+#[case("drop-line", "{optional}")]
+#[case("drop", "{optional}{another}")]
+#[case("drop-line", "Extra {optional} + \\\n{another}")]
+fn missing_final_line_ends_the_continuation(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[case] policy: &str,
+    #[case] tail: &str,
+) -> Result<(), Error> {
+    let source = format!(
+        ":attribute-missing: {policy}\n:label: Guide + \\\n{tail}\n\nifeval::[\"{{label}}\" == \"Guide +\"]\nTest {{label}} end.\nendif::[]"
+    );
+    let parsed = parse(
+        &source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    assert_eq!(
+        parsed
+            .document()
+            .attributes()
+            .get("label")
+            .and_then(|v| v.text()),
+        Some("Guide +")
+    );
+    let Some(BlockKind::Paragraph(paragraph)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("conditional did not see the trimmed value".into());
+    };
+    assert_eq!(inline_text(paragraph.content())?, "Test Guide + end.");
+    Ok(())
+}
+
+#[rstest::rstest]
 #[case("{missing}{part}")]
 #[case("pass:a[{missing}{part}]")]
 #[case("pass:q,a[{missing}{part}]")]
