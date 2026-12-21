@@ -14,9 +14,9 @@ use std::{
 use encoding_rs::{Encoding, UTF_8, UTF_16BE, UTF_16LE};
 
 use crate::{
-    CompatibilityMode, ConditionalEvaluation, DocumentAttributeValue, DocumentAttributes,
-    IncludeSource, IncludeSourceError, IncludeSourceErrorKind, IncludeSourceProvider,
-    IncludeSourceTarget, Location, Options, Warning, WarningKind,
+    CompatibilityMode, ConditionalEvaluation, DocumentAttributeValue, IncludeSource,
+    IncludeSourceError, IncludeSourceErrorKind, IncludeSourceProvider, IncludeSourceTarget,
+    Location, Options, Warning, WarningKind,
     error::{Detail, Error, SourceLocation},
     model::{LeveloffsetRange, Position, SourceRange},
     warning::WarningCollection,
@@ -990,6 +990,9 @@ impl Preprocessor {
             if has_include_directive_shape(line) || has_conditional_prefix(line) {
                 return None;
             }
+            if self.include_context.depth > 0 && !scanner.skip_header_line(line, options) {
+                return None;
+            }
             if let Some(options) = style_options.as_mut()
                 && line.starts_with(':')
                 && scanner.allows_attribute_entries()
@@ -1316,12 +1319,13 @@ impl Preprocessor {
         &self,
         line: &'input str,
         ctx: &DirectiveContext<'_>,
-        attributes: &DocumentAttributes,
+        options: &mut Options,
         stack: &mut Vec<ConditionalFrame<'input>>,
         out: &mut PreprocessorState<'_>,
         scanner: &mut CommentScanner,
     ) -> Result<ConditionalLine<'input>, Error> {
         debug_assert!(has_conditional_prefix(line));
+        let attributes = &options.document_attributes;
         if !line.starts_with("endif::") {
             let parent_active = stack.last().is_none_or(|frame| frame.active);
             let expression = if attributes.reference_mode() == CompatibilityMode::Draft {
@@ -1389,6 +1393,7 @@ impl Preprocessor {
                 return Ok(ConditionalLine::Include(include));
             } else if active {
                 scanner.record_expansion(&content, attributes);
+                scanner.observe_header(&content, options);
                 out.push_chunk(content, ctx.input_line);
             }
             return Ok(ConditionalLine::Handled);
@@ -1559,7 +1564,7 @@ impl Preprocessor {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::grammar::LineMap;
+    use crate::{DocumentAttributes, grammar::LineMap};
     use std::ffi::OsStr;
 
     #[test]

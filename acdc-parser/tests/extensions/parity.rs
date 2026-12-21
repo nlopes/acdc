@@ -102,6 +102,74 @@ fn out_of_sequence(warnings: &[acdc_parser::Warning]) -> usize {
 }
 
 #[rstest::rstest]
+fn conditional_entries_see_implicit_header_fields(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[values("drop", "drop-line")] policy: &str,
+) -> TestResult {
+    let source = format!(
+        r#"= Doc
+:attribute-missing: {policy}
+:early: {{author}}
+:writer: Ada
+// Byline
+{{writer}} Lovelace <ada@example.org>
+:writer: Grace
+:byline: {{author}}
+v2.1, 2026-01-01
+:credit: {{firstname}} {{revnumber}}
+
+ifeval::["{{early}}" == ""]
+ifeval::["{{byline}}" == "Ada Lovelace"]
+ifeval::["{{credit}}" == "Ada 2.1"]
+Visible.
+endif::[]
+endif::[]
+endif::[]"#
+    );
+    let parsed = assert_streamed_parity(&source, mode)?;
+    assert!(parsed.preprocessed_source().contains("Visible."));
+    let attrs = parsed.document().attributes();
+    assert_eq!(
+        attrs.get("byline").and_then(|v| v.text()),
+        Some("Ada Lovelace")
+    );
+    assert_eq!(attrs.get("credit").and_then(|v| v.text()), Some("Ada 2.1"));
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("Doc\n===\nAda Lovelace")]
+#[case("= Doc\nifdef::backend[Ada Lovelace]")]
+#[case("= Doc\ninclude::author.adoc[]")]
+#[case("include::title.adoc[]\nAda Lovelace")]
+fn conditional_entries_follow_the_emitted_header(#[case] header: &str) -> TestResult {
+    let dir = tempfile::tempdir()?;
+    fs::write(dir.path().join("title.adoc"), "= Doc\n")?;
+    fs::write(dir.path().join("author.adoc"), "Ada Lovelace\n")?;
+    let options = Options::builder()
+        .with_safe_mode(SafeMode::Safe)
+        .with_base_dir(dir.path())
+        .with_attribute("backend", "html5")
+        .build()?;
+    let source = format!(
+        "{header}\n:attribute-missing: drop\n:byline: {{author}}\n\nifeval::[\"{{byline}}\" == \"Ada Lovelace\"]\nVisible.\nendif::[]"
+    );
+    let parsed = assert_streamed_parity_with(&source, &options)?;
+    assert!(parsed.preprocessed_source().contains("Visible."));
+    Ok(())
+}
+
+#[rstest::rstest]
+fn conditional_entries_do_not_derive_authors_in_the_body(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = "= Doc\n\nAda Lovelace\n\n:attribute-missing: drop\n:byline: {author}\n\nifeval::[\"{byline}\" == \"\"]\nMissing.\nendif::[]";
+    let parsed = assert_streamed_parity(source, mode)?;
+    assert!(parsed.preprocessed_source().contains("Missing."));
+    Ok(())
+}
+
+#[rstest::rstest]
 #[case::line("// Hidden", None, None)]
 #[case::block("////\nHidden\n////", None, None)]
 #[case::long_block("//////\nHidden\n//////", None, None)]

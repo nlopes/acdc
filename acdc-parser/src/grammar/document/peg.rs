@@ -492,7 +492,7 @@ peg::parser! {
             = asciidoctor_mode() eol()
 
         // Match a line above the document title without applying it.
-        rule header_metadata_line_match()
+        pub(crate) rule header_metadata_line_match()
             = header_empty_line()
             / document_attribute_match() (eol() / ![_])
             / comment() (eol() / ![_])
@@ -581,7 +581,7 @@ peg::parser! {
           (eol() revision_pre_substitution())?
           { authors }
 
-        rule author_line() -> Vec<Author<'input>>
+        pub(crate) rule author_line() -> Vec<Author<'input>>
             = !document_attribute_match() !comment()
               start:position!() author_line:$([^'\n']+) end:position!() {?
                 let substituted_cow = state.document_attributes.substitute_attributes(author_line.trim());
@@ -695,7 +695,7 @@ peg::parser! {
             }
 
         /// Parse revision line with attribute reference support
-        rule revision_pre_substitution() -> ()
+        pub(crate) rule revision_pre_substitution() -> ()
             = rev_line:$([^'\n']+) {?
                 let substituted_cow = state.document_attributes.substitute_attributes(rev_line.trim());
                 let substituted: &'input str = match substituted_cow {

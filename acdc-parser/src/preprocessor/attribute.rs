@@ -1,11 +1,111 @@
 mod peg;
 
+use std::rc::Rc;
+
+use bumpalo::Bump;
 use peg::attribute_parser;
 
 use crate::{
     CompatibilityMode, DocumentAttributes, Error, Options,
     document_attribute::{AttributeDeclaration, RawAttributeValue},
+    grammar::{ParserState, document_parser, setext},
 };
+
+/// The reader evaluates conditionals before the document grammar runs.
+/// Register implicit fields at their own line so a later entry sees the
+/// same values, including any substitutions made in the byline itself.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Header {
+    #[default]
+    Start,
+    Leading,
+    Underline(usize),
+    Author,
+    Revision,
+    Body,
+}
+
+impl Header {
+    // A read-only include scan can advance through the header until a
+    // metadata line needs to register attributes in the parent document.
+    pub(super) fn skip_line(&mut self, line: &str, options: &Options) -> bool {
+        if *self == Self::Body {
+            return true;
+        }
+        let mode = options.compatibility_mode;
+        if let Self::Underline(width) = *self {
+            *self = if !line.is_empty()
+                && line.bytes().all(|b| b == b'=')
+                && setext::width_ok(width, line.len())
+            {
+                Self::Author
+            } else {
+                Self::Body
+            };
+            return true;
+        }
+        if super::is_line_comment(line) {
+            return true;
+        }
+        if line.is_empty() {
+            if matches!(self, Self::Author | Self::Revision)
+                || *self == Self::Leading && mode == CompatibilityMode::Draft
+            {
+                *self = Self::Body;
+            }
+            return true;
+        }
+        if is_declaration(line, mode) {
+            if *self == Self::Start {
+                *self = Self::Leading;
+            }
+            return true;
+        }
+        if matches!(self, Self::Start | Self::Leading) {
+            if let Some(title) = line.strip_prefix(['=', '#'])
+                && title.starts_with([' ', '\t'])
+                && !title.trim().is_empty()
+            {
+                *self = Self::Author;
+                return true;
+            }
+            if line.starts_with('[') {
+                let arena = Bump::new();
+                let mut state = ParserState::new(line, &arena, Rc::new(options.clone()));
+                if document_parser::header_metadata_line_match(line, &mut state).is_ok() {
+                    *self = Self::Leading;
+                    return true;
+                }
+            }
+            *self = if setext::is_enabled(mode) && setext::is_title(line) {
+                Self::Underline(line.trim().chars().count())
+            } else {
+                Self::Body
+            };
+            return true;
+        }
+        false
+    }
+
+    pub(super) fn observe(&mut self, line: &str, options: &mut Options) {
+        if self.skip_line(line, options) {
+            return;
+        }
+        let arena = Bump::new();
+        let mut state = ParserState::new(line, &arena, Rc::new(options.clone()));
+        let matched = if *self == Self::Author {
+            *self = Self::Revision;
+            document_parser::author_line(line, &mut state).is_ok()
+        } else {
+            *self = Self::Body;
+            document_parser::revision_pre_substitution(line, &mut state).is_ok()
+        };
+        if matched {
+            options.document_attributes =
+                Rc::unwrap_or_clone(state.document_attributes).into_static();
+        }
+    }
+}
 
 #[tracing::instrument(level = "trace", skip_all, fields(input_len = line.len()))]
 pub(super) fn parse_line(options: &mut Options, line: &str) -> Result<(), Error> {

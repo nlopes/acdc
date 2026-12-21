@@ -527,7 +527,7 @@ impl<'input> InputCursor<'input> {
             match self.preprocessor.process_conditional_line(
                 line,
                 &ctx,
-                &options.document_attributes,
+                options,
                 &mut self.conditionals,
                 &mut self.out,
                 &mut self.scanner,
@@ -542,6 +542,9 @@ impl<'input> InputCursor<'input> {
         }
         if self.conditionals.last().is_some_and(|frame| !frame.active) {
             return Ok(());
+        }
+        if !has_include_directive_shape(line) {
+            self.scanner.observe_header(line, options);
         }
         if self.scanner.allows_attribute_entries() && has_attribute_continuation(line) {
             let start_line = self.line_number;

@@ -141,6 +141,7 @@ enum ParagraphContext {
 /// Block and paragraph boundaries shared across include buffers.
 #[derive(Debug, Default, Clone)]
 pub(super) struct BlockContext {
+    header: super::attribute::Header,
     scope: Option<ReadScope>,
     // Draft tracks nested delimiters while reading the source.
     verbatim: Option<(u8, usize)>,
@@ -334,6 +335,14 @@ impl CommentScanner {
 
     pub(super) fn block_context(&self) -> BlockContext {
         self.blocks.clone()
+    }
+
+    pub(super) fn skip_header_line(&mut self, line: &str, options: &crate::Options) -> bool {
+        self.blocks.header.skip_line(line, options)
+    }
+
+    pub(super) fn observe_header(&mut self, line: &str, options: &mut crate::Options) {
+        self.blocks.header.observe(line, options);
     }
 
     pub(super) fn record_preprocessed(&mut self, text: &str, blocks: BlockContext) {
