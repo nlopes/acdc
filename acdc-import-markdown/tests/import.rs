@@ -476,6 +476,38 @@ fn gfm_skips_invalid_domains_and_continues_to_the_next_address() {
 }
 
 #[test]
+fn only_complete_html_with_known_attributes_becomes_markup() {
+    let source = r#"See <a href="guide.md">the <strong>guide</strong></a> and <img src="a.png" alt="photo">.
+
+<table><tr><th>One</th><th>Two</th></tr>
+<tr><td>a|b</td><td>c</td></tr></table>"#;
+    let result = import(source, Variant::Gfm);
+    assert_eq!(result.warnings, []);
+    assert_eq!(
+        result.asciidoc,
+        r#"See link:guide.md[the *guide*] and image:a.png[alt="photo"].
+
+[cols="2*",options="header"]
+|===
+|One |Two
+|a\|b |c
+|===
+"#
+    );
+    let unknown = import(
+        "A <strong>fragment\n\nLater </strong> and <img src=\"a.png\" width=\"10\">.",
+        Variant::Gfm,
+    );
+    assert_eq!(unknown.warnings.len(), 1);
+    assert!(
+        unknown
+            .asciidoc
+            .contains("A <strong>fragment\n\nLater </strong>")
+    );
+    assert!(unknown.asciidoc.contains("width=\"10\""));
+}
+
+#[test]
 fn alphabetic_list_markers_in_prose_are_escaped() {
     let result = import(
         "Q. How do I install this?\n\nA. Use cargo install.\n\na. Lowercase",
@@ -499,6 +531,22 @@ fn protect_line_starts_only_where_blocks_can_begin() {
             "= .NET\n\nlink:guide.md[.NET] with --variant gfm\n\n&#91;see link:notes.md[notes]]\n"
         );
     }
+}
+
+#[test]
+fn nested_footnotes_do_not_absorb_the_document() -> TestResult {
+    let source = "[^a]: A\n\n    > [^b]: B\n\nText <br>after.";
+    let result = import(source, Variant::Gfm);
+    assert_eq!(result.warnings, []);
+    assert_eq!(result.asciidoc, "Text +\nafter.\n");
+
+    let result = import(&format!("{source} See [^a] and [^b]."), Variant::Gfm);
+    let parsed = parse(&result.asciidoc, &Options::default())?;
+    assert_eq!(parsed.warnings(), []);
+    assert_eq!(parsed.document().footnotes().count(), 2);
+    assert!(result.asciidoc.contains("[A] and footnote:"));
+    assert!(result.asciidoc.ends_with("[B].\n"));
+    Ok(())
 }
 
 #[test]
@@ -532,6 +580,39 @@ fn footnote_labels_use_unicode_case_folding_and_stable_ids() -> TestResult {
     let parsed = parse(&result.asciidoc, &Options::default())?;
     assert_eq!(parsed.warnings(), []);
     assert_eq!(parsed.document().footnotes().count(), 3);
+    Ok(())
+}
+
+#[test]
+fn local_links_match_visible_heading_text_in_both_directions() -> TestResult {
+    let source = r##"[Go](#quick-start) [More](#1-more) [Code](#c)
+
+## *Quick* **Start**
+
+## 1 More
+
+## C++
+
+## Quick [Links](guide.md)
+
+## `Next`
+
+See <a href="#quick-links">links</a>.
+
+<p><a href="#next">
+Next
+</a></p>"##;
+    for variant in [Variant::CommonMark, Variant::Gfm] {
+        let result = import(source, variant);
+        assert_eq!(result.warnings, []);
+        assert!(result.asciidoc.contains("[#1-more]\n== 1 More"));
+        let parsed = parse(&result.asciidoc, &Options::default())?;
+        assert_eq!(parsed.warnings(), []);
+        for id in ["quick-start", "1-more", "c", "quick-links", "next"] {
+            assert!(result.asciidoc.contains(&format!("xref:{id}[")), "{id}");
+            assert!(parsed.document().references().contains(id), "{id}");
+        }
+    }
     Ok(())
 }
 
