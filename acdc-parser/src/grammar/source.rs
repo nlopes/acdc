@@ -240,17 +240,8 @@ impl<'a> SourceIndex<'a> {
         }
         let start = self.line_start(range.start)?;
         let mut joined = BumpString::new_in(arena);
-        let chunks = self.chunks.borrow();
-        let first = chunks.partition_point(|chunk| chunk.start + chunk.text.len() <= start);
-        for chunk in chunks.iter().skip(first) {
-            if chunk.start >= range.end {
-                break;
-            }
-            let left = start.max(chunk.start);
-            let right = range.end.min(chunk.start + chunk.text.len());
-            if left < right {
-                joined.push_str(chunk.text.get(left - chunk.start..right - chunk.start)?);
-            }
+        for text in self.chunks_in(start..range.end) {
+            joined.push_str(text);
         }
         if joined.len() != range.end - start {
             return None;
@@ -324,6 +315,22 @@ impl<'a> SourceIndex<'a> {
         chunk
             .text
             .get(range.start - chunk.start..range.end.checked_sub(chunk.start)?)
+    }
+
+    /// Chunks end at line boundaries, so lookahead can inspect complete lines
+    /// without joining their storage or advancing the reader.
+    pub(super) fn chunks_in(&self, range: Range<usize>) -> impl Iterator<Item = &'a str> + '_ {
+        let chunks = self.chunks.borrow();
+        let first = chunks.partition_point(|chunk| chunk.start + chunk.text.len() <= range.start);
+        (first..chunks.len()).map_while(move |i| {
+            let chunk = chunks.get(i)?;
+            if chunk.start >= range.end {
+                return None;
+            }
+            let start = range.start.saturating_sub(chunk.start);
+            let end = (range.end - chunk.start).min(chunk.text.len());
+            chunk.text.get(start..end)
+        })
     }
 
     pub(super) fn tail(&self, offset: usize) -> Option<&'a str> {

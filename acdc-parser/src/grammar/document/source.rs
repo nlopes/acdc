@@ -318,11 +318,15 @@ impl<'a> SourceInput<'a> {
             delimiter, table, ..
         } = unit.form
         {
-            let buffered = self.index.tail(offset).is_some_and(|tail| {
-                tail.split_inclusive('\n').any(|line| {
+            // List lookahead can already have read the close in a later chunk.
+            // Reopening the table would filter comments after that close.
+            let buffered = self
+                .index
+                .chunks_in(offset..self.available_end())
+                .flat_map(|text| text.split_inclusive('\n'))
+                .any(|line| {
                     document_parser::source_block_close(line, state, delimiter, table).is_ok()
-                })
-            });
+                });
             if table
                 && !buffered
                 && let Some(reader) = self.reader.as_mut()

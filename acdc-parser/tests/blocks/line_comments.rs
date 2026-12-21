@@ -336,6 +336,35 @@ fn accepted_style_preserves_listing_text(#[case] prefix: &str) -> Result<(), Err
     Ok(())
 }
 
+#[rstest::rstest]
+#[case::ordered(". Before")]
+#[case::unordered("* Before")]
+fn table_after_a_list_preserves_slash_lines_in_the_next_listing(
+    #[case] first: &str,
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> Result<(), Error> {
+    let source = format!(
+        "****\n{first}\n\n|===\n| Cell\n// hidden\n|===\n\n----\nText\n// literal\n----\n****"
+    );
+    let options = Options::builder().with_compatibility_mode(mode).build()?;
+    let parsed = parse(&source, &options)?;
+    let Some(BlockKind::DelimitedSidebar(sidebar)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("expected sidebar".into());
+    };
+    let Some(BlockKind::DelimitedListing(listing)) = sidebar.blocks().last().map(BlockRef::kind)
+    else {
+        return Err("expected listing after the table".into());
+    };
+    assert_eq!(listing.source_text(), Some("Text\n// literal\n"));
+    assert_eq!(
+        parsed.preprocessed_source(),
+        source.replace("// hidden\n", "")
+    );
+    Ok(())
+}
+
 #[test]
 fn comments_do_not_register_footnotes_or_shift_the_next_one() -> Result<(), Error> {
     let input = "First\n// footnote:[hidden]\nLast footnote:[visible]";

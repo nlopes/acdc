@@ -319,6 +319,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- In Asciidoctor mode, listings after a table in a compound block keep
+  literal `//` lines even when a list precedes the table.
 - In Asciidoctor mode, verse blocks and indented literal paragraphs keep
   `//` lines. Ordinary paragraphs omit comments from includes and conditionals.
   `ParseResult::preprocessed_source()` now retains adjacent comments outside
