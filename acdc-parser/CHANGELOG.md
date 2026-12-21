@@ -189,7 +189,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In Asciidoctor mode, formatted attribute values keep the original value
   of a reference even when its name uses different capitalization.
 - Conditionals can use attributes derived from the author and revision
-  lines, including through later attribute entries.
+  lines, including lines from files such as `author.inc`.
 - `OptionsBuilder::with_unknown_block_macro_warnings(true)` adds a
   `WarningKind::UnknownBlockMacro` warning for a paragraph that starts with a
   block macro line whose name acdc doesn't know, such as `pagelsit::posts[]`.

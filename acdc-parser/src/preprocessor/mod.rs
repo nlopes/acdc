@@ -1392,8 +1392,7 @@ impl Preprocessor {
             } else if active && let Some(include) = conditional.inline_include() {
                 return Ok(ConditionalLine::Include(include));
             } else if active {
-                scanner.record_expansion(&content, attributes);
-                scanner.observe_header(&content, options);
+                scanner.record_expansion(&content, options);
                 out.push_chunk(content, ctx.input_line);
             }
             return Ok(ConditionalLine::Handled);

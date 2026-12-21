@@ -93,6 +93,7 @@ use crate::{
 use super::{
     IncludeContext, LeveloffsetScope, SourceLineOrigin, SourceOrigin, absolute_normalized,
     comment::CommentScanner,
+    normalized_lines,
     tag::{Filter as TagFilter, Issue as TagIssue},
 };
 
@@ -408,7 +409,8 @@ impl IncludeScope {
             std::mem::take(&mut result.comment_context),
             self.mode,
         );
-        scanner.record_expansion("\n\n", attributes);
+        scanner.record("", attributes);
+        scanner.record("", attributes);
         if scanner.block_context().allows_scope_entry() {
             Include::restore_leveloffset(attributes, self.previous, self.mode)?;
         }
@@ -968,7 +970,9 @@ impl Include {
                 std::mem::take(&mut context.block_context),
                 self.options.compatibility_mode,
             );
-            scanner.record_expansion(&scope.prefix, &options.document_attributes);
+            for line in normalized_lines(&scope.prefix) {
+                scanner.record(line, &options.document_attributes);
+            }
             context.block_context = scanner.block_context();
         }
         if let Some(depth) = self.depth {

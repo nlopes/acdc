@@ -758,12 +758,11 @@ impl<'input> InputCursor<'input> {
         });
     }
 
-    fn accept_include(&mut self, mut included: IncludeResult, line: usize, options: &Options) {
+    fn accept_include(&mut self, mut included: IncludeResult, line: usize, options: &mut Options) {
         if let Some(context) = included.comment_context.take() {
             self.scanner.record_preprocessed(&included.content, context);
         } else {
-            self.scanner
-                .record_expansion(&included.content, &options.document_attributes);
+            self.scanner.record_expansion(&included.content, options);
         }
         Preprocessor::handle_include_result(included, &mut self.out, line);
     }

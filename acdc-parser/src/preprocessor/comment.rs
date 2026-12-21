@@ -6,7 +6,7 @@
 
 use super::{Preprocessor, normalized_lines};
 use crate::{
-    CompatibilityMode, DocumentAttributes,
+    CompatibilityMode, DocumentAttributes, Options,
     grammar::{block_attribute_line, block_attribute_style, style_overrides_block_form},
 };
 
@@ -337,11 +337,11 @@ impl CommentScanner {
         self.blocks.clone()
     }
 
-    pub(super) fn skip_header_line(&mut self, line: &str, options: &crate::Options) -> bool {
+    pub(super) fn skip_header_line(&mut self, line: &str, options: &Options) -> bool {
         self.blocks.header.skip_line(line, options)
     }
 
-    pub(super) fn observe_header(&mut self, line: &str, options: &mut crate::Options) {
+    pub(super) fn observe_header(&mut self, line: &str, options: &mut Options) {
         self.blocks.header.observe(line, options);
     }
 
@@ -354,12 +354,13 @@ impl CommentScanner {
 
     /// Includes share block boundaries with their caller, even when a fence is
     /// opened or closed in a different source file.
-    pub(super) fn record_expansion(&mut self, text: &str, attributes: &DocumentAttributes<'_>) {
+    pub(super) fn record_expansion(&mut self, text: &str, options: &mut Options) {
         for line in normalized_lines(text) {
             if !self.preserves_comment_line(line) {
+                self.observe_header(line, options);
                 self.at_draft_delimiter(line);
             }
-            self.record(line, attributes);
+            self.record(line, &options.document_attributes);
         }
     }
 
