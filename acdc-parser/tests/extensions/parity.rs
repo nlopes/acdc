@@ -982,3 +982,28 @@ fn conditional_entries_refresh_author_fields_after_the_header(
     assert!(parsed.preprocessed_source().contains("Visible."));
     Ok(())
 }
+
+#[rstest::rstest]
+#[case("= Guide\n", "== Chapter\n\nBody.", "")]
+#[case("", "= Guide", "Ada Lovelace\n")]
+fn leveloffset_blank_lines_end_the_header(
+    #[case] prefix: &str,
+    #[case] chapter: &str,
+    #[case] suffix: &str,
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let dir = tempfile::tempdir()?;
+    fs::write(dir.path().join("chapter.adoc"), chapter)?;
+    let options = Options::builder()
+        .with_safe_mode(SafeMode::Safe)
+        .with_compatibility_mode(mode)
+        .with_base_dir(dir.path())
+        .build()?;
+    let source = format!(
+        "{prefix}include::chapter.adoc[leveloffset=+1]\n{suffix}\nifdef::author[Has author.]\n\nEnd."
+    );
+    let parsed = assert_streamed_parity_with(&source, &options)?;
+    assert!(!parsed.document().attributes().contains("author"));
+    assert!(!parsed.preprocessed_source().contains("Has author."));
+    Ok(())
+}

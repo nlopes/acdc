@@ -778,7 +778,7 @@ impl<'input> InputCursor<'input> {
         options: &mut Options,
     ) -> Result<(), Error> {
         if let Some(scope) = scope {
-            scope.finish(&mut result, &mut options.document_attributes)?;
+            scope.finish(&mut result, options)?;
         }
         included.content = result.text.into_owned();
         included.leveloffset_ranges = result.leveloffset_ranges;

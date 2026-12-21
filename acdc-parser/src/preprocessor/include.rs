@@ -402,15 +402,18 @@ impl IncludeScope {
     pub(super) fn finish(
         self,
         result: &mut super::PreprocessorResult<'_>,
-        attributes: &mut DocumentAttributes<'_>,
+        options: &mut Options,
     ) -> Result<(), Error> {
         let mut scanner = CommentScanner::new(
             crate::grammar::setext::is_enabled(self.mode),
             std::mem::take(&mut result.comment_context),
             self.mode,
         );
-        scanner.record("", attributes);
-        scanner.record("", attributes);
+        for line in normalized_lines(&self.suffix[..2]) {
+            scanner.observe_header(line, options);
+            scanner.record(line, &options.document_attributes);
+        }
+        let attributes = &mut options.document_attributes;
         if scanner.block_context().allows_scope_entry() {
             Include::restore_leveloffset(attributes, self.previous, self.mode)?;
         }
@@ -951,7 +954,7 @@ impl Include {
         self,
         source_origin: SourceOrigin,
         line_origins: Vec<SourceLineOrigin>,
-        scoped_options: Option<Box<Options>>,
+        mut scoped_options: Option<Box<Options>>,
     ) -> IncludeInput {
         let scope = scoped_options.as_ref().map(|options| IncludeScope {
             current: Self::leveloffset_assignment(&options.document_attributes),
@@ -964,13 +967,14 @@ impl Include {
             ),
         });
         let mut context = self.context;
-        if let (Some(scope), Some(options)) = (&scope, &scoped_options) {
+        if let (Some(scope), Some(options)) = (&scope, &mut scoped_options) {
             let mut scanner = CommentScanner::new(
                 crate::grammar::setext::is_enabled(self.options.compatibility_mode),
                 std::mem::take(&mut context.block_context),
                 self.options.compatibility_mode,
             );
             for line in normalized_lines(&scope.prefix) {
+                scanner.observe_header(line, options);
                 scanner.record(line, &options.document_attributes);
             }
             context.block_context = scanner.block_context();
