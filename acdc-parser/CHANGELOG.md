@@ -181,9 +181,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   each one with its source location. Use `drop` to remove the reference or
   `drop-line` to remove its line. The default `skip` keeps the text silently.
 - Attribute entries also honor `attribute-missing=drop` and `drop-line`.
-  Both preserve literal references in nested passthroughs and remove the
-  continuation backslash if the last line disappears. `drop-line` removes
-  only the affected lines after expansion.
+  Both preserve literal references in nested passthroughs, including in
+  monospace spans. Both remove the continuation backslash if the last line
+  disappears. `drop-line` removes only the affected lines after expansion.
   Large attribute entries with many nested passthroughs parse faster.
   If `doctitle` becomes empty, including after a nested `pass:[]`,
   the first section can start at any level

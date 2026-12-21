@@ -59,9 +59,21 @@ peg::parser! {
                 if text == input { Cow::Borrowed(input) } else { text }
             }
 
-        pub(in crate::grammar::inline_preprocessor) rule passthrough_content() -> String
+        pub(in crate::grammar::inline_preprocessor) rule passthrough_content(scan_code: bool) -> String
             = parts:(
-                source:$(monospace_pattern()) { state.advance(source); Cow::Borrowed(source) }
+                span:monospace_pattern() {?
+                    let (source, width) = span;
+                    if !scan_code {
+                        state.advance(source);
+                        return Ok(Cow::Borrowed(source));
+                    }
+                    let marker = &source[..width];
+                    let inner = &source[width..source.len() - width];
+                    state.advance_by(width);
+                    let content = state.preprocess_passthroughs(inner, document_attributes)?;
+                    state.advance_by(width);
+                    Ok(Cow::Owned(format!("{marker}{content}{marker}")))
+                }
                 / text:escaped_passthrough() { Cow::Owned(text) }
                 / text:passthrough() { Cow::Owned(text) }
                 / source:passthrough_text() { Cow::Borrowed(source) }
@@ -171,7 +183,7 @@ peg::parser! {
 
         rule stem_macro() -> String
             = source:$(stem_macro_pattern()) {?
-                state.preprocess_stem(source, document_attributes)
+                state.preprocess_passthroughs(source, document_attributes)
             }
 
         /// Recognize unsupported counter references, remove them, and return a warning.

@@ -33,6 +33,36 @@ fn nested_attribute_expansion_applies_the_original_policy(
 }
 
 #[rstest::rstest]
+#[case("`pass:[{missing}]`")]
+#[case("`+{missing}+`")]
+#[case("``pass:[{missing}]``")]
+fn nested_passthroughs_in_monospace_protect_missing_references(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[case] code: &str,
+) -> Result<(), Error> {
+    let source = format!(
+        ":attribute-missing: drop-line\n:label: pass:normal[Keep {code} text]\n:missing: Late\n\n{{label}}"
+    );
+    let parsed = parse(
+        &source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    let Some(BlockKind::Paragraph(paragraph)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("missing paragraph".into());
+    };
+    let Some(InlineKind::Formatted(span)) =
+        paragraph.content().inlines().nth(1).map(InlineRef::kind)
+    else {
+        return Err(format!("missing code span: {:?}", paragraph.content()).into());
+    };
+    assert_eq!(span.kind(), FormatKind::Monospace);
+    assert_eq!(inline_text(span.content())?, "{missing}");
+    Ok(())
+}
+
+#[rstest::rstest]
 fn formatting_spans_a_protected_reference(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
 ) -> Result<(), Error> {
@@ -100,6 +130,7 @@ fn nested_passthroughs_use_their_own_attribute_profile(
 #[rstest::rstest]
 #[case("pass:q,a[Keep pass:[{missing}] text]")]
 #[case("pass:normal[Keep pass:[{missing}] {missing} text]")]
+#[case("pass:normal[Keep `{missing}` text]")]
 #[case("pass:normal[Keep \\pass:[{missing}] text]")]
 fn drop_line_applies_to_unprotected_references(#[case] expression: &str) -> Result<(), Error> {
     let source = format!(":attribute-missing: drop-line\n:label: {expression}\n\nBody.");

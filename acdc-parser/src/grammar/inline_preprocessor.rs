@@ -50,7 +50,7 @@ pub(crate) fn attribute_passthroughs<'a>(
     }
     let state =
         InlinePreprocessorParserState::new(text, SourceView::local(text), arena, true, false);
-    let text = inline_preprocessing::passthrough_content(text, attributes, &state).ok()?;
+    let text = inline_preprocessing::passthrough_content(text, attributes, &state, true).ok()?;
     let passthroughs = state.passthroughs.into_inner();
     if passthroughs.is_empty() {
         return None;
@@ -191,23 +191,23 @@ impl<'a> InlinePreprocessorParserState<'a> {
             .map_err(|_| "could not preprocess keyboard content")
     }
 
-    fn preprocess_stem(
+    fn preprocess_passthroughs(
         &self,
         source: &'a str,
         document_attributes: &DocumentAttributes<'a>,
     ) -> Result<String, &'static str> {
-        // Passthroughs run before STEM, but formula attributes stay literal.
-        // Keep their replacements in the original document's source map.
+        // Keep replacements local to the span and use the enclosing source map.
         let end = self.get_offset() + source.len();
         let saved_input = self.input.replace(source);
         let saved_start = self.substring_start_offset.replace(self.get_offset());
         let saved_attributes = self.attributes_enabled.replace(false);
-        let result = inline_preprocessing::passthrough_content(source, document_attributes, self);
+        let result =
+            inline_preprocessing::passthrough_content(source, document_attributes, self, false);
         self.attributes_enabled.set(saved_attributes);
         self.input.replace(saved_input);
         self.substring_start_offset.set(saved_start);
         self.current_offset.set(end);
-        result.map_err(|_| "could not preprocess STEM content")
+        result.map_err(|_| "could not extract nested passthroughs")
     }
 
     /// Set the initial position for parsing a substring within the document.
