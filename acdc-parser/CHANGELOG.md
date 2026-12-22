@@ -172,6 +172,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Without a value, it sets a zero-byte cap. An explicit unset disables it.
 - Include attribute lists accept quoted values, `options=`, open-ended
   `lines=` and `depth=`.
+- Section levels follow `leveloffset` changes in plain files and nested
+  includes, even when extensions read in source order. If you set
+  `leveloffset` on an include, the previous offset resumes after it.
+  A continued entry that consumes the include's offset leaves section levels
+  unchanged. In Asciidoctor mode, Setext headings also honor the offset
+  and warn about skipped levels.
 - Body entries for header-only attributes, such as `doctype` and `toc`, add a
   `WarningKind::HeaderOnlyAttribute` warning. Asciidoctor doesn't warn.
 - `SectionRef::effective_id()` and `DiscreteHeadingRef::effective_id()` return
@@ -179,6 +185,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In body text, `attribute-missing=warn` keeps undefined references and reports
   each one with its source location. Use `drop` to remove the reference or
   `drop-line` to remove its line. The default `skip` keeps the text silently.
+- Conditionals use the final author and revision fields after the header.
+  Entries in an active conditional or an included file such as `author.inc`
+  can supply values for the byline. A `[comment]` open block or a blank line
+  from a `leveloffset` include ends a titled header.
+  A one-word byline leaves `ifdef::lastname[]` false unless you set the
+  surname explicitly. The document view still shows an empty surname.
+- Inside a paragraph, an inline conditional or a wrapped line that looks
+  like an attribute entry leaves later conditions unchanged. Insert a blank
+  line before the entry to set or unset the attribute.
+  A continued entry can start after a page or thematic break, a block anchor
+  or an attribute list. This includes metadata that ends a paragraph attached
+  to a list item. In Asciidoctor mode, it can also follow a Setext
+  heading directly after a block. A heading inside a list continuation
+  remains part of the list item. Entries can continue across an include or
+  conditional.
+- After a compound block, conditionals see the attributes set or unset by
+  plain files included in the block.
+- A section heading before an example block stays a section heading,
+  even if the opening fence is the right length for a Setext title.
 - `OptionsBuilder::with_unknown_block_macro_warnings(true)` adds a
   `WarningKind::UnknownBlockMacro` warning for a paragraph that starts with a
   block macro line whose name acdc doesn't know, such as `pagelsit::posts[]`.

@@ -1,15 +1,24 @@
+use super::helpers::atx_marker_width;
 use crate::CompatibilityMode;
 
-/// Map a legacy heading underline to its section level.
-pub(crate) fn char_to_level(ch: char) -> Option<u8> {
-    match ch {
-        '=' => Some(0),
-        '-' => Some(1),
-        '~' => Some(2),
-        '^' => Some(3),
-        '+' => Some(4),
-        _ => None,
-    }
+/// A Setext underline is a run of one marker.
+pub(crate) fn underline_level(line: &str) -> Option<u8> {
+    let mut chars = line.chars();
+    let marker = chars.next()?;
+    let level = match marker {
+        '=' => 0,
+        '-' => 1,
+        '~' => 2,
+        '^' => 3,
+        '+' => 4,
+        _ => return None,
+    };
+    chars.all(|ch| ch == marker).then_some(level)
+}
+
+/// Indentation contributes to the width. Trailing whitespace does not.
+pub(crate) fn title_width(title: &str) -> usize {
+    title.trim_end().chars().count()
 }
 
 /// Asciidoctor allows at most one character of difference.
@@ -23,9 +32,11 @@ pub(crate) fn is_enabled(mode: CompatibilityMode) -> bool {
 
 /// Whether a title line and its `=` underline form a document title.
 pub(crate) fn is_document_title(mode: CompatibilityMode, title: &str, underline: &str) -> bool {
-    is_enabled(mode) && width_ok(title.trim().chars().count(), underline.chars().count())
+    is_enabled(mode) && width_ok(title_width(title), underline.chars().count())
 }
 
 pub(crate) fn is_title(title: &str) -> bool {
-    !title.starts_with('.') && title.chars().any(char::is_alphanumeric)
+    !title.starts_with('.')
+        && atx_marker_width(title).is_none()
+        && title.chars().any(char::is_alphanumeric)
 }

@@ -34,8 +34,9 @@ peg::parser! {
                 AttributeDeclaration { name, value, ignored_value: None }
             }
 
+        // The reader passes one complete entry, including hard continuations.
         rule value() -> &'input str
-            = v:$([^'\n']*) { v }
+            = v:$([_]*) { v }
 
         rule whitespace() = quiet!{[' ' | '\t']+}
     }

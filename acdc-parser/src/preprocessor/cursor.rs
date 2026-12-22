@@ -2,13 +2,13 @@ use std::{borrow::Cow, iter::Peekable, str::SplitTerminator};
 
 use bumpalo::Bump;
 
-use crate::{Error, Options};
+use crate::{Error, Options, model::LeveloffsetRange};
 
 use super::{
     CommentScanner, ConditionalFrame, ConditionalLine, DirectiveContext, Preprocessor,
     PreprocessorResult, PreprocessorState, SkimmedFrontMatter, SourceLineOrigin, SourceOrigin,
-    attribute, consume_front_matter, has_attribute_continuation, has_attribute_driven_styles,
-    has_conditional_prefix, has_include_directive_shape,
+    consume_front_matter, has_attribute_driven_styles, has_conditional_prefix,
+    has_include_directive_shape,
     include::{IncludeInput, IncludeResult, IncludeScope},
     is_escaped_directive, normalized_lines, skim_front_matter,
 };
@@ -65,7 +65,7 @@ pub(super) struct Emission<'input> {
     pub(super) start: usize,
     pub(super) text: &'input str,
     pub(super) source_ranges: Vec<crate::model::SourceRange>,
-    pub(super) leveloffset_ranges: Vec<crate::model::LeveloffsetRange>,
+    pub(super) leveloffset_ranges: Vec<LeveloffsetRange>,
     pub(super) leveloffset_scopes: Vec<super::LeveloffsetScope>,
 }
 
@@ -90,14 +90,10 @@ impl Emission<'_> {
             scope.range.start += base;
             scope.range.end += base;
         }
-        if let Some(value) = include.effective_leveloffset.filter(|value| *value != 0) {
+        if let Some(value) = include.effective_leveloffset {
             self.leveloffset_ranges.insert(
                 0,
-                crate::model::LeveloffsetRange::new(
-                    self.start,
-                    self.start + self.text.len(),
-                    value,
-                ),
+                LeveloffsetRange::new(self.start, self.start + self.text.len(), value),
             );
         }
     }
@@ -127,7 +123,7 @@ impl Emission<'_> {
             .leveloffset_ranges
             .iter()
             .filter(|range| range.end_offset > split)
-            .map(|range| crate::model::LeveloffsetRange::new(split, range.end_offset, range.value))
+            .map(|range| LeveloffsetRange::new(split, range.end_offset, range.value))
             .collect();
         let blank = Self {
             start: split,
@@ -166,10 +162,23 @@ impl Emission<'_> {
 }
 
 impl<'input> InputCursor<'input> {
-    /// Ranges recorded so far. Before the first advance this is only the
-    /// caller-supplied `leveloffset`, which no emission carries.
-    pub(super) fn leveloffset_ranges(&self) -> &[crate::model::LeveloffsetRange] {
-        &self.out.leveloffset_ranges
+    /// The active offset can predate this emission, even when the previous
+    /// advance emitted no text. Limit each span before shifting into a parent.
+    fn emitted_leveloffsets(&mut self, start: usize, previous: usize) -> Vec<LeveloffsetRange> {
+        self.out.finish_leveloffset();
+        let ranges = &self.out.leveloffset_ranges;
+        self.out
+            .leveloffset_index
+            .filter(|&index| index < previous)
+            .and_then(|index| ranges.get(index))
+            .into_iter()
+            .chain(ranges.iter().skip(previous))
+            .filter_map(|range| {
+                let from = range.start_offset.max(start);
+                let to = range.end_offset.min(self.out.byte_offset);
+                (from < to).then(|| LeveloffsetRange::new(from, to, range.value))
+            })
+            .collect()
     }
 
     pub(super) fn begin_table(&mut self, delimiter: &str) {
@@ -219,7 +228,7 @@ impl<'input> InputCursor<'input> {
                     start: 0,
                     text,
                     source_ranges: self.out.source_ranges.clone(),
-                    leveloffset_ranges: self.out.leveloffset_ranges.clone(),
+                    leveloffset_ranges: self.emitted_leveloffsets(0, 0),
                     leveloffset_scopes: self.out.leveloffset_scopes.clone(),
                 }]));
             }
@@ -270,13 +279,7 @@ impl<'input> InputCursor<'input> {
             start,
             text,
             source_ranges,
-            leveloffset_ranges: self
-                .out
-                .leveloffset_ranges
-                .iter()
-                .skip(level_count)
-                .cloned()
-                .collect(),
+            leveloffset_ranges: self.emitted_leveloffsets(start, level_count),
             leveloffset_scopes: self
                 .out
                 .leveloffset_scopes
@@ -508,6 +511,7 @@ impl<'input> InputCursor<'input> {
         mode: ReadMode<'_>,
     ) -> Result<(), Error> {
         if self.conditionals.last().is_none_or(|frame| frame.active)
+            && !self.scanner.has_pending_entry()
             && self.scanner.preserves_comment_line(line)
         {
             self.out.push_source_line(line, self.line_number);
@@ -527,7 +531,7 @@ impl<'input> InputCursor<'input> {
             match self.preprocessor.process_conditional_line(
                 line,
                 &ctx,
-                &options.document_attributes,
+                options,
                 &mut self.conditionals,
                 &mut self.out,
                 &mut self.scanner,
@@ -543,21 +547,16 @@ impl<'input> InputCursor<'input> {
         if self.conditionals.last().is_some_and(|frame| !frame.active) {
             return Ok(());
         }
-        if self.scanner.allows_attribute_entries() && has_attribute_continuation(line) {
-            let start_line = self.line_number;
-            let (content, continuation_lines) =
-                Preprocessor::process_continuation(line, &mut self.lines, &mut self.line_number);
-            attribute::parse_line(options, &content)?;
-            self.out.record_leveloffset(options);
-            self.out.push_source_line(line, start_line);
-            for (offset, continued) in continuation_lines.into_iter().enumerate() {
-                self.out
-                    .push_source_line(continued, start_line + 1 + offset);
+        if !has_include_directive_shape(line) {
+            if self.scanner.continue_entry(line, options)? {
+                self.out.record_leveloffset(options);
+                self.out.push_source_line(line, self.line_number);
+                return Ok(());
             }
-            self.scanner.record(line, &options.document_attributes);
-            return Ok(());
-        } else if self.scanner.allows_attribute_entries() && line.starts_with(':') {
-            attribute::parse_line(options, line.trim())?;
+            self.scanner.observe_header(line, options);
+            if line.starts_with(':') && self.scanner.allows_attribute_entries() {
+                self.scanner.start_entry(line, options)?;
+            }
         }
         self.out.record_leveloffset(options);
         if self.scanner.at_draft_delimiter(line) {
@@ -598,13 +597,18 @@ impl<'input> InputCursor<'input> {
 
     /// Keep an unread include directive as text. One from a single-line
     /// conditional is only part of its source line.
-    fn keep_include_line(&mut self, line: &'input str, options: &Options) {
+    fn keep_include_line(&mut self, line: &'input str, options: &mut Options) -> Result<(), Error> {
+        if self.scanner.continue_entry(line, options)? {
+            self.out.record_leveloffset(options);
+        } else {
+            self.scanner.record(line, &options.document_attributes);
+        }
         if self.out.source_line_starts_with(self.line_number, line) {
             self.out.push_source_line(line, self.line_number);
         } else {
             self.out.push_chunk(line.to_owned(), self.line_number);
         }
-        self.scanner.record(line, &options.document_attributes);
+        Ok(())
     }
 
     fn process_include_line(
@@ -641,8 +645,7 @@ impl<'input> InputCursor<'input> {
                 message,
                 Preprocessor::create_source_location(ctx.source_line, ctx.current_file()),
             );
-            self.keep_include_line(line, options);
-            return Ok(());
+            return self.keep_include_line(line, options);
         }
         self.out.flush_run();
         let Some(mut included) = self.preprocessor.process_include(
@@ -657,15 +660,55 @@ impl<'input> InputCursor<'input> {
             },
         )?
         else {
-            self.keep_include_line(line, options);
-            return Ok(());
+            return self.keep_include_line(line, options);
         };
-        if let Some(input) = included.input.take() {
+        if let Some(mut input) = included.input.take() {
+            if let Some(attributes) = input.attributes.take() {
+                options.document_attributes = attributes;
+            }
+            if !input.process_directives {
+                let pause = matches!(mode, ReadMode::Drain { pause: true, .. });
+                return self.plain_include(included, input, options, pause);
+            }
             self.start_include(included, input, options, mode);
         } else {
-            self.accept_include(included, self.line_number, options);
+            self.scanner
+                .record_expansion(&included.content, options, |_, _| {})?;
+            Preprocessor::handle_include_result(included, &mut self.out, self.line_number);
         }
         Ok(())
+    }
+
+    /// Plain includes keep directives literal, but attribute entries still
+    /// take effect at their own positions inside the include scope.
+    fn plain_include(
+        &mut self,
+        mut included: IncludeResult,
+        input: IncludeInput,
+        options: &mut Options,
+        pause: bool,
+    ) -> Result<(), Error> {
+        let mut scanner = CommentScanner::new(
+            crate::grammar::setext::is_enabled(options.compatibility_mode),
+            input.context.block_context,
+            options.compatibility_mode,
+        );
+        // Selection has already supplied every source line's original position.
+        let mut out = PreprocessorState::new("", Some(&input.source_origin), input.line_origins);
+        out.record_leveloffset(options);
+        let text = std::mem::take(&mut included.content);
+        let mut line_number = 0;
+        let needs_body_parse = scanner.record_expansion(&text, options, |line, options| {
+            line_number += 1;
+            out.record_leveloffset(options);
+            out.note_source_line(line_number);
+            out.byte_offset += line.len() + 1;
+        })?;
+        // A plain include has no child cursor to pause. Its text can open
+        // or close the compound, so check the lines as they are emitted.
+        self.prefix_pending = pause && needs_body_parse;
+        let result = out.into_result_with_text(text, None, scanner.block_context());
+        self.finish_include(included, result, self.line_number, input.scope, options)
     }
 
     fn start_include(
@@ -675,9 +718,6 @@ impl<'input> InputCursor<'input> {
         options: &mut Options,
         mode: ReadMode<'_>,
     ) {
-        if let Some(attributes) = input.attributes {
-            options.document_attributes = attributes;
-        }
         // The include reader has already normalized each line. Only remove the
         // final LF before starting a nested cursor, preserving any content CR.
         if included.content.ends_with('\n') {
@@ -716,8 +756,9 @@ impl<'input> InputCursor<'input> {
                 out.flush_run();
                 out.source_ranges
             };
-            included.comment_context = Some(scanner.block_context());
-            self.accept_include(included, self.line_number, options);
+            self.scanner
+                .record_preprocessed(&included.content, scanner.block_context());
+            Preprocessor::handle_include_result(included, &mut self.out, self.line_number);
             return;
         }
         if let ReadMode::Drain { pending, pause } = mode
@@ -755,16 +796,6 @@ impl<'input> InputCursor<'input> {
         });
     }
 
-    fn accept_include(&mut self, mut included: IncludeResult, line: usize, options: &Options) {
-        if let Some(context) = included.comment_context.take() {
-            self.scanner.record_preprocessed(&included.content, context);
-        } else {
-            self.scanner
-                .record_expansion(&included.content, &options.document_attributes);
-        }
-        Preprocessor::handle_include_result(included, &mut self.out, line);
-    }
-
     fn finish_include(
         &mut self,
         mut included: IncludeResult,
@@ -774,7 +805,7 @@ impl<'input> InputCursor<'input> {
         options: &mut Options,
     ) -> Result<(), Error> {
         if let Some(scope) = scope {
-            scope.finish(&mut result, &mut options.document_attributes)?;
+            scope.finish(&mut result, options)?;
         }
         included.content = result.text.into_owned();
         included.leveloffset_ranges = result.leveloffset_ranges;
@@ -782,8 +813,9 @@ impl<'input> InputCursor<'input> {
         included.source_ranges = result.source_ranges;
         included.included_files.extend(result.included_files);
         included.conditionals = result.conditionals;
-        included.comment_context = Some(result.comment_context);
-        self.accept_include(included, line, options);
+        self.scanner
+            .record_preprocessed(&included.content, result.comment_context);
+        Preprocessor::handle_include_result(included, &mut self.out, line);
         Ok(())
     }
 
@@ -856,6 +888,9 @@ impl<'input> InputCursor<'input> {
                 )? {
                     return Ok(true);
                 }
+                if self.prefix_pending {
+                    return Ok(false);
+                }
                 if let Some(include) = pending {
                     let result = InputCursor::new(
                         include.preprocessor,
@@ -884,6 +919,9 @@ impl<'input> InputCursor<'input> {
         options: &mut Options,
     ) -> Result<PreprocessorResult<'static>, Error> {
         self.drain(options, false)?;
+        if self.preprocessor.include_context.depth == 0 {
+            self.scanner.finish_entry(options)?;
+        }
         let file = self.source_origin.as_ref().and_then(SourceOrigin::as_path);
         for frame in self.conditionals {
             self.preprocessor.recover_content_at(
