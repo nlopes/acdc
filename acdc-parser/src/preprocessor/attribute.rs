@@ -85,7 +85,7 @@ impl Header {
                 }
             }
             *self = if setext::is_enabled(mode) && setext::is_title(line) {
-                Self::Underline(line.trim().chars().count())
+                Self::Underline(setext::title_width(line))
             } else {
                 Self::Body
             };

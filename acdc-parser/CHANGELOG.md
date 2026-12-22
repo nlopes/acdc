@@ -176,6 +176,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Section levels follow `leveloffset` changes in plain files and nested
   includes, even when extensions read in source order. If you set
   `leveloffset` on an include, the previous offset resumes after it.
+  In Asciidoctor mode, Setext headings also honor the offset and warn about
+  skipped levels.
 - Setting or unsetting a header-only attribute such as `doctype`, `toc`,
   `doctitle` or `fragment` in the body produces a
   `WarningKind::HeaderOnlyAttribute` warning. Asciidoctor doesn't warn.
@@ -209,8 +211,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Inside a paragraph, an inline conditional or a wrapped line that looks
   like an attribute entry leaves later conditions unchanged. Insert a blank
   line before the entry to set or unset the attribute.
-  A continued entry can start after a page or thematic break and can
-  continue across an include or conditional.
+  A continued entry can start after a page or thematic break, a block anchor
+  or an attribute list. This includes metadata that ends a paragraph attached
+  to a list item. In Asciidoctor mode, it can also follow a Setext
+  heading directly after a block. A heading inside a list continuation
+  remains part of the list item. Entries can continue across an include or
+  conditional.
 - A section heading before an example block stays a section heading,
   even if the opening fence is the right length for a Setext title.
 - `OptionsBuilder::with_unknown_block_macro_warnings(true)` adds a

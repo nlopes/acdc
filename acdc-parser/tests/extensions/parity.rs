@@ -11,7 +11,7 @@ use std::{
 
 use acdc_parser::{
     AttributeValue, CompatibilityMode, Options, ParseResult, SafeMode, SourceLocation, WarningKind,
-    ast::{BlockKind, BlockRef},
+    ast::{BlockKind, BlockRef, StructuralRef},
     extensions::{BlockBuilder, Extension, MacroExecutionContext, MacroInvocation, Registry},
 };
 
@@ -1045,6 +1045,32 @@ fn leveloffset_blank_lines_end_the_header(
 #[case("Term:: Item\n+", true)]
 #[case("Text\n<<<", false)]
 #[case("Text\n== Part", false)]
+#[case("Text\n[[anchor]]", true)]
+#[case("Text\n[.role]", true)]
+#[case("Text\n[role=notice]", true)]
+#[case("Text\n[[anchor,Reference]]\n[.role]", true)]
+#[case("Text\n[.role]\n// comment", true)]
+#[case("Text\n[[incomplete", false)]
+#[case("Text\n[.role] more", false)]
+#[case("* Item\n[[anchor]]", false)]
+#[case(". Item\n[.role]", false)]
+#[case("* Item\n[]", true)]
+#[case("* Item\n+\nText\n[[anchor]]", true)]
+#[case("* Item\n+\n== Heading\n[[anchor]]", true)]
+#[case(". Item\n+\nText\n[.role]", true)]
+#[case("Term:: Item\n+\nText\n[.role]", true)]
+#[case("* Item\n+\nText\nWrapped text", false)]
+#[case("Term:: Description\n[[anchor]]", true)]
+#[case("Term;; Description\n[.role]", true)]
+#[case("Term:: Description\n[source]", true)]
+#[case("Term:: Description\nWrapped text", false)]
+#[case("* Item\n\n* X\n---", false)]
+#[case(". Item\n\n. X\n---", false)]
+#[case("* Item\n+\n== Attached text", false)]
+#[case("* Item\n+\n+", false)]
+#[case("Text\nFoo\n---", false)]
+#[case("* Item\n+\nFoo\n---", false)]
+#[case("Text\n\nFoo\n===", false)]
 #[case("---- text", false)]
 fn generated_entries_follow_block_boundaries(
     #[case] before: &str,
@@ -1054,12 +1080,158 @@ fn generated_entries_follow_block_boundaries(
     for entry in ["ifndef::gone[:flag: Green]", ":flag: Green \\\nlight"] {
         let source = format!("= T\n\n{before}\n{entry}\n\nifdef::flag[HitFlag]\n\n{{flag}}");
         let parsed = assert_streamed_parity(&source, mode)?;
+        let assigned = parsed.document().descendants().any(|node| {
+            matches!(node, StructuralRef::Block(block)
+                if matches!(block.kind(), BlockKind::DocumentAttribute(attr) if attr.name() == "flag"))
+        });
+        assert_eq!(assigned, accepted, "{source}");
         assert_eq!(
             parsed.preprocessed_source().contains("HitFlag"),
-            accepted,
+            assigned,
             "{source}"
         );
     }
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("* Item")]
+#[case(". Item")]
+#[case("Term:: Description")]
+fn indented_text_after_a_list_cannot_start_a_setext_section(#[case] item: &str) -> TestResult {
+    for underline in ["-----", "~~~~~", "^^^", "+++"] {
+        let source = format!(
+            "= T\n\n{item}\n\n Foo\n{underline}\nifndef::gone[:flag: Green]\n\nifdef::flag[HitFlag]\n\nEndValue {{flag}}."
+        );
+        let parsed = assert_streamed_parity(&source, CompatibilityMode::Asciidoctor)?;
+        assert_eq!(parsed.document().toc_entries().count(), 0, "{source}");
+        assert!(
+            !parsed.preprocessed_source().contains("HitFlag"),
+            "{source}"
+        );
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("* Item\n+\n[source]")]
+#[case("* Item\n+\nText\n[source]")]
+#[case(". Item\n+\n[listing]")]
+#[case(". Item\n+\nText\n[[anchor]]\n[literal]")]
+#[case("Term:: Description\n+\n[[id]]\n[literal]")]
+fn generated_entries_in_attached_verbatim_blocks_follow_the_mode(
+    #[case] before: &str,
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    for entry in ["ifndef::gone[:flag: Green]", ":flag: Green \\\nlight"] {
+        let source =
+            format!("= T\n\n{before}\n{entry}\n\nifdef::flag[HitFlag]\n\nEndValue {{flag}}.");
+        let parsed = assert_streamed_parity(&source, mode)?;
+        assert_eq!(
+            parsed.preprocessed_source().contains("HitFlag"),
+            mode == CompatibilityMode::Draft,
+            "{source}"
+        );
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn metadata_in_a_styled_paragraph_follows_the_mode(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = "= T\n\n[source]\nText\n[[anchor]]\n:flag: Green \\\nlight\n\nifdef::flag[HitFlag]\n\n{flag}";
+    let parsed = assert_streamed_parity(source, mode)?;
+    assert_eq!(
+        parsed.preprocessed_source().contains("HitFlag"),
+        mode == CompatibilityMode::Draft
+    );
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("////\n////")]
+#[case("----\nCode\n----")]
+#[case("image::dot.png[]")]
+#[case("<<<")]
+#[case("[.role]")]
+#[case("Text\n[[anchor]]")]
+#[case("* Item\n+\nText\n[[anchor]]")]
+#[case(":name: Name")]
+#[case("* Item\n")]
+fn setext_at_block_boundaries_precedes_generated_entries(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[case] before: &str,
+) -> TestResult {
+    for entry in ["ifndef::gone[:flag: Green]", ":flag: Green \\\nlight"] {
+        let source =
+            format!("= T\n\n{before}\nÉté\n---\n{entry}\n\nifdef::flag[HitFlag]\n\n{{flag}}");
+        let parsed = assert_streamed_parity(&source, mode)?;
+        let mut levels = Vec::new();
+        section_levels(parsed.document().blocks(), &mut levels);
+        let heading = mode == CompatibilityMode::Asciidoctor;
+        assert_eq!(
+            levels.as_slice(),
+            if heading { &[1][..] } else { &[] },
+            "{source}"
+        );
+        assert_eq!(
+            parsed.preprocessed_source().contains("HitFlag"),
+            heading,
+            "{source}"
+        );
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("  Foo", "---", false)]
+#[case("  Foo", "----", true)]
+#[case("[.role]\nFoo::", "-----", true)]
+#[case("[[anchor]]\nFoo:: x", "-------", true)]
+#[case("Foo", "--+", false)]
+#[case("Foo", "~-^", false)]
+fn setext_underline_must_match_the_title_after_a_block(
+    #[case] title: &str,
+    #[case] underline: &str,
+    #[case] accepted: bool,
+) -> TestResult {
+    let source = format!(
+        "= Doc\n\n////\n////\n{title}\n{underline}\nifndef::gone[:flag: Green]\n\nifdef::flag[HitFlag]\n\n{{flag}}"
+    );
+    let parsed = assert_streamed_parity(&source, CompatibilityMode::Asciidoctor)?;
+    assert_eq!(
+        parsed.document().toc_entries().count(),
+        usize::from(accepted)
+    );
+    assert_eq!(parsed.preprocessed_source().contains("HitFlag"), accepted);
+    Ok(())
+}
+
+#[test]
+fn nested_setext_level_jump_keeps_the_heading_and_warns() -> TestResult {
+    let source = "= Doc\n\n== Parent\n////\n////\nCafé\n++++\n:flag: Green \\\nlight\n\nifdef::flag[HitFlag]";
+    let parsed = assert_streamed_parity(source, CompatibilityMode::Asciidoctor)?;
+    let mut levels = Vec::new();
+    section_levels(parsed.document().blocks(), &mut levels);
+    assert_eq!(levels, [1, 4]);
+    assert!(parsed.preprocessed_source().contains("HitFlag"));
+    let [warning] = parsed.warnings() else {
+        return Err(format!("expected one section warning, got {:?}", parsed.warnings()).into());
+    };
+    assert!(matches!(
+        warning.kind,
+        WarningKind::SectionLevelOutOfSequence {
+            expected: 2,
+            got: 4
+        }
+    ));
+    assert_eq!(
+        warning
+            .source_location()
+            .map(|source| source.location.start.line),
+        Some(6)
+    );
     Ok(())
 }
 

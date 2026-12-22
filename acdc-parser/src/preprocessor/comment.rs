@@ -18,7 +18,7 @@ use crate::{
     document_attribute::append_wrapped_line,
     grammar::{
         ParserState, block_attribute_line, block_attribute_style, document_parser,
-        helpers::atx_marker_width, style_overrides_block_form,
+        helpers::atx_marker_width, setext, style_overrides_block_form,
     },
 };
 
@@ -29,23 +29,10 @@ pub(crate) fn is_line_comment(line: &str) -> bool {
     line.starts_with("//") && !line.starts_with("///")
 }
 
-/// A Setext underline: a uniform run of a single Setext underline character
-/// (`=`, `-`, `~`, `^`, `+`). The char set comes from
-/// [`crate::grammar::setext::char_to_level`].
-fn is_setext_underline(line: &str) -> bool {
-    let mut chars = line.chars();
-    match chars.next() {
-        Some(first) => {
-            crate::grammar::setext::char_to_level(first).is_some() && chars.all(|c| c == first)
-        }
-        None => false,
-    }
-}
-
 /// Preserve adjacent comments after headings, including Setext underlines
 /// when the compatibility mode accepts them.
 fn is_title_line(line: &str, setext: bool) -> bool {
-    atx_marker_width(line).is_some() || setext && is_setext_underline(line)
+    atx_marker_width(line).is_some() || setext && setext::underline_level(line).is_some()
 }
 
 /// Whether the previous emitted line is paragraph-ish content that a following
@@ -173,23 +160,49 @@ fn probe_state<'a>(
 enum Prose {
     #[default]
     None,
+    Metadata {
+        after_attachment: bool,
+    },
     Paragraph,
     List,
+    Description,
+    AttachedParagraph,
     AfterItem,
     Continuation,
 }
 
 impl Prose {
     fn at_boundary(self) -> bool {
-        matches!(self, Self::None | Self::AfterItem | Self::Continuation)
+        matches!(
+            self,
+            Self::None | Self::Metadata { .. } | Self::AfterItem | Self::Continuation
+        )
     }
 
-    fn in_list(self) -> bool {
-        matches!(self, Self::List | Self::Continuation | Self::AfterItem)
+    fn can_start_title(self, next: Self) -> bool {
+        match self {
+            // Description list detection precedes section dispatch only
+            // when the term is the first line of the block.
+            Self::None => next != Self::Description,
+            Self::Metadata { .. } => true,
+            Self::AfterItem => next == Self::Paragraph,
+            Self::Continuation
+            | Self::List
+            | Self::Description
+            | Self::AttachedParagraph
+            | Self::Paragraph => false,
+        }
+    }
+
+    fn can_continue(self) -> bool {
+        matches!(
+            self,
+            Self::List | Self::Description | Self::AttachedParagraph | Self::AfterItem
+        )
     }
 
     fn after_block(self) -> Self {
-        if self.in_list() {
+        if self.can_continue() || self == Self::Continuation {
             Self::AfterItem
         } else {
             Self::None
@@ -207,7 +220,12 @@ impl Prose {
         }
         let next = Self::start(line, attributes, mode);
         *self = match (*self, next) {
-            (Self::Continuation, Self::Paragraph) => Self::List,
+            (Self::AfterItem, Self::Paragraph)
+                if mode == CompatibilityMode::Asciidoctor && line.starts_with([' ', '\t']) =>
+            {
+                Self::List
+            }
+            (Self::Continuation, Self::Paragraph) => Self::AttachedParagraph,
             (Self::Continuation, Self::None) => Self::AfterItem,
             _ => next,
         };
@@ -228,6 +246,8 @@ impl Prose {
             Self::None
         } else if document_parser::reader_list(line, &mut state).is_ok() {
             Self::List
+        } else if document_parser::reader_description_list(line, &mut state).is_ok() {
+            Self::Description
         } else {
             Self::Paragraph
         }
@@ -257,6 +277,10 @@ impl BlockContext {
             && self.verbatim.is_none()
             && self.table.is_none()
             && self.paragraph != ParagraphContext::Active
+            // A pending verbatim style in a continuation keeps the next
+            // line literal, including after attached paragraph text.
+            && !(self.paragraph == ParagraphContext::Pending
+                && matches!(self.prose, Prose::Continuation | Prose::Metadata { after_attachment: true }))
     }
 
     pub(super) fn allows_scope_entry(&self) -> bool {
@@ -591,17 +615,10 @@ impl CommentScanner {
             return;
         }
         let heading = self.at_setext_heading(line);
-        let first_content = self.blocks.paragraph == ParagraphContext::Pending
-            || self.blocks.paragraph == ParagraphContext::None && !self.prev_attaches;
         self.blocks.title_width = if let Header::Underline(width) = self.blocks.header {
             Some(width)
         } else {
-            (self.setext
-                && first_content
-                && crate::grammar::setext::is_title(line)
-                && !line.starts_with(['[', ':', '.', '/', '=', '#'])
-                && !crate::grammar::helpers::title_looks_like_description_list(line))
-            .then(|| line.trim().chars().count())
+            None
         };
         self.prev_attaches = is_attaching_content(line, self.setext);
         if self.blocks.verbatim.is_some()
@@ -632,7 +649,7 @@ impl CommentScanner {
                     || byte == b'-' && length == 2)
                 && line.bytes().all(|character| character == byte)
         });
-        let continuation = line == "+" && self.blocks.prose.in_list();
+        let continuation = line == "+" && self.blocks.prose.can_continue();
         let byline = matches!(self.blocks.header, Header::Byline { .. });
         if line.is_empty() {
             self.blocks.prose = self.blocks.prose.after_block();
@@ -657,21 +674,16 @@ impl CommentScanner {
             self.blocks.pending_style = None;
             self.blocks.paragraph = ParagraphContext::None;
             self.blocks.prose = self.blocks.prose.after_block();
-        } else if is_title_line(line, false) {
+        } else if is_title_line(line, false) && self.blocks.prose != Prose::Continuation {
+            if matches!(self.blocks.prose, Prose::Metadata { .. }) {
+                self.blocks.prose = Prose::None;
+            }
             self.blocks.pending_style = None;
             self.blocks.paragraph = ParagraphContext::None;
         } else if let Some(list) = block_attribute_line(line, attributes, self.compatibility_mode)
             && (!line.starts_with("[[") || self.valid_metadata(line, attributes))
         {
-            if let Some(style) = block_attribute_style(list, attributes, self.compatibility_mode) {
-                self.blocks.paragraph =
-                    if style_overrides_block_form(self.compatibility_mode, Some(&style)) {
-                        ParagraphContext::Pending
-                    } else {
-                        ParagraphContext::None
-                    };
-                self.blocks.pending_style = Some(style);
-            }
+            self.record_metadata(list, attributes);
         } else if !line.is_empty()
             && !is_line_comment(line)
             && !super::attribute::is_declaration(line, self.compatibility_mode)
@@ -684,10 +696,39 @@ impl CommentScanner {
             }
             self.blocks.pending_style = None;
             if !continuation && !byline {
+                let before = self.blocks.prose;
                 self.blocks
                     .prose
                     .record_content(line, attributes, self.compatibility_mode);
+                if self.setext
+                    && before.can_start_title(self.blocks.prose)
+                    && setext::is_title(line)
+                {
+                    self.blocks.title_width = Some(setext::title_width(line));
+                }
             }
+        }
+    }
+
+    fn record_metadata(&mut self, list: &str, attributes: &DocumentAttributes<'_>) {
+        // Only an empty list of attributes interrupts a list principal.
+        if matches!(
+            self.blocks.prose,
+            Prose::None | Prose::Paragraph | Prose::Description | Prose::AttachedParagraph
+        ) || self.blocks.prose == Prose::List && list.is_empty()
+        {
+            self.blocks.prose = Prose::Metadata {
+                after_attachment: self.blocks.prose == Prose::AttachedParagraph,
+            };
+        }
+        if let Some(style) = block_attribute_style(list, attributes, self.compatibility_mode) {
+            self.blocks.paragraph =
+                if style_overrides_block_form(self.compatibility_mode, Some(&style)) {
+                    ParagraphContext::Pending
+                } else {
+                    ParagraphContext::None
+                };
+            self.blocks.pending_style = Some(style);
         }
     }
 
@@ -704,11 +745,11 @@ impl CommentScanner {
             && self.blocks.verbatim.is_none()
             && self.blocks.table.is_none()
             && self.blocks.compound.is_empty()
-            && (self.blocks.paragraph != ParagraphContext::Active || !line.starts_with('='))
-            && is_setext_underline(line)
+            && (!line.starts_with('=') || matches!(self.blocks.header, Header::Author))
+            && setext::underline_level(line).is_some()
             && self
                 .blocks
                 .title_width
-                .is_some_and(|width| crate::grammar::setext::width_ok(width, line.chars().count()))
+                .is_some_and(|width| setext::width_ok(width, line.len()))
     }
 }

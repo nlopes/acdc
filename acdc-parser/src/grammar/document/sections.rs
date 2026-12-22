@@ -3,27 +3,29 @@
 use std::ops::Range;
 
 use crate::{
-    Anchor, BlockMetadata, DocumentAttributes, Error, Location, TitleSlot, Warning, WarningKind,
+    Anchor, BlockMetadata, Error, Location, TitleSlot, Warning, WarningKind,
     grammar::{
         ParserState,
         helpers::{BlockParsingMetadata, bracket_anchor_id},
         inline_processing::heading_inlines,
         reference_text,
     },
-    model::{LeveloffsetRange, SectionKind, SectionLevel},
+    model::{SectionKind, SectionLevel, calculate_leveloffset_at},
 };
 
-use super::metadata::retain_heading_title;
+use super::{construction::ConstructionMode, metadata::retain_heading_title};
 
 /// Apply the effective `leveloffset` at this source position.
 /// Keep the result within the supported levels, 0 through 5.
 pub(super) fn apply_leveloffset(
+    state: &ParserState<'_>,
     base_level: SectionLevel,
-    byte_offset: usize,
-    leveloffset_ranges: &[LeveloffsetRange],
-    _document_attributes: &DocumentAttributes,
+    heading_start: usize,
 ) -> SectionLevel {
-    let total_offset = crate::model::calculate_leveloffset_at(leveloffset_ranges, byte_offset);
+    let total_offset = calculate_leveloffset_at(
+        &state.leveloffset_ranges,
+        state.document_offset(heading_start),
+    );
 
     if total_offset != 0 {
         let adjusted = isize::from(base_level).saturating_add(total_offset);
@@ -37,6 +39,27 @@ pub(super) fn apply_leveloffset(
             .unwrap_or(0)
     } else {
         base_level
+    }
+}
+
+pub(super) fn warn_for_skipped_level(
+    state: &mut ParserState<'_>,
+    mode: ConstructionMode,
+    expected: SectionLevel,
+    got: SectionLevel,
+    heading: Location,
+) {
+    // Ordered construction completes a section after its children. Key
+    // the deferred warning by the heading offset before source remapping.
+    let start = heading.absolute_start;
+    let warning = Warning::new(
+        WarningKind::SectionLevelOutOfSequence { expected, got },
+        Some(state.create_error_source_location(heading)),
+    );
+    if mode == ConstructionMode::Ordered {
+        state.defer_section_warning(start, warning);
+    } else {
+        state.add_warning(warning);
     }
 }
 
