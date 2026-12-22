@@ -187,8 +187,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Attribute entries also honor `attribute-missing=drop` and `drop-line`.
   `drop-line` removes only affected lines after expansion. Retained lines
   keep their formatting and escaping rules, even across attribute references.
-  Both policies remove the continuation backslash if the last line disappears,
-  including inside a nested passthrough.
+  Both policies keep the line break between surviving parts of an alias
+  and remove the continuation backslash if the last line disappears.
 - Nested passthroughs in attribute entries preserve literal references inside
   monospace and plus spans and use their declared substitution order. For example,
   `pass:q,a[{name}]` keeps asterisks in `name` literal. Aliases preserve

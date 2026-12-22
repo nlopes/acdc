@@ -1735,7 +1735,7 @@ fn expand_inline_body<'text>(
     if let Some(source) = &mut source {
         // At this stage a nested passthrough still occupies one outer line.
         if !kept.is_empty() {
-            retain_source_lines(source, &kept, attributes);
+            retain_source_lines(source, &kept, attributes, false);
         }
         if let Some(entry) = nested {
             source.passthroughs = entry
@@ -1784,6 +1784,7 @@ fn select_lines(
     attributes: &DocumentAttributes<'_>,
     ranges: &mut Vec<super::AttributeTextFragment>,
     fragments: &mut Vec<super::AttributeInlineFragment>,
+    followed: bool,
 ) -> String {
     let mut output = String::new();
     let mut kept = Vec::new();
@@ -1803,9 +1804,11 @@ fn select_lines(
         }
         start = end + 1;
     }
-    // A hard continuation keeps the plus, but its backslash belongs to
-    // the newline that separated it from the discarded tail.
-    if let Some((last, _)) = kept.last_mut()
+    // The separator between retained lines belongs to the first fragment,
+    // even if the second line came from a different reference.
+    if followed && keep.last() == Some(&false) && !kept.is_empty() {
+        output.push('\n');
+    } else if let Some((last, _)) = kept.last_mut()
         && last.end < text.len()
         && output.ends_with(" + \\")
     {
@@ -1833,7 +1836,8 @@ fn select_lines(
             let first = ends.partition_point(|&end| end < part.range.start);
             let last = ends.partition_point(|&end| end < part.range.end);
             if let Some(selection) = keep.get(first..=last) {
-                retain_source_lines(Arc::make_mut(source), selection, attributes);
+                let continues = followed || range.end < output.len();
+                retain_source_lines(Arc::make_mut(source), selection, attributes, continues);
             }
         }
         part.range = range;
@@ -2024,10 +2028,19 @@ fn retain_passthrough_lines(
     pass: &mut InlinePassthrough<'_>,
     keep: &[bool],
     attributes: &DocumentAttributes<'_>,
+    followed: bool,
 ) {
     if let Some(body) = &mut pass.text {
         let mut fragments = take(&mut pass.attribute_fragments).into_vec();
-        *body = select_lines(body, keep, attributes, &mut Vec::new(), &mut fragments).into();
+        *body = select_lines(
+            body,
+            keep,
+            attributes,
+            &mut Vec::new(),
+            &mut fragments,
+            followed,
+        )
+        .into();
         pass.attribute_fragments = fragments.into_boxed_slice();
     }
 }
@@ -2037,10 +2050,18 @@ fn retain_reference_lines(
     text: &str,
     keep: &[bool],
     attributes: &DocumentAttributes<'_>,
+    followed: bool,
 ) -> DocumentAttributeValue<'static> {
     let mut ranges = value.text_fragments().to_vec();
     let mut fragments = value.inline_fragments().to_vec();
-    let text = select_lines(text, keep, attributes, &mut ranges, &mut fragments);
+    let text = select_lines(
+        text,
+        keep,
+        attributes,
+        &mut ranges,
+        &mut fragments,
+        followed,
+    );
     DocumentAttributeValue::with_inline_fragments(Cow::Owned(text), ranges, fragments)
 }
 
@@ -2050,6 +2071,7 @@ fn retain_source_lines(
     source: &mut super::AttributeInlineSource,
     keep: &[bool],
     attributes: &DocumentAttributes<'_>,
+    followed: bool,
 ) {
     if source.text.split('\n').count() == keep.len() {
         source.text = select_lines(
@@ -2058,6 +2080,7 @@ fn retain_source_lines(
             attributes,
             &mut Vec::new(),
             &mut Vec::new(),
+            followed,
         )
         .into();
         return;
@@ -2065,7 +2088,8 @@ fn retain_source_lines(
     let mut retained = String::new();
     let mut added = Vec::new();
     let mut line_index = 0;
-    let mut kept_any = false;
+    let mut needs_separator = false;
+    let last_kept = keep.iter().rposition(|&kept| kept);
     for line in source.text.split('\n') {
         let start = line_index;
         let mut cursor = 0;
@@ -2096,10 +2120,11 @@ fn retain_source_lines(
             if selection.iter().all(|&kept| kept) {
                 content.push_str(&line[range.clone()]);
             } else if selection.iter().any(|&kept| kept) {
+                let continues = followed || last_kept.is_some_and(|last| end < last);
                 match expansion {
                     Expansion::Passthrough(index) => {
                         if let Some(pass) = source.passthroughs.get_mut(index) {
-                            retain_passthrough_lines(pass, selection, attributes);
+                            retain_passthrough_lines(pass, selection, attributes, continues);
                         }
                         content.push_str(&line[range.clone()]);
                     }
@@ -2108,7 +2133,8 @@ fn retain_source_lines(
                             continue;
                         };
                         // Each use of a multiline reference can lose different lines.
-                        let clipped = retain_reference_lines(value, text, selection, attributes);
+                        let clipped =
+                            retain_reference_lines(value, text, selection, attributes, continues);
                         let mut alias = format!("retained-{}", added.len());
                         while source.reference_index(&alias).is_some() {
                             alias.push('_');
@@ -2130,15 +2156,15 @@ fn retain_source_lines(
             .get(start..=line_index)
             .is_some_and(|mask| mask.iter().any(|&v| v))
         {
-            if kept_any {
+            if needs_separator {
                 retained.push('\n');
             }
             retained.push_str(&content);
-            kept_any = true;
+            needs_separator = keep.get(line_index) == Some(&true);
         }
         line_index += 1;
     }
-    if keep.last() == Some(&false) && retained.ends_with(" + \\") {
+    if !followed && keep.last() == Some(&false) && retained.ends_with(" + \\") {
         retained.truncate(retained.len() - 2);
     }
     source.text = retained.into();
@@ -2256,6 +2282,7 @@ fn resolve_attribute_references<'text>(
             attributes,
             &mut ranges,
             &mut fragments,
+            false,
         ));
     }
     if protect_gaps && !fragments.is_empty() {
@@ -2502,7 +2529,14 @@ fn expand_attribute_entry_references(
     );
     let keep = retained_lines(&output, &missing, attributes);
     if !keep.is_empty() {
-        output = select_lines(&output, &keep, attributes, &mut prepared, &mut Vec::new());
+        output = select_lines(
+            &output,
+            &keep,
+            attributes,
+            &mut prepared,
+            &mut Vec::new(),
+            false,
+        );
     }
     (output, prepared, keep)
 }

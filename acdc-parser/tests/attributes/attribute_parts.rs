@@ -51,6 +51,31 @@ fn paragraph_text(parsed: &ParseResult) -> Result<String, Error> {
 }
 
 #[rstest::rstest]
+#[case("pass:normal[pass:[A + \\\nB]]", "{x}{missing}{x}")]
+#[case("pass:normal[pass:[A + \\\nB]]", "pass:q,a[{x}{missing}{x}]")]
+#[case("pass:q,a[A + \\\nB]", "{x}{missing}{x}")]
+fn repeated_references_keep_the_join_after_line_selection(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[case] value: &str,
+    #[case] alias: &str,
+) -> Result<(), Error> {
+    let source = format!(":attribute-missing: drop-line\n:x: {value}\n:y: {alias}\n\n{{y}}");
+    let parsed = parse(
+        &source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    let text = parsed
+        .document()
+        .attributes()
+        .get("y")
+        .and_then(|v| v.text());
+    assert_eq!(text, Some("A + \\\nB"));
+    let displayed = paragraph_text(&parsed)?;
+    assert_eq!(Some(displayed.as_str()), text);
+    Ok(())
+}
+
+#[rstest::rstest]
 fn nested_plus_spans_protect_references(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
     #[values("+", "++", "+++")] delimiter: &str,
