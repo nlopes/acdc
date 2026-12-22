@@ -26,6 +26,23 @@ Two cases need a different comparison.
 * https://github.github.com/gfm/#example-620[GFM examples 620 and 621] show the base autolink rules.
   The tests check those examples as written in CommonMark mode and check for links in GFM mode under https://github.github.com/gfm/#autolinks-extension-[section 6.9].
 
+== Check combinations of Markdown constructs
+
+The Rust test `markdown_combinations` reads `combinations.jsonl`.
+Each row contains a name, applicable dialects, Markdown input and expected HTML.
+The 54 inputs cover 46 CommonMark cases and 54 GFM cases.
+Both acdc compatibility modes check the text, nesting, link destinations, titles and code whitespace.
+
+The cases put formatting next to links, code inside link labels and hard breaks after text that resembles an AsciiDoc directive.
+They also check ordered and unordered lists with a link after a fenced code block.
+For example, `gfm-fence-ul-del-tight` and `gfm-fence-ul-del-loose` differ by one blank line.
+Both must keep the strikethrough text and the link in the same list item as the code.
+
+[source,shell]
+----
+cargo nextest run --all-features -p acdc-import-markdown --test spec -E 'test(markdown_combinations)'
+----
+
 == Audit the generated AsciiDoc
 
 The audit keeps all 652 CommonMark and 677 GFM examples, including the original HTML for the exceptions above.
