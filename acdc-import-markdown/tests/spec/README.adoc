@@ -26,6 +26,70 @@ Two cases need a different comparison.
 * https://github.github.com/gfm/#example-620[GFM examples 620 and 621] show the base autolink rules.
   The tests check those examples as written in CommonMark mode and check for links in GFM mode under https://github.github.com/gfm/#autolinks-extension-[section 6.9].
 
+== Check combinations of Markdown constructs
+
+Run this check separately from the published examples.
+It generates the same 100 cases in the same order on each run.
+Each ID names the dialect and the choices that produced the input.
+
+[cols="2,5,1,1",options="header"]
+|===
+|Interaction |Choices |CommonMark |GFM
+
+|Formatting beside a link
+|Emphasis, strong emphasis or GFM strikethrough before or after a link, with or without a space
+|8 |12
+
+|Code in a link label
+|Two spaces, a comma, a description list separator, a bracketed pattern, ampersands or a URL, with or without a link title
+|12 |12
+
+|Hard break after directive-like text
+|An include, ifdef or endif followed by a backslash, two spaces or a space and a backslash, then a link or strong emphasis
+|18 |18
+
+|Continuation after a fenced block
+|Ordered or unordered list, tight or loose, with each applicable style before a link
+|8 |12
+|===
+
+Run from the workspace root with Python 3.10 or later and Asciidoctor on the path.
+The comparator tests need only Python.
+
+[source,shell]
+----
+spec=acdc-import-markdown/tests/spec
+python3 -B "$spec/test_combinations.py"
+cargo build --locked -p acdc-cli --all-features
+run=$(mktemp -d target/markdown-combinations.XXXXXXXX)
+python3 -B "$spec/combinations.py" "$run/all.jsonl"
+----
+
+To replay the tight list regression and its control, select each case by ID.
+The loose list has one extra blank line after the fence.
+Both inputs must keep the deleted text and the link to `guide.md` in the same list item as the code.
+Before https://github.com/nlopes/acdc/commit/523c712f8d2b55d5557626989a48957631387969[the fix], the tight list lost the entire continuation without a warning.
+Use `--acdc PATH` to check a different binary.
+
+[source,shell]
+----
+python3 -B "$spec/combinations.py" --case gfm-fence-ul-del-tight "$run/tight.jsonl"
+python3 -B "$spec/combinations.py" --case gfm-fence-ul-del-loose "$run/loose.jsonl"
+----
+
+The generator builds the expected HTML from the choices for each input.
+It represents the continuation in both list layouts as a paragraph after the listing.
+The check uses the secure parse and render steps from `audit.py`.
+It compares visible text, inline and code whitespace, nesting, link destinations and titles.
+It ignores layout wrappers, indentation between blocks and Asciidoctor's empty list item marker.
+
+Each JSON line includes the input, expected HTML, generated AsciiDoc and renderings.
+`losses` lists the renderers that differed from the expectation.
+`errors` records command and parse failures.
+Either makes the check fail.
+`diagnostics` records warnings separately, even when the rendering is faithful.
+Reduce a new failure to a focused test in `tests/spec.rs` or a named case in `probes.jsonl`.
+
 == Audit the generated AsciiDoc
 
 The audit keeps all 652 CommonMark and 677 GFM examples, including the original HTML for the exceptions above.
