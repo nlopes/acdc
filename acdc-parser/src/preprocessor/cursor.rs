@@ -667,7 +667,8 @@ impl<'input> InputCursor<'input> {
                 options.document_attributes = attributes;
             }
             if !input.process_directives {
-                return self.plain_include(included, input, options);
+                let pause = matches!(mode, ReadMode::Drain { pause: true, .. });
+                return self.plain_include(included, input, options, pause);
             }
             self.start_include(included, input, options, mode);
         } else {
@@ -685,6 +686,7 @@ impl<'input> InputCursor<'input> {
         mut included: IncludeResult,
         input: IncludeInput,
         options: &mut Options,
+        pause: bool,
     ) -> Result<(), Error> {
         let mut scanner = CommentScanner::new(
             crate::grammar::setext::is_enabled(options.compatibility_mode),
@@ -696,12 +698,15 @@ impl<'input> InputCursor<'input> {
         out.record_leveloffset(options);
         let text = std::mem::take(&mut included.content);
         let mut line_number = 0;
-        scanner.record_expansion(&text, options, |line, options| {
+        let needs_body_parse = scanner.record_expansion(&text, options, |line, options| {
             line_number += 1;
             out.record_leveloffset(options);
             out.note_source_line(line_number);
             out.byte_offset += line.len() + 1;
         })?;
+        // A plain include has no child cursor to pause. Its text can open
+        // or close the compound, so check the lines as they are emitted.
+        self.prefix_pending = pause && needs_body_parse;
         let result = out.into_result_with_text(text, None, scanner.block_context());
         self.finish_include(included, result, self.line_number, input.scope, options)
     }
@@ -882,6 +887,9 @@ impl<'input> InputCursor<'input> {
                     },
                 )? {
                     return Ok(true);
+                }
+                if self.prefix_pending {
+                    return Ok(false);
                 }
                 if let Some(include) = pending {
                     let result = InputCursor::new(

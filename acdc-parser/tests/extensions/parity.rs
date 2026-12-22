@@ -1317,6 +1317,53 @@ fn attribute_continuations_follow_emitted_lines(
 }
 
 #[rstest::rstest]
+#[case("====", true)]
+#[case("____", true)]
+#[case("****", true)]
+#[case("--", true)]
+#[case("----", false)]
+#[case("....", false)]
+#[case("++++", false)]
+fn plain_includes_in_delimited_blocks_update_the_reader_after_the_fence(
+    #[case] fence: &str,
+    #[case] accepts: bool,
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let options = Options::builder()
+        .with_compatibility_mode(mode)
+        .with_safe_mode(SafeMode::Safe)
+        .with_base_dir(dir.path())
+        .build()?;
+    fs::write(dir.path().join("outer.adoc"), "include::child.inc[]\n")?;
+    for (header, entry, selected) in [
+        ("", ":flag: Green", accepts),
+        ("", ":flag: Green \\\nlight", accepts),
+        (":flag: Old\n", ":flag!:", !accepts),
+    ] {
+        fs::write(dir.path().join("child.inc"), entry)?;
+        fs::write(
+            dir.path().join("whole.inc"),
+            format!("{fence}\n{entry}\n{fence}"),
+        )?;
+        for body in [
+            format!("{fence}\ninclude::child.inc[]\n{fence}"),
+            format!("{fence}\ninclude::outer.adoc[]\n{fence}"),
+            "include::whole.inc[]".to_owned(),
+        ] {
+            let source = format!("= T\n{header}\n{body}\n\nifdef::flag[HitFlag]\n\n{{flag}}");
+            let parsed = assert_streamed_parity_with(&source, &options)?;
+            assert_eq!(
+                parsed.preprocessed_source().contains("HitFlag"),
+                selected,
+                "{source}"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
 fn completed_entry_selects_the_include(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
 ) -> TestResult {

@@ -523,15 +523,17 @@ impl CommentScanner {
         }
     }
 
-    /// Includes share block boundaries with their caller, even when a fence is
-    /// opened or closed in a different source file.
+    /// Record the emitted lines and report whether the block grammar must
+    /// interpret a compound body before the reader evaluates more directives.
     pub(super) fn record_expansion(
         &mut self,
         text: &str,
         options: &mut Options,
         mut emit: impl FnMut(&str, &Options),
-    ) -> Result<(), Error> {
+    ) -> Result<bool, Error> {
+        let mut needs_body_parse = false;
         for line in normalized_lines(text) {
+            needs_body_parse |= self.needs_body_parse(line);
             if !self.continue_entry(line, options)? {
                 if !self.preserves_comment_line(line) {
                     self.observe_header(line, options);
@@ -544,7 +546,7 @@ impl CommentScanner {
             }
             emit(line, options);
         }
-        Ok(())
+        Ok(needs_body_parse)
     }
 
     /// Whether `line` is an adjacent line comment the reader drops. Pure

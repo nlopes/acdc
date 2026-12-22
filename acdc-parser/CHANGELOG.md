@@ -217,6 +217,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   heading directly after a block. A heading inside a list continuation
   remains part of the list item. Entries can continue across an include or
   conditional.
+- After a compound block, conditionals see the attributes set or unset by
+  plain files included in the block.
 - A section heading before an example block stays a section heading,
   even if the opening fence is the right length for a Setext title.
 - `OptionsBuilder::with_unknown_block_macro_warnings(true)` adds a
