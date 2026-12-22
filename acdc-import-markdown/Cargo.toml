@@ -25,5 +25,12 @@ url.workspace = true
 acdc-converters-html.workspace = true
 pretty_assertions.workspace = true
 pulldown-cmark = { workspace = true, features = ["html"] }
+rayon.workspace = true
 scraper = { version = "0.29", default-features = false }
+serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
+
+[[example]]
+name = "markdown_audit"
+test = true
