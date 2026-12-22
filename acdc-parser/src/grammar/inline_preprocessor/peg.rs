@@ -30,12 +30,11 @@ peg::parser! {
                     .sort_by_key(|replacement| replacement.absolute_start);
                 let mut content = content;
                 source_map.drop_missing_lines(&state.input.borrow(), &mut content, state.substring_start_offset.get());
-                ProcessedContent {
-                    text: content,
-                    passthroughs: take(&mut *state.passthroughs.borrow_mut()),
+                ProcessedContent::new(
+                    content,
+                    take(&mut *state.passthroughs.borrow_mut()),
                     source_map,
-                    attribute_substitutions: crate::model::substitution::SubstitutionPlan::default(),
-                }
+                )
             }
 
         pub(in crate::grammar::inline_preprocessor) rule content() -> String
@@ -235,7 +234,7 @@ peg::parser! {
                     kind: PassthroughKind::AttributeRef,
                 });
                 state.source_map.borrow_mut().add_replacement(
-                    location.absolute_start, location.absolute_end, placeholder.len(), ProcessedKind::Escape,
+                    location.absolute_start, location.absolute_end, placeholder.len(), ProcessedKind::EscapedAttribute,
                 );
                 state.pass_found_count.set(index + 1);
                 placeholder

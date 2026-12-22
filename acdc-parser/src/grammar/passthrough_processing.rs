@@ -496,12 +496,11 @@ fn process_attribute_fragment<'a>(
         &child,
     );
     if !source.passthroughs.is_empty() {
-        let processed = ProcessedContent {
-            text: text.into(),
-            passthroughs: source.passthroughs.to_vec(),
-            source_map: SourceMap::default(),
-            attribute_substitutions: SubstitutionPlan::default(),
-        };
+        let processed = ProcessedContent::new(
+            text.into(),
+            source.passthroughs.to_vec(),
+            SourceMap::default(),
+        );
         return map_inline_locations(&child, &processed, nodes, &location)
             .unwrap_or_else(|_| vec![InlineNode::raw(raw)]);
     }
@@ -1759,58 +1758,43 @@ pub(super) fn process_passthrough_placeholders<'a>(
     state: &ParserState<'a>,
     base_location: &Location,
 ) -> Vec<InlineNode<'a>> {
-    // Each passthrough produces at most (placeholder-count × small factor) +
-    // one trailing-plain. Upper-bound at 2 × placeholders + 1 so a paragraph
-    // full of passthroughs doesn't trigger log-N reallocs.
-    let mut result = Vec::with_capacity(processed.passthroughs.len() * 2 + 1);
-    let mut remaining = content;
+    // A formatted child can contain just one marker from a large entry.
+    // Read the indices in this slice, including gaps left by dropped lines.
+    let mut result = Vec::new();
+    let mut cursor = 0;
     let mut source_offset = 0;
-
-    // Process each passthrough placeholder in order
-    for (index, passthrough) in processed.passthroughs.iter().enumerate() {
-        let placeholder = format!("���{index}���");
-
-        if let Some(placeholder_pos) = remaining.find(&placeholder) {
-            let before_content = if placeholder_pos > 0 {
-                Some(&remaining[..placeholder_pos])
-            } else {
-                None
-            };
-
-            // Add content before the placeholder if any, using original string positions
-            if let Some(before) = before_content
-                && !before.is_empty()
-            {
-                result.push(plain_text_at(before, base_location, source_offset, state));
-            }
-
-            // Process the passthrough content using original string positions from passthrough.location
-            if let Some(passthrough_content) = &passthrough.text {
-                let processed_nodes = process_passthrough(
-                    state.intern_text(passthrough_content),
-                    passthrough,
-                    state,
-                    processed.attribute_substitutions,
-                );
-                for node in processed_nodes {
-                    result.push(node);
-                }
-            }
-
-            // Move past the placeholder in the processed content
-            let skip_len = placeholder_pos + placeholder.len();
-            remaining = &remaining[skip_len..];
-            source_offset = passthrough
-                .location
-                .absolute_end
-                .saturating_sub(base_location.absolute_start);
+    for (range, index) in passthrough_markers(content) {
+        let Some(passthrough) = processed.passthroughs.get(index) else {
+            continue;
+        };
+        if range.start < cursor {
+            continue;
         }
+        if cursor < range.start {
+            result.push(plain_text_at(
+                &content[cursor..range.start],
+                base_location,
+                source_offset,
+                state,
+            ));
+        }
+        if let Some(text) = &passthrough.text {
+            result.extend(process_passthrough(
+                state.intern_text(text),
+                passthrough,
+                state,
+                processed.attribute_substitutions,
+            ));
+        }
+        cursor = range.end;
+        source_offset = passthrough
+            .location
+            .absolute_end
+            .saturating_sub(base_location.absolute_start);
     }
-
-    // Add any remaining content as plain text
-    if !remaining.is_empty() {
+    if cursor < content.len() {
         result.push(plain_text_at(
-            remaining,
+            &content[cursor..],
             base_location,
             source_offset,
             state,

@@ -80,12 +80,7 @@ pub(crate) fn attribute_passthroughs<'a>(
             messages
         });
     Some((
-        ProcessedContent {
-            text: text.into(),
-            passthroughs,
-            source_map: state.source_map.into_inner(),
-            attribute_substitutions: SubstitutionPlan::default(),
-        },
+        ProcessedContent::new(text.into(), passthroughs, state.source_map.into_inner()),
         warning,
     ))
 }
@@ -550,7 +545,7 @@ impl<'a> InlinePreprocessorParserState<'a> {
                 absolute_start,
                 absolute_end,
                 placeholder.len(),
-                ProcessedKind::Passthrough,
+                ProcessedKind::AttributePassthrough,
             );
             self.pass_found_count.set(self.pass_found_count.get() + 1);
             return placeholder;
@@ -606,7 +601,28 @@ pub(crate) struct ProcessedContent<'a> {
     pub(crate) text: Cow<'a, str>,
     pub(crate) passthroughs: Vec<InlinePassthrough<'a>>,
     pub(super) source_map: SourceMap,
-    pub(super) attribute_substitutions: crate::model::substitution::SubstitutionPlan,
+    pub(super) attribute_substitutions: SubstitutionPlan,
+    pub(super) has_empty_passthrough: bool,
+}
+
+impl<'a> ProcessedContent<'a> {
+    pub(super) fn new(
+        text: Cow<'a, str>,
+        passthroughs: Vec<InlinePassthrough<'a>>,
+        source_map: SourceMap,
+    ) -> Self {
+        // All nested spans and labels share this typography decision.
+        let has_empty_passthrough = passthroughs
+            .iter()
+            .any(|pass| pass.text.as_deref() == Some(""));
+        Self {
+            text,
+            passthroughs,
+            source_map,
+            attribute_substitutions: SubstitutionPlan::default(),
+            has_empty_passthrough,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -635,6 +651,8 @@ pub(super) enum ProcessedKind {
     // Declaration values have a character-escaping stage before body expansion.
     DocumentAttribute(Box<[crate::model::AttributeTextFragment]>),
     RawAttribute(Box<[crate::model::AttributeTextFragment]>),
+    AttributePassthrough,
+    EscapedAttribute,
     Escape,
     /// Removed leading whitespace maps to the first retained byte.
     Indentation,
@@ -645,6 +663,10 @@ pub(super) enum ProcessedKind {
 }
 
 impl ProcessedKind {
+    pub(super) const fn is_reference(&self) -> bool {
+        self.is_attribute() || matches!(self, Self::AttributePassthrough | Self::EscapedAttribute)
+    }
+
     pub(super) const fn is_attribute(&self) -> bool {
         matches!(
             self,
@@ -944,10 +966,11 @@ impl SourceMap {
                         Ok(rep.absolute_start)
                     }
                     ProcessedKind::Escape
+                    | ProcessedKind::EscapedAttribute
                     | ProcessedKind::Indentation
                     | ProcessedKind::DroppedLine
                     | ProcessedKind::Missing(_) => Ok(rep.absolute_start),
-                    ProcessedKind::Passthrough => {
+                    ProcessedKind::Passthrough | ProcessedKind::AttributePassthrough => {
                         let mapped_pos = signed_pos - adjustment;
                         if mapped_pos >= rep_end {
                             // The marker can be longer than the original passthrough.

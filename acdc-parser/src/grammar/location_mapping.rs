@@ -2,15 +2,17 @@ use std::{borrow::Cow, mem::take};
 
 use crate::{
     Anchor, AttributeValue, CompatibilityMode, Error, IndexTermKind, IndexTermRelationship,
-    InlineNode, Location, PassthroughKind, Plain, ProcessedContent, Raw, Source, Substitution,
+    InlineNode, Location, Plain, ProcessedContent, Raw, Source, Substitution,
     model::substitution::{SubstitutionPlan, character_reference_end},
 };
 
 use super::{
     ParserState,
     character_references::{restore, whole},
+    inline_preprocessor::passthrough_markers,
     marked_text::map_marked_text_locations,
     passthrough_processing::replace_passthrough_placeholders,
+    reference_text::restore_label_markers,
     utf8_utils::RoundDirection,
 };
 
@@ -53,7 +55,7 @@ pub(super) struct LocationMappingContext<'a, 'b> {
 }
 
 impl<'a> LocationMappingContext<'_, 'a> {
-    fn restore_passthrough_text(&self, text: &str) -> Option<&'a str> {
+    pub(super) fn restore_passthrough_text(&self, text: &str) -> Option<&'a str> {
         contains_passthrough_placeholders(text, self.processed).then(|| {
             self.state
                 .intern_str(&replace_passthrough_placeholders(text, self.processed))
@@ -267,11 +269,7 @@ fn map_nodes<'a>(
 
 fn contains_passthrough_placeholders(content: &str, processed: &ProcessedContent<'_>) -> bool {
     !processed.passthroughs.is_empty()
-        && content.contains("���")
-        && processed.passthroughs.iter().enumerate().any(|(index, _)| {
-            let placeholder = format!("���{index}���");
-            content.contains(&placeholder)
-        })
+        && passthrough_markers(content).any(|(_, index)| index < processed.passthroughs.len())
 }
 
 /// Map parsed inline locations to source coordinates and expand passthrough placeholders.
@@ -365,11 +363,7 @@ fn resolve_profile_context<'a>(
     ctx: &LocationMappingContext<'_, 'a>,
     paragraph: bool,
 ) -> Vec<InlineNode<'a>> {
-    let empty_profile = ctx
-        .processed
-        .passthroughs
-        .iter()
-        .any(|pass| pass.text.as_deref().is_some_and(str::is_empty));
+    let empty_profile = ctx.processed.has_empty_passthrough;
     if !super::inlines::typography::needs_profile_context(&nodes, empty_profile) {
         return nodes;
     }
@@ -387,14 +381,7 @@ fn resolve_profile_context<'a>(
             .source_map
             .replacements
             .iter()
-            .filter(|replacement| {
-                replacement.kind.is_attribute()
-                    || ctx.processed.passthroughs.iter().any(|pass| {
-                        pass.kind == PassthroughKind::AttributeRef
-                            && pass.location.absolute_start == replacement.absolute_start
-                            && pass.location.absolute_end == replacement.absolute_end
-                    })
-            })
+            .filter(|replacement| replacement.kind.is_reference())
             .map(|replacement| replacement.absolute_start..replacement.absolute_end),
     );
     state
@@ -441,37 +428,6 @@ fn map_anchor_locations<'a>(
             map_inline_locations(state, processed, take(content.inlines_mut()), location)?;
     }
     Ok(())
-}
-
-fn restore_reference_label_passthroughs<'a>(
-    label: &'a str,
-    state: &ParserState<'a>,
-    processed: &ProcessedContent<'a>,
-) -> &'a str {
-    let mut restored = None;
-    for (index, passthrough) in processed.passthroughs.iter().enumerate() {
-        let placeholder = format!("���{index}���");
-        let current = restored.as_deref().unwrap_or(label);
-        if !current.contains(&placeholder) {
-            continue;
-        }
-        let replacement = match passthrough.kind {
-            PassthroughKind::AttributeRef => passthrough.text.as_deref().unwrap_or_default(),
-            PassthroughKind::Single
-            | PassthroughKind::Double
-            | PassthroughKind::Triple
-            | PassthroughKind::Macro => state
-                .input
-                .get(passthrough.location.absolute_start..passthrough.location.absolute_end)
-                .or(passthrough.text.as_deref())
-                .unwrap_or_default(),
-        };
-        restored = Some(current.replace(&placeholder, replacement));
-    }
-    match restored {
-        Some(restored) => state.intern_str(&restored),
-        None => label,
-    }
 }
 
 fn restore_inline_metadata<'a>(
@@ -637,9 +593,16 @@ fn restore_macro_passthroughs<'a>(
 
     let text = match inline_macro {
         InlineNode::Footnote(footnote) => {
-            footnote.definition_source = footnote
-                .definition_source
-                .map(|body| restore_reference_label_passthroughs(body, ctx.state, ctx.processed));
+            if let Some(body) = footnote.definition_source
+                && let Some(text) = restore_label_markers(
+                    body,
+                    &ctx.state.source_view(),
+                    &ctx.processed.passthroughs,
+                    None,
+                )
+            {
+                footnote.definition_source = Some(ctx.state.intern_str(&text));
+            }
             None
         }
         InlineNode::Stem(stem) => Some(&mut stem.content),

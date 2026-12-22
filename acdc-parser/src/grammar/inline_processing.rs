@@ -3,10 +3,7 @@ use std::{borrow::Cow, ops::Range, rc::Rc};
 use crate::{
     Error, InlineNode, InlinePreprocessorParserState, Location, Plain, Position, ProcessedContent,
     SourceLocation,
-    grammar::{
-        inline_preprocessor::{ProcessedKind, SourceMap},
-        utf8_utils::RoundDirection,
-    },
+    grammar::{inline_preprocessor::SourceMap, utf8_utils::RoundDirection},
     inline_preprocessing,
     model::{BibliographyLabel, Substitution, substitution::SubstitutionPlan},
 };
@@ -226,12 +223,7 @@ fn preprocess_inline_content<'a>(
         // per-node cost the profiler shows on inline-heavy documents.
         return Ok((
             location,
-            ProcessedContent {
-                text: Cow::Borrowed(content),
-                passthroughs: Vec::new(),
-                source_map: SourceMap::default(),
-                attribute_substitutions: crate::model::substitution::SubstitutionPlan::default(),
-            },
+            ProcessedContent::new(Cow::Borrowed(content), Vec::new(), SourceMap::default()),
         ));
     }
 
@@ -652,15 +644,7 @@ fn late_attribute_sources<'a>(
             continue;
         }
         expanded += replacement.absolute_start - original;
-        let attribute_passthrough = matches!(
-            replacement.kind,
-            ProcessedKind::Passthrough | ProcessedKind::Escape
-        ) && processed.passthroughs.iter().any(|pass| {
-            pass.kind == crate::PassthroughKind::AttributeRef
-                && pass.location.absolute_start == replacement.absolute_start
-                && pass.location.absolute_end == replacement.absolute_end
-        });
-        if (replacement.kind.is_attribute() || attribute_passthrough)
+        if replacement.kind.is_reference()
             && let Some(source) =
                 state.source_slice(replacement.absolute_start..replacement.absolute_end)
         {
