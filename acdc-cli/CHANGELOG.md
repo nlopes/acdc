@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   preserve IPv6 hosts, email destinations, links to Unicode headings,
   linked images, inline code in link labels, hard breaks after formatted
   text and literal AsciiDoc examples. Use `-o -` to preview the result.
+  A complete `<div>` with plain text and no attributes imports as a paragraph
+  without a raw HTML warning.
   With `--variant commonmark`, acdc warns about tables,
   task lists, GitHub alerts and footnote definitions. Review any HTML that
   acdc flags and keeps as literal text, including HTML in image descriptions.

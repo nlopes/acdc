@@ -226,13 +226,11 @@ pub(super) fn collect_block<'a>(
         }
     }
     let fragment = raw.trim();
-    if let Some((heading, text)) = fragments::aligned_heading(fragment) {
-        let end = heading.to_end();
-        events.extend([
-            Event::Start(heading),
-            Event::Text(text.into()),
-            Event::End(end),
-        ]);
+    if let Some((tag, text)) =
+        fragments::aligned_heading(fragment).or_else(|| fragments::plain_div(raw.trim_ascii()))
+    {
+        let end = tag.to_end();
+        events.extend([Event::Start(tag), Event::Text(text.into()), Event::End(end)]);
     } else if !fragment.starts_with("<table")
         && !fragment.starts_with("<pre")
         && let Ok(doc) = Document::parse(fragment)
@@ -263,8 +261,8 @@ fn paragraph(root: Node<'_, '_>) -> Option<(Option<Tag<'static>>, String)> {
     } else {
         root
     };
-    // A bare div carries layout rather than paragraph semantics. Preserve
-    // it unless it wraps one recognized inline element.
+    // Text-only divs must pass the HTML tokenizer's checks above. XML
+    // parsing would also accept CDATA as ordinary text.
     if root.has_tag_name("div") && node.is_text() {
         return None;
     }
