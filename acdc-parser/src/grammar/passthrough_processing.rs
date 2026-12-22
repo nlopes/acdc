@@ -1,15 +1,18 @@
 mod typography;
 
 use bumpalo::Bump;
-use std::{mem::take, rc::Rc};
+use std::{iter::Peekable, mem::take, rc::Rc};
 
 use crate::{
     IndexTerm, InlineNode, InlinePassthrough, LineBreak, Location, ParseInlineResult,
     PassthroughKind, Plain, ProcessedContent, Raw, Substitution, SubstitutionSpec, Symbol,
     SymbolKind, Warning,
     document_attribute::{AssignmentState, is_reference_name},
-    model::substitution::{
-        SubstitutionPlan, character_reference_end, resolve_passthrough_substitutions,
+    model::{
+        AttributeInlineSource,
+        substitution::{
+            SubstitutionPlan, character_reference_end, resolve_passthrough_substitutions,
+        },
     },
     parsed::OwnedInput,
 };
@@ -21,7 +24,7 @@ use super::{
     inlines::{inline_parser, parse_nested_inlines, typography::Edges},
     location_mapping::{clamp_inline_node_locations, map_inline_locations},
     state::{InlineContext, InlineRules},
-    utf8_utils::{RoundDirection, step_char},
+    utf8_utils::{RoundDirection, snap_to_boundary, step_char},
 };
 
 const QUOTES_THEN_MACROS: &[Substitution] = &[Substitution::Quotes, Substitution::Macros];
@@ -379,7 +382,8 @@ fn process_passthrough_stages<'a>(
                     content: std::borrow::Cow::Borrowed(&content[fragment.range.clone()]),
                     ..raw.clone()
                 },
-                fragment,
+                &fragment.substitutions,
+                fragment.source.as_deref(),
                 passthrough.kind,
                 state,
             ));
@@ -400,12 +404,22 @@ fn process_passthrough_stages<'a>(
         // retained text's length or the number of parsing profiles it contains.
         for node in &mut nodes {
             super::location_walk::walk_inline_locations_mut(node, &mut |location| {
-                *location = raw.location.clone();
+                location.clone_from(&raw.location);
             });
         }
         return nodes;
     }
     let substitutions = resolve_passthrough_substitutions(&passthrough.substitutions);
+    if state
+        .inline_ctx
+        .rules
+        .contains(InlineRules::ATTRIBUTE_REPLAY)
+        && passthrough.kind == PassthroughKind::Macro
+    {
+        // This body occupies a marker in the enclosing declaration. Its
+        // offsets are local even when it has no frozen references.
+        return process_attribute_fragment(raw, &substitutions, None, passthrough.kind, state);
+    }
     process_passthrough_body(raw, passthrough.kind, &substitutions, state)
 }
 
@@ -455,16 +469,21 @@ fn process_passthrough_body<'a>(
 
 fn process_attribute_fragment<'a>(
     raw: Raw<'a>,
-    fragment: &crate::model::AttributeInlineFragment,
+    substitutions: &[Substitution],
+    source: Option<&AttributeInlineSource>,
     kind: PassthroughKind,
     state: &ParserState<'a>,
 ) -> Vec<InlineNode<'a>> {
-    let Some(source) = &fragment.source else {
-        return process_raw_substitutions(raw, &fragment.substitutions, state);
-    };
-    let text = state.intern_str(&source.text);
+    let macros = substitutions.contains(&Substitution::Macros);
+    if source.is_none() && !macros {
+        return process_raw_substitutions(raw, substitutions, state);
+    }
+    let text = source.map_or_else(
+        || state.intern_text(&raw.content),
+        |source| state.intern_str(&source.text),
+    );
     let mut child = ParserState::for_inline_parsing(text, state, state.inline_ctx);
-    for (name, value) in &source.references {
+    for (name, value) in source.into_iter().flat_map(|source| &source.references) {
         if child.document_attributes.get(name) == value.as_ref() {
             continue;
         }
@@ -479,9 +498,10 @@ fn process_attribute_fragment<'a>(
         );
     }
     let location = child.create_block_location(0, text.len(), 0);
-    // Keep nested passthroughs opaque through all outer stages so formatting
-    // such as a bold span can cross them without expanding their references.
-    if !source.passthroughs.is_empty() {
+    // The declaration owns the marker indices, including across nested
+    // formatting. A fresh scan here would assign the same indices again.
+    if macros {
+        child.inline_ctx.rules.insert(InlineRules::ATTRIBUTE_REPLAY);
         child.attribute_passthroughs = Rc::default();
     }
     let nodes = process_passthrough_body(
@@ -492,10 +512,12 @@ fn process_attribute_fragment<'a>(
             subs: Vec::new(),
         },
         kind,
-        &fragment.substitutions,
+        substitutions,
         &child,
     );
-    if !source.passthroughs.is_empty() {
+    if let Some(source) = source
+        && !source.passthroughs.is_empty()
+    {
         let processed = ProcessedContent::new(
             text.into(),
             source.passthroughs.to_vec(),
@@ -1502,15 +1524,41 @@ fn fragment_offset(
     }
 }
 
+// A rejected link can split a resolved value at its first space. Rejoin
+// adjacent raw slices only while they still match the combined input.
+fn complete_reference<'a>(
+    raw: &mut Raw<'a>,
+    start: usize,
+    reference_end: usize,
+    text: &'a str,
+    following: &mut Peekable<impl Iterator<Item = InlineNode<'a>>>,
+) {
+    let mut end = start + raw.content.len();
+    if text.get(start..end) != Some(&raw.content) {
+        return;
+    }
+    while end < reference_end
+        && let Some(InlineNode::Raw(next)) = following.peek()
+        && next.subs.is_empty()
+        && next.location.absolute_start == end
+        && text.get(end..end + next.content.len()) == Some(&next.content)
+    {
+        end += next.content.len();
+        raw.content = text[start..end].into();
+        following.next();
+    }
+}
+
 fn restore_fragment_substitutions<'a>(
     nodes: Vec<InlineNode<'a>>,
     fragments: &[(std::ops::Range<usize>, &Raw<'a>)],
-    text: &str,
+    text: &'a str,
     sources: &[TextFragment<'a>],
 ) -> Vec<InlineNode<'a>> {
     let mut result = Vec::with_capacity(nodes.len());
-    for mut node in nodes {
-        if let InlineNode::Raw(raw) = &node
+    let mut nodes = nodes.into_iter().peekable();
+    while let Some(mut node) = nodes.next() {
+        if let InlineNode::Raw(raw) = &mut node
             && raw.subs.is_empty()
         {
             let original_start = raw.location.absolute_start;
@@ -1522,8 +1570,19 @@ fn restore_fragment_substitutions<'a>(
                 )
                 .and_then(|source| source.find(&*raw.content))
                 .map_or(original_start, |offset| original_start + offset);
-            let end = start + raw.content.len();
-            for (index, (span, fragment)) in fragments.iter().enumerate() {
+            let mut end = start + raw.content.len();
+            let first = fragments.partition_point(|(span, _)| span.end <= start);
+            for (index, (span, fragment)) in fragments.iter().enumerate().skip(first) {
+                if span.start >= end {
+                    break;
+                }
+                if start <= span.start
+                    && end < span.end
+                    && matches!(sources.get(index), Some(TextFragment::Resolved { .. }))
+                {
+                    complete_reference(raw, start, span.end, text, &mut nodes);
+                    end = start + raw.content.len();
+                }
                 let left = start.max(span.start);
                 let right = end.min(span.end);
                 if left < right {
@@ -1552,12 +1611,19 @@ fn restore_fragment_substitutions<'a>(
                             },
                         }));
                     } else {
+                        // Recovery text such as an unresolved footnote can
+                        // have a different byte layout. Round both sides of
+                        // each shared cut in the same direction.
+                        let cut = |offset| {
+                            snap_to_boundary(&raw.content, offset - start, RoundDirection::Forward)
+                        };
+                        let range = cut(left)..cut(right);
+                        if range.is_empty() {
+                            continue;
+                        }
                         result.push(InlineNode::raw(Raw {
                             metadata: None,
-                            content: crate::model::sub_text(
-                                &raw.content,
-                                left - start..right - start,
-                            ),
+                            content: crate::model::sub_text(&raw.content, range),
                             location: Location {
                                 absolute_start: if left == start { original_start } else { left },
                                 absolute_end: step_char(text, right, RoundDirection::Backward),

@@ -258,6 +258,8 @@ bitflags! {
         const PRESERVE_BLANK_LINES = 1 << 10;
         /// Treat the outer text edges as boundaries for replacement characters.
         const ISOLATED_TEXT = 1 << 11;
+        /// Nested spans and labels reuse the declaration's passthrough markers.
+        const ATTRIBUTE_REPLAY = 1 << 12;
     }
 }
 

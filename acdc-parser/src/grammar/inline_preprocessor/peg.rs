@@ -14,7 +14,10 @@ use crate::{
 
 use super::{
     InlinePreprocessorParserState, ProcessedContent, ProcessedKind,
-    recognition::{constrained_passthrough_end, constrained_passthrough_start, unprocessed_end},
+    recognition::{
+        constrained_passthrough_close, constrained_passthrough_end, constrained_passthrough_start,
+        unprocessed_end,
+    },
 };
 
 peg::parser! {
@@ -73,6 +76,8 @@ peg::parser! {
                     state.advance_by(width);
                     Ok(Cow::Owned(format!("{marker}{content}{marker}")))
                 }
+                / text:escaped_single_plus() { Cow::Owned(text) }
+                / text:$("\\+" !"+") { state.advance(text); Cow::Borrowed(text) }
                 / text:escaped_passthrough() { Cow::Owned(text) }
                 / text:passthrough() { Cow::Owned(text) }
                 / source:passthrough_text() { Cow::Borrowed(source) }
@@ -89,8 +94,34 @@ peg::parser! {
             = source:$((
                 [^'+' | '`' | 'p' | 'i' | '\\']+
                 / image_data_pattern()
-                / !(escaped_passthrough_pattern() / passthrough_pattern(false) / monospace_pattern()) [_]
+                / !("\\+" / escaped_passthrough_pattern() / passthrough_pattern(false) / monospace_pattern()) [_]
             )+) { state.advance(source); source }
+
+        // A pass macro is opaque before single-plus processing. Its inner
+        // pluses cannot close an escape, and its opening is a word boundary.
+        rule escaped_single_plus() -> String
+            = "\\" prefix:$("+" !['+' | ' ' | '\t'..='\r'] escaped_plus_text())
+              parts:(call:$(pass_macro_pattern()) tail:$(escaped_plus_text()) { (call, tail) })*
+              escaped_plus_close() {
+                let mut output = state.expand_escaped_passthrough(prefix, document_attributes, false);
+                for (call, tail) in parts {
+                    output.push_str(&state.extract_pass_macro(call, state.get_position()));
+                    output.push_str(tail);
+                    state.advance(tail);
+                }
+                output.push('+');
+                state.advance_by(1);
+                output
+            }
+
+        rule escaped_plus_text()
+            = ([^'p' | '+']+ / !(pass_macro_pattern() / escaped_plus_close()) [_])*
+
+        rule escaped_plus_close()
+            = end:position!() "+" before_pass:(&pass_macro_pattern() { true } / { false }) {?
+                constrained_passthrough_close(&state.input.borrow(), end, before_pass)
+                    .then_some(()).ok_or("end of escaped plus")
+            }
 
         rule inlines() -> Cow<'input, str> = quiet!{
             text:(

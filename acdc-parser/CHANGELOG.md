@@ -197,7 +197,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `pass:q,a[{name}]` keeps asterisks in `name` literal. Aliases preserve
   escaping, link targets keep the original attribute values, and image data
   URIs retain their plus signs. Unsupported profiles warn at the declaration.
-  Large entries with many separately formatted passthroughs parse faster.
+  Nested emphasis preserves escaped plus signs. Passthroughs in formatted
+  spans keep their text. Large entries with many separately
+  formatted passthroughs parse faster.
 - Formatted attribute labels keep their enclosing links and other macros.
   An escaped closing bracket has the same value in text, targets and conditions.
   An escaped plus before a reference stays on the same line.

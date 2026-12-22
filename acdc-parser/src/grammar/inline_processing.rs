@@ -217,10 +217,14 @@ fn preprocess_inline_content<'a>(
             && (content.contains("pass:")
                 || super::inline_preprocessor::has_stem_substitution_list(content)));
 
-    if !needs_preprocessing {
-        // Hot path: no preprocessing trigger characters. Borrow directly from
-        // the input instead of allocating — this is the single largest
-        // per-node cost the profiler shows on inline-heavy documents.
+    if !needs_preprocessing
+        || state
+            .inline_ctx
+            .rules
+            .contains(InlineRules::ATTRIBUTE_REPLAY)
+    {
+        // Nested spans in attribute values share the original scan. A second
+        // scan would change the meaning of escapes and renumber markers.
         return Ok((
             location,
             ProcessedContent::new(Cow::Borrowed(content), Vec::new(), SourceMap::default()),

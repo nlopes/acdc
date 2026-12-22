@@ -63,10 +63,11 @@ pub(crate) fn attribute_passthroughs<'a>(
     }
     let state =
         InlinePreprocessorParserState::new(text, SourceView::local(text), arena, true, false);
-    let text = inline_preprocessing::passthrough_content(text, attributes, &state, true).ok()?;
+    let scanned = inline_preprocessing::passthrough_content(text, attributes, &state, true).ok()?;
     let warnings = state.drain_warnings();
     let passthroughs = state.passthroughs.into_inner();
-    if passthroughs.is_empty() {
+    // Escaping a single plus can change the text without leaving a marker.
+    if passthroughs.is_empty() && scanned == text {
         return None;
     }
     // The local scan has no document coordinates. Report recovery once at
@@ -80,7 +81,7 @@ pub(crate) fn attribute_passthroughs<'a>(
             messages
         });
     Some((
-        ProcessedContent::new(text.into(), passthroughs, state.source_map.into_inner()),
+        ProcessedContent::new(scanned.into(), passthroughs, state.source_map.into_inner()),
         warning,
     ))
 }

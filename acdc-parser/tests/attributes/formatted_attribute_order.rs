@@ -1,8 +1,9 @@
 use acdc_parser::{
-    CompatibilityMode, FormatKind, Options, Substitution,
+    CompatibilityMode, FormatKind, Options, ParseResult, Substitution,
     ast::{BlockKind, BlockRef, ContentRef, InlineKind, InlineRef},
     parse,
 };
+use proptest::prelude::*;
 
 type Error = Box<dyn std::error::Error>;
 
@@ -382,6 +383,15 @@ fn formatted_values_keep_missing_and_escaped_references_literal(
     Ok(())
 }
 
+fn paragraph_content(parsed: &ParseResult) -> Result<ContentRef<'_>, Error> {
+    let Some(BlockKind::Paragraph(paragraph)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("missing paragraph".into());
+    };
+    Ok(paragraph.content())
+}
+
 fn inline_text(content: ContentRef<'_>) -> Result<String, Error> {
     content
         .inlines()
@@ -395,6 +405,129 @@ fn inline_text(content: ContentRef<'_>) -> Result<String, Error> {
             }
         })
         .collect()
+}
+
+#[rstest::rstest]
+#[case(r"_\++code++_", "", FormatKind::Italic, "+code+", "")]
+#[case(r"_\+++code+++_", "", FormatKind::Italic, "++code++", "")]
+#[case(
+    "pass:normal[a pass:q[*A*] b]",
+    "a pass:q[",
+    FormatKind::Bold,
+    "A",
+    " b]"
+)]
+fn nested_pass_preserves_text_around_emphasis(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[case] body: &str,
+    #[case] before: &str,
+    #[case] kind: FormatKind,
+    #[case] text: &str,
+    #[case] after: &str,
+) -> Result<(), Error> {
+    let source = format!(":x: pass:q,m[{body}]\n\n{{x}}");
+    let parsed = parse(
+        &source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    let mut nodes = paragraph_content(&parsed)?.inlines().map(InlineRef::kind);
+    if !before.is_empty() {
+        assert!(matches!(nodes.next(), Some(InlineKind::Raw(raw)) if raw.text() == before));
+    }
+    let Some(InlineKind::Formatted(span)) = nodes.next() else {
+        return Err(format!("missing span in {source}").into());
+    };
+    assert_eq!(span.kind(), kind);
+    assert_eq!(inline_text(span.content())?, text);
+    if !after.is_empty() {
+        assert!(matches!(nodes.next(), Some(InlineKind::Raw(raw)) if raw.text() == after));
+    }
+    assert!(nodes.next().is_none());
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("{lit} +B+ +C+", "Site B +C+")]
+#[case("{lit} +é+ +漢+", "Site é +漢+")]
+#[case("{lit} pass:[é] +C+", "Site é +C+")]
+#[case("+A+", "+A+")]
+#[case(r"\++code++", "+code+")]
+#[case(r"\+++code+++", "++code++")]
+#[case(r"{lit} \+A+ +B+ end", "Site +A+ B end")]
+fn nested_formatting_keeps_the_original_passthrough_boundaries(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[values("a,q,m", "normal")] profile: &str,
+    #[case] body: &str,
+    #[case] expected: &str,
+) -> Result<(), Error> {
+    check_nested_formatting(mode, profile, body, expected)
+}
+
+proptest! {
+    #[test]
+    fn nested_passthroughs_keep_their_text_and_reference_location(
+        tokens in prop::collection::vec((0_u8..=4, "[a-z0-9é中א][a-z0-9é中😀א]{0,7}"), 1..=15),
+        tail in "[a-z0-9é中😀א]{1,8}",
+    ) {
+        let mut input = String::from("{lit}");
+        let mut expected = String::from("Site");
+        for (kind, word) in tokens {
+            let (authored, shown) = match kind {
+                0 => (format!("+{word}+"), word),
+                1 => (format!("pass:[{word}]"), word),
+                2 => (format!(r"\++{word}++"), format!("+{word}+")),
+                3 => (format!(r"\+++{word}+++"), format!("++{word}++")),
+                _ => ("{lit}".to_owned(), "Site".to_owned()),
+            };
+            input.push(' ');
+            input.push_str(&authored);
+            expected.push(' ');
+            expected.push_str(&shown);
+        }
+        // The following underscore prevents this single plus from closing a passthrough.
+        let last = format!(" +{tail}+");
+        input.push_str(&last);
+        expected.push_str(&last);
+        for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+            for profile in ["a,q,m", "q,a,m", "normal"] {
+                check_nested_formatting(mode, profile, &input, &expected)
+                    .map_err(|error| TestCaseError::fail(error.to_string()))?;
+            }
+        }
+    }
+}
+
+fn check_nested_formatting(
+    mode: CompatibilityMode,
+    profile: &str,
+    body: &str,
+    expected: &str,
+) -> Result<(), Error> {
+    let source = format!(":lit: Site\n:x: pass:{profile}[*_{body}_*]\n\n{{x}}");
+    let parsed = parse(
+        &source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    let mut content = paragraph_content(&parsed)?;
+    for kind in [FormatKind::Bold, FormatKind::Italic] {
+        let [node] = &*content.inlines().collect::<Vec<_>>() else {
+            return Err(format!("split {kind:?} span in {source}").into());
+        };
+        let InlineKind::Formatted(span) = node.kind() else {
+            return Err(format!("missing {kind:?} span in {source}").into());
+        };
+        assert_eq!(span.kind(), kind);
+        content = span.content();
+    }
+    assert_eq!(inline_text(content)?, expected, "{source}");
+    for node in content.inlines() {
+        let location = node.location();
+        assert_eq!(
+            source.get(location.absolute_start()..=location.absolute_end()),
+            Some("{x}")
+        );
+    }
+    Ok(())
 }
 
 fn active_stage(nodes: ContentRef<'_>, stage: &str) -> usize {
@@ -634,6 +767,38 @@ fn nested_continuations_keep_the_retained_profile(
         return Err("missing paragraph".into());
     };
     assert_eq!(inline_text(paragraph.content())?, expected);
+    Ok(())
+}
+
+fn xref_label(parsed: &ParseResult) -> Result<ContentRef<'_>, Error> {
+    let content = paragraph_content(parsed)?;
+    let [xref] = &*content.inlines().collect::<Vec<_>>() else {
+        return Err(format!("expected one cross-reference: {content:?}").into());
+    };
+    let InlineKind::CrossReference(reference) = xref.kind() else {
+        return Err(format!("missing cross-reference: {xref:?}").into());
+    };
+    Ok(reference.text())
+}
+
+#[rstest::rstest]
+#[case(r"\+x+pass:[A]", "+x+A")]
+#[case(r"\+x+Xpass:m[+😀+]", r"\+x+X😀")]
+#[case(r"\+x+pass:m[+😀+] +C+", "+x+😀 C")]
+#[case(r"\+x+Xpass:m[+😀+] +C+", "+x+X😀 +C+")]
+#[case(r"\+x+pass:a[ß]pass:m[+{label}+] +C+", "+x+ß{label} C")]
+fn escaped_plus_keeps_later_pass_macros_intact(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[values("m", "m,a,q", "a,q,m")] profile: &str,
+    #[case] body: &str,
+    #[case] expected: &str,
+) -> Result<(), Error> {
+    let source = format!(":label: Site\n:x: pass:{profile}[xref:dest[{body}]]\n\n{{x}}");
+    let parsed = parse(
+        &source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    assert_eq!(inline_text(xref_label(&parsed)?)?, expected, "{source}");
     Ok(())
 }
 
