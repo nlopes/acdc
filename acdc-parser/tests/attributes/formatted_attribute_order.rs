@@ -636,3 +636,132 @@ fn nested_continuations_keep_the_retained_profile(
     assert_eq!(inline_text(paragraph.content())?, expected);
     Ok(())
 }
+
+#[rstest::rstest]
+#[case("a,m", "link:https://example.org[{label}]")]
+#[case("a,q,m", "https://example.org[{label}]")]
+#[case("normal", "mailto:a@example.org[{label}]")]
+#[case("q,a,m", "xref:chapter.adoc[{label}]")]
+#[case("a,q", "_A {label} B_")]
+#[case("a,q,m", "footnote:[{label}]")]
+#[case("a,m", "image:abc.png[{label}]")]
+#[case("a,m", "btn:[{label}]")]
+#[case("a,m", "kbd:[{label}]")]
+#[case("a,m", "menu:File[{label}]")]
+fn formatted_labels_preserve_enclosing_syntax(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[case] profile: &str,
+    #[case] body: &str,
+) -> Result<(), Error> {
+    let source = format!(
+        ":experimental:\n:label: pass:q[*Site*]\n:value: pass:{profile}[{body}]\n:label: Later\n\n{{value}}"
+    );
+    let parsed = parse(
+        &source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    let Some(BlockKind::Paragraph(paragraph)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("missing paragraph".into());
+    };
+    let [outer] = &*paragraph.content().inlines().collect::<Vec<_>>() else {
+        return Err(format!("split syntax: {:?}", paragraph.content()).into());
+    };
+    let label = match (body, outer.kind()) {
+        ("link:https://example.org[{label}]", InlineKind::Link(link)) => {
+            assert_eq!(link.target().to_string(), "https://example.org");
+            link.text()
+        }
+        ("https://example.org[{label}]", InlineKind::UrlMacro(url)) => url.text(),
+        ("mailto:a@example.org[{label}]", InlineKind::Mailto(mail)) => mail.text(),
+        ("xref:chapter.adoc[{label}]", InlineKind::CrossReference(reference)) => reference.text(),
+        ("_A {label} B_", InlineKind::Formatted(span)) => {
+            assert_eq!(span.kind(), FormatKind::Italic);
+            span.content()
+        }
+        ("footnote:[{label}]", InlineKind::Footnote(_)) => {
+            let [note] = &*parsed.document().footnotes().collect::<Vec<_>>() else {
+                return Err("expected one footnote".into());
+            };
+            note.content()
+        }
+        ("image:abc.png[{label}]", InlineKind::Image(image)) => {
+            image.alt().ok_or("missing alt text")?
+        }
+        ("btn:[{label}]", InlineKind::Button(button)) => button.label(),
+        ("kbd:[{label}]", InlineKind::KeyboardShortcut(keyboard)) => {
+            keyboard.keys().next().ok_or("missing key")?
+        }
+        ("menu:File[{label}]", InlineKind::MenuPath(menu)) => {
+            menu.items().next().ok_or("missing menu item")?
+        }
+        _ => return Err(format!("missing enclosing syntax for {body}: {outer:?}").into()),
+    };
+    let bold = label
+        .inlines()
+        .find_map(|node| {
+            if let InlineKind::Formatted(span) = node.kind()
+                && span.kind() == FormatKind::Bold
+            {
+                Some(span.content())
+            } else {
+                None
+            }
+        })
+        .ok_or_else(|| format!("missing bold label: {label:?}"))?;
+    assert_eq!(inline_text(bold)?, "Site");
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("+one+ \\+{name}+", false)]
+#[case("+one+ first + \\\n{name}", true)]
+fn post_replacements_use_the_complete_attribute_line(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[case] body: &str,
+    #[case] hard_break: bool,
+) -> Result<(), Error> {
+    let source = format!(":name: X\n:label: pass:normal[{body}]\n\n{{label}}");
+    let parsed = parse(
+        &source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    let Some(BlockKind::Paragraph(paragraph)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("missing paragraph".into());
+    };
+    assert_eq!(
+        active_stage(paragraph.content(), "p"),
+        usize::from(hard_break)
+    );
+    if !hard_break {
+        assert_eq!(inline_text(paragraph.content())?, "one +X+");
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn multi_part_label_has_one_scalar_target(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> Result<(), Error> {
+    let source = ":path: pass:q[a**b**c]\n:target: pass:a,m[link:https://example.org/{path}[{path}]]\n\n{target}";
+    let parsed = parse(
+        source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    let Some(BlockKind::Paragraph(paragraph)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("missing paragraph".into());
+    };
+    let Some(InlineKind::Link(link)) = paragraph.content().inlines().next().map(InlineRef::kind)
+    else {
+        return Err("missing link".into());
+    };
+    assert_eq!(link.target().to_string(), "https://example.org/a**b**c");
+    assert_eq!(link.text().inlines().count(), 3);
+    assert_eq!(active_stage(link.text(), "q"), 1);
+    Ok(())
+}
