@@ -31,7 +31,10 @@ use crate::{
     CompatibilityMode, DocumentAttributeValue, DocumentAttributes, InlinePassthrough,
     PassthroughKind,
     document_attribute::{AttributeMissingPolicy, reference_name_len},
-    grammar::{attribute_passthroughs, passthrough_markers, replace_passthrough_placeholders},
+    grammar::{
+        ProcessedContent, attribute_passthroughs, passthrough_markers,
+        replace_passthrough_placeholders,
+    },
 };
 
 const SUBSTITUTION_STAGE_COUNT: usize = 7;
@@ -1663,44 +1666,72 @@ fn expand_inline_entry<'text>(
         attribute_passthroughs(text, substitutions, attributes, &arena).unzip();
     if let Some(entry) = &mut nested {
         for pass in &mut entry.passthroughs {
-            if pass.substitutions.contains(&Substitution::Attributes)
-                && let Some(body) = &mut pass.text
-                && body.contains('{')
-            {
-                let (value, _, kept) =
-                    expand_attribute_entry_references(body, &[], attributes, false);
-                if !value.is_empty() {
-                    let mut source = frozen_source(body, attributes);
-                    if !kept.is_empty() {
-                        retain_source_lines(&mut source, &kept, attributes);
-                    }
-                    pass.attribute_fragments = Box::new([super::AttributeInlineFragment {
-                        range: 0..value.len(),
-                        substitutions: pass.substitutions.clone().into_boxed_slice(),
-                        source: Some(Arc::new(source)),
-                    }]);
-                }
-                *body = value.into();
+            if pass.kind != PassthroughKind::Macro {
+                continue;
             }
+            let Some(body) = &mut pass.text else { continue };
+            // A pass macro ends at the first unescaped closing bracket. Its
+            // body can still contain plus spans with their own substitutions.
+            let spans = body
+                .contains('+')
+                .then(|| attribute_passthroughs(body, &pass.substitutions, attributes, &arena))
+                .flatten()
+                .map(|(entry, _)| entry);
+            if spans.is_none()
+                && !body.contains(r"\]")
+                && !(body.contains('{') && pass.substitutions.contains(&Substitution::Attributes))
+            {
+                continue;
+            }
+            let (value, source) =
+                expand_inline_body(body, &pass.substitutions, attributes, spans, true);
+            if !value.is_empty() {
+                pass.attribute_fragments = Box::new([super::AttributeInlineFragment {
+                    range: 0..value.len(),
+                    substitutions: pass.substitutions.clone().into_boxed_slice(),
+                    source,
+                }]);
+            }
+            *body = value.into_owned().into();
         }
     }
-    let outer = nested.as_ref().map_or(text, |entry| &entry.text);
-    let (value, kept) = if substitutions.contains(&Substitution::Attributes) && outer.contains('{')
+    let (value, source) = expand_inline_body(text, substitutions, attributes, nested, false);
+    (value, source, warning.flatten())
+}
+
+fn expand_inline_body<'text>(
+    text: &'text str,
+    substitutions: &[Substitution],
+    attributes: &DocumentAttributes<'_>,
+    nested: Option<ProcessedContent<'_>>,
+    macro_body: bool,
+) -> (Cow<'text, str>, Option<Arc<super::AttributeInlineSource>>) {
+    let outer = nested.as_ref().map_or(text, |entry| entry.text.as_ref());
+    // Inline replay removes authored escapes before expanding references.
+    // Scalar consumers need the same order, including for a literal body.
+    let unescaped = (macro_body && outer.contains(r"\]")).then(|| outer.replace(r"\]", "]"));
+    let scalar = unescaped.as_deref().unwrap_or(outer);
+    let (value, kept) = if substitutions.contains(&Substitution::Attributes) && scalar.contains('{')
     {
-        let (value, _, kept) = expand_attribute_entry_references(outer, &[], attributes, false);
+        let (value, _, kept) = expand_attribute_entry_references(scalar, &[], attributes, false);
         (Some(value), kept)
     } else {
         (None, Vec::new())
     };
     let expanded = if let Some(entry) = &nested {
         Cow::Owned(replace_passthrough_placeholders(
-            value.as_deref().unwrap_or(outer),
+            value.as_deref().unwrap_or(scalar),
             entry,
         ))
     } else {
-        value.map_or(Cow::Borrowed(text), Cow::Owned)
+        value.or(unescaped).map_or(Cow::Borrowed(text), Cow::Owned)
     };
-    let mut source = ordered_attribute_source(outer, substitutions, attributes, nested.is_some());
+    let mut source = ordered_attribute_source(
+        outer,
+        substitutions,
+        attributes,
+        macro_body || nested.is_some(),
+    );
     if let Some(source) = &mut source {
         // At this stage a nested passthrough still occupies one outer line.
         if !kept.is_empty() {
@@ -1717,7 +1748,7 @@ fn expand_inline_entry<'text>(
                 .collect();
         }
     }
-    (expanded, source.map(Arc::new), warning.flatten())
+    (expanded, source.map(Arc::new))
 }
 
 // A single reference can introduce several lines. Missing offsets are byte

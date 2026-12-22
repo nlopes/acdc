@@ -1,5 +1,6 @@
 use acdc_parser::{
-    CompatibilityMode, DocumentAttributeValue, DocumentAttributes, Options, Substitution,
+    CompatibilityMode, DocumentAttributeValue, DocumentAttributes, Options, ParseResult,
+    Substitution,
     ast::{BlockKind, InlineKind, TextPartRef},
     parse,
 };
@@ -23,6 +24,95 @@ fn spans<'a>(value: &'a DocumentAttributeValue<'_>) -> Vec<(&'a str, usize)> {
             (part.text(), substitutions.len())
         })
         .collect()
+}
+
+fn paragraph_text(parsed: &ParseResult) -> Result<String, Error> {
+    let BlockKind::Paragraph(p) = parsed
+        .document()
+        .blocks()
+        .next()
+        .ok_or("missing paragraph")?
+        .kind()
+    else {
+        return Err("expected paragraph".into());
+    };
+    p.content()
+        .inlines()
+        .map(|node| {
+            if let InlineKind::Raw(text) = node.kind() {
+                Ok(text.text())
+            } else if let InlineKind::Plain(text) = node.kind() {
+                Ok(text.text())
+            } else {
+                Err(format!("unexpected inline {:?}", node.kind()).into())
+            }
+        })
+        .collect()
+}
+
+#[rstest::rstest]
+fn nested_plus_spans_protect_references(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[values("+", "++", "+++")] delimiter: &str,
+    #[values("known", "missing")] name: &str,
+    #[values("drop", "drop-line")] policy: &str,
+) -> Result<(), Error> {
+    let source = format!(
+        ":attribute-missing: {policy}\n:known: Early\n:x: pass:m[pass:normal[Before {delimiter}{{{name}}}{delimiter} After]]\n:known: Late\n\n{{x}}"
+    );
+    let parsed = parse(
+        &source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    let expected = format!("Before {{{name}}} After");
+    assert_eq!(
+        parsed
+            .document()
+            .attributes()
+            .get("x")
+            .and_then(|v| v.text()),
+        Some(expected.as_str())
+    );
+    let displayed = paragraph_text(&parsed)?;
+    assert_eq!(displayed, expected);
+    Ok(())
+}
+
+#[rstest::rstest]
+fn nested_bracket_escapes_have_one_scalar_value(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[values("a", "c", "")] profile: &str,
+) -> Result<(), Error> {
+    let path = if profile == "a" { "{site}" } else { "docs" };
+    let source = format!(
+        ":site: docs\n:dest: pass:normal[pass:{profile}[{path}/a\\]b]]\n:site: later\n\nifeval::[\"{{dest}}\" == \"docs/a]b\"]\nlink:{{dest}}[Go]\nendif::[]"
+    );
+    let parsed = parse(
+        &source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    assert_eq!(
+        parsed
+            .document()
+            .attributes()
+            .get("dest")
+            .and_then(|v| v.text()),
+        Some("docs/a]b")
+    );
+    let BlockKind::Paragraph(p) = parsed
+        .document()
+        .blocks()
+        .next()
+        .ok_or("missing conditional output")?
+        .kind()
+    else {
+        return Err("expected paragraph".into());
+    };
+    let InlineKind::Link(link) = p.content().inlines().next().ok_or("missing link")?.kind() else {
+        return Err("expected link".into());
+    };
+    assert_eq!(link.target().to_string(), "docs/a]b");
+    Ok(())
 }
 
 #[rstest::rstest]

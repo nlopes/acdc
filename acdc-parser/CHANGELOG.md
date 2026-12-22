@@ -190,7 +190,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Both policies remove the continuation backslash if the last line disappears,
   including inside a nested passthrough.
 - Nested passthroughs in attribute entries preserve literal references inside
-  monospace spans and use their declared substitution order. For example,
+  monospace and plus spans and use their declared substitution order. For example,
   `pass:q,a[{name}]` keeps asterisks in `name` literal. Aliases preserve
   escaping, link targets keep the original attribute values, and image data
   URIs retain their plus signs. Unsupported profiles warn at the declaration.

@@ -209,6 +209,8 @@ fn clipping_keeps_nested_escaping(
         (r"pass:normal[{n\} pass:c[é字] tail]", "{n} é字 tail"),
         (r"pass:normal[\{n\} pass:c[é字] tail]", "{n} é字 tail"),
         (r"pass:normal[\{n} pass:c[é字] tail]", "{n} é字 tail"),
+        (r"pass:normal[pass:a[{n}\]é字] tail]", "Ada]é字 tail"),
+        (r"pass:m[pass:c[é字\]aa] tail]", "é字]aa tail"),
         ("pass:a,m[{part}{part}]", "<X><X>"),
     ] {
         let source = format!(":n: Ada\n:part: pass:m[pass:c[<X>]]\n:v: {body}\n\nL{{v}}R");
