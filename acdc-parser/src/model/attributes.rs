@@ -246,7 +246,7 @@ impl<'a> DocumentAttributeValue<'a> {
                     range
                 })
                 .collect();
-            super::substitution::truncate_fragments(fragments, end, attributes, false);
+            super::substitution::truncate_fragments(fragments, end, attributes);
         }
     }
 

@@ -384,7 +384,6 @@ fn process_passthrough_stages<'a>(
                 },
                 &fragment.substitutions,
                 fragment.source.as_deref(),
-                passthrough.kind,
                 state,
             ));
             cursor = fragment.range.end;
@@ -418,7 +417,7 @@ fn process_passthrough_stages<'a>(
     {
         // This body occupies a marker in the enclosing declaration. Its
         // offsets are local even when it has no frozen references.
-        return process_attribute_fragment(raw, &substitutions, None, passthrough.kind, state);
+        return process_attribute_fragment(raw, &substitutions, None, state);
     }
     process_passthrough_body(raw, passthrough.kind, &substitutions, state)
 }
@@ -471,7 +470,6 @@ fn process_attribute_fragment<'a>(
     raw: Raw<'a>,
     substitutions: &[Substitution],
     source: Option<&AttributeInlineSource>,
-    kind: PassthroughKind,
     state: &ParserState<'a>,
 ) -> Vec<InlineNode<'a>> {
     let macros = substitutions.contains(&Substitution::Macros);
@@ -504,14 +502,14 @@ fn process_attribute_fragment<'a>(
         child.inline_ctx.rules.insert(InlineRules::ATTRIBUTE_REPLAY);
         child.attribute_passthroughs = Rc::default();
     }
-    let nodes = process_passthrough_body(
+    // The declaration already removed the bracket escapes of nested macros.
+    let nodes = process_raw_substitutions(
         Raw {
             metadata: None,
             content: text.into(),
             location: location.clone(),
             subs: Vec::new(),
         },
-        kind,
         substitutions,
         &child,
     );

@@ -1670,15 +1670,14 @@ fn expand_inline_entry<'text>(
                 continue;
             }
             let Some(body) = &mut pass.text else { continue };
-            // A pass macro ends at the first unescaped closing bracket. Its
-            // body can still contain plus spans with their own substitutions.
-            let spans = body
-                .contains('+')
-                .then(|| attribute_passthroughs(body, &pass.substitutions, attributes, &arena))
-                .flatten()
+            // The outer pass macro owns the bracket escape. Its body can
+            // contain a complete STEM macro only after that escape is removed.
+            if body.contains(r"\]") {
+                *body = body.replace(r"\]", "]").into();
+            }
+            let spans = attribute_passthroughs(body, &pass.substitutions, attributes, &arena)
                 .map(|(entry, _)| entry);
             if spans.is_none()
-                && !body.contains(r"\]")
                 && !(body.contains('{') && pass.substitutions.contains(&Substitution::Attributes))
             {
                 continue;
@@ -1707,24 +1706,20 @@ fn expand_inline_body<'text>(
     macro_body: bool,
 ) -> (Cow<'text, str>, Option<Arc<super::AttributeInlineSource>>) {
     let outer = nested.as_ref().map_or(text, |entry| entry.text.as_ref());
-    // Inline replay removes authored escapes before expanding references.
-    // Scalar consumers need the same order, including for a literal body.
-    let unescaped = (macro_body && outer.contains(r"\]")).then(|| outer.replace(r"\]", "]"));
-    let scalar = unescaped.as_deref().unwrap_or(outer);
-    let (value, kept) = if substitutions.contains(&Substitution::Attributes) && scalar.contains('{')
+    let (value, kept) = if substitutions.contains(&Substitution::Attributes) && outer.contains('{')
     {
-        let (value, _, kept) = expand_attribute_entry_references(scalar, &[], attributes, false);
+        let (value, _, kept) = expand_attribute_entry_references(outer, &[], attributes, false);
         (Some(value), kept)
     } else {
         (None, Vec::new())
     };
     let expanded = if let Some(entry) = &nested {
         Cow::Owned(replace_passthrough_placeholders(
-            value.as_deref().unwrap_or(scalar),
+            value.as_deref().unwrap_or(outer),
             entry,
         ))
     } else {
-        value.or(unescaped).map_or(Cow::Borrowed(text), Cow::Owned)
+        value.map_or(Cow::Borrowed(text), Cow::Owned)
     };
     let mut source = ordered_attribute_source(
         outer,
@@ -1855,7 +1850,6 @@ pub(super) fn truncate_fragments(
     fragments: &mut Box<[super::AttributeInlineFragment]>,
     end: usize,
     attributes: &DocumentAttributes<'_>,
-    macro_body: bool,
 ) {
     let mut retained = take(fragments).into_vec();
     retained.retain_mut(|fragment| {
@@ -1870,7 +1864,6 @@ pub(super) fn truncate_fragments(
                     fragment.range.len(),
                     attributes,
                     fragment.substitutions.contains(&Substitution::Attributes),
-                    macro_body,
                 );
             }
         }
@@ -1885,7 +1878,6 @@ fn clipping_spans(
     text: &str,
     mode: CompatibilityMode,
     expand: bool,
-    macro_body: bool,
 ) -> Vec<(Range<usize>, Option<Expansion<'_>>)> {
     let mut spans = Vec::new();
     if expand {
@@ -1893,12 +1885,6 @@ fn clipping_spans(
             entry_reference_spans(text, mode).map(|(range, name, escaped)| {
                 (range, (!escaped).then_some(Expansion::Reference(name)))
             }),
-        );
-    }
-    if macro_body {
-        spans.extend(
-            text.match_indices(r"\]")
-                .map(|(start, _)| (start..start + 2, None)),
         );
     }
     spans.extend(
@@ -1914,15 +1900,9 @@ fn truncate_source(
     mut remaining: usize,
     attributes: &DocumentAttributes<'_>,
     expand: bool,
-    macro_body: bool,
 ) {
     let mut cursor = 0;
-    for (range, expansion) in clipping_spans(
-        &source.text,
-        attributes.reference_mode(),
-        expand,
-        macro_body,
-    ) {
+    for (range, expansion) in clipping_spans(&source.text, attributes.reference_mode(), expand) {
         if range.start < cursor {
             continue;
         }
@@ -1952,12 +1932,7 @@ fn truncate_source(
                         .find(|&i| body.is_char_boundary(i))
                         .unwrap_or_default();
                     body.to_mut().truncate(end);
-                    truncate_fragments(
-                        &mut pass.attribute_fragments,
-                        end,
-                        attributes,
-                        pass.kind == PassthroughKind::Macro,
-                    );
+                    truncate_fragments(&mut pass.attribute_fragments, end, attributes);
                     remaining = 0;
                     cursor = range.end;
                     break;

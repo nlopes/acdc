@@ -8,6 +8,84 @@ use proptest::prelude::*;
 type Error = Box<dyn std::error::Error>;
 
 #[rstest::rstest]
+#[case("normal", "latexmath", r"\frac{a}{b}", r"\frac{a}{b}")]
+#[case("a,q,m", "stem", "{a} +x+ {b}", "{a} x {b}")]
+#[case("m,a", "asciimath", "x^{b}", "x^{b}")]
+#[case("normal", "stem", "`{b} +x+`", "`{b} x`")]
+fn formatted_attributes_protect_stem_references(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[values("skip", "drop", "drop-line")] policy: &str,
+    #[case] profile: &str,
+    #[case] prefix: &str,
+    #[case] formula: &str,
+    #[case] expected: &str,
+) -> Result<(), Error> {
+    let source = format!(
+        ":attribute-missing: {policy}\n:a: first\n:eq: pass:{profile}[{{a}} {prefix}:[{formula}] {{a}}]\n:a: second\n:b: late\n\nBefore {{eq}} after."
+    );
+    let parsed = parse(
+        &source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    let value = format!("first {prefix}:[{expected}] first");
+    assert_eq!(
+        parsed
+            .document()
+            .attributes()
+            .get("eq")
+            .and_then(|v| v.text()),
+        Some(value.as_str())
+    );
+    let stem = paragraph_content(&parsed)?
+        .inlines()
+        .find_map(|node| {
+            if let InlineKind::Stem(stem) = node.kind() {
+                Some(stem)
+            } else {
+                None
+            }
+        })
+        .ok_or("missing STEM node")?;
+    assert_eq!(stem.text(), expected);
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("`stem:[{x}]`", "`stem:[{x}]`")]
+#[case(r"pass:normal[stem:[{x}\] a\\]b]", r"stem:[{x}] a\]b")]
+fn nested_stem_arguments_survive_declaration(
+    #[case] body: &str,
+    #[case] expected: &str,
+) -> Result<(), Error> {
+    let source = format!(":attribute-missing: drop-line\n:eq: pass:normal[{body}]\n\n{{eq}}");
+    let parsed = parse(&source, &Options::default())?;
+    assert_eq!(
+        parsed
+            .document()
+            .attributes()
+            .get("eq")
+            .and_then(|v| v.text()),
+        Some(expected)
+    );
+    if body.starts_with("pass:") {
+        let mut nodes = paragraph_content(&parsed)?.inlines().map(InlineRef::kind);
+        assert!(matches!(nodes.next(), Some(InlineKind::Stem(stem)) if stem.text() == "{x}"));
+        assert!(matches!(nodes.next(), Some(InlineKind::Raw(text)) if text.text() == r" a\]b"));
+    }
+    Ok(())
+}
+
+#[test]
+fn stem_protection_requires_macros_and_ends_at_the_closing_bracket() -> Result<(), Error> {
+    let parsed = parse(
+        ":attribute-missing: drop-line\n:a: first\n:plain: pass:a,q[stem:[{a}]]\n:eq: pass:normal[stem:[{a}] {missing}]\n\n{plain} / {eq}",
+        &Options::default(),
+    )?;
+    assert_eq!(inline_text(paragraph_content(&parsed)?)?, "stem:[first] / ");
+    Ok(())
+}
+
+#[rstest::rstest]
 #[case("q,a", "{input}", "skip", false)]
 #[case("normal", "{input}", "skip", false)]
 #[case("q,a", "{missing}{input}", "drop", false)]

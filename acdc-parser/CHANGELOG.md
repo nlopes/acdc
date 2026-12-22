@@ -196,6 +196,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `pass:q,a[{name}]` keeps asterisks in `name` literal. Aliases preserve
   escaping, link targets keep the original attribute values, and image data
   URIs retain their plus signs. Unsupported profiles warn at the declaration.
+  Inline STEM formulas in formatted attributes keep their literal braces,
+  including when `attribute-missing` is `drop` or `drop-line`.
   Nested emphasis preserves escaped plus signs. Passthroughs in formatted
   spans keep their text, roles and IDs. Large entries with many separately
   formatted passthroughs parse faster.

@@ -50,20 +50,38 @@ use crate::{
     warning::WarningCollection,
 };
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PassthroughContext {
+    Attribute,
+    AttributeCode,
+    AttributeStem,
+    Literal,
+}
+
 pub(crate) fn attribute_passthroughs<'a>(
     text: &'a str,
     substitutions: &[Substitution],
     attributes: &DocumentAttributes<'a>,
     arena: &'a Bump,
 ) -> Option<(ProcessedContent<'a>, Option<String>)> {
-    if !substitutions.contains(&Substitution::Macros)
-        || !text.contains('+') && !text.contains("pass:")
-    {
+    if !substitutions.contains(&Substitution::Macros) {
+        return None;
+    }
+    let may_have_stem = substitutions.contains(&Substitution::Attributes)
+        && text.contains('{')
+        && text.contains(":[");
+    if !may_have_stem && !text.contains('+') && !text.contains("pass:") {
         return None;
     }
     let state =
         InlinePreprocessorParserState::new(text, SourceView::local(text), arena, true, false);
-    let scanned = inline_preprocessing::passthrough_content(text, attributes, &state, true).ok()?;
+    let scanned = inline_preprocessing::passthrough_content(
+        text,
+        attributes,
+        &state,
+        PassthroughContext::Attribute,
+    )
+    .ok()?;
     let warnings = state.drain_warnings();
     let passthroughs = state.passthroughs.into_inner();
     // Escaping a single plus can change the text without leaving a marker.
@@ -217,6 +235,7 @@ impl<'a> InlinePreprocessorParserState<'a> {
     fn preprocess_passthroughs(
         &self,
         source: &'a str,
+        context: PassthroughContext,
         document_attributes: &DocumentAttributes<'a>,
     ) -> Result<String, &'static str> {
         // Keep replacements local to the span and use the enclosing source map.
@@ -225,7 +244,7 @@ impl<'a> InlinePreprocessorParserState<'a> {
         let saved_start = self.substring_start_offset.replace(self.get_offset());
         let saved_attributes = self.attributes_enabled.replace(false);
         let result =
-            inline_preprocessing::passthrough_content(source, document_attributes, self, false);
+            inline_preprocessing::passthrough_content(source, document_attributes, self, context);
         self.attributes_enabled.set(saved_attributes);
         self.input.replace(saved_input);
         self.substring_start_offset.set(saved_start);
