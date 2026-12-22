@@ -11,10 +11,11 @@ use super::{
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Context {
+pub(super) enum Context {
     Plain,
     Link,
     Footnote,
+    Attribute,
 }
 
 /// Protect literal Markdown text from becoming an `AsciiDoc` block or macro.
@@ -41,13 +42,7 @@ fn text(out: &mut String, text: &str, block: bool, context: Context) {
                 '[' | ']' if matches!(context, Context::Link | Context::Footnote) => entity(out, c),
                 '=' | '"' | '\'' | ',' if context == Context::Link => entity(out, c),
                 '\\' | '{' => entity(out, c),
-                '&' if tail.starts_with('#')
-                    || tail
-                        .trim_start_matches(|c: char| c.is_ascii_alphanumeric())
-                        .starts_with(';') =>
-                {
-                    entity(out, c);
-                }
+                '&' if starts_reference(tail) => entity(out, c),
                 ';' if out.ends_with(';') => entity(out, c),
                 _ if replacement(out, c, tail) => entity(out, c),
                 '\'' | '"' if out.ends_with('`') => entity(out, c),
@@ -103,15 +98,22 @@ fn text(out: &mut String, text: &str, block: bool, context: Context) {
                 // A matching delimiter may be several events away. A lone
                 // ~, ^ or + on the next line can also be a Setext underline.
                 '~' | '^' | '#' | '+' => entity(out, c),
-                '_' if !out.ends_with(char::is_alphanumeric)
-                    || !tail.starts_with(char::is_alphanumeric) =>
-                {
-                    entity(out, c);
-                }
+                '_' if !inside_word(out, tail) => entity(out, c),
                 _ => out.push(c),
             }
         }
     }
+}
+
+fn starts_reference(tail: &str) -> bool {
+    tail.starts_with('#')
+        || tail
+            .trim_start_matches(|c: char| c.is_ascii_alphanumeric())
+            .starts_with(';')
+}
+
+fn inside_word(before: &str, tail: &str) -> bool {
+    before.ends_with(char::is_alphanumeric) && tail.starts_with(char::is_alphanumeric)
 }
 
 pub(super) fn label(value: &str) -> String {
@@ -242,28 +244,42 @@ pub(super) fn formatting(out: &mut String, marker: &str, text: &str, double: boo
     out.push_str(&marks);
 }
 
-pub(super) fn code(out: &mut String, code: &str, double: bool, in_link: bool) {
+// A passthrough cannot nest in a link label or hide a block separator.
+// Brackets in a footnote can close the enclosing macro.
+fn code_passthrough(code: &str, context: Context) -> Option<&'static str> {
+    if context == Context::Link
+        || code.contains("::")
+        || code.contains(";;")
+        || code.contains(['`', '\n'])
+        || code.starts_with([' ', '+'])
+        || code.ends_with([' ', '+', '\\'])
+    {
+        return None;
+    }
+    if code.contains('{') && !code.contains(['+', '[', ']', '\\']) {
+        return Some("+");
+    }
+    // A single + in a pattern such as [A-Z]+_X can pair with a later span.
+    // Use double delimiters so the pattern stays searchable as written.
+    (context == Context::Plain
+        && code.contains('[')
+        && code.contains(']')
+        && !code.contains("[[")
+        && !code.contains("++"))
+    .then_some("++")
+}
+
+pub(super) fn code(out: &mut String, code: &str, double: bool, context: Context) {
     // A quote adjacent to a backtick forms an AsciiDoc curved quote.
     if out.ends_with(['\'', '"'])
         && let Some(quote) = out.pop()
     {
         entity(out, quote);
     }
-    // Character references keep literal delimiters and whitespace inside
-    // monospace spans, even next to another quote delimiter.
-    // A link label can itself be a passthrough. They cannot nest.
-    // Block recognition can still see description list separators inside a passthrough.
-    let literal = if !in_link
-        && code.contains('{')
-        && !code.contains("::")
-        && !code.contains(";;")
-        && !code.contains(['+', '`', '[', ']', '\n', '\\'])
-        && !code.starts_with(' ')
-        && !code.ends_with(' ')
-    {
-        format!("+{code}+")
+    let literal = if let Some(marker) = code_passthrough(code, context) {
+        format!("{marker}{code}{marker}")
     } else {
-        escaped_literal(code, in_link)
+        escaped_literal(code, context)
     };
     formatting(
         out,
@@ -278,13 +294,15 @@ pub(super) fn code(out: &mut String, code: &str, double: bool, in_link: bool) {
 }
 
 // Quote substitutions also apply inside macro attributes and monospace.
-fn escaped_literal(value: &str, in_attribute: bool) -> String {
+fn escaped_literal(value: &str, context: Context) -> String {
     let mut literal = String::with_capacity(value.len());
     let has_scheme = value.contains("://");
     for (i, c) in value.char_indices() {
         let tail = value.get(i + c.len_utf8()..).unwrap_or_default();
-        if "\\`+{}_#*~^[]&'@".contains(c)
-            || c == ',' && in_attribute
+        if "\\`+{}#*~^[]'@".contains(c)
+            || c == '_' && (context == Context::Attribute || !inside_word(&literal, tail))
+            || c == '&' && (context == Context::Attribute || starts_reference(tail))
+            || c == ',' && matches!(context, Context::Link | Context::Attribute)
             || c == ':' && has_scheme
             || matches!(c, ':' | ';')
                 && literal.ends_with(c)
@@ -421,7 +439,7 @@ pub(super) fn macro_target(url: &str, image: bool) -> Cow<'_, str> {
 }
 
 fn attribute(text: &str) -> String {
-    escaped_literal(text, true)
+    escaped_literal(text, Context::Attribute)
         .replace('\n', "&#10;")
         .replace('"', "&quot;")
 }
@@ -571,18 +589,22 @@ impl Renderer<'_, '_> {
         self.text_event(value, None);
     }
 
-    pub(super) fn text_event(&mut self, value: &str, next: Option<&Event<'_>>) {
-        let block = self
-            .stack
-            .last()
-            .is_none_or(|frame| matches!(frame.tag, Tag::Item | Tag::Paragraph));
-        let context = if self.in_link() {
+    pub(super) fn inline_context(&self) -> Context {
+        if self.in_link() {
             Context::Link
         } else if self.in_footnote() {
             Context::Footnote
         } else {
             Context::Plain
-        };
+        }
+    }
+
+    pub(super) fn text_event(&mut self, value: &str, next: Option<&Event<'_>>) {
+        let block = self
+            .stack
+            .last()
+            .is_none_or(|frame| matches!(frame.tag, Tag::Item | Tag::Paragraph));
+        let context = self.inline_context();
         // A hard break or another span extends the physical line. Only a
         // standalone directive consumes a backslash during preprocessing.
         let standalone = matches!(

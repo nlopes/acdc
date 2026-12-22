@@ -419,12 +419,12 @@ impl<'a, 'd> Renderer<'a, 'd> {
                 let nested = self.stack.last().is_some_and(|f| {
                     matches!(f.tag, Tag::Emphasis | Tag::Strong | Tag::Strikethrough)
                 });
-                let in_link = self.in_link();
+                let context = self.inline_context();
                 inline::code(
                     self.output(),
                     &code,
                     nested || inline::before_word_or_span(next),
-                    in_link,
+                    context,
                 );
             }
             Event::SoftBreak | Event::HardBreak => self.line_break(event == Event::HardBreak),
@@ -622,7 +622,7 @@ impl<'a, 'd> Renderer<'a, 'd> {
         if matches!(tag, Tag::CodeBlock(_)) {
             let code = text.strip_suffix('\n').unwrap_or(text).replace('\n', " ");
             if !code.is_empty() {
-                inline::code(out, &code, false, false);
+                inline::code(out, &code, false, inline::Context::Footnote);
             }
         } else if *tag == Tag::HtmlBlock {
             self.warn_html();
