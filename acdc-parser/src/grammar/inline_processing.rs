@@ -13,7 +13,7 @@ use super::{
     attributes::ResolvedContentAttribute,
     helpers::BlockParsingMetadata,
     inlines::{inline_parser, parse_nested_inlines},
-    state::{InlineContext, InlineRules, ParserScope},
+    state::{InlineContext, InlineRules, ParserScope, ResolvedReference},
 };
 
 mod prepared;
@@ -303,15 +303,16 @@ fn resolved_reference_ranges(
     processed: &ProcessedContent<'_>,
     parent: &ParserState<'_>,
     location: &Location,
-) -> Vec<Range<usize>> {
+) -> Vec<ResolvedReference> {
     let mut ranges = Vec::new();
     let mut replacements = processed.source_map.replacements.iter().peekable();
     let mut original = location.absolute_start;
     let mut projected = 0;
-    for range in parent.resolved_reference_ranges.iter().filter(|range| {
-        range.start >= location.absolute_start
-            && range.end <= location.absolute_end.saturating_add(1)
-    }) {
+    let end = location.absolute_end.saturating_add(1);
+    for range in parent
+        .resolved_references_in(location.absolute_start..end)
+        .filter(|range| range.start >= location.absolute_start && range.end <= end)
+    {
         while let Some(replacement) = replacements.peek() {
             if replacement.absolute_end > range.start {
                 break;
@@ -328,7 +329,11 @@ fn resolved_reference_ranges(
         {
             continue;
         }
-        ranges.push(projected + range.start - original..projected + range.end - original);
+        ranges.push(ResolvedReference {
+            start: projected + range.start - original,
+            end: projected + range.end - original,
+            ..*range
+        });
     }
     ranges
 }

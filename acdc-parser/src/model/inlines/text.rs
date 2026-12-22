@@ -128,7 +128,6 @@ impl<'a> Formatted<'a> {
 
     /// Set the retained role text, returning the previous value like
     /// [`Option::replace`]. An empty role stays present.
-    #[cfg(all(test, feature = "asg"))]
     pub(crate) fn replace_role(&mut self, role: impl Into<Cow<'a, str>>) -> Option<Cow<'a, str>> {
         self.attributes
             .get_or_insert_default()

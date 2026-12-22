@@ -1,6 +1,6 @@
 use acdc_parser::{
     CompatibilityMode, FormatKind, Options, ParseResult, Substitution,
-    ast::{BlockKind, BlockRef, ContentRef, InlineKind, InlineRef},
+    ast::{BlockKind, BlockRef, ContentRef, ElementIdRef, InlineKind, InlineRef},
     parse,
 };
 use proptest::prelude::*;
@@ -530,6 +530,196 @@ fn check_nested_formatting(
     Ok(())
 }
 
+#[rstest::rstest]
+#[case("*", "**", FormatKind::Bold)]
+#[case("**", "**", FormatKind::Bold)]
+#[case("_", "__", FormatKind::Italic)]
+#[case("__", "__", FormatKind::Italic)]
+#[case("#", "##", FormatKind::Highlight)]
+#[case("##", "##", FormatKind::Highlight)]
+#[case("`", "``", FormatKind::Monospace)]
+#[case("``", "``", FormatKind::Monospace)]
+fn resolved_delimiters_cannot_close_an_outer_span(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[values("a,q", "a,q,m")] profile: &str,
+    #[case] outer: &str,
+    #[case] inner: &str,
+    #[case] kind: FormatKind,
+) -> Result<(), Error> {
+    let source = format!(
+        ":label: pass:q[{inner}Hi{inner}]\n:x: pass:{profile}[{outer}a {{label}} b{outer}]\n\n{{x}}"
+    );
+    let parsed = parse(
+        &source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    let content = paragraph_content(&parsed)?;
+    let Some(InlineKind::Formatted(span)) = content.inlines().next().map(InlineRef::kind) else {
+        return Err(format!("missing outer span in {source}").into());
+    };
+    assert_eq!(span.kind(), kind);
+    let Some(InlineKind::Formatted(label)) = span.content().inlines().nth(1).map(InlineRef::kind)
+    else {
+        return Err(format!("missing inner span in {source}").into());
+    };
+    assert_eq!(label.kind(), kind);
+    assert_eq!(inline_text(label.content())?, "Hi");
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("*", FormatKind::Bold)]
+#[case("_", FormatKind::Italic)]
+#[case("#", FormatKind::Highlight)]
+#[case("`", FormatKind::Monospace)]
+fn adjacent_delimiters_keep_their_own_boundaries(
+    #[values("a,q", "a,q,m", "normal")] profile: &str,
+    #[case] mark: &str,
+    #[case] kind: FormatKind,
+) -> Result<(), Error> {
+    let source = format!(
+        ":label: pass:q[{mark}中{mark}]\n:x: pass:{profile}[{mark}a{mark}{{label}}]\n\n{{x}}"
+    );
+    let parsed = parse(&source, &Options::default())?;
+    let content = paragraph_content(&parsed)?;
+    let mut spans = content.inlines();
+    for text in ["a", "中"] {
+        let Some(InlineKind::Formatted(span)) = spans.next().map(InlineRef::kind) else {
+            return Err(format!("missing adjacent span in {source}").into());
+        };
+        assert_eq!(span.kind(), kind);
+        assert_eq!(inline_text(span.content())?, text);
+    }
+    assert!(spans.next().is_none());
+
+    let pair = mark.repeat(2);
+    let source = format!(
+        ":label: pass:q[{pair}中{pair}]\n:x: pass:{profile}[{pair}a{mark}{{label}} b{pair}]\n\n{{x}}"
+    );
+    let parsed = parse(&source, &Options::default())?;
+    let content = paragraph_content(&parsed)?;
+    let [outer] = &*content.inlines().collect::<Vec<_>>() else {
+        return Err(format!("split outer span in {source}").into());
+    };
+    let InlineKind::Formatted(span) = outer.kind() else {
+        return Err(format!("missing outer span in {source}").into());
+    };
+    assert_eq!(span.kind(), kind);
+    let content = span.content();
+    let [left, label, right] = &*content.inlines().collect::<Vec<_>>() else {
+        return Err(format!("split label in {source}").into());
+    };
+    assert!(matches!(left.kind(), InlineKind::Raw(raw) if raw.text() == format!("a{mark}")));
+    assert!(matches!(label.kind(), InlineKind::Formatted(inner) if inner.kind() == kind));
+    assert!(matches!(right.kind(), InlineKind::Raw(raw) if raw.text() == " b"));
+    Ok(())
+}
+
+#[rstest::rstest]
+fn formatted_references_preserve_adjacent_and_nested_spans(
+    #[values("a,q", "a,q,m")] profile: &str,
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> Result<(), Error> {
+    let source = format!(
+        ":i: pass:q[_A_]\n:b: pass:q[**B**]\n:x: pass:{profile}[{{i}}*a**{{b}}**b*]\n\n{{x}}"
+    );
+    let parsed = parse(
+        &source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    let content = paragraph_content(&parsed)?;
+    let [first, second] = &*content.inlines().collect::<Vec<_>>() else {
+        return Err(format!("missing adjacent spans in {source}").into());
+    };
+    assert!(
+        matches!(first.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Italic)
+    );
+    let InlineKind::Formatted(outer) = second.kind() else {
+        return Err(format!("missing outer span in {source}").into());
+    };
+    assert_eq!(outer.kind(), FormatKind::Bold);
+    let Some(InlineKind::Formatted(inner)) = outer.content().inlines().nth(1).map(InlineRef::kind)
+    else {
+        return Err(format!("missing inner span in {source}").into());
+    };
+    assert_eq!(inner.kind(), FormatKind::Bold);
+    assert_eq!(active_stage(inner.content(), "q"), 1);
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("q,a,m", false)]
+#[case("a,q,m", false)]
+#[case("c,a,q,m", true)]
+#[case("normal", true)]
+fn shorthand_references_require_escaped_angles_in_asciidoctor_passthroughs(
+    #[case] profile: &str,
+    #[case] linked: bool,
+) -> Result<(), Error> {
+    let source = format!(":label: pass:q[*A B*]\n:x: pass:{profile}[<<x,{{label}}>>]\n\n{{x}}");
+    let parsed = parse(&source, &Options::default())?;
+    let content = paragraph_content(&parsed)?;
+    if linked {
+        let Some(InlineKind::CrossReference(reference)) =
+            content.inlines().next().map(InlineRef::kind)
+        else {
+            return Err(format!("missing shorthand reference in {source}").into());
+        };
+        assert_eq!(active_stage(reference.text(), "q"), 1);
+    } else {
+        let [left, label, right] = &*content.inlines().collect::<Vec<_>>() else {
+            return Err(format!("missing literal angles in {source}").into());
+        };
+        assert!(matches!(left.kind(), InlineKind::Raw(text) if text.text() == "<<x,"));
+        assert!(
+            matches!(label.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold)
+        );
+        assert!(matches!(right.kind(), InlineKind::Raw(text) if text.text() == ">>"));
+    }
+    Ok(())
+}
+
+#[test]
+fn escaped_sibling_does_not_enable_shorthand_references() -> Result<(), Error> {
+    let source = ":v: pass:c[<A>]\n:x: pass:a,q,m[{v} <<x,Note>>]\n\n{x}";
+    let parsed = parse(source, &Options::default())?;
+    assert_eq!(inline_text(paragraph_content(&parsed)?)?, "<A> <<x,Note>>");
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("~", FormatKind::Subscript)]
+#[case("^", FormatKind::Superscript)]
+fn script_delimiters_check_the_expanded_value(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[values("a,q", "a,q,m")] profile: &str,
+    #[case] mark: &str,
+    #[case] kind: FormatKind,
+) -> Result<(), Error> {
+    for (value, valid) in [("*A B*", false), ("*A\tB*", false), ("*AB*", true)] {
+        let source =
+            format!(":label: pass:q[{value}]\n:x: pass:{profile}[{mark}{{label}}{mark}]\n\n{{x}}");
+        let parsed = parse(
+            &source,
+            &Options::builder().with_compatibility_mode(mode).build()?,
+        )?;
+        let content = paragraph_content(&parsed)?;
+        if valid {
+            assert!(matches!(content.inlines().next().map(InlineRef::kind),
+                Some(InlineKind::Formatted(span)) if span.kind() == kind && active_stage(span.content(), "q") == 1));
+        } else {
+            let [left, _, right] = &*content.inlines().collect::<Vec<_>>() else {
+                return Err(format!("expected literal delimiters in {source}").into());
+            };
+            for node in [left, right] {
+                assert!(matches!(node.kind(), InlineKind::Raw(text) if text.text() == mark));
+            }
+            assert_eq!(active_stage(content, "q"), 1);
+        }
+    }
+    Ok(())
+}
+
 fn active_stage(nodes: ContentRef<'_>, stage: &str) -> usize {
     nodes.inlines().filter(|node| match stage {
         "q" => matches!(node.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold),
@@ -803,6 +993,58 @@ fn escaped_plus_keeps_later_pass_macros_intact(
 }
 
 #[rstest::rstest]
+#[case("_footnote:[+A+]_", FormatKind::Italic)]
+#[case("[.red]*footnote:[pass:[A]]*", FormatKind::Bold)]
+fn resolved_footnote_brackets_stay_inside_the_xref(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[values("q,a,m", "normal")] profile: &str,
+    #[case] label: &str,
+    #[case] expected: FormatKind,
+) -> Result<(), Error> {
+    let source = format!(":x: pass:{profile}[xref:dest[{label}]]\n\n{{x}}");
+    let parsed = parse(
+        &source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    let Some(InlineKind::Formatted(span)) =
+        xref_label(&parsed)?.inlines().next().map(InlineRef::kind)
+    else {
+        return Err(format!("missing formatted label in {source}").into());
+    };
+    assert_eq!(span.kind(), expected);
+    assert!(matches!(
+        span.content().inlines().next().map(InlineRef::kind),
+        Some(InlineKind::Footnote(_))
+    ));
+    let [note] = &*parsed.document().footnotes().collect::<Vec<_>>() else {
+        return Err("expected one footnote".into());
+    };
+    assert_eq!(inline_text(note.content())?, "A");
+    Ok(())
+}
+
+#[rstest::rstest]
+fn brackets_in_formatted_references_cannot_close_a_label(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[values("a,q,m", "q,a,m", "normal", "a,m")] profile: &str,
+) -> Result<(), Error> {
+    let source =
+        format!(":label: pass:q[**[A]**]\n:x: pass:{profile}[xref:dest[{{label}}]]\n\n{{x}}");
+    let parsed = parse(
+        &source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    let Some(InlineKind::Formatted(span)) =
+        xref_label(&parsed)?.inlines().next().map(InlineRef::kind)
+    else {
+        return Err(format!("missing bold label in {source}").into());
+    };
+    assert_eq!(span.kind(), FormatKind::Bold);
+    assert_eq!(inline_text(span.content())?, "[A]");
+    Ok(())
+}
+
+#[rstest::rstest]
 #[case("a,m", "link:https://example.org[{label}]")]
 #[case("a,q,m", "https://example.org[{label}]")]
 #[case("normal", "mailto:a@example.org[{label}]")]
@@ -908,21 +1150,124 @@ fn post_replacements_use_the_complete_attribute_line(
 }
 
 #[rstest::rstest]
-fn multi_part_label_has_one_scalar_target(
+#[case("_++A++_", FormatKind::Italic, "A")]
+#[case("_pass:[A] pass:[B]_", FormatKind::Italic, "A B")]
+#[case("*{name}*", FormatKind::Bold, "Early")]
+#[case("{script}", FormatKind::Superscript, "X")]
+fn earlier_formatting_stays_in_the_macro_label(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[values("a,q,m", "q,a,m", "normal")] profile: &str,
+    #[case] label: &str,
+    #[case] expected: FormatKind,
+    #[case] text: &str,
 ) -> Result<(), Error> {
-    let source = ":path: pass:q[a**b**c]\n:target: pass:a,m[link:https://example.org/{path}[{path}]]\n\n{target}";
+    let source = format!(
+        ":script: pass:q[^X^]\n:name: Early\n:x: pass:{profile}[https://example.org[{label}]]\n:name: Late\n\n{{x}}"
+    );
     let parsed = parse(
-        source,
+        &source,
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
-    let Some(BlockKind::Paragraph(paragraph)) =
-        parsed.document().blocks().next().map(BlockRef::kind)
-    else {
-        return Err("missing paragraph".into());
+    let content = paragraph_content(&parsed)?;
+    let Some(InlineKind::UrlMacro(url)) = content.inlines().next().map(InlineRef::kind) else {
+        return Err(format!("missing URL macro in {source}").into());
     };
-    let Some(InlineKind::Link(link)) = paragraph.content().inlines().next().map(InlineRef::kind)
-    else {
+    let Some(InlineKind::Formatted(span)) = url.text().inlines().next().map(InlineRef::kind) else {
+        return Err(format!("missing formatted label in {source}").into());
+    };
+    assert_eq!(span.kind(), expected);
+    assert_eq!(inline_text(span.content())?, text);
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("[#id-++part++.pass:[blue]]*Text*", "id-part")]
+#[case("[.++blue++#pass:[part]]*Text*", "part")]
+fn formatted_attribute_restores_span_metadata(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[values("q,m", "normal")] profile: &str,
+    #[case] body: &str,
+    #[case] id: &str,
+) -> Result<(), Error> {
+    let source = format!(":x: pass:{profile}[{body}]\n\n{{x}}");
+    let parsed = parse(
+        &source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    let content = paragraph_content(&parsed)?;
+    let Some(InlineKind::Formatted(span)) = content.inlines().next().map(InlineRef::kind) else {
+        return Err(format!("missing span in {source}").into());
+    };
+    assert_eq!(span.id().map(ElementIdRef::as_str), Some(id));
+    assert!(span.roles().iter().eq(["blue"]));
+    assert_eq!(inline_text(span.content())?, "Text");
+    Ok(())
+}
+
+#[rstest::rstest]
+fn rejected_link_target_keeps_the_formatted_value(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[values("a,m", "a,q,m", "q,a,m", "normal")] profile: &str,
+) -> Result<(), Error> {
+    let source = format!(
+        ":part: pass:q[*A* *B*]\n:x: pass:{profile}[link:https://example.org/{{part}}[{{part}}]]\n\n{{x}}"
+    );
+    let parsed = parse(
+        &source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    let content = paragraph_content(&parsed)?;
+    let mut text = String::new();
+    for node in content.inlines() {
+        if let InlineKind::Raw(raw) = node.kind() {
+            text.push_str(raw.text());
+        } else if let InlineKind::Formatted(span) = node.kind() {
+            assert_eq!(span.kind(), FormatKind::Bold);
+            text.push_str(&inline_text(span.content())?);
+        } else {
+            return Err(format!("unexpected inline in {source}").into());
+        }
+    }
+    assert_eq!(text, "link:https://example.org/A B[A B]");
+    assert_eq!(active_stage(content, "q"), 4);
+    Ok(())
+}
+
+#[rstest::rstest]
+fn macro_target_uses_text_after_quote_escapes_are_removed(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[values("a,m", "q,a,m", "normal")] profile: &str,
+) -> Result<(), Error> {
+    let source = format!(
+        ":part: pass:q[\\*A*]\n:x: pass:{profile}[link:https://example.org/{{part}}[{{part}}]]\n\n{{x}}"
+    );
+    let parsed = parse(
+        &source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    let content = paragraph_content(&parsed)?;
+    let Some(InlineKind::Link(link)) = content.inlines().next().map(InlineRef::kind) else {
+        return Err("missing link".into());
+    };
+    assert_eq!(link.target().to_string(), "https://example.org/*A*");
+    assert_eq!(inline_text(link.text())?, "*A*");
+    Ok(())
+}
+
+#[rstest::rstest]
+fn multi_part_label_has_one_scalar_target(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[values("a,m", "a,q,m")] profile: &str,
+) -> Result<(), Error> {
+    let source = format!(
+        ":path: pass:q[a**b**c]\n:target: pass:{profile}[link:https://example.org/{{path}}[{{path}}]]\n\n{{target}}"
+    );
+    let parsed = parse(
+        &source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    let content = paragraph_content(&parsed)?;
+    let Some(InlineKind::Link(link)) = content.inlines().next().map(InlineRef::kind) else {
         return Err("missing link".into());
     };
     assert_eq!(link.target().to_string(), "https://example.org/a**b**c");

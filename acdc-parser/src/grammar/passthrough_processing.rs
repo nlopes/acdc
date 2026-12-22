@@ -4,9 +4,9 @@ use bumpalo::Bump;
 use std::{iter::Peekable, mem::take, rc::Rc};
 
 use crate::{
-    IndexTerm, InlineNode, InlinePassthrough, LineBreak, Location, ParseInlineResult,
-    PassthroughKind, Plain, ProcessedContent, Raw, Substitution, SubstitutionSpec, Symbol,
-    SymbolKind, Warning,
+    CompatibilityMode, IndexTerm, InlineNode, InlinePassthrough, LineBreak, Location,
+    ParseInlineResult, PassthroughKind, Plain, ProcessedContent, Raw, Substitution,
+    SubstitutionSpec, Symbol, SymbolKind, Warning,
     document_attribute::{AssignmentState, is_reference_name},
     model::{
         AttributeInlineSource,
@@ -23,7 +23,7 @@ use super::{
     inline_preprocessor::{SourceMap, passthrough_markers},
     inlines::{inline_parser, parse_nested_inlines, typography::Edges},
     location_mapping::{clamp_inline_node_locations, map_inline_locations},
-    state::{InlineContext, InlineRules},
+    state::{InlineContext, InlineRules, ResolvedReference},
     utf8_utils::{RoundDirection, snap_to_boundary, step_char},
 };
 
@@ -595,7 +595,12 @@ fn apply_raw_substitution<'a>(
         }
         Substitution::Attributes => expand_raw_attributes(&raw, state),
         Substitution::Quotes | Substitution::Macros | Substitution::PostReplacements => {
-            parse_raw_stage(*raw, SubstitutionPlan::only(substitution), state, false)
+            parse_raw_stage(
+                *raw,
+                SubstitutionPlan::only(substitution),
+                state,
+                InlineRules::empty(),
+            )
         }
         // Passthroughs do not interpret callout markers. Group variants were
         // expanded before processing started.
@@ -725,6 +730,7 @@ fn restore_raw_character_references<'a>(
 struct SubstitutionStage<'a> {
     active: &'a [Substitution],
     following: &'a [Substitution],
+    rules: InlineRules,
 }
 
 fn process_inline_stages<'a>(
@@ -733,6 +739,14 @@ fn process_inline_stages<'a>(
     state: &ParserState<'a>,
     edges: Edges,
 ) -> Vec<InlineNode<'a>> {
+    // Asciidoctor recognizes shorthand xrefs after special-character
+    // substitution. Only this profile can enable it, even when a neighboring
+    // reference already contains escaped text.
+    let mut rules = InlineRules::empty();
+    rules.set(
+        InlineRules::LITERAL_ANGLES,
+        state.options.compatibility_mode == CompatibilityMode::Asciidoctor,
+    );
     while let Some((first, remaining)) = substitutions.split_first() {
         let (active, following) =
             if let [Substitution::Quotes, Substitution::Macros, remaining @ ..] = substitutions {
@@ -740,7 +754,19 @@ fn process_inline_stages<'a>(
             } else {
                 (std::slice::from_ref(first), remaining)
             };
-        nodes = apply_inline_stage(nodes, SubstitutionStage { active, following }, state, edges);
+        if *first == Substitution::SpecialChars {
+            rules.remove(InlineRules::LITERAL_ANGLES);
+        }
+        nodes = apply_inline_stage(
+            nodes,
+            SubstitutionStage {
+                active,
+                following,
+                rules,
+            },
+            state,
+            edges,
+        );
         substitutions = following;
     }
     nodes
@@ -760,22 +786,27 @@ fn apply_inline_stage<'a>(
     }
     if matches!(substitution, Substitution::Quotes | Substitution::Macros) {
         let plan = SubstitutionPlan::from_substitutions(step.active);
+        // A separate quote stage can leave a formatted span between the
+        // opening and closing brackets of a macro label.
+        let retain_spans = substitution == Substitution::Macros
+            && state
+                .inline_ctx
+                .rules
+                .contains(InlineRules::ATTRIBUTE_REPLAY)
+            && nodes.iter().any(|node| {
+                matches!(node, InlineNode::Raw(raw)
+                if raw.content.contains('[') || raw.content.contains("<<"))
+            });
         let mut result = Vec::with_capacity(nodes.len());
         let mut fragments = Vec::new();
         let mut nodes = nodes.into_iter();
         while let Some(mut node) = nodes.next() {
             if let Some((text, count)) =
-                resolved_attribute_text(&node, nodes.as_slice(), plan, state)
+                resolved_fragment_text(&node, nodes.as_slice(), retain_spans, state)
             {
                 let mut resolved = vec![node];
                 resolved.extend(nodes.by_ref().take(count));
-                for child in &mut resolved {
-                    process_inline_children(child, step, state);
-                }
-                fragments.push(TextFragment::Resolved {
-                    text,
-                    nodes: resolved,
-                });
+                push_resolved_fragments(&mut fragments, text, resolved, step, state);
                 continue;
             }
             if let InlineNode::Raw(raw) = node {
@@ -808,11 +839,16 @@ fn apply_inline_stage<'a>(
                 });
                 continue;
             }
-            result.extend(parse_raw_fragments(take(&mut fragments), plan, state));
+            result.extend(parse_raw_fragments(
+                take(&mut fragments),
+                plan,
+                state,
+                step.rules,
+            ));
             process_inline_children(&mut node, step, state);
             result.push(node);
         }
-        result.extend(parse_raw_fragments(fragments, plan, state));
+        result.extend(parse_raw_fragments(fragments, plan, state, step.rules));
         return result;
     }
 
@@ -840,13 +876,36 @@ fn apply_inline_stage<'a>(
     }
 }
 
+fn push_resolved_fragments<'a>(
+    fragments: &mut Vec<TextFragment<'a>>,
+    text: Raw<'a>,
+    mut nodes: Vec<InlineNode<'a>>,
+    step: SubstitutionStage<'_>,
+    state: &ParserState<'a>,
+) {
+    // An escape can leave several raw slices with the same location.
+    // Their text already excludes the consumed escape.
+    if nodes.iter().all(|node| matches!(node, InlineNode::Raw(_))) {
+        for node in nodes {
+            if let InlineNode::Raw(raw) = node {
+                fragments.push(TextFragment::Raw(*raw));
+            }
+        }
+    } else {
+        for child in &mut nodes {
+            process_inline_children(child, step, state);
+        }
+        fragments.push(TextFragment::Resolved { text, nodes });
+    }
+}
+
 // A later stage can wrap a resolved attribute node in a span or a label.
-// A macro can also consume the spelling as a scalar target. Quotes alone
-// only need the opaque reference, even if its value contains delimiters.
-fn resolved_attribute_text<'a>(
+// The scalar gives macros their target and quotes their whitespace boundaries.
+// The resolved range keeps its own delimiters out of the enclosing syntax.
+fn resolved_fragment_text<'a>(
     first: &InlineNode<'a>,
     rest: &[InlineNode<'a>],
-    plan: SubstitutionPlan,
+    retain_spans: bool,
     state: &ParserState<'a>,
 ) -> Option<(Raw<'a>, usize)> {
     let location = first.location();
@@ -857,21 +916,25 @@ fn resolved_attribute_text<'a>(
     }
     let end = state.source_step(location.absolute_end, RoundDirection::Forward);
     let reference = state.source_slice(location.absolute_start..end)?;
-    let name = reference.strip_prefix('{')?.strip_suffix('}')?;
-    let value = state.document_attributes.get(name)?;
-    if value.inline_fragments().is_empty() {
-        return None;
-    }
-    // Every node from one expansion shares the location of its reference.
-    // Keep its scalar spelling once, even when it supplies several spans.
-    let count = rest
-        .iter()
-        .take_while(|node| node.location() == location)
-        .count();
-    let text = if plan.enabled(Substitution::Macros) {
-        state.intern_str(value.as_str()?)
+    let (text, count) = if let Some(name) = reference
+        .strip_prefix('{')
+        .and_then(|s| s.strip_suffix('}'))
+    {
+        let value = state.document_attributes.get(name)?;
+        if value.inline_fragments().is_empty() {
+            return None;
+        }
+        // Every node from one expansion shares the location of its reference.
+        // Keep its scalar spelling once, even when it supplies several spans.
+        let count = rest
+            .iter()
+            .take_while(|node| node.location() == location)
+            .count();
+        (state.intern_str(value.as_str()?), count)
+    } else if retain_spans && matches!(first, InlineNode::Formatted(_)) {
+        (reference, 0)
     } else {
-        reference
+        return None;
     };
     Some((
         Raw {
@@ -927,11 +990,13 @@ fn process_post_replacements<'a>(
     for (index, mut node) in nodes.into_iter().enumerate() {
         if let InlineNode::Raw(raw) = node {
             // Fragment boundaries inside a line are not the end of the input.
+            let mut rules = step.rules;
+            rules.set(InlineRules::EOI_HARD_BREAK, index + 1 == count);
             staged.extend(parse_raw_stage(
                 *raw,
                 SubstitutionPlan::only(Substitution::PostReplacements),
                 state,
-                index + 1 == count,
+                rules,
             ));
         } else {
             process_inline_children(&mut node, step, state);
@@ -1359,14 +1424,14 @@ fn parse_raw_stage<'a>(
     raw: Raw<'a>,
     plan: SubstitutionPlan,
     state: &ParserState<'a>,
-    eoi_hard_break: bool,
+    rules: InlineRules,
 ) -> Vec<InlineNode<'a>> {
     if raw.content.is_empty() {
         return Vec::new();
     }
 
     let content = state.intern_text(&raw.content);
-    let Some((mut parsed, warnings)) = parse_raw_inlines(content, plan, state, &[], eoi_hard_break)
+    let Some((mut parsed, warnings)) = parse_raw_inlines(content, plan, state, Vec::new(), rules)
     else {
         return vec![InlineNode::raw(raw)];
     };
@@ -1393,13 +1458,15 @@ fn parse_raw_inlines<'a>(
     content: &'a str,
     plan: SubstitutionPlan,
     state: &ParserState<'a>,
-    resolved_reference_ranges: &[std::ops::Range<usize>],
-    eoi_hard_break: bool,
+    resolved_reference_ranges: Vec<ResolvedReference>,
+    stage_rules: InlineRules,
 ) -> Option<(Vec<InlineNode<'a>>, Vec<Warning>)> {
     let mut rules = state.inline_ctx.rules;
+    rules.remove(
+        InlineRules::LITERAL_ANGLES | InlineRules::HARD_BREAKS | InlineRules::EOI_HARD_BREAK,
+    );
+    rules.insert(stage_rules);
     rules.set(InlineRules::AUTOLINKS, plan.enabled(Substitution::Macros));
-    rules.remove(InlineRules::HARD_BREAKS);
-    rules.set(InlineRules::EOI_HARD_BREAK, eoi_hard_break);
     let inline_ctx = InlineContext {
         offset: 0,
         substitutions: plan,
@@ -1407,7 +1474,7 @@ fn parse_raw_inlines<'a>(
     };
     let mut child = ParserState::for_inline_parsing(content, state, inline_ctx);
     if !resolved_reference_ranges.is_empty() {
-        child.resolved_reference_ranges = resolved_reference_ranges.to_vec();
+        child.resolved_reference_ranges = resolved_reference_ranges;
     }
 
     let parsed = if plan.enabled(Substitution::Quotes) && !plan.enabled(Substitution::Macros) {
@@ -1432,12 +1499,13 @@ fn parse_raw_fragments<'a>(
     fragments: Vec<TextFragment<'a>>,
     plan: SubstitutionPlan,
     state: &ParserState<'a>,
+    rules: InlineRules,
 ) -> Vec<InlineNode<'a>> {
     if fragments.len() <= 1 {
         return fragments
             .into_iter()
             .flat_map(|fragment| match fragment {
-                TextFragment::Raw(raw) => parse_raw_stage(raw, plan, state, false),
+                TextFragment::Raw(raw) => parse_raw_stage(raw, plan, state, rules),
                 resolved @ (TextFragment::Symbol { .. } | TextFragment::Resolved { .. }) => {
                     resolved.into_nodes()
                 }
@@ -1455,11 +1523,18 @@ fn parse_raw_fragments<'a>(
         .filter_map(|fragment| {
             let start = cursor;
             cursor += fragment.as_raw().content.len();
-            matches!(fragment, TextFragment::Resolved { .. }).then_some(start..cursor)
+            let TextFragment::Resolved { nodes, .. } = fragment else {
+                return None;
+            };
+            Some(ResolvedReference {
+                start,
+                end: cursor,
+                formatted: !matches!(nodes.as_slice(), [InlineNode::CharacterReference(_)]),
+            })
         })
         .collect();
     let Some((mut nodes, warnings)) =
-        parse_raw_inlines(text, plan, state, &resolved_reference_ranges, false)
+        parse_raw_inlines(text, plan, state, resolved_reference_ranges, rules)
     else {
         return fragments
             .into_iter()

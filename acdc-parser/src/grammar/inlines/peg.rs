@@ -30,11 +30,12 @@ use crate::{
             },
             recognition::{
                 autolink_start, byte_came_from_attribute, catalog_escape_allowed,
-                catalog_macro_allowed, check_code_opening_boundary, code_followed_by_attribute,
-                formatting_link_prefix, formatting_text_end, has_at_sign_ahead,
-                has_inline_line_break_prefix, index_content_present, link_label_opening_ahead,
-                macro_token_allowed, plain_text_end, plain_text_start, record_url_boundary,
-                structural_token_allowed, unconstrained_pair_end, url_opening_allowed,
+                catalog_macro_allowed, check_code_opening_boundary, check_quote_opening_boundary,
+                code_followed_by_attribute, formatting_link_prefix, formatting_text_end,
+                has_at_sign_ahead, has_inline_line_break_prefix, index_content_present,
+                link_label_opening_ahead, macro_token_allowed, plain_text_end, plain_text_start,
+                record_url_boundary, resolved_formatting, structural_token_allowed,
+                unconstrained_pair_end, url_opening_allowed,
             },
             text::{
                 parse_bracket_label, parse_footnote_content, parse_shorthand_label,
@@ -1137,6 +1138,15 @@ peg::parser! {
                 .then_some(()).ok_or("escape introduced after macros")
         }
 
+        // A two-byte closer can straddle the start of a resolved value.
+        // Advance one character so the next pair remains a candidate.
+        rule paired_quote_content(close: rule<()>)
+        = empty_quote_content() &close() / (!close() [_] / resolved_marker(2))+
+
+        rule resolved_marker(width: usize)
+        = pos:position!() [_] {? resolved_formatting(state, pos, width)
+            .then_some(()).ok_or("resolved marker") }
+
         rule check_quote_markers(open: (usize, usize), close: (usize, usize)) -> ()
         = {?
             if structural_token_allowed(state, Substitution::Quotes, open.0, open.1)
@@ -1466,7 +1476,7 @@ peg::parser! {
 
         /// Pattern for cross-reference shorthand: <<id>> or <<reference text,custom text>>
         rule cross_reference_shorthand_pattern() -> (&'input str, Option<(usize, &'input str)>)
-        = "<<" target:$((!("," / ">>") [_])+) content:("," content_start:position!() text:$((!">>" [_])+) { (content_start, text) })? ">>"
+        = "<<" escaped_angles() target:$((!("," / ">>") [_])+) content:("," content_start:position!() text:$((!">>" [_])+) { (content_start, text) })? ">>"
         {?
             if target
                 .chars()
@@ -1478,6 +1488,10 @@ peg::parser! {
                 Err("invalid first character in cross-reference shorthand")
             }
         }
+
+        rule escaped_angles()
+        = {? (!state.inline_ctx.rules.contains(InlineRules::LITERAL_ANGLES))
+            .then_some(()).ok_or("literal angle brackets") }
 
         /// Parse cross-reference macro syntax: xref:id[text] or xref:file.adoc#anchor[text]
         rule cross_reference_macro() -> InlineNode<'input>
@@ -1544,6 +1558,7 @@ peg::parser! {
 
         rule cross_reference_macro_text_part()
         = "\\]"
+        / &"]" resolved_marker(1)
         / &['i'] check_macros() check_index_terms() index_term_match()
         / bracket_label_macro_match()
         / !"]" [_]
@@ -1576,7 +1591,7 @@ peg::parser! {
         = "xref:" xref_target() "[" cross_reference_macro_text() "]"
 
         rule bold_text_unconstrained() -> InlineNode<'input>
-            = attrs:inline_attributes()? start:position!() "**" content_start:position!() content:$(empty_quote_content() &"**" / (!"**" [_])+) close:position!() "**" check_quote_markers((start, 2), (close, 2)) end:position!()
+            = attrs:inline_attributes()? start:position!() "**" content_start:position!() content:$paired_quote_content(<"**">) close:position!() "**" check_quote_markers((start, 2), (close, 2)) end:position!()
         {?
             let bm = BlockParsingMetadata {
                 substitutions: state.inline_ctx.substitutions,
@@ -1597,7 +1612,7 @@ peg::parser! {
 
         /// Match unconstrained bold without consuming - for use in negative lookaheads.
         rule bold_text_unconstrained_match()
-        = inline_attributes()? open:position!() "**" (empty_quote_content() &"**" / (!"**" [_])+) close:position!() "**" check_quote_markers((open, 2), (close, 2))
+        = inline_attributes()? open:position!() "**" paired_quote_content(<"**">) close:position!() "**" check_quote_markers((open, 2), (close, 2))
 
         /// A different non-word character or end of input closes constrained formatting.
         /// Formatting marks are punctuation too; an underscore remains a word
@@ -1608,6 +1623,10 @@ peg::parser! {
             .then_some(()).ok_or("code followed by an original attribute reference") }) ([_] / ![_])
         / !['a'..='z' | 'A'..='Z' | '0'..='9' | '_'] c:['\0'..='\x7f'] {?
             if c == marker { Err("same formatting marker") } else { Ok(()) }
+        }
+        / pos:position!() c:[_] {?
+            ((c == marker || c == '_') && resolved_formatting(state, pos, 1))
+                .then_some(()).ok_or("adjacent resolved span")
         }
         / non_word_non_ascii_char()
         / ![_]
@@ -1650,7 +1669,8 @@ peg::parser! {
         = &(c:[_] {? (c == marker).then_some(()).ok_or("constrained formatting delimiter") })
         start:position!() constrained_formatting_edge(start.saturating_sub(1))
         c:[_] next:position!() &constrained_boundary_follow(marker) {?
-            (c == marker && (c != '`' || code_followed_by_attribute(state, next)
+            (c == marker && !resolved_formatting(state, start, 1)
+                && (c != '`' || code_followed_by_attribute(state, next)
                 || !matches!(state.input.as_bytes().get(next), Some(b'"' | b'\''))))
                 .then_some(()).ok_or("constrained formatting delimiter")
         }
@@ -1667,8 +1687,8 @@ peg::parser! {
         = open:position!() end:unconstrained_pair(marker) check_quote_markers((open, 2), (end - 2, 2))
 
         rule unconstrained_pair(marker: char) -> usize
-        = #{|input, start| {
-            match unconstrained_pair_end(input, start, marker) {
+        = #{|_input, start| {
+            match unconstrained_pair_end(state, start, marker) {
                 Some(end) => peg::RuleResult::Matched(end, end),
                 None => peg::RuleResult::Failed,
             }
@@ -1691,7 +1711,7 @@ peg::parser! {
         {?
             // Check if we're at start of input OR preceded by word boundary character
             let absolute_pos = start + state.inline_ctx.offset;
-            if !check_constrained_opening_boundary(absolute_pos, state.input.as_bytes(), state.outer_constrained_delimiter, b'*') {
+            if !check_quote_opening_boundary(state, absolute_pos, b'*') {
                 tracing::debug!(absolute_pos, "Invalid word boundary for constrained bold");
                 return Err("invalid word boundary for constrained bold");
             }
@@ -1736,7 +1756,7 @@ peg::parser! {
         closing_pos:position!()
         constrained_boundary_follow('*')
         {?
-            let valid_opening = check_constrained_opening_boundary(boundary_pos, state.input.as_bytes(), state.outer_constrained_delimiter, b'*');
+            let valid_opening = check_quote_opening_boundary(state, boundary_pos, b'*');
             let valid_closing = check_constrained_closing_at_end(closing_pos, state.input.len(), state.outer_constrained_delimiter);
 
             if valid_opening && valid_closing { Ok(()) } else { Err("invalid word boundary") }
@@ -1753,7 +1773,7 @@ peg::parser! {
         {?
             // Check if we're at start of input OR preceded by word boundary character
             let absolute_pos = start + state.inline_ctx.offset;
-            if !check_constrained_opening_boundary(absolute_pos, state.input.as_bytes(), state.outer_constrained_delimiter, b'_') {
+            if !check_quote_opening_boundary(state, absolute_pos, b'_') {
                 return Err("invalid word boundary for constrained italic");
             }
 
@@ -1796,14 +1816,14 @@ peg::parser! {
         closing_pos:position!()
         constrained_boundary_follow('_')
         {?
-            let valid_opening = check_constrained_opening_boundary(boundary_pos, state.input.as_bytes(), state.outer_constrained_delimiter, b'_');
+            let valid_opening = check_quote_opening_boundary(state, boundary_pos, b'_');
             let valid_closing = check_constrained_closing_at_end(closing_pos, state.input.len(), state.outer_constrained_delimiter);
 
             if valid_opening && valid_closing { Ok(()) } else { Err("invalid word boundary") }
         }
 
         rule italic_text_unconstrained() -> InlineNode<'input>
-            = attrs:inline_attributes()? start:position!() "__" content_start:position!() content:$(empty_quote_content() &"__" / (!"__" [_])+) close:position!() "__" check_quote_markers((start, 2), (close, 2)) end:position!()
+            = attrs:inline_attributes()? start:position!() "__" content_start:position!() content:$paired_quote_content(<"__">) close:position!() "__" check_quote_markers((start, 2), (close, 2)) end:position!()
         {?
             let bm = BlockParsingMetadata {
                 substitutions: state.inline_ctx.substitutions,
@@ -1824,10 +1844,10 @@ peg::parser! {
 
         /// Match unconstrained italic without consuming - for use in negative lookaheads.
         rule italic_text_unconstrained_match()
-        = inline_attributes()? open:position!() "__" (empty_quote_content() &"__" / (!"__" [_])+) close:position!() "__" check_quote_markers((open, 2), (close, 2))
+        = inline_attributes()? open:position!() "__" paired_quote_content(<"__">) close:position!() "__" check_quote_markers((open, 2), (close, 2))
 
         rule monospace_text_unconstrained() -> InlineNode<'input>
-            = attrs:inline_attributes()? start:position!() "``" content_start:position!() content:$(empty_quote_content() &"``" / (!"``" [_])+) close:position!() "``" check_quote_markers((start, 2), (close, 2)) end:position!()
+            = attrs:inline_attributes()? start:position!() "``" content_start:position!() content:$paired_quote_content(<"``">) close:position!() "``" check_quote_markers((start, 2), (close, 2)) end:position!()
         {?
             let bm = BlockParsingMetadata {
                 substitutions: state.inline_ctx.substitutions,
@@ -1848,7 +1868,7 @@ peg::parser! {
 
         /// Match unconstrained monospace without consuming - for use in negative lookaheads.
         rule monospace_text_unconstrained_match()
-        = inline_attributes()? open:position!() "``" (empty_quote_content() &"``" / (!"``" [_])+) close:position!() "``" check_quote_markers((open, 2), (close, 2))
+        = inline_attributes()? open:position!() "``" paired_quote_content(<"``">) close:position!() "``" check_quote_markers((open, 2), (close, 2))
 
         // Reserve backticks beside quotes for curved quotation syntax.
         rule monospace_boundary_follow()
@@ -1918,7 +1938,7 @@ peg::parser! {
         }
 
         rule highlight_text_unconstrained() -> InlineNode<'input>
-            = attrs:inline_attributes()? start:position!() "##" content_start:position!() content:$(empty_quote_content() &"##" / (!"##" [_])+) close:position!() "##" check_quote_markers((start, 2), (close, 2)) end:position!()
+            = attrs:inline_attributes()? start:position!() "##" content_start:position!() content:$paired_quote_content(<"##">) close:position!() "##" check_quote_markers((start, 2), (close, 2)) end:position!()
         {?
             let bm = BlockParsingMetadata {
                 substitutions: state.inline_ctx.substitutions,
@@ -1939,7 +1959,7 @@ peg::parser! {
 
         /// Match unconstrained highlight without consuming - for use in negative lookaheads.
         rule highlight_text_unconstrained_match()
-        = inline_attributes()? open:position!() "##" (empty_quote_content() &"##" / (!"##" [_])+) close:position!() "##" check_quote_markers((open, 2), (close, 2))
+        = inline_attributes()? open:position!() "##" paired_quote_content(<"##">) close:position!() "##" check_quote_markers((open, 2), (close, 2))
 
         rule highlight_text_constrained() -> InlineNode<'input>
         = attrs:inline_attributes()?
@@ -1953,7 +1973,7 @@ peg::parser! {
         {?
             // Check if we're at start of input OR preceded by word boundary character
             let absolute_pos = start + state.inline_ctx.offset;
-            if !check_constrained_opening_boundary(absolute_pos, state.input.as_bytes(), state.outer_constrained_delimiter, b'#') {
+            if !check_quote_opening_boundary(state, absolute_pos, b'#') {
                 tracing::debug!(absolute_pos, "Invalid word boundary for constrained highlight");
                 return Err("invalid word boundary for constrained highlight");
             }
@@ -1997,7 +2017,7 @@ peg::parser! {
         closing_pos:position!()
         constrained_boundary_follow('#')
         {?
-            let valid_opening = check_constrained_opening_boundary(boundary_pos, state.input.as_bytes(), state.outer_constrained_delimiter, b'#');
+            let valid_opening = check_quote_opening_boundary(state, boundary_pos, b'#');
             let valid_closing = check_constrained_closing_at_end(closing_pos, state.input.len(), state.outer_constrained_delimiter);
 
             if valid_opening && valid_closing { Ok(()) } else { Err("invalid word boundary") }
@@ -2005,7 +2025,7 @@ peg::parser! {
 
         /// Parse superscript text (^text^)
         rule superscript_text() -> InlineNode<'input>
-            = attrs:inline_attributes()? start:position!() "^" content_start:position!() content:$(empty_quote_content() &"^" / [^('^' | ' ' | '\t' | '\n')]+) close:position!() "^" check_quote_markers((start, 1), (close, 1)) end:position!()
+            = attrs:inline_attributes()? start:position!() "^" content_start:position!() content:$(empty_quote_content() &"^" / ([^('^' | ' ' | '\t' | '\n')]+ / &"^" resolved_marker(1))+) close:position!() "^" check_quote_markers((start, 1), (close, 1)) end:position!()
         {?
             let bm = BlockParsingMetadata {
                 substitutions: state.inline_ctx.substitutions,
@@ -2026,11 +2046,11 @@ peg::parser! {
 
         /// Match superscript text without consuming - for use in negative lookaheads.
         rule superscript_text_match()
-        = inline_attributes()? open:position!() "^" (empty_quote_content() &"^" / [^('^' | ' ' | '\t' | '\n')]+) close:position!() "^" check_quote_markers((open, 1), (close, 1))
+        = inline_attributes()? open:position!() "^" (empty_quote_content() &"^" / ([^('^' | ' ' | '\t' | '\n')]+ / &"^" resolved_marker(1))+) close:position!() "^" check_quote_markers((open, 1), (close, 1))
 
         /// Parse subscript text (~text~)
         rule subscript_text() -> InlineNode<'input>
-            = attrs:inline_attributes()? start:position!() "~" content_start:position!() content:$(empty_quote_content() &"~" / [^('~' | ' ' | '\t' | '\n')]+) close:position!() "~" check_quote_markers((start, 1), (close, 1)) end:position!()
+            = attrs:inline_attributes()? start:position!() "~" content_start:position!() content:$(empty_quote_content() &"~" / ([^('~' | ' ' | '\t' | '\n')]+ / &"~" resolved_marker(1))+) close:position!() "~" check_quote_markers((start, 1), (close, 1)) end:position!()
         {?
             let bm = BlockParsingMetadata {
                 substitutions: state.inline_ctx.substitutions,
@@ -2051,11 +2071,11 @@ peg::parser! {
 
         /// Match subscript text without consuming - for use in negative lookaheads.
         rule subscript_text_match()
-        = inline_attributes()? open:position!() "~" (empty_quote_content() &"~" / [^('~' | ' ' | '\t' | '\n')]+) close:position!() "~" check_quote_markers((open, 1), (close, 1))
+        = inline_attributes()? open:position!() "~" (empty_quote_content() &"~" / ([^('~' | ' ' | '\t' | '\n')]+ / &"~" resolved_marker(1))+) close:position!() "~" check_quote_markers((open, 1), (close, 1))
 
         /// Parse curved quotation text (`"text"`)
         rule curved_quotation_text() -> InlineNode<'input>
-            = attrs:inline_attributes()? start:position!() "\"`" content_start:position!() content:$(empty_quote_content() &"`\"" / (!("`\"") [_])+) close:position!() "`\"" check_quote_markers((start, 2), (close, 2)) end:position!()
+            = attrs:inline_attributes()? start:position!() "\"`" content_start:position!() content:$paired_quote_content(<"`\"">) close:position!() "`\"" check_quote_markers((start, 2), (close, 2)) end:position!()
         {?
             let bm = BlockParsingMetadata {
                 substitutions: state.inline_ctx.substitutions,
@@ -2076,11 +2096,11 @@ peg::parser! {
 
         /// Match curved quotation text without consuming - for use in negative lookaheads.
         rule curved_quotation_text_match()
-        = inline_attributes()? open:position!() "\"`" (empty_quote_content() &"`\"" / (!("`\"") [_])+) close:position!() "`\"" check_quote_markers((open, 2), (close, 2))
+        = inline_attributes()? open:position!() "\"`" paired_quote_content(<"`\"">) close:position!() "`\"" check_quote_markers((open, 2), (close, 2))
 
         /// Parse curved apostrophe text (`'text'`)
         rule curved_apostrophe_text() -> InlineNode<'input>
-            = attrs:inline_attributes()? start:position!() "'`" content_start:position!() content:$(empty_quote_content() &"`'" / (!("`'") [_])+) close:position!() "`'" check_quote_markers((start, 2), (close, 2)) end:position!()
+            = attrs:inline_attributes()? start:position!() "'`" content_start:position!() content:$paired_quote_content(<"`'">) close:position!() "`'" check_quote_markers((start, 2), (close, 2)) end:position!()
         {?
             let bm = BlockParsingMetadata {
                 substitutions: state.inline_ctx.substitutions,
@@ -2101,7 +2121,7 @@ peg::parser! {
 
         /// Match curved apostrophe text without consuming - for use in negative lookaheads.
         rule curved_apostrophe_text_match()
-        = inline_attributes()? open:position!() "'`" (empty_quote_content() &"`'" / (!("`'") [_])+) close:position!() "`'" check_quote_markers((open, 2), (close, 2))
+        = inline_attributes()? open:position!() "'`" paired_quote_content(<"`'">) close:position!() "`'" check_quote_markers((open, 2), (close, 2))
 
         /// Match standalone curved apostrophe without consuming - for use in negative lookaheads.
         rule standalone_curved_apostrophe_match()
@@ -2380,7 +2400,8 @@ peg::parser! {
         rule inline_role() -> &'input str = $([^(',' | ']' | '#' | '.')]+)
 
         /// ID pattern for inline contexts - allows % as literal character
-        rule inline_id() -> &'input str = $(anchor_id_start_char() inline_id_subsequent_char()*)
+        rule inline_id() -> &'input str
+        = $((anchor_id_start_char() / passthrough_placeholder()) inline_id_subsequent_char()*)
         rule inline_id_subsequent_char()
         = ['A'..='Z' | 'a'..='z' | '0'..='9' | '_' | '-' | ':' | '%'] / non_ascii_id_char()
 

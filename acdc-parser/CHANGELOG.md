@@ -198,9 +198,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   escaping, link targets keep the original attribute values, and image data
   URIs retain their plus signs. Unsupported profiles warn at the declaration.
   Nested emphasis preserves escaped plus signs. Passthroughs in formatted
-  spans keep their text. Large entries with many separately
+  spans keep their text, roles and IDs. Large entries with many separately
   formatted passthroughs parse faster.
 - Formatted attribute labels keep their enclosing links and other macros.
+  Their formatting cannot close an enclosing span. Spaces in their values
+  prevent subscript and superscript formatting.
+  Cross-reference labels preserve brackets inside formatted text.
+  In Asciidoctor mode, use `pass:c,m[<<id,Label>>]` to apply special
+  character substitution before macros and enable shorthand cross-references.
   An escaped closing bracket has the same value in text, targets and conditions.
   An escaped plus before a reference stays on the same line.
 - In Asciidoctor mode, formatted attribute values keep the original value

@@ -193,7 +193,7 @@ pub(crate) struct ParserState<'a> {
     /// them in source order so their notes precede later literal references.
     pub(super) attribute_passthroughs: Rc<[InlinePassthrough<'a>]>,
     // Resolved references cannot contribute syntax to a later stage.
-    pub(super) resolved_reference_ranges: Vec<Range<usize>>,
+    pub(super) resolved_reference_ranges: Vec<ResolvedReference>,
     /// When parsing content extracted from a constrained formatting rule, holds
     /// the delimiter byte of the outer formatting (e.g., `b'_'` for italic).
     /// Used to correctly fail boundary checks when the outer delimiter is a
@@ -208,6 +208,15 @@ pub(crate) struct ParserState<'a> {
     pub(super) inline_depth: usize,
     /// Target positions that share an absent or incomplete link label.
     pub(super) failed_link_target_range: Cell<Option<(usize, usize)>>,
+}
+
+/// Character references block new tokens. A formatted value also hides
+/// its delimiters while the grammar searches for the end of an outer span.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct ResolvedReference {
+    pub(super) start: usize,
+    pub(super) end: usize,
+    pub(super) formatted: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -260,6 +269,8 @@ bitflags! {
         const ISOLATED_TEXT = 1 << 11;
         /// Nested spans and labels reuse the declaration's passthrough markers.
         const ATTRIBUTE_REPLAY = 1 << 12;
+        /// Raw angle brackets in a passthrough cannot start a shorthand xref.
+        const LITERAL_ANGLES = 1 << 13;
     }
 }
 
@@ -1046,6 +1057,18 @@ impl<'a> ParserState<'a> {
         Ok(BlockDepth(depth))
     }
 
+    pub(super) fn resolved_references_in(
+        &self,
+        span: Range<usize>,
+    ) -> impl Iterator<Item = &ResolvedReference> {
+        let ranges = &self.resolved_reference_ranges;
+        let first = ranges.partition_point(|range| range.end <= span.start);
+        ranges
+            .iter()
+            .skip(first)
+            .take_while(move |range| range.start < span.end)
+    }
+
     /// Lightweight constructor for inline parsing that reuses parent state fields
     /// instead of creating expensive defaults that get immediately overwritten.
     pub(super) fn for_inline_parsing(
@@ -1113,13 +1136,15 @@ impl<'a> ParserState<'a> {
                 })
                 .map_or_else(Vec::new, |start| {
                     parent
-                        .resolved_reference_ranges
-                        .iter()
+                        .resolved_references_in(start..start + input.len())
                         .filter_map(|range| {
                             let left = range.start.max(start);
                             let right = range.end.min(start + input.len());
-                            (left < right)
-                                .then_some(left.saturating_sub(start)..right.saturating_sub(start))
+                            (left < right).then(|| ResolvedReference {
+                                start: left - start,
+                                end: right - start,
+                                ..*range
+                            })
                         })
                         .collect()
                 }),
