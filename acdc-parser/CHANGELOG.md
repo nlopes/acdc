@@ -204,6 +204,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Inside a paragraph, an inline conditional or a wrapped line that looks
   like an attribute entry leaves later conditions unchanged. Insert a blank
   line before the entry to set or unset the attribute.
+- A section heading before an example block stays a section heading,
+  even if the opening fence is the right length for a Setext title.
 - `OptionsBuilder::with_unknown_block_macro_warnings(true)` adds a
   `WarningKind::UnknownBlockMacro` warning for a paragraph that starts with a
   block macro line whose name acdc doesn't know, such as `pagelsit::posts[]`.

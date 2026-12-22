@@ -69,8 +69,8 @@ use crate::{
             },
         },
         helpers::{
-            BlockParsingMetadata, PositionWithOffset, image_data_uri, is_valid_bibliography_id,
-            restore_url_path, title_looks_like_description_list,
+            BlockParsingMetadata, PositionWithOffset, atx_marker_width, image_data_uri,
+            is_valid_bibliography_id, restore_url_path, title_looks_like_description_list,
         },
         inline_preprocessing,
         inline_preprocessor::InlinePreprocessorParserState,
@@ -176,6 +176,16 @@ peg::parser! {
         / ">" &(whitespace() / eol() / ![_]) source_line_tail() { SourceLine::Markdown }
         / "\"" source_line_tail() { SourceLine::Quoted }
         / source_line_tail() { SourceLine::Text }
+
+        // A reader entry immediately after one of these blocks starts a new
+        // block. Probe complete lines so a marker prefix cannot end a paragraph.
+        pub(crate) rule reader_block()
+        = (media_block_ahead_true() / toc_block_ahead() / thematic_break_marker()
+          / page_break_marker()) whitespace()*
+
+        pub(crate) rule reader_list()
+        = (at_list_item_start() / at_callout_list_item()
+          / description_list_term_source() &(whitespace() / eol() / ![_])) source_line_tail()
 
         rule source_line_tail() = [^'\n']* (eol() / ![_])
 
@@ -1061,7 +1071,12 @@ peg::parser! {
         // Marker-only lines can close inline formatting. Require a separator and
         // title before recognizing a heading or consuming heading metadata.
         rule atx_heading_prefix()
-        = ("=" / "#")*<1,6> whitespace()+ !eol() &[_]
+        = #{|input, start| {
+            match atx_marker_width(&input[start..]) {
+                Some(width) => peg::RuleResult::Matched(start + width, ()),
+                None => peg::RuleResult::Failed,
+            }
+        }}
 
         // Recognize heading syntax before metadata can register title macros.
         rule atx_heading_match()
@@ -1484,8 +1499,13 @@ peg::parser! {
             / thematic_break_marker()) { AttributeBlockForm::NonParagraph }
         / { AttributeBlockForm::Paragraph }
 
+        // A space immediately after image:: or audio:: starts a description,
+        // while video targets use their own less restrictive playlist syntax.
         rule media_block_ahead_true()
-        = ("image::" / "audio::" / "video::") [^'[' | '\n' | '\r']+ "[" attribute_list_content(BlockAttributeMode::Macro) block_macro_end()
+        = ("image::" (#{image_data_uri} {} / source_match())
+          / "audio::" source_match()
+          / "video::" [^'[' | '\n' | '\r']+)
+          "[" attribute_list_content(BlockAttributeMode::Macro) block_macro_end()
 
         rule toc_block_ahead()
         = "toc::" "[" attribute_list_content(BlockAttributeMode::Macro) block_macro_end()
@@ -1993,8 +2013,11 @@ peg::parser! {
             }))
         }
 
-        rule page_break(start: usize, offset: usize, block_metadata: &BlockParsingMetadata<'input>) -> Result<Block<'input>, Error>
+        rule page_break_marker()
             = "<<<" "<"* &(whitespace()* (eol() / ![_]))
+
+        rule page_break(start: usize, offset: usize, block_metadata: &BlockParsingMetadata<'input>) -> Result<Block<'input>, Error>
+            = page_break_marker()
         {
             tracing::debug!("Found page break block");
             let mut metadata = block_metadata.metadata.clone();

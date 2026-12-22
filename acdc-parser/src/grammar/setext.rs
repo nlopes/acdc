@@ -1,3 +1,4 @@
+use super::helpers::atx_marker_width;
 use crate::CompatibilityMode;
 
 /// Map a legacy heading underline to its section level.
@@ -27,5 +28,7 @@ pub(crate) fn is_document_title(mode: CompatibilityMode, title: &str, underline:
 }
 
 pub(crate) fn is_title(title: &str) -> bool {
-    !title.starts_with('.') && title.chars().any(char::is_alphanumeric)
+    !title.starts_with('.')
+        && atx_marker_width(title).is_none()
+        && title.chars().any(char::is_alphanumeric)
 }

@@ -12,7 +12,9 @@ use crate::{
     CompatibilityMode, DocumentAttributes, Error, Options,
     author_attributes::{build_author_full_name, set_author_attrs},
     document_attribute::{AttributeDeclaration, RawAttributeValue},
-    grammar::{ParserState, authors_from_attribute, document_parser, setext},
+    grammar::{
+        ParserState, authors_from_attribute, document_parser, helpers::atx_marker_width, setext,
+    },
 };
 
 /// The reader evaluates conditionals before the document grammar runs.
@@ -70,10 +72,7 @@ impl Header {
             return true;
         }
         if matches!(self, Self::Start | Self::Leading) {
-            if let Some(title) = line.strip_prefix(['=', '#'])
-                && title.starts_with([' ', '\t'])
-                && !title.trim().is_empty()
-            {
+            if atx_marker_width(line) == Some(1) {
                 *self = Self::Author;
                 return true;
             }
