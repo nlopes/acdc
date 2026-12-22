@@ -3,7 +3,7 @@
 //! Asciidoctor doesn't warn.
 
 use acdc_parser::{
-    CompatibilityMode, Options, ParseResult, WarningKind,
+    AttributeValue, CompatibilityMode, DocumentAttributeValue, Options, ParseResult, WarningKind,
     ast::{BlockKind, InlineKind},
     parse,
 };
@@ -68,6 +68,56 @@ fn unset_in_the_body_warns_like_a_set(
     assert_eq!(
         header_only_warnings(&parsed),
         warned(&[("toc", 4), ("doctype", 5)])
+    );
+    Ok(())
+}
+
+#[rstest::rstest]
+fn body_entries_warn_without_changing_the_first_section_check(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> Result<(), Error> {
+    let parsed = parse(
+        "= Doc\n:fragment:\n:doctitle: Header\n\n:!fragment:\n:doctitle: Body\n\n=== Two\n",
+        &options(mode)?,
+    )?;
+    assert_eq!(
+        header_only_warnings(&parsed),
+        warned(&[("fragment", 5), ("doctitle", 6)])
+    );
+    assert_eq!(parsed.warnings().len(), 2);
+    let header = parsed.document().attributes();
+    assert!(header.contains("fragment"));
+    assert_eq!(
+        header
+            .get("doctitle")
+            .and_then(DocumentAttributeValue::text),
+        Some("Header")
+    );
+    Ok(())
+}
+
+#[rstest::rstest]
+fn only_accepted_body_changes_to_section_attributes_warn(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> Result<(), Error> {
+    let source = "= Doc\n\n:fragment:\n:!doctitle:\n\nText.\n";
+    let attributes = [
+        ("fragment", AttributeValue::from(false)),
+        ("doctitle", "Caller".into()),
+    ];
+    let locked = Options::from_attributes(attributes.clone())?
+        .into_builder()
+        .with_compatibility_mode(mode)
+        .build()?;
+    assert_eq!(header_only_warnings(&parse(source, &locked)?), []);
+
+    let defaults = Options::builder()
+        .with_defaults(attributes)
+        .with_compatibility_mode(mode)
+        .build()?;
+    assert_eq!(
+        header_only_warnings(&parse(source, &defaults)?),
+        warned(&[("fragment", 3), ("doctitle", 4)])
     );
     Ok(())
 }

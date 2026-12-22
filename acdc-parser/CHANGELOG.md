@@ -179,7 +179,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A continued entry that consumes the include's offset leaves section levels
   unchanged. In Asciidoctor mode, Setext headings also honor the offset
   and warn about skipped levels.
-- Body entries for header-only attributes, such as `doctype` and `toc`, add a
+- Setting or unsetting a header-only attribute such as `doctype`, `toc`,
+  `doctitle` or `fragment` in the body produces a
   `WarningKind::HeaderOnlyAttribute` warning. Asciidoctor doesn't warn.
 - `SectionRef::effective_id()` and `DiscreteHeadingRef::effective_id()` return
   a heading's ID, or `None` when it has none.
@@ -434,6 +435,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Titles, alt text, captions, credits and UI labels now keep formatting,
   escapes and empty values. Inline image `title=` sets a tooltip, and block
   image `title=` sets a caption.
+- In an untitled document, the first section can start at any level if only
+  `//` lines or `////` blocks precede it. After a `[comment]` paragraph or
+  open block, skipping level 1 produces a warning. An explicit document
+  title counts even if its text expands to an empty string. The `doctitle`
+  attribute counts only if it is nonempty after substitutions, including
+  nested passthroughs. Set `fragment` to allow any starting level.
+- Section level warnings point to the heading, even when its anchor is in
+  the file that includes it.
 - Block attributes, anchors and titles before a comment now apply to the next
   block. Stacked anchors select the last ID, as in Asciidoctor.
 - Explicit substitution order is now kept. Unsupported passthrough and STEM

@@ -1,6 +1,7 @@
 //! An active registry must not change how ordinary content parses.
 
 use std::{
+    error::Error,
     fs,
     sync::{
         Arc,
@@ -9,7 +10,7 @@ use std::{
 };
 
 use acdc_parser::{
-    CompatibilityMode, Options, ParseResult, SafeMode, WarningKind,
+    AttributeValue, CompatibilityMode, Options, ParseResult, SafeMode, SourceLocation, WarningKind,
     ast::{BlockKind, BlockRef, StructuralRef},
     extensions::{BlockBuilder, Extension, MacroExecutionContext, MacroInvocation, Registry},
 };
@@ -206,6 +207,104 @@ fn conditional_entries_do_not_derive_authors_in_the_body(
     let parsed = assert_streamed_parity(source, mode)?;
     assert!(parsed.preprocessed_source().contains("Missing."));
     Ok(())
+}
+
+#[rstest::rstest]
+#[case::line("// Hidden", None, None)]
+#[case::block("////\nHidden\n////", None, None)]
+#[case::long_block("//////\nHidden\n//////", None, None)]
+#[case::paragraph("[comment]\nHidden", None, Some(4))]
+#[case::open("[comment]\n--\nHidden\n--", None, Some(6))]
+#[case::paragraph_then_block("[comment]\nHidden\n\n////\nHidden\n////", None, Some(8))]
+#[case::fragment("[comment]\nHidden", Some(("fragment", true.into())), None)]
+#[case::header_fragment(":fragment:\n\n[comment]\nHidden", None, None)]
+#[case::unset_fragment("[comment]\nHidden", Some(("fragment", false.into())), Some(4))]
+#[case::doctitle("////\nHidden\n////", Some(("doctitle", "Doc".into())), Some(5))]
+#[case::empty_doctitle("////\nHidden\n////", Some(("doctitle", "".into())), None)]
+#[case::empty_title("////\nHidden\n////\n\n= {empty}", None, Some(7))]
+#[case::empty_title_with_subtitle("////\nHidden\n////\n\n= {empty}: Guide", None, Some(7))]
+#[case::header_doctitle(":doctitle: Doc\n\n////\nHidden\n////", None, Some(7))]
+#[case::empty_pass(":doctitle: pass:normal[pass:[]]", None, None)]
+#[case::empty_macros(":doctitle: pass:m[pass:[]pass:c[]]", None, None)]
+#[case::literal_pass(":doctitle: pass:q[pass:[]]", None, Some(3))]
+#[case::partial_pass(":doctitle: pass:normal[Guide pass:[]]", None, Some(3))]
+#[case::missing_title(":doctitle: {optional-title}", None, Some(3))]
+#[case::drop_title(":attribute-missing: drop\n:doctitle: {optional-title}", None, None)]
+#[case::drop_title_line(
+    ":attribute-missing: drop-line\n:doctitle: {optional-title}",
+    None,
+    None
+)]
+#[case::drop_part(":attribute-missing: drop\n:doctitle: Guide{suffix}", None, Some(4))]
+#[case::drop_line(":attribute-missing: drop-line\n:doctitle: Guide{suffix}", None, None)]
+#[case::protected_title(
+    ":attribute-missing: drop-line\n:doctitle: pass:normal[Keep pass:[{missing}] text]",
+    None,
+    Some(4)
+)]
+#[case::expanded_title(
+    ":attribute-missing: drop-line\n:part: A + \\\nGuide\n:doctitle: {missing}{part}",
+    None,
+    Some(6)
+)]
+#[case::titled_fragment(":fragment:\n\n////\nHidden\n////", Some(("doctitle", "Doc".into())), None)]
+fn first_section_level_after_comments(
+    #[case] prefix: &str,
+    #[case] attribute: Option<(&str, AttributeValue<'_>)>,
+    #[case] warning_line: Option<u32>,
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = format!("{prefix}\n\n=== Two{STREAMED_TAIL}");
+    let options = Options::builder()
+        .with_compatibility_mode(mode)
+        .with_attributes(attribute)
+        .build()?;
+    let parsed = assert_streamed_parity_with(&source, &options)?;
+    if let Some(line) = warning_line {
+        assert_eq!(first_section_warning(&parsed)?.location.start.line, line);
+    } else {
+        assert_eq!(parsed.warnings(), &[]);
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn first_section_warning_points_to_the_included_heading_after_an_anchor(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let child = directory.path().join("child.adoc");
+    fs::write(&child, "=== Two\n\nText.\n")?;
+    let options = Options::builder()
+        .with_compatibility_mode(mode)
+        .with_safe_mode(SafeMode::Safe)
+        .with_base_dir(directory.path())
+        .build()?;
+    let parsed = assert_streamed_parity_with(
+        "[comment]\nHidden\n\n[#id]\ninclude::child.adoc[]\n",
+        &options,
+    )?;
+    let location = first_section_warning(&parsed)?;
+    let file = location.file.as_ref().ok_or("missing source file")?;
+    assert_eq!(file.canonicalize()?, child.canonicalize()?);
+    assert_eq!(location.location.start.line, 1);
+    Ok(())
+}
+
+fn first_section_warning(parsed: &ParseResult) -> Result<&SourceLocation, Box<dyn Error>> {
+    let [warning] = parsed.warnings() else {
+        return Err(format!("expected one section warning, got {:?}", parsed.warnings()).into());
+    };
+    assert!(matches!(
+        warning.kind,
+        WarningKind::SectionLevelOutOfSequence {
+            expected: 1,
+            got: 2
+        }
+    ));
+    warning
+        .source_location()
+        .ok_or_else(|| "missing warning location".into())
 }
 
 #[test]
