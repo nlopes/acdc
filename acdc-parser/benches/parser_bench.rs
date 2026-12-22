@@ -156,6 +156,15 @@ fn attribute_declaration_benchmark(c: &mut Criterion) {
             b.iter(|| black_box(parse(black_box(input), &Options::default())));
         });
     }
+    for (name, span) in [("bold", "*abc* "), ("bold_passthrough", "*pass:[x]* ")] {
+        for count in [512, 1024, 2048] {
+            let input = format!(":x: pass:normal[{}]\n\n{{x}}", span.repeat(count));
+            assert!(parse(&input, &Options::default()).is_ok());
+            group.bench_with_input(BenchmarkId::new(name, count), &input, |b, input| {
+                b.iter(|| black_box(parse(black_box(input), &Options::default())));
+            });
+        }
+    }
     group.finish();
 }
 

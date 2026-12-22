@@ -170,6 +170,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The caller attribute `max-attribute-value-size` caps document-defined
   attribute values, in UTF-8 bytes. Secure mode defaults to 4096 bytes.
   Without a value, it sets a zero-byte cap. An explicit unset disables it.
+  Shortened values keep the escaping rules of nested passthroughs.
 - Include attribute lists accept quoted values, `options=`, open-ended
   `lines=` and `depth=`.
 - Section levels follow `leveloffset` changes in plain files and nested
@@ -185,6 +186,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In body text, `attribute-missing=warn` keeps undefined references and reports
   each one with its source location. Use `drop` to remove the reference or
   `drop-line` to remove its line. The default `skip` keeps the text silently.
+- Attribute entries also honor `attribute-missing=drop` and `drop-line`.
+  `drop-line` removes only affected lines after expansion. Retained lines
+  keep their formatting and escaping rules, even across attribute references.
+  Both policies keep the line break between surviving parts of an alias
+  and remove the continuation backslash if the last line disappears.
+- Nested passthroughs in attribute entries preserve literal references inside
+  monospace and plus spans and use their declared substitution order. For example,
+  `pass:q,a[{name}]` keeps asterisks in `name` literal. Aliases preserve
+  escaping, link targets keep the original attribute values, and image data
+  URIs retain their plus signs. Unsupported profiles warn at the declaration.
+  Nested emphasis preserves escaped plus signs. Passthroughs in formatted
+  spans keep their text, roles and IDs. Large entries with many separately
+  formatted passthroughs parse faster.
+- Formatted attribute labels keep their enclosing links and other macros.
+  Their formatting cannot close an enclosing span. Spaces in their values
+  prevent subscript and superscript formatting.
+  Cross-reference labels preserve brackets inside formatted text. Footnotes
+  in formatted attributes are numbered in reading order. An icon's text
+  does not create a footnote.
+  In Asciidoctor mode, use `pass:c,m[<<id,Label>>]` to apply special
+  character substitution before macros and enable shorthand cross-references.
+  An escaped closing bracket has the same value in text, targets and conditions.
+  An escaped plus before a reference stays on the same line.
+- In Asciidoctor mode, formatted attribute values keep the original value
+  of a reference even when its name uses different capitalization.
 - Conditionals use the final author and revision fields after the header.
   Entries in an active conditional or an included file such as `author.inc`
   can supply values for the byline. A `[comment]` open block or a blank line

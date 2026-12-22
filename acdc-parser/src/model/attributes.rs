@@ -71,8 +71,22 @@ pub(crate) struct AttributeInlineFragment {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct AttributeInlineSource {
     pub(crate) text: Box<str>,
+    // Each placeholder keeps a scalar for macro targets and a profile for inline use.
+    pub(crate) passthroughs: Box<[crate::InlinePassthrough<'static>]>,
     // An absent value keeps a later definition from capturing an unresolved name.
     pub(crate) references: Box<[(Box<str>, Option<DocumentAttributeValue<'static>>)]>,
+}
+
+impl AttributeInlineSource {
+    pub(super) fn reference_index(&self, key: &str) -> Option<usize> {
+        self.references
+            .binary_search_by(|(name, _)| name.as_ref().cmp(key))
+            .ok()
+    }
+
+    pub(super) fn reference(&self, key: &str) -> Option<&DocumentAttributeValue<'static>> {
+        self.references.get(self.reference_index(key)?)?.1.as_ref()
+    }
 }
 
 impl<'a> DocumentAttributeValue<'a> {
@@ -203,7 +217,7 @@ impl<'a> DocumentAttributeValue<'a> {
         }
     }
 
-    fn truncate_text(&mut self, limit: usize) {
+    pub(super) fn truncate_text(&mut self, limit: usize, attributes: &DocumentAttributes<'_>) {
         let (ValueKind::Text(text) | ValueKind::Passthrough { text, .. }) = &mut self.0 else {
             return;
         };
@@ -232,24 +246,7 @@ impl<'a> DocumentAttributeValue<'a> {
                     range
                 })
                 .collect();
-            *fragments = fragments
-                .iter()
-                .filter(|fragment| fragment.range.start < end)
-                .cloned()
-                .map(|mut fragment| {
-                    if fragment.range.end > end && fragment.source.take().is_some() {
-                        // Replay would restore text removed by the value limit.
-                        fragment.substitutions = fragment
-                            .substitutions
-                            .iter()
-                            .filter(|&stage| *stage != crate::Substitution::Attributes)
-                            .copied()
-                            .collect();
-                    }
-                    fragment.range.end = fragment.range.end.min(end);
-                    fragment
-                })
-                .collect();
+            super::substitution::truncate_fragments(fragments, end, attributes, false);
         }
     }
 
@@ -816,7 +813,7 @@ impl<'a> DocumentAttributes<'a> {
     }
 
     /// The stored spelling of `name`.
-    fn lookup_name<'n>(&self, name: &'n str) -> Cow<'n, str> {
+    pub(super) fn lookup_name<'n>(&self, name: &'n str) -> Cow<'n, str> {
         if self.name_mode != Some(CompatibilityMode::Asciidoctor) {
             return Cow::Borrowed(name);
         }
@@ -1092,7 +1089,7 @@ impl<'a> DocumentAttributes<'a> {
             && let DocumentAttributeAssignment::Set(value) = &mut entry
             && let Some(limit) = self.max_attribute_value_size
         {
-            value.truncate_text(limit);
+            value.truncate_text(limit, self);
         }
         self.set_entry(name, entry.clone(), request.state);
         Ok(Some(entry))

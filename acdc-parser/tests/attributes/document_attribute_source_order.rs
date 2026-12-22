@@ -10,6 +10,72 @@ use acdc_parser::{
 type Error = Box<dyn std::error::Error>;
 
 #[rstest::rstest]
+#[case("skip", "Guide{suffix}")]
+#[case("drop", "Guide")]
+#[case("drop-line", "")]
+fn missing_references_use_the_policy_at_assignment(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[case] policy: &str,
+    #[case] expected: &str,
+) -> Result<(), Error> {
+    let source = r":known: Guide
+:label: {known}{suffix}
+:expanded: pass:a[{known}{suffix}]
+:formatted: pass:q,a[{known}{suffix}]
+:literal: pass:[{suffix}]
+:escaped: \{suffix}
+:attribute-missing: skip
+:suffix: Book
+:doctitle: {label}
+
+Body.";
+    let options = Options::builder()
+        .with_compatibility_mode(mode)
+        .with_default_attribute("attribute-missing", policy)
+        .build()?;
+    let parsed = parse(source, &options)?;
+    let attributes = parsed.document().attributes();
+    for (name, value) in [
+        ("label", expected),
+        ("expanded", expected),
+        ("formatted", expected),
+        ("literal", "{suffix}"),
+        ("escaped", "{suffix}"),
+        ("doctitle", expected),
+    ] {
+        assert_eq!(
+            attributes.get(name).and_then(DocumentAttributeValue::text),
+            Some(value),
+            "{name}"
+        );
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn drop_line_preserves_other_lines_of_a_continued_entry(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> Result<(), Error> {
+    let options = Options::builder()
+        .with_compatibility_mode(mode)
+        .with_attribute("attribute-missing", "drop-line")
+        .build()?;
+    let parsed = parse(
+        ":attribute-missing: skip\n:doctitle: {missing} + \\\nGuide\n\nBody.",
+        &options,
+    )?;
+    assert_eq!(
+        parsed
+            .document()
+            .attributes()
+            .get("doctitle")
+            .and_then(DocumentAttributeValue::text),
+        Some("Guide")
+    );
+    Ok(())
+}
+
+#[rstest::rstest]
 #[case("{signed}", "+1", "2")]
 #[case("{negative}", "-1", "0")]
 #[case("+{number}", "1", "2")]

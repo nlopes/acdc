@@ -404,6 +404,7 @@
         "kind": "struct",
         "fields": [
           "text",
+          "passthroughs",
           "references"
         ],
         "variants": {}
@@ -413,6 +414,9 @@
       },
       "properties": {
         "text": {
+          "policy": "source-state"
+        },
+        "passthroughs": {
           "policy": "source-state"
         },
         "references": {
@@ -5150,6 +5154,38 @@
           "policy": "source-state"
         },
         "variant:SpecialChars": {
+          "policy": "source-state"
+        }
+      },
+      "strict_export_group": "substitutions"
+    },
+    "src/model/substitution.rs::Expansion": {
+      "shape": {
+        "kind": "enum",
+        "fields": [],
+        "variants": {
+          "Passthrough": [
+            "0"
+          ],
+          "Reference": [
+            "0"
+          ]
+        }
+      },
+      "representation": {
+        "policy": "source-state"
+      },
+      "properties": {
+        "variant:Passthrough": {
+          "policy": "source-state"
+        },
+        "Passthrough.0": {
+          "policy": "source-state"
+        },
+        "variant:Reference": {
+          "policy": "source-state"
+        },
+        "Reference.0": {
           "policy": "source-state"
         }
       },

@@ -101,6 +101,42 @@ fn out_of_sequence(warnings: &[acdc_parser::Warning]) -> usize {
 }
 
 #[rstest::rstest]
+fn conditional_entries_see_implicit_header_fields(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[values("drop", "drop-line")] policy: &str,
+) -> TestResult {
+    let source = format!(
+        r#"= Doc
+:attribute-missing: {policy}
+:early: {{author}}
+:writer: Ada
+// Byline
+{{writer}} Lovelace <ada@example.org>
+:writer: Grace
+:byline: {{author}}
+v2.1, 2026-01-01
+:credit: {{firstname}} {{revnumber}}
+
+ifeval::["{{early}}" == ""]
+ifeval::["{{byline}}" == "Ada Lovelace"]
+ifeval::["{{credit}}" == "Ada 2.1"]
+Visible.
+endif::[]
+endif::[]
+endif::[]"#
+    );
+    let parsed = assert_streamed_parity(&source, mode)?;
+    assert!(parsed.preprocessed_source().contains("Visible."));
+    let attrs = parsed.document().attributes();
+    assert_eq!(
+        attrs.get("byline").and_then(|v| v.text()),
+        Some("Ada Lovelace")
+    );
+    assert_eq!(attrs.get("credit").and_then(|v| v.text()), Some("Ada 2.1"));
+    Ok(())
+}
+
+#[rstest::rstest]
 #[case("Doc\n===\nAda Lovelace")]
 #[case("= Doc\nifdef::backend[Ada Lovelace]")]
 #[case("= Doc\n:writer: Grace\nifdef::backend[:writer: Ada]\n{writer} Lovelace")]
@@ -159,6 +195,16 @@ fn book_author_condition_follows_the_header_boundary(
         parsed.document().attributes().contains("author"),
         has_author
     );
+    Ok(())
+}
+
+#[rstest::rstest]
+fn conditional_entries_do_not_derive_authors_in_the_body(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = "= Doc\n\nAda Lovelace\n\n:attribute-missing: drop\n:byline: {author}\n\nifeval::[\"{byline}\" == \"\"]\nMissing.\nendif::[]";
+    let parsed = assert_streamed_parity(source, mode)?;
+    assert!(parsed.preprocessed_source().contains("Missing."));
     Ok(())
 }
 

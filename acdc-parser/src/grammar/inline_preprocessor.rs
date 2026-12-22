@@ -12,6 +12,27 @@ pub(super) fn unchanged(text: &str) -> bool {
     recognition::unprocessed_end(text, 0) == text.len()
 }
 
+/// Return the index text and byte length, even if the index overflows `usize`.
+pub(super) fn passthrough_marker(text: &str) -> Option<(&str, usize)> {
+    const FENCE: &str = "���";
+    let tail = text.strip_prefix(FENCE)?;
+    let digits = tail.bytes().take_while(u8::is_ascii_digit).count();
+    if digits == 0 || !tail[digits..].starts_with(FENCE) {
+        return None;
+    }
+    Some((&tail[..digits], FENCE.len() * 2 + digits))
+}
+
+pub(crate) fn passthrough_markers(text: &str) -> impl Iterator<Item = (Range<usize>, usize)> + '_ {
+    text.match_indices('�').filter_map(|(start, _)| {
+        let (digits, len) = passthrough_marker(&text[start..])?;
+        if digits != "0" && digits.starts_with('0') {
+            return None;
+        }
+        Some((start..start + len, digits.parse().ok()?))
+    })
+}
+
 use bumpalo::Bump;
 use std::{
     borrow::Cow,
@@ -25,9 +46,45 @@ use crate::{
     SourceLocation, Substitution, Warning, WarningKind,
     document_attribute::{AttributeMissingPolicy, reference_name_len},
     grammar::{source::SourceView, utf8_utils::RoundDirection},
-    model::substitution::parse_passthrough_substitutions,
+    model::substitution::{SubstitutionPlan, parse_passthrough_substitutions},
     warning::WarningCollection,
 };
+
+pub(crate) fn attribute_passthroughs<'a>(
+    text: &'a str,
+    substitutions: &[Substitution],
+    attributes: &DocumentAttributes<'a>,
+    arena: &'a Bump,
+) -> Option<(ProcessedContent<'a>, Option<String>)> {
+    if !substitutions.contains(&Substitution::Macros)
+        || !text.contains('+') && !text.contains("pass:")
+    {
+        return None;
+    }
+    let state =
+        InlinePreprocessorParserState::new(text, SourceView::local(text), arena, true, false);
+    let scanned = inline_preprocessing::passthrough_content(text, attributes, &state, true).ok()?;
+    let warnings = state.drain_warnings();
+    let passthroughs = state.passthroughs.into_inner();
+    // Escaping a single plus can change the text without leaving a marker.
+    if passthroughs.is_empty() && scanned == text {
+        return None;
+    }
+    // The local scan has no document coordinates. Report recovery once at
+    // the declaration, after the document grammar accepts the assignment.
+    let warning = warnings
+        .into_iter()
+        .map(|warning| warning.kind.to_string())
+        .reduce(|mut messages, message| {
+            messages.push('\n');
+            messages.push_str(&message);
+            messages
+        });
+    Some((
+        ProcessedContent::new(scanned.into(), passthroughs, state.source_map.into_inner()),
+        warning,
+    ))
+}
 
 /// Parser state for the inline preprocessor.
 ///
@@ -157,23 +214,23 @@ impl<'a> InlinePreprocessorParserState<'a> {
             .map_err(|_| "could not preprocess keyboard content")
     }
 
-    fn preprocess_stem(
+    fn preprocess_passthroughs(
         &self,
         source: &'a str,
         document_attributes: &DocumentAttributes<'a>,
     ) -> Result<String, &'static str> {
-        // Passthroughs run before STEM, but formula attributes stay literal.
-        // Keep their replacements in the original document's source map.
+        // Keep replacements local to the span and use the enclosing source map.
         let end = self.get_offset() + source.len();
         let saved_input = self.input.replace(source);
         let saved_start = self.substring_start_offset.replace(self.get_offset());
         let saved_attributes = self.attributes_enabled.replace(false);
-        let result = inline_preprocessing::stem_content(source, document_attributes, self);
+        let result =
+            inline_preprocessing::passthrough_content(source, document_attributes, self, false);
         self.attributes_enabled.set(saved_attributes);
         self.input.replace(saved_input);
         self.substring_start_offset.set(saved_start);
         self.current_offset.set(end);
-        result.map_err(|_| "could not preprocess STEM content")
+        result.map_err(|_| "could not extract nested passthroughs")
     }
 
     /// Set the initial position for parsing a substring within the document.
@@ -489,7 +546,7 @@ impl<'a> InlinePreprocessorParserState<'a> {
                 absolute_start,
                 absolute_end,
                 placeholder.len(),
-                ProcessedKind::Passthrough,
+                ProcessedKind::AttributePassthrough,
             );
             self.pass_found_count.set(self.pass_found_count.get() + 1);
             return placeholder;
@@ -545,7 +602,28 @@ pub(crate) struct ProcessedContent<'a> {
     pub(crate) text: Cow<'a, str>,
     pub(crate) passthroughs: Vec<InlinePassthrough<'a>>,
     pub(super) source_map: SourceMap,
-    pub(super) attribute_substitutions: crate::model::substitution::SubstitutionPlan,
+    pub(super) attribute_substitutions: SubstitutionPlan,
+    pub(super) has_empty_passthrough: bool,
+}
+
+impl<'a> ProcessedContent<'a> {
+    pub(super) fn new(
+        text: Cow<'a, str>,
+        passthroughs: Vec<InlinePassthrough<'a>>,
+        source_map: SourceMap,
+    ) -> Self {
+        // All nested spans and labels share this typography decision.
+        let has_empty_passthrough = passthroughs
+            .iter()
+            .any(|pass| pass.text.as_deref() == Some(""));
+        Self {
+            text,
+            passthroughs,
+            source_map,
+            attribute_substitutions: SubstitutionPlan::default(),
+            has_empty_passthrough,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -574,6 +652,8 @@ pub(super) enum ProcessedKind {
     // Declaration values have a character-escaping stage before body expansion.
     DocumentAttribute(Box<[crate::model::AttributeTextFragment]>),
     RawAttribute(Box<[crate::model::AttributeTextFragment]>),
+    AttributePassthrough,
+    EscapedAttribute,
     Escape,
     /// Removed leading whitespace maps to the first retained byte.
     Indentation,
@@ -584,6 +664,10 @@ pub(super) enum ProcessedKind {
 }
 
 impl ProcessedKind {
+    pub(super) const fn is_reference(&self) -> bool {
+        self.is_attribute() || matches!(self, Self::AttributePassthrough | Self::EscapedAttribute)
+    }
+
     pub(super) const fn is_attribute(&self) -> bool {
         matches!(
             self,
@@ -883,10 +967,11 @@ impl SourceMap {
                         Ok(rep.absolute_start)
                     }
                     ProcessedKind::Escape
+                    | ProcessedKind::EscapedAttribute
                     | ProcessedKind::Indentation
                     | ProcessedKind::DroppedLine
                     | ProcessedKind::Missing(_) => Ok(rep.absolute_start),
-                    ProcessedKind::Passthrough => {
+                    ProcessedKind::Passthrough | ProcessedKind::AttributePassthrough => {
                         let mapped_pos = signed_pos - adjustment;
                         if mapped_pos >= rep_end {
                             // The marker can be longer than the original passthrough.

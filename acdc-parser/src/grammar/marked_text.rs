@@ -90,7 +90,20 @@ pub(super) fn map_marked_text_locations<'a>(
     ctx: &LocationMappingContext<'_, 'a>,
 ) -> Result<(), Error> {
     match inline {
-        InlineNode::Formatted(node) => node.map_locations(ctx),
+        InlineNode::Formatted(node) => {
+            if let Some(role) = node
+                .role()
+                .and_then(|role| ctx.restore_passthrough_text(role))
+            {
+                node.replace_role(role);
+            }
+            if let Some(id) = node.id_mut()
+                && let Some(restored) = ctx.restore_passthrough_text(&id.id)
+            {
+                id.id = restored.into();
+            }
+            node.map_locations(ctx)
+        }
         InlineNode::Autolink(_)
         | InlineNode::Button(_)
         | InlineNode::CrossReference(_)
