@@ -30,6 +30,10 @@
 - HTML image links and badge rows keep their destinations, descriptions,
   pixel dimensions and `target="_blank"`. Centered badge rows keep their
   alignment and line breaks.
+- HTML subscript and superscript blocks keep phrases and text links together.
+  A linked image can include bold, subscript and superscript lines in the same link.
+  Centered logo tables keep their links and image order. If a shorter last row
+  divides evenly into the table width, each logo spans an equal number of columns.
 - Aligned HTML navigation paragraphs keep links, emphasis and line breaks.
   Links to headings work before and after the navigation paragraph.
 - A standalone `<br>` between blocks becomes a line break.

@@ -147,6 +147,40 @@ fn opening_link(raw: &str) -> Option<Tag<'static>> {
     link(doc.root_element())
 }
 
+pub(super) fn trailing_image_link(events: &[Event<'_>]) -> Option<usize> {
+    let [prefix @ .., Event::InlineHtml(close)] = events else {
+        return None;
+    };
+    if !close.eq_ignore_ascii_case("</a>") {
+        return None;
+    }
+    let index = prefix.iter().rposition(|event| {
+        if let Event::InlineHtml(raw) = event {
+            raw.starts_with("<a ") || raw.eq_ignore_ascii_case("</a>")
+        } else {
+            !matches!(event, Event::Text(_) | Event::SoftBreak)
+        }
+    })?;
+    let [
+        Event::InlineHtml(open),
+        Event::SoftBreak,
+        Event::InlineHtml(img),
+        rest @ ..,
+    ] = prefix.get(index..)?
+    else {
+        return None;
+    };
+    (matches!(
+        prefix.get(index.checked_sub(1)?),
+        Some(Event::SoftBreak | Event::HardBreak)
+    ) && open.starts_with("<a ")
+        && img.starts_with("<img ")
+        && rest
+            .iter()
+            .any(|e| matches!(e, Event::InlineHtml(raw) if fragments::standalone_break(raw))))
+    .then_some(index)
+}
+
 struct OpenTag {
     index: usize,
     depth: usize,
@@ -298,6 +332,13 @@ impl Renderer<'_, '_> {
     }
 
     pub(super) fn html_image(&mut self, raw: &str) -> bool {
+        if raw.starts_with("<a ")
+            && raw.contains('\n')
+            && let Some(link) = fragments::captioned_link(raw)
+        {
+            self.output().push_str(&link);
+            return true;
+        }
         // A plain HTML anchor has already become a Markdown link. Its
         // image may still have dimensions or an unescaped query string.
         if self

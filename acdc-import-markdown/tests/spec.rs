@@ -2018,3 +2018,148 @@ fn aligned_html_headings_preserve_markdown_link_targets() -> TestResult {
     }
     Ok(())
 }
+
+#[test]
+fn html_script_phrases_keep_spaces_and_links() -> TestResult {
+    let source = r#"<sup>
+Licensed under <a href="A">Apache License, Version
+2.0</a> or <a href="B">MIT license</a> at your option.
+</sup>
+
+<sub>
+Terms &amp; conditions apply.
+</sub>"#;
+    for variant in [Variant::Gfm, Variant::CommonMark] {
+        let result = import(source, variant);
+        assert_eq!(result.warnings, []);
+        assert!(result.asciidoc.contains("Apache License, Version 2.0"));
+        for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+            let html = render_with_mode(&result.asciidoc, mode)?;
+            assert!(html.contains(r#"<sup>Licensed under <a href="A">Apache License, Version 2.0</a> or <a href="B">MIT license</a> at your option.</sup>"#), "{html}");
+            assert!(
+                html.contains("<sub>Terms &amp; conditions apply.</sub>"),
+                "{html}"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn html_image_links_keep_the_entire_multiline_label() -> TestResult {
+    let link = r#"<a href="https://example.org/?a=b&c=d">
+  <img width="200" src="logo.svg" alt="Logo">
+  <br>
+  <strong>Alpha, Beta.</strong>
+  <br>
+  <sub>First line</sub>
+  <br>
+  <sup>Second line.</sup>
+</a>"#;
+    for variant in [Variant::Gfm, Variant::CommonMark] {
+        for prefix in ["", "Our *sponsor*:<br>\n"] {
+            let result = import(&format!("{prefix}{link}\n\nAfter."), variant);
+            assert_eq!(result.warnings, []);
+            for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+                let html = render_with_mode(&result.asciidoc, mode)?;
+                let doc = Html::parse_fragment(&html);
+                let a = doc
+                    .select(&Selector::parse("a")?)
+                    .next()
+                    .ok_or("missing sponsor")?;
+                assert_eq!(a.attr("href"), Some("https://example.org/?a=b&c=d"));
+                assert_eq!(a.select(&Selector::parse("br")?).count(), 3);
+                assert_eq!(
+                    a.select(&Selector::parse(
+                        "img[width='200'][alt=Logo][src='logo.svg']"
+                    )?)
+                    .count(),
+                    1
+                );
+                assert!(html.contains("<strong>Alpha, Beta.</strong><br>\n<sub>First line</sub><br>\n<sup>Second line.</sup></a>"),"{html}");
+                assert!(html.contains("<p>After.</p>"));
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn html_logo_table_keeps_short_last_row_and_image_order() -> TestResult {
+    for widths in [[4, 4, 2], [4, 4, 4]] {
+        let mut source = String::from("<table>\n<tbody>");
+        let mut count = 0;
+        for width in widths {
+            source.push_str("\n<tr>");
+            for _ in 0..width {
+                count += 1;
+                write!(
+                    source,
+                    r#"<td align="center"><a href="page{count}"><img width="90" valign="middle" src="{count}.svg?q=1&amp;x=2" alt="a|b"></a></td>"#
+                )?;
+            }
+            source.push_str("</tr>");
+        }
+        source.push_str("\n</tbody>\n</table>");
+        for variant in [Variant::Gfm, Variant::CommonMark] {
+            let result = import(&source, variant);
+            assert_eq!(result.warnings, []);
+            for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+                let html = render_with_mode(&result.asciidoc, mode)?;
+                let doc = Html::parse_fragment(&html);
+                let rows = Selector::parse("tr")?;
+                let cells = Selector::parse("td.halign-center.valign-middle")?;
+                assert_eq!(
+                    doc.select(&rows)
+                        .map(|row| row.select(&cells).count())
+                        .collect::<Vec<_>>(),
+                    widths
+                );
+                let images = Selector::parse(r#"img[width="90"][alt="a|b"]"#)?;
+                let links = Selector::parse("td a")?;
+                assert_eq!(doc.select(&links).count(), count);
+                for (i, link) in (1..).zip(doc.select(&links)) {
+                    assert_eq!(link.attr("href"), Some(format!("page{i}").as_str()));
+                    let image = link.select(&images).next().ok_or("missing logo")?;
+                    assert_eq!(image.attr("src"), Some(format!("{i}.svg?q=1&x=2").as_str()));
+                }
+                assert_eq!(
+                    doc.select(&Selector::parse("td[colspan='2']")?).count(),
+                    if count == 10 { 2 } else { 0 }
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn unsupported_phrases_and_tables_warn_without_partial_conversion() -> TestResult {
+    let cell = r##"<td align="center"><a href="#x"><img src="pic.svg" valign="middle"></a></td>"##;
+    let full = format!("<tr>{}</tr>", cell.repeat(3));
+    let short = format!("<tr>{}</tr>", cell.repeat(2));
+    for source in [
+        r#"<sup>
+See <a href="x">this</a> <i>and more</i>
+</sup>"#.to_owned(),
+        "<sub>\nA ] bracket\n</sub>".to_owned(),
+        "<sup>\n<a href=\"x\">Empty</a><a href=\"y\"></a>\n</sup>".to_owned(),
+        "<a href=\"page\">\n<img src=\"logo.svg\"><br><sub>ok</sub><br><span>unsupported</span>\n</a>".to_owned(),
+        "<div align=\"center\">\n<img src=\"logo.svg\"><p><sup>Text<br>More</sup></p>\n</div>".to_owned(),
+        format!("<table><tbody>{full}{short}</tbody></table>"),
+        format!("<table><tbody>{full}<tr>{cell}</tr>{full}</tbody></table>"),
+        format!("<table><tbody>{full}<tr>{cell}<td>extra</td></tr></tbody></table>"),
+        format!("<table><tbody>{full}</tbody></table>").replace("middle","bottom"),
+    ] {
+        for variant in [Variant::Gfm, Variant::CommonMark] {
+            let result = import(&source,variant);
+            assert_eq!(result.warnings.len(),1,"{source}");
+            assert_eq!(result.asciidoc,format!("....\n{source}\n....\n"));
+            for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+                let html = render_with_mode(&result.asciidoc,mode)?;
+                assert!(!html.contains("<img ") && !html.contains("<a ") && !html.contains("<table "),"{html}");
+            }
+        }
+    }
+    Ok(())
+}

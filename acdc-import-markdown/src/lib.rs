@@ -4,6 +4,7 @@ use std::{
     borrow::Cow,
     collections::{HashMap, HashSet, hash_map::Entry},
     fmt::Write as _,
+    ops::Range,
 };
 
 use acdc_converters_core::{Diagnostics, Warning, WarningSource};
@@ -133,7 +134,7 @@ fn collect_events<'a>(
     diagnostics: &mut Diagnostics<'_>,
 ) -> Vec<Event<'a>> {
     let mut events = Vec::new();
-    let mut ranges = Vec::new();
+    let mut ranges = Vec::<Range<usize>>::new();
     // A list may add a wrapper. A heading inside it needs two blocks,
     // and up to five sections can precede the outermost list or quote.
     let max_sections = HeadingLevel::H6 as usize - 1;
@@ -146,6 +147,21 @@ fn collect_events<'a>(
             check_depth |= max_sections + 2 * depth + 2 > limit;
         } else if matches!(event, Event::End(TagEnd::BlockQuote(_) | TagEnd::List(_))) {
             depth -= 1;
+        }
+        // An HTML link after prose is inline Markdown even when the link
+        // spans several lines. Keep its original text until the complete
+        // image and caption have passed the same checks as a raw block.
+        if depth == 0
+            && event == Event::End(TagEnd::Paragraph)
+            && let Some(index) = html::trailing_image_link(&events)
+            && let (Some(first), Some(last)) = (ranges.get(index), ranges.last())
+            && let Some(raw) = markdown.get(first.start..last.end)
+        {
+            let span = first.start..last.end;
+            events.truncate(index);
+            ranges.truncate(index);
+            events.push(Event::InlineHtml(raw.into()));
+            ranges.push(span);
         }
         events.push(event);
         ranges.push(range);
