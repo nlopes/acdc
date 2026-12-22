@@ -1,6 +1,6 @@
 //! Import the published examples and compare what an `AsciiDoc` reader sees.
 //! See spec/README.adoc for provenance and licensing.
-use std::{error::Error, fmt::Write as _};
+use std::{collections::HashSet, error::Error, fmt::Write as _};
 
 use acdc_converters_core::{Converter as _, Options};
 use acdc_converters_html::{Converter, RenderOptions};
@@ -338,6 +338,56 @@ fn gfm_0_29() -> TestResult {
             652, 653, 654, 655, 657, 667, 668,
         ],
     )
+}
+
+#[test]
+fn markdown_combinations() -> TestResult {
+    let mut ids = HashSet::new();
+    let mut differences = Vec::new();
+    let mut commonmark = 0;
+    let mut gfm = 0;
+    let nested_code = Selector::parse("code *")?;
+    for line in include_str!("spec/combinations.jsonl").lines() {
+        let (name, dialects, source, expected): (&str, Vec<&str>, String, String) =
+            serde_json::from_str(line)?;
+        assert!(!dialects.is_empty(), "missing dialect for {name}");
+        let want = normalized(&expected, true);
+        for dialect in dialects {
+            let id = format!("{dialect}-{name}");
+            assert!(ids.insert((dialect, name)), "duplicate case {id}");
+            let variant = match dialect {
+                "commonmark" => {
+                    commonmark += 1;
+                    Variant::CommonMark
+                }
+                "gfm" => {
+                    gfm += 1;
+                    Variant::Gfm
+                }
+                _ => return Err(format!("unknown dialect in {id}").into()),
+            };
+            let result = import(&source, variant);
+            assert_eq!(result.warnings, [], "{id}");
+            for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+                let html = render_with_mode(&result.asciidoc, mode)?;
+                // Normalization keeps code text but hides nested links and formatting.
+                if normalized(&html, false) != want
+                    || Html::parse_fragment(&html)
+                        .select(&nested_code)
+                        .next()
+                        .is_some()
+                {
+                    differences.push(format!(
+                        "{id} {mode:?}: {source:?} -> {:?}\n  expected {expected}\n  got {html}",
+                        result.asciidoc
+                    ));
+                }
+            }
+        }
+    }
+    assert_eq!((commonmark, gfm), (46, 54));
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+    Ok(())
 }
 
 fn render_gfm(source: &str) -> Result<String, Box<dyn Error>> {
