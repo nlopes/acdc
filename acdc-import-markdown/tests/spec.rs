@@ -318,9 +318,9 @@ fn commonmark_0_31_2() -> TestResult {
         652,
         &[
             21, 31, 148, 150, 151, 152, 153, 154, 155, 156, 157, 158, 161, 163, 164, 165, 167, 170,
-            171, 172, 173, 174, 175, 176, 177, 178, 180, 181, 182, 184, 185, 186, 187, 188, 189,
-            191, 201, 344, 476, 477, 491, 494, 524, 536, 613, 614, 615, 616, 617, 623, 625, 626,
-            627, 628, 629, 630, 631, 642, 643,
+            171, 172, 173, 174, 175, 176, 177, 178, 180, 181, 182, 184, 186, 187, 188, 191, 201,
+            344, 476, 477, 491, 494, 524, 536, 613, 614, 615, 616, 617, 623, 625, 626, 627, 628,
+            629, 630, 631, 642, 643,
         ],
     )
 }
@@ -333,9 +333,9 @@ fn gfm_0_29() -> TestResult {
         677,
         &[
             118, 120, 121, 122, 123, 124, 125, 126, 127, 128, 131, 133, 134, 135, 137, 140, 141,
-            142, 143, 144, 145, 146, 147, 149, 150, 151, 153, 154, 155, 156, 157, 158, 160, 170,
-            317, 327, 354, 485, 486, 501, 504, 533, 545, 636, 637, 638, 639, 640, 646, 648, 649,
-            650, 651, 652, 653, 654, 655, 657, 667, 668,
+            142, 143, 144, 145, 146, 147, 149, 150, 151, 153, 155, 156, 157, 160, 170, 317, 327,
+            354, 485, 486, 501, 504, 533, 545, 636, 637, 638, 639, 640, 646, 648, 649, 650, 651,
+            652, 653, 654, 655, 657, 667, 668,
         ],
     )
 }
@@ -927,6 +927,56 @@ fn markdown_hard_breaks_consume_horizontal_whitespace() -> TestResult {
             for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
                 let html = render_with_mode(&result.asciidoc, mode)?;
                 assert_eq!(normalized(&html, false), "<p>First<br></br>next</p>");
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn plain_html_divs_keep_text_literal_between_paragraphs() -> TestResult {
+    let source = "Before\n<DIV>\n  *Emphasized* &amp; &#42;stars&#42;\n  {name} https://example.org\n</DIV>\n\nAfter";
+    for variant in [Variant::Gfm, Variant::CommonMark] {
+        let result = import(source, variant);
+        assert_eq!(result.warnings, []);
+        for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+            let html = render_with_mode(&result.asciidoc, mode)?;
+            assert_eq!(
+                normalized(&html, false),
+                "<p>Before</p><p>*Emphasized* & *stars* {name} https://example.org</p><p>After</p>"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn unsupported_html_divs_stay_literal() -> TestResult {
+    for source in [
+        "<div id=\"intro\">Intro</div>",
+        "<div>A<!-- note -->B</div>",
+        "<div><![CDATA[text]]></div>",
+        "<div>text <em>and markup</em></div>",
+        "<div>\ninclude::secret[]\n</div>",
+        "<div>Before\n  include&#58;:secret[]\n</div>",
+        "<div>   </div>",
+        "<div>\n\n*Emphasized* text.\n\n</div>",
+        "<div>text</div>\ntrailing",
+        "<div>text</div>\n\u{a0}",
+    ] {
+        for variant in [Variant::Gfm, Variant::CommonMark] {
+            let result = import(source, variant);
+            assert!(
+                matches!(result.warnings.as_slice(), [w] if w.message.contains("Raw HTML")),
+                "{source}"
+            );
+            for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+                let html = render_with_mode(&result.asciidoc, mode)?;
+                assert_eq!(
+                    normalized(&html, false),
+                    normalized(&literal_html(source, variant), true),
+                    "{source}"
+                );
             }
         }
     }

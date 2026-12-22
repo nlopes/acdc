@@ -31,6 +31,8 @@
 - Aligned HTML navigation paragraphs keep links, emphasis and line breaks.
   Links to headings work before and after the navigation paragraph.
 - A standalone `<br>` between blocks becomes a line break.
+- A complete `<div>` with plain text and no attributes becomes a paragraph.
+  Formatting characters such as `*` stay literal.
 - Plain-text HTML headings with `align="left"`, `align="center"` or
   `align="right"` keep their level and alignment as discrete headings.
   They leave the surrounding Markdown section hierarchy intact.

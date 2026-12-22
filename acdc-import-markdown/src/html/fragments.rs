@@ -297,30 +297,43 @@ pub(super) fn standalone_break(raw: &str) -> bool {
         && matches!(tokenize(raw).as_slice(), [token] if start(token, "br", &[]).is_some())
 }
 
+fn text_element<'a>(
+    tokens: &'a [Token],
+    name: &str,
+    allowed: &[&str],
+) -> Option<(&'a Tag, String)> {
+    let [open, Token::CharacterTokens(text), close] = tokens else {
+        return None;
+    };
+    let tag = start(open, name, allowed)?;
+    if !end(close, name) || text.lines().any(|line| directive(line.trim_ascii_start())) {
+        return None;
+    }
+    let text = text.split_ascii_whitespace().collect::<Vec<_>>().join(" ");
+    (!text.is_empty()).then_some((tag, text))
+}
+
+pub(super) fn plain_div(raw: &str) -> Option<(MarkdownTag<'static>, String)> {
+    if !raw.get(..4)?.eq_ignore_ascii_case("<div") {
+        return None;
+    }
+    let (_, text) = text_element(&tokenize(raw), "div", &[])?;
+    Some((MarkdownTag::Paragraph, text))
+}
+
 pub(super) fn aligned_heading(raw: &str) -> Option<(MarkdownTag<'static>, String)> {
     let [b'<', b'h' | b'H', digit @ b'1'..=b'6', ..] = raw.as_bytes() else {
         return None;
     };
     let level = HeadingLevel::try_from(usize::from(digit - b'0')).ok()?;
-    let name = level.to_string();
     let tokens = tokenize(raw);
-    let [open, Token::CharacterTokens(text), close] = tokens.as_slice() else {
-        return None;
-    };
-    let tag = start(open, &name, &["align"])?;
-    if !end(close, &name) || text.lines().any(|line| directive(line.trim_ascii_start())) {
-        return None;
-    }
+    let (tag, text) = text_element(&tokens, &level.to_string(), &["align"])?;
     let role = match attr(tag, "align")?.to_ascii_lowercase().as_str() {
         "left" => "text-left",
         "center" => "text-center",
         "right" => "text-right",
         _ => return None,
     };
-    let text = text.split_ascii_whitespace().collect::<Vec<_>>().join(" ");
-    if text.is_empty() {
-        return None;
-    }
     let heading = MarkdownTag::Heading {
         level,
         id: None,

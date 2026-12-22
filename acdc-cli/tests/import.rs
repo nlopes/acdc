@@ -27,6 +27,8 @@ mod enabled {
 
     type TestResult = Result<(), Box<dyn Error>>;
 
+    const DIV_WITH_ID: &str = r#"<div id="intro">text</div>"#;
+
     fn pipe(args: &[&str], markdown: &str) -> io::Result<Output> {
         let mut child = acdc()
             .arg("import")
@@ -86,8 +88,16 @@ mod enabled {
         assert!(!String::from_utf8(output.stdout)?.contains("[line-through]"));
 
         let output = pipe(&["--fail-on-warnings", "--stdin"], "<div>text</div>")?;
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(output.stdout, b"text\n");
+        assert_eq!(output.stderr, b"");
+
+        let output = pipe(&["--fail-on-warnings", "--stdin"], DIV_WITH_ID)?;
         assert_eq!(output.status.code(), Some(1));
-        assert_eq!(output.stdout, b"....\n<div>text</div>\n....\n");
+        assert_eq!(
+            output.stdout,
+            format!("....\n{DIV_WITH_ID}\n....\n").as_bytes()
+        );
         let stderr = String::from_utf8(output.stderr)?;
         assert!(stderr.contains("Raw HTML"));
         assert!(stderr.contains("--fail-on-warnings is set"));
@@ -96,8 +106,7 @@ mod enabled {
 
     #[test]
     fn failure_level_changes_only_the_exit_status() -> TestResult {
-        let source = "<div>text</div>";
-        let baseline = pipe(&["--stdin"], source)?;
+        let baseline = pipe(&["--stdin"], DIV_WITH_ID)?;
         assert!(baseline.status.success(), "{baseline:?}");
         assert!(String::from_utf8_lossy(&baseline.stderr).contains("Raw HTML"));
         for (level, code) in [
@@ -107,7 +116,7 @@ mod enabled {
             ("error", 0),
             ("fatal", 0),
         ] {
-            let output = pipe(&["--stdin", "--failure-level", level], source)?;
+            let output = pipe(&["--stdin", "--failure-level", level], DIV_WITH_ID)?;
             assert_eq!(output.status.code(), Some(code), "{level}");
             assert_eq!(output.stdout, baseline.stdout);
             assert_eq!(output.stderr, baseline.stderr);
