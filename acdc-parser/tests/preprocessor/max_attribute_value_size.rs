@@ -6,8 +6,8 @@ use std::{
 };
 
 use acdc_parser::{
-    Options, SafeMode,
-    ast::{BlockKind, InlineKind},
+    CompatibilityMode, Options, SafeMode, Substitution,
+    ast::{BlockKind, BlockRef, InlineKind},
     parse, parse_file,
 };
 
@@ -195,6 +195,55 @@ fn clipped_formatted_values_cannot_restore_their_original_source() -> TestResult
         Some("*Earl")
     );
     assert_eq!(paragraph_text(&result)?, "*Earl");
+    Ok(())
+}
+
+#[rstest::rstest]
+fn clipping_keeps_nested_escaping(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    for (body, full) in [
+        ("pass:m[pass:c[é<b>字</b>] tail]", "é<b>字</b> tail"),
+        ("pass:m[+é<b>字</b>+ tail]", "é<b>字</b> tail"),
+        ("pass:m[++é<b>字</b>++ tail]", "é<b>字</b> tail"),
+        (r"pass:normal[{n\} pass:c[é字] tail]", "{n} é字 tail"),
+        (r"pass:normal[\{n\} pass:c[é字] tail]", "{n} é字 tail"),
+        (r"pass:normal[\{n} pass:c[é字] tail]", "{n} é字 tail"),
+        ("pass:a,m[{part}{part}]", "<X><X>"),
+    ] {
+        let source = format!(":n: Ada\n:part: pass:m[pass:c[<X>]]\n:v: {body}\n\nL{{v}}R");
+        for limit in 0..=full.len() {
+            let options = options(&limit.to_string())?
+                .into_builder()
+                .with_compatibility_mode(mode)
+                .build()?;
+            let result = parse(&source, &options)?;
+            let expected = (0..=limit)
+                .rev()
+                .find_map(|end| full.get(..end))
+                .ok_or("missing prefix")?;
+            assert_eq!(
+                paragraph_text(&result)?,
+                format!("L{expected}R"),
+                "{body} at {limit}"
+            );
+            let Some(BlockKind::Paragraph(p)) =
+                result.document().blocks().next().map(BlockRef::kind)
+            else {
+                return Err("missing paragraph".into());
+            };
+            for node in p.content().inlines() {
+                if let InlineKind::Raw(text) = node.kind()
+                    && text.text().contains('<')
+                {
+                    assert!(
+                        text.substitutions().eq([Substitution::SpecialChars]),
+                        "{body} at {limit}"
+                    );
+                }
+            }
+        }
+    }
     Ok(())
 }
 

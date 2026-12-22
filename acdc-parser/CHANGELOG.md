@@ -170,6 +170,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The caller attribute `max-attribute-value-size` caps document-defined
   attribute values, in UTF-8 bytes. Secure mode defaults to 4096 bytes.
   Without a value, it sets a zero-byte cap. An explicit unset disables it.
+  Shortened values keep the escaping rules of nested passthroughs.
 - Include attribute lists accept quoted values, `options=`, open-ended
   `lines=` and `depth=`.
 - Setting or unsetting a header-only attribute such as `doctype`, `toc`,

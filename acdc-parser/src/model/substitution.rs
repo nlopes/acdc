@@ -29,7 +29,8 @@ use serde::Serialize;
 
 use crate::{
     CompatibilityMode, DocumentAttributeValue, DocumentAttributes, InlinePassthrough,
-    document_attribute::{AttributeMissingPolicy, is_reference_name, reference_name_len},
+    PassthroughKind,
+    document_attribute::{AttributeMissingPolicy, reference_name_len},
     grammar::{attribute_passthroughs, passthrough_markers, replace_passthrough_placeholders},
 };
 
@@ -1815,6 +1816,164 @@ enum Expansion<'a> {
     Passthrough(usize),
 }
 
+pub(super) fn truncate_fragments(
+    fragments: &mut Box<[super::AttributeInlineFragment]>,
+    end: usize,
+    attributes: &DocumentAttributes<'_>,
+    macro_body: bool,
+) {
+    let mut retained = take(fragments).into_vec();
+    retained.retain_mut(|fragment| {
+        if fragment.range.start >= end {
+            return false;
+        }
+        if fragment.range.end > end {
+            fragment.range.end = end;
+            if let Some(source) = &mut fragment.source {
+                truncate_source(
+                    Arc::make_mut(source),
+                    fragment.range.len(),
+                    attributes,
+                    fragment.substitutions.contains(&Substitution::Attributes),
+                    macro_body,
+                );
+            }
+        }
+        true
+    });
+    *fragments = retained.into_boxed_slice();
+}
+
+// The byte budget counts expanded text. Only count escape characters that
+// survive replay. A partial escaped reference no longer needs its backslash.
+fn clipping_spans(
+    text: &str,
+    mode: CompatibilityMode,
+    expand: bool,
+    macro_body: bool,
+) -> Vec<(Range<usize>, Option<Expansion<'_>>)> {
+    let mut spans = Vec::new();
+    if expand {
+        spans.extend(
+            entry_reference_spans(text, mode).map(|(range, name, escaped)| {
+                (range, (!escaped).then_some(Expansion::Reference(name)))
+            }),
+        );
+    }
+    if macro_body {
+        spans.extend(
+            text.match_indices(r"\]")
+                .map(|(start, _)| (start..start + 2, None)),
+        );
+    }
+    spans.extend(
+        passthrough_markers(text)
+            .map(|(range, index)| (range, Some(Expansion::Passthrough(index)))),
+    );
+    spans.sort_unstable_by_key(|(range, _)| range.start);
+    spans
+}
+
+fn truncate_source(
+    source: &mut super::AttributeInlineSource,
+    mut remaining: usize,
+    attributes: &DocumentAttributes<'_>,
+    expand: bool,
+    macro_body: bool,
+) {
+    let mut cursor = 0;
+    for (range, expansion) in clipping_spans(
+        &source.text,
+        attributes.reference_mode(),
+        expand,
+        macro_body,
+    ) {
+        if range.start < cursor {
+            continue;
+        }
+        let literal = range.start - cursor;
+        if remaining <= literal {
+            break;
+        }
+        let budget = remaining - literal;
+        let len = match expansion {
+            None => {
+                let literal = source.text[range.clone()].replace('\\', "");
+                if budget < literal.len() {
+                    let prefix = literal.get(..budget).unwrap_or_default();
+                    source.text = format!("{}{prefix}", &source.text[..range.start]).into();
+                    return;
+                }
+                literal.len()
+            }
+            Some(Expansion::Passthrough(index)) => {
+                let Some(pass) = source.passthroughs.get_mut(index) else {
+                    continue;
+                };
+                let Some(body) = &mut pass.text else { continue };
+                if body.len() > budget {
+                    let end = (0..=budget)
+                        .rev()
+                        .find(|&i| body.is_char_boundary(i))
+                        .unwrap_or_default();
+                    body.to_mut().truncate(end);
+                    truncate_fragments(
+                        &mut pass.attribute_fragments,
+                        end,
+                        attributes,
+                        pass.kind == PassthroughKind::Macro,
+                    );
+                    remaining = 0;
+                    cursor = range.end;
+                    break;
+                }
+                body.len()
+            }
+            Some(Expansion::Reference(name)) => {
+                let key = attributes.lookup_name(name);
+                let Some(value) = source.reference(&key) else {
+                    continue;
+                };
+                let len = value.text().map_or_else(
+                    || value.as_integer().map_or(0, |n| n.to_string().len()),
+                    str::len,
+                );
+                if len > budget {
+                    let mut clipped = if let Some(number) = value.as_integer() {
+                        DocumentAttributeValue::from(
+                            value
+                                .text()
+                                .map_or_else(|| number.to_string(), str::to_owned),
+                        )
+                    } else {
+                        value.clone()
+                    };
+                    clipped.truncate_text(budget, attributes);
+                    // A preceding use of the same name must keep the full value.
+                    let mut alias = String::from("retained");
+                    while source.reference_index(&alias).is_some() {
+                        alias.push('_');
+                    }
+                    source.text = format!("{}{{{alias}}}", &source.text[..range.start]).into();
+                    let mut refs = take(&mut source.references).into_vec();
+                    refs.push((alias.into_boxed_str(), Some(clipped)));
+                    refs.sort_by(|(a, _), (b, _)| a.cmp(b));
+                    source.references = refs.into_boxed_slice();
+                    return;
+                }
+                len
+            }
+        };
+        remaining = budget - len;
+        cursor = range.end;
+    }
+    let mut end = source.text.len().min(cursor + remaining);
+    while !source.text.is_char_boundary(end) {
+        end -= 1;
+    }
+    source.text = source.text[..end].into();
+}
+
 fn line_expansions(line: &str, mode: CompatibilityMode) -> Vec<(Range<usize>, Expansion<'_>)> {
     let mut expansions: Vec<_> = mode
         .attribute_references(line)
@@ -2221,6 +2380,25 @@ fn append_attribute_slice(
     }
 }
 
+// Attribute entries allow the author to escape either brace. Include both
+// escapes in the source range so expansion and byte limits use the same span.
+fn entry_reference_spans(
+    text: &str,
+    mode: CompatibilityMode,
+) -> impl Iterator<Item = (Range<usize>, &str, bool)> {
+    text.match_indices('{').filter_map(move |(start, _)| {
+        let candidate = &text[start + 1..];
+        let (name, rest) = candidate.split_at(reference_name_len(candidate, mode));
+        if name.is_empty() || !(rest.starts_with('}') || rest.starts_with(r"\}")) {
+            return None;
+        }
+        let opening = text[..start].ends_with('\\');
+        let closing = rest.starts_with('\\');
+        let end = start + name.len() + 2 + usize::from(closing);
+        Some((start - usize::from(opening)..end, name, opening || closing))
+    })
+}
+
 fn expand_attribute_entry_references(
     text: &str,
     fragments: &[super::AttributeTextFragment],
@@ -2231,36 +2409,23 @@ fn expand_attribute_entry_references(
     let mut prepared = Vec::new();
     let mut missing = Vec::new();
     let mut cursor = 0;
-    // Driven by the finite set of braces; `cursor` only skips consumed ones.
-    for (start, _) in text.match_indices('{') {
-        if start < cursor {
-            continue;
-        }
-        let Some(close) = text[start..].find('}') else {
-            break;
-        };
-        let end = start + close + 1;
-        let name = &text[start + 1..end - 1];
-        if !is_reference_name(
-            name.strip_suffix('\\').unwrap_or(name),
-            attributes.reference_mode(),
-        ) {
-            continue;
-        }
-        let escaped_start = text[cursor..start].ends_with('\\');
-        if escaped_start || name.ends_with('\\') {
+    for (Range { start, end }, name, escaped) in
+        entry_reference_spans(text, attributes.reference_mode())
+    {
+        if escaped {
             append_attribute_slice(
                 &mut output,
                 &mut prepared,
                 text,
-                cursor..start - usize::from(escaped_start),
+                cursor..start,
                 fragments,
                 0,
             );
-            let literal = format!("{{{}}}", name.strip_suffix('\\').unwrap_or(name));
+            let literal = format!("{{{name}}}");
+            let brace = start + usize::from(text[start..].starts_with('\\'));
             let escaping = fragments
                 .iter()
-                .find(|f| f.range.contains(&start))
+                .find(|f| f.range.contains(&brace))
                 .map_or(0, |f| f.special_chars);
             append_attribute_slice(
                 &mut output,
