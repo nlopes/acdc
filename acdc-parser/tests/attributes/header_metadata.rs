@@ -1,6 +1,82 @@
-use acdc_parser::{DocumentAttributeValue, Options, parse};
+use acdc_parser::{
+    CompatibilityMode, DocumentAttributeValue, Options, extensions::Registry, parse,
+};
 
 type Error = Box<dyn std::error::Error>;
+
+#[rstest::rstest]
+#[case("Ada", "lastname", false, Some(""))]
+#[case("Ada Lovelace; Grace", "lastname_2", false, Some(""))]
+#[case("Ada Lovelace", "lastname", true, Some("Lovelace"))]
+#[case("Ada\n:lastname:", "lastname", true, None)]
+#[case("Ada\n:lastname: Custom", "lastname", true, Some("Custom"))]
+#[case("Ada Lovelace\n:author: Grace", "lastname", false, Some(""))]
+fn surname_conditions_distinguish_implicit_and_explicit_empty_values(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[case] header: &str,
+    #[case] field: &str,
+    #[case] present: bool,
+    #[case] value: Option<&str>,
+) -> Result<(), Error> {
+    let source = format!("= T\n{header}\n\nifdef::{field}[Found]\nifndef::{field}[Missing]");
+    for streamed in [false, true] {
+        let mut builder = Options::builder().with_compatibility_mode(mode);
+        if streamed {
+            let mut registry = Registry::builder();
+            registry.always_read_in_source_order();
+            builder = builder.with_extension_registry(registry.build());
+        }
+        let parsed = parse(&source, &builder.build()?)?;
+        assert_eq!(parsed.preprocessed_source().contains("Found"), present);
+        assert_eq!(parsed.preprocessed_source().contains("Missing"), !present);
+        let attributes = parsed.document().attributes();
+        assert_eq!(
+            attributes.get(field).ok_or("missing surname field")?.text(),
+            value
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn missing_surname_keeps_the_caller_assignment() -> Result<(), Error> {
+    let source = "= T\nAda\n\nifdef::lastname[Found]\nifndef::lastname[Missing]";
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        let builder = Options::builder().with_compatibility_mode(mode);
+        for (options, expected) in [
+            (
+                builder.clone().with_attribute("lastname", "Given"),
+                Some("Given"),
+            ),
+            (
+                builder
+                    .clone()
+                    .with_default_attribute("lastname", "Default"),
+                Some("Default"),
+            ),
+            (builder.with_attribute("lastname", false), None),
+        ] {
+            let parsed = parse(source, &options.build()?)?;
+            assert_eq!(
+                parsed.preprocessed_source().contains("Found"),
+                expected.is_some()
+            );
+            assert_eq!(
+                parsed.preprocessed_source().contains("Missing"),
+                expected.is_none()
+            );
+            assert_eq!(
+                parsed
+                    .document()
+                    .attributes()
+                    .get("lastname")
+                    .and_then(DocumentAttributeValue::text),
+                expected
+            );
+        }
+    }
+    Ok(())
+}
 
 #[test]
 fn header_metadata_attributes_follow_source_order() -> Result<(), Error> {

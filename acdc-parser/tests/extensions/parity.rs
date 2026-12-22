@@ -1,13 +1,16 @@
 //! An active registry must not change how ordinary content parses.
 
-use std::sync::{
-    Arc,
-    atomic::{AtomicUsize, Ordering},
+use std::{
+    fs,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
 };
 
 use acdc_parser::{
     CompatibilityMode, Options, ParseResult, SafeMode, WarningKind,
-    ast::{BlockKind, BlockRef},
+    ast::{BlockKind, BlockRef, StructuralRef},
     extensions::{BlockBuilder, Extension, MacroExecutionContext, MacroInvocation, Registry},
 };
 
@@ -95,6 +98,68 @@ fn out_of_sequence(warnings: &[acdc_parser::Warning]) -> usize {
         .iter()
         .filter(|warning| matches!(warning.kind, WarningKind::SectionLevelOutOfSequence { .. }))
         .count()
+}
+
+#[rstest::rstest]
+#[case("Doc\n===\nAda Lovelace")]
+#[case("= Doc\nifdef::backend[Ada Lovelace]")]
+#[case("= Doc\n:writer: Grace\nifdef::backend[:writer: Ada]\n{writer} Lovelace")]
+#[case("= Doc\n:writer: Ada\nifndef::backend[:writer: Grace]\n{writer} Lovelace")]
+#[case("= Doc\n:writer: Ada\nifdef::backend[:by: {writer}]\n:writer: Grace\n{by} Lovelace")]
+#[case("= Doc\n:writer: Grace\ninclude::writer.inc[]")]
+#[case("= Doc\ninclude::author.adoc[]")]
+#[case("include::title.adoc[]\nAda Lovelace")]
+#[case("= Doc\ninclude::author.inc[]\nv2.0, 2026-01-02")]
+#[case("include::header.inc[]\nv2.0, 2026-01-02")]
+fn conditional_entries_follow_the_emitted_header(#[case] header: &str) -> TestResult {
+    let dir = tempfile::tempdir()?;
+    fs::write(dir.path().join("title.adoc"), "= Doc\n")?;
+    fs::write(dir.path().join("author.adoc"), "Ada Lovelace\n")?;
+    fs::write(
+        dir.path().join("writer.inc"),
+        ":writer: Ada\n{writer} Lovelace\n",
+    )?;
+    fs::write(dir.path().join("author.inc"), "Ada Lovelace\n")?;
+    fs::write(dir.path().join("header.inc"), "= Doc\nAda Lovelace\n")?;
+    let options = Options::builder()
+        .with_safe_mode(SafeMode::Safe)
+        .with_base_dir(dir.path())
+        .with_attribute("backend", "html5")
+        .build()?;
+    let source = format!(
+        "{header}\n:attribute-missing: drop\n:byline: {{author}}\n\nifeval::[\"{{byline}}\" == \"Ada Lovelace\"]\nVisible.\nendif::[]"
+    );
+    let parsed = assert_streamed_parity_with(&source, &options)?;
+    assert!(parsed.preprocessed_source().contains("Visible."));
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("[comment]\n--\nHidden\n--", false)]
+#[case("////\nHidden\n////", true)]
+#[case("Body.\n\n////\nHidden\n////", false)]
+fn book_author_condition_follows_the_header_boundary(
+    #[case] prefix: &str,
+    #[case] has_author: bool,
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = format!(
+        "{prefix}\n\n= Part\nIntro\n\n== Chapter\n\nifdef::author[]\nHas author.\nendif::[]"
+    );
+    let options = Options::builder()
+        .with_compatibility_mode(mode)
+        .with_attribute("doctype", "book")
+        .build()?;
+    let parsed = assert_streamed_parity_with(&source, &options)?;
+    assert_eq!(
+        parsed.preprocessed_source().contains("Has author."),
+        has_author
+    );
+    assert_eq!(
+        parsed.document().attributes().contains("author"),
+        has_author
+    );
+    Ok(())
 }
 
 #[test]
@@ -720,5 +785,492 @@ fn include_targets_follow_accepted_body_entries(
         parsed.preprocessed_source(),
         format!("____\n:target: later\n\nOriginal.\n____\n\n{after}")
     );
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("ifndef::missing[:flag: set]")]
+#[case(":flag: set + \\\nnext")]
+#[case(":flag: set \\\nnext")]
+fn conditional_entries_require_a_paragraph_boundary(
+    #[case] entry: &str,
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    for (separator, accepted) in [("\n", false), ("\n\n", true)] {
+        let source = format!("Ordinary.{separator}{entry}\nifdef::flag[Branch.]\n\n{{flag}}");
+        let parsed = assert_streamed_parity(&source, mode)?;
+        assert_eq!(
+            parsed.preprocessed_source().contains("Branch."),
+            accepted,
+            "{source}"
+        );
+        assert!(parsed.preprocessed_source().contains(":flag: set"));
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn conditional_end_does_not_separate_an_unset_from_its_paragraph(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = ":flag:\n\nifdef::flag[]\nOrdinary.\nendif::[]\nifndef::missing[:flag!:]\nifdef::flag[Still set.]";
+    let parsed = assert_streamed_parity(source, mode)?;
+    assert!(
+        parsed
+            .preprocessed_source()
+            .contains("Ordinary.\n:flag!:\nStill set.")
+    );
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("Ada Lovelace\n", "Ada")]
+#[case("Ada Lovelace\nv1.0, 2026-01-01\n", "Ada")]
+#[case("", "{firstname}")]
+fn conditional_entries_refresh_author_fields_after_the_header(
+    #[case] byline: &str,
+    #[case] early: &str,
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = format!(
+        "= Doc\n{byline}:author: Grace Hopper\n:early: {{firstname}}\n:lastname: Custom\n\nifeval::[\"{{firstname}} {{lastname}}\" == \"Grace Custom\"]\nVisible.\nendif::[]"
+    );
+    let parsed = assert_streamed_parity(&source, mode)?;
+    let attrs = parsed.document().attributes();
+    assert_eq!(attrs.get("early").and_then(|v| v.text()), Some(early));
+    assert_eq!(attrs.get("firstname").and_then(|v| v.text()), Some("Grace"));
+    assert!(parsed.preprocessed_source().contains("Visible."));
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("= Guide\n", "== Chapter\n\nBody.", "")]
+#[case("", "= Guide", "Ada Lovelace\n")]
+fn leveloffset_blank_lines_end_the_header(
+    #[case] prefix: &str,
+    #[case] chapter: &str,
+    #[case] suffix: &str,
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let dir = tempfile::tempdir()?;
+    fs::write(dir.path().join("chapter.adoc"), chapter)?;
+    let options = Options::builder()
+        .with_safe_mode(SafeMode::Safe)
+        .with_compatibility_mode(mode)
+        .with_base_dir(dir.path())
+        .build()?;
+    let source = format!(
+        "{prefix}include::chapter.adoc[leveloffset=+1]\n{suffix}\nifdef::author[Has author.]\n\nEnd."
+    );
+    let parsed = assert_streamed_parity_with(&source, &options)?;
+    assert!(!parsed.document().attributes().contains("author"));
+    assert!(!parsed.preprocessed_source().contains("Has author."));
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("<<<", true)]
+#[case("<<<<", true)]
+#[case("'''", true)]
+#[case("---", true)]
+#[case("* * *", true)]
+#[case("==\tPart", true)]
+#[case("======= Deep", false)]
+#[case("|===\n| A\n|===", true)]
+#[case("////\n////", true)]
+#[case("image::dot.png[]", true)]
+#[case("image::[]", false)]
+#[case("image:: dot.png[]", false)]
+#[case("image::a b.png[]", true)]
+#[case("image::https://example.org/a.png?x=1[]", true)]
+#[case("image::data:image/png;base64,++ab++cd[dot]", true)]
+#[case("audio:: song.ogg[]", false)]
+#[case("audio::song.ogg[]", true)]
+#[case("video::[]", false)]
+#[case("toc::[]", true)]
+#[case("toc::target[]", false)]
+#[case("+", false)]
+#[case("* Item\n+", true)]
+#[case("* Item\n+\nText\n+", true)]
+#[case("* Item\n+\n----\nCode\n----\n+", true)]
+#[case("* Item\n+\nimage::a.png[]\n+", true)]
+#[case("* Item\n** Nested\n\n+", true)]
+#[case("* Item\n\nOrdinary\n+", false)]
+#[case(". Item\n+", true)]
+#[case("Term:: Item\n+", true)]
+#[case("Text\n<<<", false)]
+#[case("Text\n== Part", false)]
+#[case("Text\n[[anchor]]", true)]
+#[case("Text\n[.role]", true)]
+#[case("Text\n[role=notice]", true)]
+#[case("Text\n[[anchor,Reference]]\n[.role]", true)]
+#[case("Text\n[.role]\n// comment", true)]
+#[case("Text\n[[incomplete", false)]
+#[case("Text\n[.role] more", false)]
+#[case("* Item\n[[anchor]]", false)]
+#[case(". Item\n[.role]", false)]
+#[case("* Item\n[]", true)]
+#[case("* Item\n+\nText\n[[anchor]]", true)]
+#[case("* Item\n+\n== Heading\n[[anchor]]", true)]
+#[case(". Item\n+\nText\n[.role]", true)]
+#[case("Term:: Item\n+\nText\n[.role]", true)]
+#[case("* Item\n+\nText\nWrapped text", false)]
+#[case("Term:: Description\n[[anchor]]", true)]
+#[case("Term;; Description\n[.role]", true)]
+#[case("Term:: Description\n[source]", true)]
+#[case("Term:: Description\nWrapped text", false)]
+#[case("* Item\n\n* X\n---", false)]
+#[case(". Item\n\n. X\n---", false)]
+#[case("* Item\n+\n== Attached text", false)]
+#[case("* Item\n+\n+", false)]
+#[case("Text\nFoo\n---", false)]
+#[case("* Item\n+\nFoo\n---", false)]
+#[case("Text\n\nFoo\n===", false)]
+#[case("---- text", false)]
+fn generated_entries_follow_block_boundaries(
+    #[case] before: &str,
+    #[case] accepted: bool,
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    for entry in ["ifndef::gone[:flag: Green]", ":flag: Green \\\nlight"] {
+        let source = format!("= T\n\n{before}\n{entry}\n\nifdef::flag[HitFlag]\n\n{{flag}}");
+        let parsed = assert_streamed_parity(&source, mode)?;
+        let assigned = parsed.document().descendants().any(|node| {
+            matches!(node, StructuralRef::Block(block)
+                if matches!(block.kind(), BlockKind::DocumentAttribute(attr) if attr.name() == "flag"))
+        });
+        assert_eq!(assigned, accepted, "{source}");
+        assert_eq!(
+            parsed.preprocessed_source().contains("HitFlag"),
+            assigned,
+            "{source}"
+        );
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("* Item")]
+#[case(". Item")]
+#[case("Term:: Description")]
+fn indented_text_after_a_list_cannot_start_a_setext_section(#[case] item: &str) -> TestResult {
+    for underline in ["-----", "~~~~~", "^^^", "+++"] {
+        let source = format!(
+            "= T\n\n{item}\n\n Foo\n{underline}\nifndef::gone[:flag: Green]\n\nifdef::flag[HitFlag]\n\nEndValue {{flag}}."
+        );
+        let parsed = assert_streamed_parity(&source, CompatibilityMode::Asciidoctor)?;
+        assert_eq!(parsed.document().toc_entries().count(), 0, "{source}");
+        assert!(
+            !parsed.preprocessed_source().contains("HitFlag"),
+            "{source}"
+        );
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("* Item\n+\n[source]")]
+#[case("* Item\n+\nText\n[source]")]
+#[case(". Item\n+\n[listing]")]
+#[case(". Item\n+\nText\n[[anchor]]\n[literal]")]
+#[case("Term:: Description\n+\n[[id]]\n[literal]")]
+fn generated_entries_in_attached_verbatim_blocks_follow_the_mode(
+    #[case] before: &str,
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    for entry in ["ifndef::gone[:flag: Green]", ":flag: Green \\\nlight"] {
+        let source =
+            format!("= T\n\n{before}\n{entry}\n\nifdef::flag[HitFlag]\n\nEndValue {{flag}}.");
+        let parsed = assert_streamed_parity(&source, mode)?;
+        assert_eq!(
+            parsed.preprocessed_source().contains("HitFlag"),
+            mode == CompatibilityMode::Draft,
+            "{source}"
+        );
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn metadata_in_a_styled_paragraph_follows_the_mode(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = "= T\n\n[source]\nText\n[[anchor]]\n:flag: Green \\\nlight\n\nifdef::flag[HitFlag]\n\n{flag}";
+    let parsed = assert_streamed_parity(source, mode)?;
+    assert_eq!(
+        parsed.preprocessed_source().contains("HitFlag"),
+        mode == CompatibilityMode::Draft
+    );
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("////\n////")]
+#[case("----\nCode\n----")]
+#[case("image::dot.png[]")]
+#[case("<<<")]
+#[case("[.role]")]
+#[case("Text\n[[anchor]]")]
+#[case("* Item\n+\nText\n[[anchor]]")]
+#[case(":name: Name")]
+#[case("* Item\n")]
+fn setext_at_block_boundaries_precedes_generated_entries(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[case] before: &str,
+) -> TestResult {
+    for entry in ["ifndef::gone[:flag: Green]", ":flag: Green \\\nlight"] {
+        let source =
+            format!("= T\n\n{before}\nÉté\n---\n{entry}\n\nifdef::flag[HitFlag]\n\n{{flag}}");
+        let parsed = assert_streamed_parity(&source, mode)?;
+        let mut levels = Vec::new();
+        section_levels(parsed.document().blocks(), &mut levels);
+        let heading = mode == CompatibilityMode::Asciidoctor;
+        assert_eq!(
+            levels.as_slice(),
+            if heading { &[1][..] } else { &[] },
+            "{source}"
+        );
+        assert_eq!(
+            parsed.preprocessed_source().contains("HitFlag"),
+            heading,
+            "{source}"
+        );
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("  Foo", "---", false)]
+#[case("  Foo", "----", true)]
+#[case("[.role]\nFoo::", "-----", true)]
+#[case("[[anchor]]\nFoo:: x", "-------", true)]
+#[case("Foo", "--+", false)]
+#[case("Foo", "~-^", false)]
+fn setext_underline_must_match_the_title_after_a_block(
+    #[case] title: &str,
+    #[case] underline: &str,
+    #[case] accepted: bool,
+) -> TestResult {
+    let source = format!(
+        "= Doc\n\n////\n////\n{title}\n{underline}\nifndef::gone[:flag: Green]\n\nifdef::flag[HitFlag]\n\n{{flag}}"
+    );
+    let parsed = assert_streamed_parity(&source, CompatibilityMode::Asciidoctor)?;
+    assert_eq!(
+        parsed.document().toc_entries().count(),
+        usize::from(accepted)
+    );
+    assert_eq!(parsed.preprocessed_source().contains("HitFlag"), accepted);
+    Ok(())
+}
+
+#[test]
+fn nested_setext_level_jump_keeps_the_heading_and_warns() -> TestResult {
+    let source = "= Doc\n\n== Parent\n////\n////\nCafé\n++++\n:flag: Green \\\nlight\n\nifdef::flag[HitFlag]";
+    let parsed = assert_streamed_parity(source, CompatibilityMode::Asciidoctor)?;
+    let mut levels = Vec::new();
+    section_levels(parsed.document().blocks(), &mut levels);
+    assert_eq!(levels, [1, 4]);
+    assert!(parsed.preprocessed_source().contains("HitFlag"));
+    let [warning] = parsed.warnings() else {
+        return Err(format!("expected one section warning, got {:?}", parsed.warnings()).into());
+    };
+    assert!(matches!(
+        warning.kind,
+        WarningKind::SectionLevelOutOfSequence {
+            expected: 2,
+            got: 4
+        }
+    ));
+    assert_eq!(
+        warning
+            .source_location()
+            .map(|source| source.location.start.line),
+        Some(6)
+    );
+    Ok(())
+}
+
+#[rstest::rstest]
+fn generated_entry_after_invalid_anchor(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = "= T\n\n[[ ]]\nifndef::gone[:flag: Green]\n\nifdef::flag[HitFlag]\n\n{flag}";
+    let parsed = assert_streamed_parity(source, mode)?;
+    assert_eq!(
+        parsed.preprocessed_source().contains("HitFlag"),
+        mode == CompatibilityMode::Draft
+    );
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("=\tT", CompatibilityMode::Asciidoctor)]
+#[case("=\tT", CompatibilityMode::Draft)]
+#[case("Doc\n===", CompatibilityMode::Asciidoctor)]
+#[case("Guide\n=====", CompatibilityMode::Asciidoctor)]
+fn generated_header_entries_follow_the_title(
+    #[case] title: &str,
+    #[case] mode: CompatibilityMode,
+) -> TestResult {
+    let source = format!(
+        ":writer: Ada\n{title}\nifndef::gone[:writer: Grace]\n{{writer}} Lovelace\nifndef::gone[:revnumber: 2]\nv1.2, 2026-01-02\n\nifeval::[\"{{author}} {{revnumber}}\" == \"Grace Lovelace 2\"]\nRight.\nendif::[]"
+    );
+    let parsed = assert_streamed_parity(&source, mode)?;
+    let attrs = parsed.document().attributes();
+    assert_eq!(
+        attrs.get("author").and_then(|v| v.text()),
+        Some("Grace Lovelace")
+    );
+    assert_eq!(attrs.get("revnumber").and_then(|v| v.text()), Some("2"));
+    assert!(parsed.preprocessed_source().contains("Right."));
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("ifndef::gone[:flag: Green {wrap}]\nlight")]
+#[case("include::first.inc[]\nlight")]
+#[case("include::first.adoc[]\nlight")]
+#[case("include::outer.adoc[]\nlight")]
+#[case(":flag: Green {wrap}\ninclude::last.adoc[]")]
+#[case("include::first.adoc[]\ninclude::last.inc[]")]
+#[case("include::first.inc[]\nifdef::gone[ignore]\nlight")]
+#[case("include::first.adoc[]\nifndef::gone[light]")]
+fn attribute_continuations_follow_emitted_lines(
+    #[case] entry: &str,
+    #[values(false, true)] hard: bool,
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let wrap = if hard { "+ \\" } else { "\\" };
+    for ext in ["inc", "adoc"] {
+        fs::write(
+            dir.path().join(format!("first.{ext}")),
+            format!(":flag: Green {wrap}\n"),
+        )?;
+        fs::write(dir.path().join(format!("last.{ext}")), "light\n")?;
+    }
+    fs::write(dir.path().join("outer.adoc"), "include::first.inc[]\n")?;
+    let options = Options::builder()
+        .with_compatibility_mode(mode)
+        .with_safe_mode(SafeMode::Safe)
+        .with_base_dir(dir.path())
+        .build()?;
+    let entry = entry.replace("{wrap}", wrap);
+    let source = format!("= T\n{entry}\n\nifdef::author[Wrong.]\nifdef::flag[Right.]\n\n{{flag}}");
+    let parsed = assert_streamed_parity_with(&source, &options)?;
+    let expected = if hard {
+        "Green + \\\nlight"
+    } else {
+        "Green light"
+    };
+    let attrs = parsed.document().attributes();
+    assert_eq!(attrs.get("flag").and_then(|v| v.text()), Some(expected));
+    assert!(!attrs.contains("author"));
+    assert!(!parsed.preprocessed_source().contains("Wrong."));
+    assert!(parsed.preprocessed_source().contains("Right."));
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("====", true)]
+#[case("____", true)]
+#[case("****", true)]
+#[case("--", true)]
+#[case("----", false)]
+#[case("....", false)]
+#[case("++++", false)]
+fn plain_includes_in_delimited_blocks_update_the_reader_after_the_fence(
+    #[case] fence: &str,
+    #[case] accepts: bool,
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let options = Options::builder()
+        .with_compatibility_mode(mode)
+        .with_safe_mode(SafeMode::Safe)
+        .with_base_dir(dir.path())
+        .build()?;
+    fs::write(dir.path().join("outer.adoc"), "include::child.inc[]\n")?;
+    for (header, entry, selected) in [
+        ("", ":flag: Green", accepts),
+        ("", ":flag: Green \\\nlight", accepts),
+        (":flag: Old\n", ":flag!:", !accepts),
+    ] {
+        fs::write(dir.path().join("child.inc"), entry)?;
+        fs::write(
+            dir.path().join("whole.inc"),
+            format!("{fence}\n{entry}\n{fence}"),
+        )?;
+        for body in [
+            format!("{fence}\ninclude::child.inc[]\n{fence}"),
+            format!("{fence}\ninclude::outer.adoc[]\n{fence}"),
+            "include::whole.inc[]".to_owned(),
+        ] {
+            let source = format!("= T\n{header}\n{body}\n\nifdef::flag[HitFlag]\n\n{{flag}}");
+            let parsed = assert_streamed_parity_with(&source, &options)?;
+            assert_eq!(
+                parsed.preprocessed_source().contains("HitFlag"),
+                selected,
+                "{source}"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn completed_entry_selects_the_include(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let dir = tempfile::tempdir()?;
+    fs::write(dir.path().join("Green light.adoc"), "Complete\n")?;
+    let options = Options::builder()
+        .with_compatibility_mode(mode)
+        .with_safe_mode(SafeMode::Safe)
+        .with_base_dir(dir.path())
+        .build()?;
+    let source = "ifndef::gone[:flag: Green \\]\nlight\n\ninclude::{flag}.adoc[]";
+    let parsed = assert_streamed_parity_with(source, &options)?;
+    assert!(parsed.preprocessed_source().contains("Complete"));
+    Ok(())
+}
+
+#[rstest::rstest]
+fn unread_include_completes_a_pending_entry(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = "= T\nifndef::gone[:flag: Green \\]\ninclude::unknown.adoc[]\n:another: hi\n\nifdef::another[Right.]";
+    let options = Options::builder()
+        .with_compatibility_mode(mode)
+        .with_safe_mode(SafeMode::Safe)
+        .with_attribute("max-include-depth", "0")
+        .build()?;
+    let parsed = assert_streamed_parity_with(source, &options)?;
+    assert_eq!(
+        parsed
+            .document()
+            .attributes()
+            .get("flag")
+            .and_then(|v| v.text()),
+        Some("Green include::unknown.adoc[]")
+    );
+    assert!(parsed.preprocessed_source().contains("Right."));
+    Ok(())
+}
+
+#[rstest::rstest]
+fn atx_section_before_an_example_is_not_a_setext_document_title(
+    #[values("== T", "## T")] title: &str,
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = format!("{title}\n====\nAda Lovelace\n====\n\nifdef::author[Wrong.]\n\nText.");
+    let parsed = assert_streamed_parity(&source, mode)?;
+    assert!(!parsed.preprocessed_source().contains("Wrong."));
+    assert!(!parsed.document().attributes().contains("author"));
+    assert!(matches!(
+        parsed.document().blocks().next().map(BlockRef::kind),
+        Some(BlockKind::Section(_))
+    ));
+    assert!(parsed.warnings().is_empty(), "{:?}", parsed.warnings());
     Ok(())
 }

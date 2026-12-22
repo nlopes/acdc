@@ -10,7 +10,7 @@ use crate::{
     Block, CompatibilityMode, Document, DocumentAttributeAssignment, DocumentAttributes, Error,
     document_attribute::{AttributeDeclaration, RawAttributeValue},
     grammar::{
-        LineMap, ParserState,
+        LineMap, ParserState, setext,
         source::{SourceIndex, SourceView},
     },
     preprocessor::{PreprocessorResult, SourceReader},
@@ -403,6 +403,7 @@ impl<'a> SourceInput<'a> {
         let mut offset = start;
         let mut style = None;
         let mut pending_metadata = false;
+        let mut attached = false;
         let control = matches!(
             request,
             ReadRequest::ListNext(_, _, ListPhase::Attachments | ListPhase::Sibling)
@@ -412,7 +413,11 @@ impl<'a> SourceInput<'a> {
             let Some(line) = self.line(offset, state)? else {
                 return Ok(None);
             };
-            let form = Self::kind(line, state);
+            let mut form = Self::kind(line, state);
+            // A list continuation accepts a block, but cannot open a section.
+            if attached && matches!(form, SourceLine::Heading) {
+                form = SourceLine::Text;
+            }
             if (pending_metadata || control)
                 && let SourceLine::Delimited {
                     delimiter,
@@ -433,6 +438,7 @@ impl<'a> SourceInput<'a> {
                     )
             {
                 pending_metadata |= matches!(form, SourceLine::Metadata);
+                attached |= matches!(form, SourceLine::Continuation);
                 if let Some(list) = crate::grammar::block_attribute_line(
                     line.trim_end_matches('\n'),
                     &state.document_attributes,
@@ -703,13 +709,10 @@ impl<'a> SourceInput<'a> {
             }
             if first
                 && !verbatim
-                && crate::grammar::setext::is_title(line.trim_end_matches('\n'))
-                && document_parser::source_setext_underline(
-                    next,
-                    state,
-                    line.trim().chars().count(),
-                )
-                .is_ok()
+                && !matches!(request, ReadRequest::ListNext(_, _, ListPhase::Attachments))
+                && setext::is_title(line.trim_end_matches('\n'))
+                && document_parser::source_setext_underline(next, state, setext::title_width(line))
+                    .is_ok()
             {
                 break;
             }
@@ -823,9 +826,9 @@ impl<'a> SourceInput<'a> {
             return Ok(Some(end));
         }
         if matches!(kind, SourceLine::Text)
-            && crate::grammar::setext::is_title(line.trim_end_matches('\n'))
+            && setext::is_title(line.trim_end_matches('\n'))
             && let Some(next) = self.line(end, state)?
-            && document_parser::source_document_underline(next, state, line.trim().chars().count())
+            && document_parser::source_document_underline(next, state, setext::title_width(line))
                 .is_ok()
         {
             return Ok(Some(end + next.len()));
@@ -902,12 +905,12 @@ impl<'a> SourceInput<'a> {
                 }
                 SourceLine::Text => {
                     let end = offset + line.len();
-                    if crate::grammar::setext::is_title(line.trim_end_matches('\n'))
+                    if setext::is_title(line.trim_end_matches('\n'))
                         && let Some(next) = self.line(end, state)?
                         && document_parser::source_setext_underline(
                             next,
                             state,
-                            line.trim().chars().count(),
+                            setext::title_width(line),
                         )
                         .is_ok()
                     {
@@ -966,12 +969,12 @@ impl<'a> SourceInput<'a> {
             }
             if !title
                 && matches!(kind, SourceLine::Text)
-                && crate::grammar::setext::is_title(line.trim_end_matches('\n'))
+                && setext::is_title(line.trim_end_matches('\n'))
                 && let Some(next) = self.line(offset, state)?
                 && document_parser::source_document_underline(
                     next,
                     state,
-                    line.trim().chars().count(),
+                    setext::title_width(line),
                 )
                 .is_ok()
             {

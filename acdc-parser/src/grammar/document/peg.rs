@@ -60,7 +60,7 @@ use crate::{
             revision::{IgnoredRevisionFields, RevisionInfo, process_revision_info},
             sections::{
                 HeadingTitle, apply_leveloffset, attach_heading_anchor, expected_child_level,
-                parse_heading_title,
+                parse_heading_title, warn_for_skipped_level,
             },
             source::{SourceLine, ordinary_kind},
             table::{
@@ -69,8 +69,8 @@ use crate::{
             },
         },
         helpers::{
-            BlockParsingMetadata, PositionWithOffset, image_data_uri, is_valid_bibliography_id,
-            restore_url_path, title_looks_like_description_list,
+            BlockParsingMetadata, PositionWithOffset, atx_marker_width, image_data_uri,
+            is_valid_bibliography_id, restore_url_path, title_looks_like_description_list,
         },
         inline_preprocessing,
         inline_preprocessor::InlinePreprocessorParserState,
@@ -177,6 +177,18 @@ peg::parser! {
         / "\"" source_line_tail() { SourceLine::Quoted }
         / source_line_tail() { SourceLine::Text }
 
+        // A reader entry immediately after one of these blocks starts a new
+        // block. Probe complete lines so a marker prefix cannot end a paragraph.
+        pub(crate) rule reader_block()
+        = (media_block_ahead_true() / toc_block_ahead() / thematic_break_marker()
+          / page_break_marker()) whitespace()*
+
+        pub(crate) rule reader_list()
+        = (at_list_item_start() / at_callout_list_item()) source_line_tail()
+
+        pub(crate) rule reader_description_list()
+        = description_list_term_source() &(whitespace() / eol() / ![_]) source_line_tail()
+
         rule source_line_tail() = [^'\n']* (eol() / ![_])
 
         pub(in crate::grammar::document) rule source_block_close(expected: &str, table: bool)
@@ -196,7 +208,7 @@ peg::parser! {
         / description_kind(kind) description_list_principal_line(offset) [^'\n']+ (eol() / ![_])
 
         pub(in crate::grammar::document) rule source_setext_underline(width: usize)
-        = setext_section_level(width, None) (eol() / ![_])
+        = setext_underline(width) (eol() / ![_])
 
         pub(in crate::grammar::document) rule source_document_underline(width: usize)
         = document_title_underline(width) (eol() / ![_])
@@ -287,8 +299,8 @@ peg::parser! {
                 .then_some(title.trim())
                 .ok_or("not a level-one manpage name section")
         }
-        / title:setext_title_text() eol()
-          level:setext_section_level(title.trim().chars().count(), None) {?
+        / start:position!() title:setext_title_text() eol()
+          level:setext_section_level(title, start, None) {?
             (level == 1 && !title_looks_like_description_list(title))
                 .then_some(title.trim())
                 .ok_or("not a level-one Setext manpage name section")
@@ -492,7 +504,7 @@ peg::parser! {
             = asciidoctor_mode() eol()
 
         // Match a line above the document title without applying it.
-        rule header_metadata_line_match()
+        pub(crate) rule header_metadata_line_match()
             = header_empty_line()
             / document_attribute_match() (eol() / ![_])
             / comment() (eol() / ![_])
@@ -568,7 +580,7 @@ peg::parser! {
 
         rule document_title_setext() -> (usize, &'input str)
         = start:position!() title:setext_title_text() eol()
-          document_title_underline(title.trim().chars().count()) {
+          document_title_underline(setext::title_width(title)) {
             tracing::debug!("Processing setext document title");
             (start, title)
         }
@@ -581,7 +593,7 @@ peg::parser! {
           (eol() revision_pre_substitution())?
           { authors }
 
-        rule author_line() -> Vec<Author<'input>>
+        pub(crate) rule author_line() -> Vec<Author<'input>>
             = !document_attribute_match() !comment()
               start:position!() author_line:$([^'\n']+) end:position!() {?
                 let substituted_cow = state.document_attributes.substitute_attributes(author_line.trim());
@@ -695,7 +707,7 @@ peg::parser! {
             }
 
         /// Parse revision line with attribute reference support
-        rule revision_pre_substitution() -> ()
+        pub(crate) rule revision_pre_substitution() -> ()
             = rev_line:$([^'\n']+) {?
                 let substituted_cow = state.document_attributes.substitute_attributes(rev_line.trim());
                 let substituted: &'input str = match substituted_cow {
@@ -1016,52 +1028,31 @@ peg::parser! {
             }
             /
             // Setext-style section check (title followed by underline)
-            &setext_section_lookahead(parent_section_level)
+            &setext_section_lookahead(offset, parent_section_level)
           )
 
         /// Lookahead rule to detect setext sections at same or higher level.
         /// Used by same_or_higher_level_section to properly terminate sections.
         /// Excludes description list items (e.g., `term:: content`) which would otherwise
         /// match as setext titles.
-        rule setext_section_lookahead(parent_section_level: Option<SectionLevel>) -> ()
-        = title:setext_title_text() eol() underline:$(['-' | '~' | '^' | '+']+) &(eol() / ![_])
+        rule setext_section_lookahead(offset: usize, parent_section_level: Option<SectionLevel>) -> ()
+        = start:position!() title:setext_title_text() eol()
+          level:setext_section_level(title, offset + start, None)
         {?
-            if title_looks_like_description_list(title) {
-                return Err("title looks like a description list item");
-            }
-            if !setext::is_enabled(state.options.compatibility_mode) {
-                return Err("setext mode not enabled");
-            }
-
-            let title_width = title.trim().chars().count();
-            let underline_width = underline.chars().count();
-            if !setext::width_ok(title_width, underline_width) {
-                return Err("underline width out of tolerance");
-            }
-
-            let underline_char = underline.chars().next().ok_or("empty underline")?;
-            let level = setext::char_to_level(underline_char).ok_or("invalid setext char")?;
-
-            // Level 0 (=) is document title, not section — unless doctype is book (parts)
-            if level == 0 && !is_book_doctype(&state.document_attributes) {
-                return Err("not a section, seems like you're trying to define a document title");
-            }
-
-            if let Some(parent_level) = parent_section_level {
-                if level < parent_level {
-                    Ok(()) // This IS a same or higher level setext section
-                } else {
-                    Err("not a same or higher level section")
-                }
-            } else {
-                Err("no parent section level to compare")
-            }
+            (!title_looks_like_description_list(title)
+                && parent_section_level.is_some_and(|parent| level < parent))
+                .then_some(()).ok_or("not a same or higher level section")
         }
 
         // Marker-only lines can close inline formatting. Require a separator and
         // title before recognizing a heading or consuming heading metadata.
         rule atx_heading_prefix()
-        = ("=" / "#")*<1,6> whitespace()+ !eol() &[_]
+        = #{|input, start| {
+            match atx_marker_width(&input[start..]) {
+                Some(width) => peg::RuleResult::Matched(start + width, ()),
+                None => peg::RuleResult::Failed,
+            }
+        }}
 
         // Recognize heading syntax before metadata can register title macros.
         rule atx_heading_match()
@@ -1174,27 +1165,9 @@ peg::parser! {
                         parent_level + 1,
                     )));
                 }
-                // A section that skips a level (deeper than one below its parent)
-                // is "out of sequence". asciidoctor warns but still renders it at
-                // its literal level rather than aborting, so we do the same.
                 if section_level.1 > parent_level {
                     let heading = state.create_block_location(section_level_start, section_level_end, offset);
-                    // Key by the preprocessed offset that `heading_location` also uses;
-                    // the reported location is remapped to the original source.
-                    let start = heading.absolute_start;
-                    let location = state.create_error_source_location(heading);
-                    let warning = Warning::new(
-                        WarningKind::SectionLevelOutOfSequence {
-                            expected: parent_level,
-                            got: section_level.1,
-                        },
-                        Some(location),
-                    );
-                    if mode == ConstructionMode::Ordered {
-                        state.defer_section_warning(start, warning);
-                    } else {
-                        state.add_warning(warning);
-                    }
+                    warn_for_skipped_level(state, mode, parent_level, section_level.1, heading);
                 }
             }
 
@@ -1222,64 +1195,35 @@ peg::parser! {
             Ok(Block::Section(Box::new(section)))
         }
 
-        /// Setext-style section header: Title underlined with `-`, `~`, `^`, or `+`
-        ///
-        /// ```text
-        /// Section Title
-        /// -------------
-        /// ```
-        ///
-        /// The underline character determines the section level:
-        /// - `-` = Level 1
-        /// - `~` = Level 2
-        /// - `^` = Level 3
-        /// - `+` = Level 4
-        ///
-        /// The underline must be within one character of the title width.
-        /// Recognized in Asciidoctor mode.
-        /// Parse a setext section level from the underline character.
-        /// Returns the level (1-4) corresponding to -, ~, ^, +
-        rule setext_section_level(title_width: usize, parent_section_level: Option<SectionLevel>) -> u8
+        rule setext_underline(title_width: usize) -> SectionLevel
         = underline:$(['-' | '~' | '^' | '+']+) &(eol() / ![_])
         {?
-            if !setext::is_enabled(state.options.compatibility_mode) {
-                return Err("setext mode not enabled");
-            }
-
-            let underline_width = underline.chars().count();
-
-            if !setext::width_ok(title_width, underline_width) {
-                return Err("underline width out of tolerance");
-            }
-
-            let underline_char = underline.chars().next().ok_or("empty underline")?;
-            let level = setext::char_to_level(underline_char).ok_or("invalid setext underline character")?;
-
-            // Document title (level 0) uses =, not allowed here — unless doctype is book (parts)
-            if level == 0 && !is_book_doctype(&state.document_attributes) {
-                return Err("use = underline for document title, not section");
-            }
-
-            if let Some(parent_level) = parent_section_level
-                && (level < parent_level || level > parent_level + 1 || level > 5)
+            if !setext::is_enabled(state.options.compatibility_mode)
+                || !setext::width_ok(title_width, underline.len())
             {
-                return Err("section level mismatch with parent");
+                return Err("not a Setext underline");
             }
-
-            Ok(level)
+            setext::underline_level(underline).ok_or("mixed Setext underline")
         }
 
-        rule setext_section_match(parent_section_level: Option<SectionLevel>)
+        rule setext_section_level(title: &str, start: usize, parent: Option<SectionLevel>) -> SectionLevel
+        = base:setext_underline(setext::title_width(title)) {?
+            let level = apply_leveloffset(state, base, start);
+            parent.is_none_or(|expected| level >= expected)
+                .then_some(level).ok_or("section level mismatch with parent")
+        }
+
+        rule setext_section_match(offset: usize, parent_section_level: Option<SectionLevel>)
         = block_metadata_sequence_match()
-          title:setext_title_text() eol()
-          setext_section_level(title.trim().chars().count(), parent_section_level)
+          start:position!() title:setext_title_text() eol()
+          setext_section_level(title, offset + start, parent_section_level)
 
         /// Parse a setext-style section (title followed by underline).
         /// Excludes description list items (e.g., `term:: content`) which would otherwise
         /// match as setext titles.
         rule section_setext(offset: usize, parent_section_level: Option<SectionLevel>, direct_parent_section_kind: Option<SectionKind>, mode: ConstructionMode, direct: Option<&Direct<'input>>) -> Result<Block<'input>, Error>
         = check_section_blocks() !check_line_is_description_list(offset)
-        &setext_section_match(parent_section_level)
+        &setext_section_match(offset, parent_section_level)
         block_metadata:(bm:heading_metadata(offset, parent_section_level) {?
             bm.map_err(|_| {
                 tracing::error!("error parsing block metadata in section_setext");
@@ -1287,7 +1231,7 @@ peg::parser! {
             })
         })
         title_start:position!() title:setext_title_text() title_end:position!() eol()
-        setext_level:setext_section_level(title.trim().chars().count(), parent_section_level)
+        setext_level:setext_section_level(title, offset + title_start, parent_section_level)
         section_header:({
             let title = parse_heading_title(state, &block_metadata, title, title_start, offset)?;
             let location = state.create_block_location(title_start, title_end, offset);
@@ -1307,6 +1251,11 @@ peg::parser! {
         )), Some(SectionKind::from_style(block_metadata.metadata.style.as_deref())))?
         {
             let ParsedSectionHeader { title, anchor, numbering, reference_text, id_settings, heading_location } = section_header?;
+            if let Some(expected) = parent_section_level
+                && setext_level > expected
+            {
+                warn_for_skipped_level(state, mode, expected, setext_level, heading_location.clone());
+            }
             let location = state.create_block_location(span_start + offset, state.visible_end(span_end + offset), 0);
 
             // Classify the section by its style (see the ATX section rule).
@@ -1484,8 +1433,13 @@ peg::parser! {
             / thematic_break_marker()) { AttributeBlockForm::NonParagraph }
         / { AttributeBlockForm::Paragraph }
 
+        // A space immediately after image:: or audio:: starts a description,
+        // while video targets use their own less restrictive playlist syntax.
         rule media_block_ahead_true()
-        = ("image::" / "audio::" / "video::") [^'[' | '\n' | '\r']+ "[" attribute_list_content(BlockAttributeMode::Macro) block_macro_end()
+        = ("image::" (#{image_data_uri} {} / source_match())
+          / "audio::" source_match()
+          / "video::" [^'[' | '\n' | '\r']+)
+          "[" attribute_list_content(BlockAttributeMode::Macro) block_macro_end()
 
         rule toc_block_ahead()
         = "toc::" "[" attribute_list_content(BlockAttributeMode::Macro) block_macro_end()
@@ -1526,8 +1480,7 @@ peg::parser! {
         = level:$(("=" / "#")*<1,6>)
         {
             let base_level: SectionLevel = level.len().try_into().unwrap_or(1) - 1;
-            let byte_offset = state.document_offset(span_start + offset);
-            (level, apply_leveloffset(base_level, byte_offset, &state.leveloffset_ranges, &state.document_attributes))
+            (level, apply_leveloffset(state, base_level, span_start + offset))
         }
 
         rule at_line_start(offset: usize)
@@ -1993,8 +1946,11 @@ peg::parser! {
             }))
         }
 
-        rule page_break(start: usize, offset: usize, block_metadata: &BlockParsingMetadata<'input>) -> Result<Block<'input>, Error>
+        rule page_break_marker()
             = "<<<" "<"* &(whitespace()* (eol() / ![_]))
+
+        rule page_break(start: usize, offset: usize, block_metadata: &BlockParsingMetadata<'input>) -> Result<Block<'input>, Error>
+            = page_break_marker()
         {
             tracing::debug!("Found page break block");
             let mut metadata = block_metadata.metadata.clone();
@@ -3268,11 +3224,9 @@ peg::parser! {
 
         rule description_continuation_prefix(offset: usize)
         = description_continuation_gap(offset) "+" eol() !at_open_list_item_after_metadata(offset)
+        / indented_setext_in_list(offset)
 
-        // Parse one or more explicit continuations for description lists
-        // Same pattern as list_explicit_continuation: + marker followed by a single block
-        // Uses block_in_continuation to prevent lists inside continuations from consuming
-        // further continuations that belong to the parent item
+        // A nested list cannot consume further continuations of its parent.
         rule description_list_explicit_continuation(offset: usize, block_metadata: &BlockParsingMetadata<'input>, delimiter: &'input str) -> Result<Vec<Block<'input>>, Error>
         = continuations:(
             description_continuation_prefix(offset)
@@ -3284,16 +3238,12 @@ peg::parser! {
             Ok(continuations.into_iter().filter_map(Result::ok).collect())
         }
 
-        // Parse a single immediate continuation (0 empty lines before +)
-        // These attach to the current (most recent) list item per AsciiDoc spec.
-        // Uses block_in_continuation to prevent lists inside continuations from consuming
-        // further continuations that belong to the parent item.
-        // Pattern: exactly one newline before + (content\n+\nblock)
+        // Immediate continuations belong to the most recent item.
         rule list_explicit_continuation_immediate(offset: usize, block_metadata: &BlockParsingMetadata<'input>, parent_marker: Option<ListMarker<'input>>) -> Result<Block<'input>, Error>
         = list_continuation_immediate_prefix(offset)
           block:block_in_continuation(offset, block_metadata.parent_section_level, parent_marker)
         {
-            tracing::debug!("List immediate continuation block (0 empty lines)");
+            tracing::debug!("List immediate continuation block");
             block
         }
 
@@ -3313,6 +3263,13 @@ peg::parser! {
 
         rule list_continuation_immediate_prefix(offset: usize)
         = eol() !eol() "+" eol() !at_open_list_item_after_metadata(offset)
+        / eol() indented_setext_in_list(offset)
+
+        // Keep an apparent Setext section in the item's literal text.
+        // Ordinary indented paragraphs follow the usual block rules.
+        rule indented_setext_in_list(offset: usize)
+        = asciidoctor_mode() eol()+ &whitespace() !attached_list_marker()
+          &setext_section_match(offset, None)
 
         rule list_continuation_ancestor_prefix(offset: usize)
         = eol() eol()+ "+" eol() !at_open_list_item_after_metadata(offset)

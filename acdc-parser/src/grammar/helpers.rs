@@ -7,6 +7,17 @@ use crate::{
     model::{SectionLevel, substitution::SubstitutionPlan},
 };
 
+/// Recognize a document or section heading before reading its inline content.
+pub(crate) fn atx_marker_width(input: &str) -> Option<usize> {
+    let tail = input.trim_start_matches(['=', '#']);
+    let width = input.len() - tail.len();
+    if !(1..=6).contains(&width) || !tail.starts_with([' ', '\t']) {
+        return None;
+    }
+    let text = tail.trim_start_matches([' ', '\t']);
+    (!text.is_empty() && !text.starts_with('\n')).then_some(width)
+}
+
 /// Keep the complete data URI together up to the image's attribute list.
 /// The converter decides whether it can decode the payload.
 pub(super) fn image_data_uri(input: &str, start: usize) -> peg::RuleResult<&str> {

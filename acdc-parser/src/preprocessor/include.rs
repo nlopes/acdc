@@ -93,6 +93,7 @@ use crate::{
 use super::{
     IncludeContext, LeveloffsetScope, SourceLineOrigin, SourceOrigin, absolute_normalized,
     comment::CommentScanner,
+    normalized_lines,
     tag::{Filter as TagFilter, Issue as TagIssue},
 };
 
@@ -375,12 +376,12 @@ pub(super) struct IncludeResult {
     pub(crate) source_ranges: Vec<SourceRange>,
     pub(crate) included_files: HashSet<String>,
     pub(crate) conditionals: Vec<crate::ConditionalEvaluation>,
-    pub(super) comment_context: Option<super::comment::BlockContext>,
     pub(super) input: Option<IncludeInput>,
 }
 
 #[derive(Debug)]
 pub(super) struct IncludeInput {
+    pub(super) process_directives: bool,
     pub(super) source_origin: SourceOrigin,
     pub(super) line_origins: Vec<SourceLineOrigin>,
     pub(super) context: IncludeContext,
@@ -401,14 +402,19 @@ impl IncludeScope {
     pub(super) fn finish(
         self,
         result: &mut super::PreprocessorResult<'_>,
-        attributes: &mut DocumentAttributes<'_>,
+        options: &mut Options,
     ) -> Result<(), Error> {
         let mut scanner = CommentScanner::new(
             crate::grammar::setext::is_enabled(self.mode),
             std::mem::take(&mut result.comment_context),
             self.mode,
         );
-        scanner.record_expansion("\n\n", attributes);
+        scanner.finish_entry(options)?;
+        for line in normalized_lines(&self.suffix[..2]) {
+            scanner.observe_header(line, options);
+            scanner.record(line, &options.document_attributes);
+        }
+        let attributes = &mut options.document_attributes;
         if scanner.block_context().allows_scope_entry() {
             Include::restore_leveloffset(attributes, self.previous, self.mode)?;
         }
@@ -449,7 +455,6 @@ impl IncludeResult {
             source_ranges: Vec::new(),
             included_files: HashSet::new(),
             conditionals: Vec::new(),
-            comment_context: None,
             input: None,
         }
     }
@@ -471,7 +476,6 @@ impl IncludeResult {
             source_ranges: Vec::new(),
             included_files: HashSet::new(),
             conditionals: Vec::new(),
-            comment_context: None,
             input: None,
         }
     }
@@ -487,7 +491,6 @@ impl IncludeResult {
             source_ranges: Vec::new(),
             included_files: HashSet::new(),
             conditionals: Vec::new(),
-            comment_context: None,
             input: None,
         }
     }
@@ -883,23 +886,16 @@ impl Include {
         for origin in &mut line_origins {
             origin.column_shift = column_shift;
         }
-        let scoped_options = self.scoped_options()?;
         let mut included = IncludeResult {
             content: selected_content,
             synthetic: false,
-            effective_leveloffset: scoped_options.as_deref().map(|options| {
-                options
-                    .document_attributes
-                    .text("leveloffset")
-                    .map_or(0, crate::document_attribute::ruby_to_isize)
-            }),
+            effective_leveloffset: None,
             leveloffset_ranges: Vec::new(),
             leveloffset_scopes: Vec::new(),
             target: self.target_as_written().to_string(),
             source_ranges: Vec::new(),
             included_files: HashSet::new(),
             conditionals: Vec::new(),
-            comment_context: None,
             input: None,
         };
         if is_asciidoc {
@@ -914,63 +910,51 @@ impl Include {
             {
                 included.included_files.insert(name);
             }
-            included.input = Some(self.prepare_input(source_origin, line_origins, scoped_options));
-        } else {
-            included.source_ranges =
-                Self::source_ranges_for_lines(&included.content, &line_origins, &source_origin);
         }
+        let input = self.prepare_input(source_origin, line_origins, is_asciidoc)?;
+        included.effective_leveloffset = input.attributes.as_ref().map(|attributes| {
+            attributes
+                .text("leveloffset")
+                .map_or(0, crate::document_attribute::ruby_to_isize)
+        });
+        included.input = Some(input);
         Ok(included)
-    }
-
-    // Keep scoped options off each recursive include frame.
-    fn scoped_options(&self) -> Result<Option<Box<Options>>, Error> {
-        let Some(value) = &self.level_offset else {
-            return Ok(None);
-        };
-        let mut options = Box::new(self.options.clone());
-        if !self.context.block_context.allows_scope_entry() {
-            return Ok(Some(options));
-        }
-        let declaration = AttributeDeclaration {
-            name: "leveloffset",
-            // Include scope values follow attribute-entry whitespace rules.
-            value: RawAttributeValue::Text(value.trim_start_matches([' ', '\t']).into()),
-            ignored_value: None,
-        };
-        super::attribute::apply_declaration(
-            &declaration,
-            &mut options.document_attributes,
-            options.compatibility_mode,
-        )?;
-        Ok(Some(options))
     }
 
     fn prepare_input(
         self,
         source_origin: SourceOrigin,
         line_origins: Vec<SourceLineOrigin>,
-        scoped_options: Option<Box<Options>>,
-    ) -> IncludeInput {
-        let scope = scoped_options.as_ref().map(|options| IncludeScope {
-            current: Self::leveloffset_assignment(&options.document_attributes),
-            previous: Self::leveloffset_assignment(&self.options.document_attributes),
-            mode: self.options.compatibility_mode,
-            prefix: self.leveloffset_prefix(),
-            suffix: format!(
-                "\n\n{}",
-                Self::leveloffset_control(&self.options.document_attributes)
-            ),
-        });
+        process_directives: bool,
+    ) -> Result<IncludeInput, Error> {
         let mut context = self.context;
-        if let (Some(scope), Some(options)) = (&scope, &scoped_options) {
+        let (attributes, scope) = if let Some(offset) = self.level_offset {
+            let prefix = format!(":leveloffset: {offset}\n\n");
+            let mode = self.options.compatibility_mode;
             let mut scanner = CommentScanner::new(
-                crate::grammar::setext::is_enabled(self.options.compatibility_mode),
+                crate::grammar::setext::is_enabled(mode),
                 std::mem::take(&mut context.block_context),
-                self.options.compatibility_mode,
+                mode,
             );
-            scanner.record_expansion(&scope.prefix, &options.document_attributes);
+            // The prefix can complete a pending entry. Only a standalone
+            // declaration changes the offset for the included lines.
+            let mut options = Box::new(self.options.clone());
+            scanner.record_expansion(&prefix, &mut options, |_, _| {})?;
             context.block_context = scanner.block_context();
-        }
+            let scope = IncludeScope {
+                current: Self::leveloffset_assignment(&options.document_attributes),
+                previous: Self::leveloffset_assignment(&self.options.document_attributes),
+                mode,
+                prefix,
+                suffix: format!(
+                    "\n\n{}",
+                    Self::leveloffset_control(&self.options.document_attributes)
+                ),
+            };
+            (Some(options.document_attributes), Some(scope))
+        } else {
+            (None, None)
+        };
         if let Some(depth) = self.depth {
             let limit = context.depth.saturating_add(1).saturating_add(depth);
             if limit < context.max_depth {
@@ -978,13 +962,14 @@ impl Include {
                 context.local_depth_limit = Some(depth);
             }
         }
-        IncludeInput {
+        Ok(IncludeInput {
+            process_directives,
             source_origin,
             line_origins,
             context,
-            attributes: scoped_options.map(|options| options.document_attributes),
+            attributes,
             scope,
-        }
+        })
     }
 
     fn restore_leveloffset(
@@ -1034,13 +1019,6 @@ impl Include {
         }
     }
 
-    fn leveloffset_prefix(&self) -> String {
-        format!(
-            ":leveloffset: {}\n\n",
-            self.level_offset.as_deref().unwrap_or_default()
-        )
-    }
-
     fn wrap_leveloffset(
         result: &mut super::PreprocessorResult<'_>,
         current: DocumentAttributeAssignment<'static>,
@@ -1083,43 +1061,6 @@ impl Include {
             });
         }
         result.text = format!("{prefix}{}{suffix}", result.text).into();
-    }
-
-    fn source_ranges_for_lines(
-        content: &str,
-        origins: &[SourceLineOrigin],
-        source_origin: &SourceOrigin,
-    ) -> Vec<SourceRange> {
-        let mut ranges: Vec<SourceRange> = Vec::new();
-        let mut cursor = 0;
-        let mut expected_line = 0;
-
-        for (line, origin) in content.split('\n').zip(origins) {
-            let end_offset = cursor + line.len() + 1;
-            if origin.line == expected_line
-                && ranges
-                    .last()
-                    .is_some_and(|range| range.column_shift == origin.column_shift)
-            {
-                if let Some(range) = ranges.last_mut() {
-                    range.end_offset = end_offset;
-                }
-            } else {
-                ranges.push(SourceRange {
-                    include_fallback: false,
-                    start_offset: cursor,
-                    end_offset,
-                    file: source_origin.as_path().map(Path::to_path_buf),
-                    file_chain: Vec::new(),
-                    start_line: origin.line,
-                    source_start_offset: origin.offset,
-                    column_shift: origin.column_shift,
-                });
-            }
-            cursor = end_offset;
-            expected_line = origin.line + 1;
-        }
-        ranges
     }
 
     fn read_url_content_or_fallback(

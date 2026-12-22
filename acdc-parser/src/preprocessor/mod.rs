@@ -14,9 +14,9 @@ use std::{
 use encoding_rs::{Encoding, UTF_8, UTF_16BE, UTF_16LE};
 
 use crate::{
-    CompatibilityMode, ConditionalEvaluation, DocumentAttributeValue, DocumentAttributes,
-    IncludeSource, IncludeSourceError, IncludeSourceErrorKind, IncludeSourceProvider,
-    IncludeSourceTarget, Location, Options, Warning, WarningKind,
+    CompatibilityMode, ConditionalEvaluation, DocumentAttributeValue, IncludeSource,
+    IncludeSourceError, IncludeSourceErrorKind, IncludeSourceProvider, IncludeSourceTarget,
+    Location, Options, Warning, WarningKind,
     error::{Detail, Error, SourceLocation},
     model::{LeveloffsetRange, Position, SourceRange},
     warning::WarningCollection,
@@ -529,8 +529,11 @@ impl<'input> PreprocessorState<'input> {
         self.finish_leveloffset();
         self.current_leveloffset = value;
         self.leveloffset_index = Some(self.leveloffset_ranges.len());
-        self.leveloffset_ranges
-            .push(LeveloffsetRange::new(self.byte_offset, usize::MAX, value));
+        self.leveloffset_ranges.push(LeveloffsetRange::new(
+            self.byte_offset,
+            self.byte_offset,
+            value,
+        ));
     }
 
     fn finish_leveloffset(&mut self) {
@@ -538,7 +541,7 @@ impl<'input> PreprocessorState<'input> {
             .leveloffset_index
             .and_then(|index| self.leveloffset_ranges.get_mut(index))
         {
-            range.end_offset = self.byte_offset.saturating_add(1);
+            range.end_offset = self.byte_offset;
         }
     }
 
@@ -547,11 +550,21 @@ impl<'input> PreprocessorState<'input> {
         front_matter: Option<String>,
         comment_context: comment::BlockContext,
     ) -> PreprocessorResult<'static> {
-        self.flush_run();
         self.flush_borrowed_run();
+        let text = self.output.join("\n");
+        self.into_result_with_text(text, front_matter, comment_context)
+    }
+
+    fn into_result_with_text(
+        mut self,
+        text: String,
+        front_matter: Option<String>,
+        comment_context: comment::BlockContext,
+    ) -> PreprocessorResult<'static> {
+        self.flush_run();
         self.finish_leveloffset();
         PreprocessorResult {
-            text: Cow::Owned(self.output.join("\n")),
+            text: Cow::Owned(text),
             leveloffset_ranges: self.leveloffset_ranges,
             leveloffset_scopes: self.leveloffset_scopes,
             source_ranges: self.source_ranges,
@@ -961,6 +974,9 @@ impl Preprocessor {
             self.include_context.block_context.clone(),
             options.compatibility_mode,
         );
+        if scanner.has_pending_entry() {
+            return None;
+        }
         let mut style_options = has_attribute_driven_styles(text).then(|| options.clone());
         for line in normalized_lines(text) {
             if scanner.needs_body_parse(line) {
@@ -981,13 +997,15 @@ impl Preprocessor {
             if is_escaped_directive(line) {
                 return None;
             }
-            // `process_inner` reads continuation lines as part of the entry,
-            // never as directives or delimiters, which this scan can't tell.
+            // A wrapped entry needs the reader's logical line state.
             if scanner.allows_attribute_entries() && has_attribute_continuation(line) {
                 return None;
             }
             // Directive lines: include::, ifdef::, ifndef::, ifeval::, endif::
             if has_include_directive_shape(line) || has_conditional_prefix(line) {
+                return None;
+            }
+            if self.include_context.depth > 0 && !scanner.skip_header_line(line, options) {
                 return None;
             }
             if let Some(options) = style_options.as_mut()
@@ -1121,50 +1139,6 @@ impl Preprocessor {
         Ok(Some(
             include.process(attribute_list_as_written, source_provider)?,
         ))
-    }
-
-    /// Join a wrapped attribute entry into one line for the preprocessor's
-    /// attribute state. Returns the joined entry and the continuation lines
-    /// it consumed, as written.
-    #[tracing::instrument(skip_all, fields(line_number = line_number))]
-    fn process_continuation<'a, I: Iterator<Item = &'a str>>(
-        line: &str,
-        lines: &mut std::iter::Peekable<I>,
-        line_number: &mut usize,
-    ) -> (String, Vec<&'a str>) {
-        let mut attribute_content = String::with_capacity(line.len() * 2);
-        let mut continuation_lines = Vec::new();
-        if line.ends_with(" + \\") {
-            attribute_content.push_str(line);
-            attribute_content.push('\n');
-        } else if line.ends_with(" \\") {
-            attribute_content.push_str(line.trim_end_matches('\\'));
-        }
-        while let Some(&written) = lines.peek() {
-            let next_line = written.trim();
-            // An explicit continuation owns the next nonblank line, even if
-            // it looks like another attribute declaration.
-            if next_line.is_empty() {
-                break;
-            }
-            lines.next();
-            continuation_lines.push(written);
-            *line_number += 1;
-            // If we get here, and we get a hard wrap, keep everything as is.
-            // If we get here, and we get a soft wrap, then remove the newline.
-            // Anything else means we're at the end of the wrapped attribute, so
-            // feed it and break.
-            if next_line.ends_with(" + \\") {
-                attribute_content.push_str(next_line);
-                attribute_content.push('\n');
-            } else if next_line.ends_with(" \\") {
-                attribute_content.push_str(next_line.trim_end_matches('\\'));
-            } else {
-                attribute_content.push_str(next_line);
-                break;
-            }
-        }
-        (attribute_content, continuation_lines)
     }
 
     /// Check if a line is a verbatim or raw block delimiter.
@@ -1316,12 +1290,13 @@ impl Preprocessor {
         &self,
         line: &'input str,
         ctx: &DirectiveContext<'_>,
-        attributes: &DocumentAttributes,
+        options: &mut Options,
         stack: &mut Vec<ConditionalFrame<'input>>,
         out: &mut PreprocessorState<'_>,
         scanner: &mut CommentScanner,
     ) -> Result<ConditionalLine<'input>, Error> {
         debug_assert!(has_conditional_prefix(line));
+        let attributes = &options.document_attributes;
         if !line.starts_with("endif::") {
             let parent_active = stack.last().is_none_or(|frame| frame.active);
             let expression = if attributes.reference_mode() == CompatibilityMode::Draft {
@@ -1388,7 +1363,8 @@ impl Preprocessor {
             } else if active && let Some(include) = conditional.inline_include() {
                 return Ok(ConditionalLine::Include(include));
             } else if active {
-                scanner.record_expansion(&content, attributes);
+                scanner.record_expansion(&content, options, |_, _| {})?;
+                out.record_leveloffset(options);
                 out.push_chunk(content, ctx.input_line);
             }
             return Ok(ConditionalLine::Handled);
@@ -1559,7 +1535,7 @@ impl Preprocessor {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::grammar::LineMap;
+    use crate::{DocumentAttributes, grammar::LineMap};
     use std::ffi::OsStr;
 
     #[test]
@@ -1748,7 +1724,6 @@ mod tests {
                 source_ranges: Vec::new(),
                 included_files: HashSet::new(),
                 conditionals: Vec::new(),
-                comment_context: None,
                 input: None,
             };
             Preprocessor::handle_regular_include_result(included, &mut state);
