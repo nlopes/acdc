@@ -529,8 +529,11 @@ impl<'input> PreprocessorState<'input> {
         self.finish_leveloffset();
         self.current_leveloffset = value;
         self.leveloffset_index = Some(self.leveloffset_ranges.len());
-        self.leveloffset_ranges
-            .push(LeveloffsetRange::new(self.byte_offset, usize::MAX, value));
+        self.leveloffset_ranges.push(LeveloffsetRange::new(
+            self.byte_offset,
+            self.byte_offset,
+            value,
+        ));
     }
 
     fn finish_leveloffset(&mut self) {
@@ -538,7 +541,7 @@ impl<'input> PreprocessorState<'input> {
             .leveloffset_index
             .and_then(|index| self.leveloffset_ranges.get_mut(index))
         {
-            range.end_offset = self.byte_offset.saturating_add(1);
+            range.end_offset = self.byte_offset;
         }
     }
 
@@ -547,11 +550,21 @@ impl<'input> PreprocessorState<'input> {
         front_matter: Option<String>,
         comment_context: comment::BlockContext,
     ) -> PreprocessorResult<'static> {
-        self.flush_run();
         self.flush_borrowed_run();
+        let text = self.output.join("\n");
+        self.into_result_with_text(text, front_matter, comment_context)
+    }
+
+    fn into_result_with_text(
+        mut self,
+        text: String,
+        front_matter: Option<String>,
+        comment_context: comment::BlockContext,
+    ) -> PreprocessorResult<'static> {
+        self.flush_run();
         self.finish_leveloffset();
         PreprocessorResult {
-            text: Cow::Owned(self.output.join("\n")),
+            text: Cow::Owned(text),
             leveloffset_ranges: self.leveloffset_ranges,
             leveloffset_scopes: self.leveloffset_scopes,
             source_ranges: self.source_ranges,
@@ -1390,7 +1403,7 @@ impl Preprocessor {
             } else if active && let Some(include) = conditional.inline_include() {
                 return Ok(ConditionalLine::Include(include));
             } else if active {
-                scanner.record_expansion(&content, options)?;
+                scanner.record_expansion(&content, options, |_, _| {})?;
                 out.record_leveloffset(options);
                 out.push_chunk(content, ctx.input_line);
             }

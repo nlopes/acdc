@@ -2,7 +2,7 @@ use std::{borrow::Cow, iter::Peekable, str::SplitTerminator};
 
 use bumpalo::Bump;
 
-use crate::{Error, Options};
+use crate::{Error, Options, model::LeveloffsetRange};
 
 use super::{
     CommentScanner, ConditionalFrame, ConditionalLine, DirectiveContext, Preprocessor,
@@ -65,7 +65,7 @@ pub(super) struct Emission<'input> {
     pub(super) start: usize,
     pub(super) text: &'input str,
     pub(super) source_ranges: Vec<crate::model::SourceRange>,
-    pub(super) leveloffset_ranges: Vec<crate::model::LeveloffsetRange>,
+    pub(super) leveloffset_ranges: Vec<LeveloffsetRange>,
     pub(super) leveloffset_scopes: Vec<super::LeveloffsetScope>,
 }
 
@@ -90,14 +90,10 @@ impl Emission<'_> {
             scope.range.start += base;
             scope.range.end += base;
         }
-        if let Some(value) = include.effective_leveloffset.filter(|value| *value != 0) {
+        if let Some(value) = include.effective_leveloffset {
             self.leveloffset_ranges.insert(
                 0,
-                crate::model::LeveloffsetRange::new(
-                    self.start,
-                    self.start + self.text.len(),
-                    value,
-                ),
+                LeveloffsetRange::new(self.start, self.start + self.text.len(), value),
             );
         }
     }
@@ -127,7 +123,7 @@ impl Emission<'_> {
             .leveloffset_ranges
             .iter()
             .filter(|range| range.end_offset > split)
-            .map(|range| crate::model::LeveloffsetRange::new(split, range.end_offset, range.value))
+            .map(|range| LeveloffsetRange::new(split, range.end_offset, range.value))
             .collect();
         let blank = Self {
             start: split,
@@ -166,10 +162,23 @@ impl Emission<'_> {
 }
 
 impl<'input> InputCursor<'input> {
-    /// Ranges recorded so far. Before the first advance this is only the
-    /// caller-supplied `leveloffset`, which no emission carries.
-    pub(super) fn leveloffset_ranges(&self) -> &[crate::model::LeveloffsetRange] {
-        &self.out.leveloffset_ranges
+    /// The active offset can predate this emission, even when the previous
+    /// advance emitted no text. Limit each span before shifting into a parent.
+    fn emitted_leveloffsets(&mut self, start: usize, previous: usize) -> Vec<LeveloffsetRange> {
+        self.out.finish_leveloffset();
+        let ranges = &self.out.leveloffset_ranges;
+        self.out
+            .leveloffset_index
+            .filter(|&index| index < previous)
+            .and_then(|index| ranges.get(index))
+            .into_iter()
+            .chain(ranges.iter().skip(previous))
+            .filter_map(|range| {
+                let from = range.start_offset.max(start);
+                let to = range.end_offset.min(self.out.byte_offset);
+                (from < to).then(|| LeveloffsetRange::new(from, to, range.value))
+            })
+            .collect()
     }
 
     pub(super) fn begin_table(&mut self, delimiter: &str) {
@@ -219,7 +228,7 @@ impl<'input> InputCursor<'input> {
                     start: 0,
                     text,
                     source_ranges: self.out.source_ranges.clone(),
-                    leveloffset_ranges: self.out.leveloffset_ranges.clone(),
+                    leveloffset_ranges: self.emitted_leveloffsets(0, 0),
                     leveloffset_scopes: self.out.leveloffset_scopes.clone(),
                 }]));
             }
@@ -270,13 +279,7 @@ impl<'input> InputCursor<'input> {
             start,
             text,
             source_ranges,
-            leveloffset_ranges: self
-                .out
-                .leveloffset_ranges
-                .iter()
-                .skip(level_count)
-                .cloned()
-                .collect(),
+            leveloffset_ranges: self.emitted_leveloffsets(start, level_count),
             leveloffset_scopes: self
                 .out
                 .leveloffset_scopes
@@ -666,13 +669,48 @@ impl<'input> InputCursor<'input> {
             self.keep_include_line(line, options);
             return Ok(());
         };
-        if let Some(input) = included.input.take() {
+        if let Some(mut input) = included.input.take() {
+            if let Some(attributes) = input.attributes.take() {
+                options.document_attributes = attributes;
+            }
+            if !input.process_directives {
+                return self.plain_include(included, input, options);
+            }
             self.start_include(included, input, options, mode);
         } else {
-            self.scanner.record_expansion(&included.content, options)?;
+            self.scanner
+                .record_expansion(&included.content, options, |_, _| {})?;
             Preprocessor::handle_include_result(included, &mut self.out, self.line_number);
         }
         Ok(())
+    }
+
+    /// Plain includes keep directives literal, but attribute entries still
+    /// take effect at their own positions inside the include scope.
+    fn plain_include(
+        &mut self,
+        mut included: IncludeResult,
+        input: IncludeInput,
+        options: &mut Options,
+    ) -> Result<(), Error> {
+        let mut scanner = CommentScanner::new(
+            crate::grammar::setext::is_enabled(options.compatibility_mode),
+            input.context.block_context,
+            options.compatibility_mode,
+        );
+        // Selection has already supplied every source line's original position.
+        let mut out = PreprocessorState::new("", Some(&input.source_origin), input.line_origins);
+        out.record_leveloffset(options);
+        let text = std::mem::take(&mut included.content);
+        let mut line_number = 0;
+        scanner.record_expansion(&text, options, |line, options| {
+            line_number += 1;
+            out.record_leveloffset(options);
+            out.note_source_line(line_number);
+            out.byte_offset += line.len() + 1;
+        })?;
+        let result = out.into_result_with_text(text, None, scanner.block_context());
+        self.finish_include(included, result, self.line_number, input.scope, options)
     }
 
     fn start_include(
@@ -682,9 +720,6 @@ impl<'input> InputCursor<'input> {
         options: &mut Options,
         mode: ReadMode<'_>,
     ) {
-        if let Some(attributes) = input.attributes {
-            options.document_attributes = attributes;
-        }
         // The include reader has already normalized each line. Only remove the
         // final LF before starting a nested cursor, preserving any content CR.
         if included.content.ends_with('\n') {

@@ -35,9 +35,6 @@ pub(crate) struct SourceReader<'a> {
     unchanged: Option<&'a str>,
     result: Option<PreprocessorResult<'a>>,
     pending: VecDeque<Emission<'a>>,
-    /// Caller-supplied `leveloffset`, recorded before any line is read. The
-    /// first chunk carries it so the parser sees it while blocks commit.
-    initial_leveloffset_ranges: Vec<LeveloffsetRange>,
     /// The include byte budget, shared with block macros that read local targets.
     pub(crate) remaining_include_bytes: Rc<Cell<usize>>,
     pub(crate) options: Rc<Options>,
@@ -105,7 +102,7 @@ impl<'a> SourceReader<'a> {
                 unchanged: Some(normalized),
                 result: Some(PreprocessorResult {
                     text: Cow::Borrowed(normalized),
-                    leveloffset_ranges: initial_leveloffset_ranges.clone(),
+                    leveloffset_ranges: initial_leveloffset_ranges,
                     leveloffset_scopes: Vec::new(),
                     source_ranges: Vec::new(),
                     included_files: HashSet::default(),
@@ -114,7 +111,6 @@ impl<'a> SourceReader<'a> {
                     comment_context: scanner.block_context(),
                 }),
                 pending: VecDeque::new(),
-                initial_leveloffset_ranges,
                 options,
                 stream_compounds,
             });
@@ -129,7 +125,6 @@ impl<'a> SourceReader<'a> {
             arena,
         );
         Ok(Self {
-            initial_leveloffset_ranges: cursor.leveloffset_ranges().to_vec(),
             remaining_include_bytes,
             cursor: Some(cursor),
             unchanged: None,
@@ -146,7 +141,6 @@ impl<'a> SourceReader<'a> {
         if let Some(cursor) = &mut self.cursor {
             if !cursor.drain(Rc::make_mut(&mut self.options), true)? {
                 self.stream_compounds = true;
-                self.initial_leveloffset_ranges.clear();
                 return Ok(None);
             }
             if let Some(cursor) = self.cursor.take() {
@@ -189,20 +183,21 @@ impl<'a> SourceReader<'a> {
                 start: 0,
                 text,
                 source_ranges: Vec::new(),
-                leveloffset_ranges: std::mem::take(&mut self.initial_leveloffset_ranges),
+                leveloffset_ranges: self
+                    .result
+                    .as_ref()
+                    .map(|result| result.leveloffset_ranges.clone())
+                    .unwrap_or_default(),
                 leveloffset_scopes: Vec::new(),
             }));
         }
         loop {
             if let Some(emission) = self.pending.pop_front() {
-                // Later ranges take precedence, so the caller's value comes first.
-                let mut leveloffset_ranges = std::mem::take(&mut self.initial_leveloffset_ranges);
-                leveloffset_ranges.extend(emission.leveloffset_ranges);
                 return Ok(Some(SourceChunk {
                     start: emission.start,
                     text: emission.text,
                     source_ranges: emission.source_ranges,
-                    leveloffset_ranges,
+                    leveloffset_ranges: emission.leveloffset_ranges,
                     leveloffset_scopes: emission.leveloffset_scopes,
                 }));
             }

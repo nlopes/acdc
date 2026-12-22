@@ -371,14 +371,17 @@ impl CommentScanner {
         &mut self,
         text: &str,
         options: &mut Options,
+        mut emit: impl FnMut(&str, &Options),
     ) -> Result<(), Error> {
         let mut lines = normalized_lines(text).peekable();
         while let Some(line) = lines.next() {
+            let mut continued = Vec::new();
             if !self.preserves_comment_line(line) {
                 self.observe_header(line, options);
                 if line.starts_with(':') && self.allows_generated_entry() {
                     if has_attribute_continuation(line) {
-                        let (entry, _) = Preprocessor::process_continuation(line, &mut lines);
+                        let (entry, tail) = Preprocessor::process_continuation(line, &mut lines);
+                        continued = tail;
                         attribute::parse_line(options, &entry)?;
                     } else {
                         attribute::parse_line(options, line.trim_end())?;
@@ -387,6 +390,10 @@ impl CommentScanner {
                 self.at_draft_delimiter(line);
             }
             self.record(line, &options.document_attributes);
+            emit(line, options);
+            for continuation in continued {
+                emit(continuation, options);
+            }
         }
         Ok(())
     }

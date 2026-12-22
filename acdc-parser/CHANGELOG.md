@@ -173,6 +173,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Shortened values keep the escaping rules of nested passthroughs.
 - Include attribute lists accept quoted values, `options=`, open-ended
   `lines=` and `depth=`.
+- Section levels follow `leveloffset` changes in plain files and nested
+  includes, even when extensions read in source order. If you set
+  `leveloffset` on an include, the previous offset resumes after it.
 - Setting or unsetting a header-only attribute such as `doctype`, `toc`,
   `doctitle` or `fragment` in the body produces a
   `WarningKind::HeaderOnlyAttribute` warning. Asciidoctor doesn't warn.

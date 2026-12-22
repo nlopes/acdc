@@ -381,6 +381,7 @@ pub(super) struct IncludeResult {
 
 #[derive(Debug)]
 pub(super) struct IncludeInput {
+    pub(super) process_directives: bool,
     pub(super) source_origin: SourceOrigin,
     pub(super) line_origins: Vec<SourceLineOrigin>,
     pub(super) context: IncludeContext,
@@ -914,11 +915,9 @@ impl Include {
             {
                 included.included_files.insert(name);
             }
-            included.input = Some(self.prepare_input(source_origin, line_origins, scoped_options));
-        } else {
-            included.source_ranges =
-                Self::source_ranges_for_lines(&included.content, &line_origins, &source_origin);
         }
+        included.input =
+            Some(self.prepare_input(source_origin, line_origins, scoped_options, is_asciidoc));
         Ok(included)
     }
 
@@ -950,6 +949,7 @@ impl Include {
         source_origin: SourceOrigin,
         line_origins: Vec<SourceLineOrigin>,
         mut scoped_options: Option<Box<Options>>,
+        process_directives: bool,
     ) -> IncludeInput {
         let scope = scoped_options.as_ref().map(|options| IncludeScope {
             current: Self::leveloffset_assignment(&options.document_attributes),
@@ -982,6 +982,7 @@ impl Include {
             }
         }
         IncludeInput {
+            process_directives,
             source_origin,
             line_origins,
             context,
@@ -1086,43 +1087,6 @@ impl Include {
             });
         }
         result.text = format!("{prefix}{}{suffix}", result.text).into();
-    }
-
-    fn source_ranges_for_lines(
-        content: &str,
-        origins: &[SourceLineOrigin],
-        source_origin: &SourceOrigin,
-    ) -> Vec<SourceRange> {
-        let mut ranges: Vec<SourceRange> = Vec::new();
-        let mut cursor = 0;
-        let mut expected_line = 0;
-
-        for (line, origin) in content.split('\n').zip(origins) {
-            let end_offset = cursor + line.len() + 1;
-            if origin.line == expected_line
-                && ranges
-                    .last()
-                    .is_some_and(|range| range.column_shift == origin.column_shift)
-            {
-                if let Some(range) = ranges.last_mut() {
-                    range.end_offset = end_offset;
-                }
-            } else {
-                ranges.push(SourceRange {
-                    include_fallback: false,
-                    start_offset: cursor,
-                    end_offset,
-                    file: source_origin.as_path().map(Path::to_path_buf),
-                    file_chain: Vec::new(),
-                    start_line: origin.line,
-                    source_start_offset: origin.offset,
-                    column_shift: origin.column_shift,
-                });
-            }
-            cursor = end_offset;
-            expected_line = origin.line + 1;
-        }
-        ranges
     }
 
     fn read_url_content_or_fallback(

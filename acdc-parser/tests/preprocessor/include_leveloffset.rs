@@ -8,6 +8,7 @@ use std::{
 use acdc_parser::{
     AttributeValue, CompatibilityMode, Options, SafeMode,
     ast::{BlockKind, BlockRef, InlineKind},
+    extensions::Registry,
     parse, parse_file,
 };
 
@@ -78,6 +79,99 @@ fn section_levels(path: &Path) -> Result<Vec<(String, u8)>, Box<dyn Error>> {
     let mut sections = Vec::new();
     collect_sections(result.document().blocks(), &mut sections)?;
     Ok(sections)
+}
+
+fn check_reader_levels(main: &Path, mode: CompatibilityMode, expected: &[u8]) -> TestResult {
+    let options = Options::builder()
+        .with_safe_mode(SafeMode::Unsafe)
+        .with_compatibility_mode(mode)
+        .build()?;
+    let ordinary = parse_file(main, &options)?;
+    let mut registry = Registry::builder();
+    registry.always_read_in_source_order();
+    let streamed = parse_file(
+        main,
+        &options
+            .into_builder()
+            .with_extension_registry(registry.build())
+            .build()?,
+    )?;
+    for result in [&ordinary, &streamed] {
+        let mut sections = Vec::new();
+        collect_sections(result.document().blocks(), &mut sections)?;
+        assert_eq!(
+            sections.iter().map(|(_, level)| *level).collect::<Vec<_>>(),
+            expected,
+            "{sections:?}"
+        );
+    }
+    assert_eq!(
+        streamed.preprocessed_source(),
+        ordinary.preprocessed_source()
+    );
+    assert_eq!(streamed.warnings(), ordinary.warnings());
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case(":leveloffset: +1")]
+#[case("ifndef::absent[:leveloffset: +1]")]
+#[case("include::child.inc[]")]
+fn streamed_leveloffset_changes_cover_later_headings(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[case] change: &str,
+) -> TestResult {
+    let directory = TempDirectory::new()?;
+    directory.write("child.inc", ":leveloffset: +1")?;
+    directory.write("part.adoc", &format!("{change}\n\n== Part"))?;
+    let main = directory.write("main.adoc", "= T\n\ninclude::part.adoc[]\n\n== End")?;
+
+    check_reader_levels(&main, mode, &[2, 2])
+}
+
+#[test]
+fn streamed_leveloffset_survives_a_dropped_comment() -> TestResult {
+    let directory = TempDirectory::new()?;
+    directory.write("part.inc", ":leveloffset: +1")?;
+    let main = directory.write("main.adoc", "include::part.inc[]\n// line\n== After")?;
+
+    check_reader_levels(&main, CompatibilityMode::Draft, &[2])
+}
+
+#[rstest::rstest]
+#[case("", &[1, 2, 2])]
+#[case("leveloffset=+1", &[2, 3, 1])]
+fn plain_includes_apply_offsets_at_the_declaration(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[case] scope: &str,
+    #[case] expected: &[u8],
+) -> TestResult {
+    let directory = TempDirectory::new()?;
+    directory.write("child.inc", "== Start\n\n:leveloffset: +1\n\n== Part")?;
+    let main = directory.write(
+        "main.adoc",
+        &format!("= T\n\ninclude::child.inc[{scope}]\n\n== Chapter"),
+    )?;
+
+    check_reader_levels(&main, mode, expected)
+}
+
+#[rstest::rstest]
+fn plain_include_scopes_restore_a_nonzero_parent(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let directory = TempDirectory::new()?;
+    directory.write("child.inc", "== Start\n\n:leveloffset: +2\n\n== Part")?;
+    directory.write(
+        "outer.adoc",
+        "include::child.inc[leveloffset=0]\n\n== Return",
+    )?;
+    let main = directory.write(
+        "main.adoc",
+        "= T\n\ninclude::outer.adoc[leveloffset=+1]\n\n== End",
+    )?;
+
+    check_reader_levels(&main, mode, &[1, 3, 2, 1])
 }
 
 #[test]
