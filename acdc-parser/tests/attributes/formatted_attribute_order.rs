@@ -993,6 +993,33 @@ fn escaped_plus_keeps_later_pass_macros_intact(
 }
 
 #[rstest::rstest]
+#[case("footnote:[First] _footnote:[Second]_")]
+#[case("_footnote:[First]_ footnote:[Second]")]
+#[case("footnote:n[First] _footnote:n[]_ footnote:[Second]")]
+#[case("_footnote:n[First]_ footnote:n[] footnote:[Second]")]
+#[case("icon:x[_footnote:n[+Unused+]_] footnote:n[First] footnote:[Second]")]
+#[case("indexterm:[_footnote:[+First+]_] footnote:[Second]")]
+fn formatted_footnotes_register_only_kept_notes_in_source_order(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[values("q,a,m", "normal")] profile: &str,
+    #[case] body: &str,
+) -> Result<(), Error> {
+    let source = format!(":x: pass:{profile}[{body}]\n\n{{x}}");
+    let parsed = parse(
+        &source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    let notes = parsed
+        .document()
+        .footnotes()
+        .map(|note| inline_text(note.content()))
+        .collect::<Result<Vec<_>, _>>()?;
+    assert_eq!(notes, ["First", "Second"], "{source}");
+    assert_eq!(parsed.warnings(), [], "{source}");
+    Ok(())
+}
+
+#[rstest::rstest]
 #[case("_footnote:[+A+]_", FormatKind::Italic)]
 #[case("[.red]*footnote:[pass:[A]]*", FormatKind::Bold)]
 fn resolved_footnote_brackets_stay_inside_the_xref(

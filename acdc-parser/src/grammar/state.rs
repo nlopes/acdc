@@ -14,8 +14,8 @@ use bumpalo::Bump;
 
 use crate::{
     CalloutMarker, CaptionKind, DocumentAttribute, DocumentAttributes, Error, Footnote,
-    FootnoteDefinition, InlinePassthrough, Location, Options, Position, SourceLocation, TocEntry,
-    Warning, WarningKind, XrefCaptionLabel, XrefSignifier,
+    FootnoteDefinition, InlineNode, InlinePassthrough, Location, Options, Plain, Position,
+    SourceLocation, TocEntry, Warning, WarningKind, XrefCaptionLabel, XrefSignifier,
     document_attribute::{
         AttributeDeclaration, RawAttributeValue, is_header_only, normalize_toc_attributes,
         normalized_entry_name, starts_like_entry_name,
@@ -271,6 +271,8 @@ bitflags! {
         const ATTRIBUTE_REPLAY = 1 << 12;
         /// Raw angle brackets in a passthrough cannot start a shorthand xref.
         const LITERAL_ANGLES = 1 << 13;
+        /// Register notes once the macro stage has selected its label nodes.
+        const DEFER_FOOTNOTES = 1 << 14;
     }
 }
 
@@ -471,9 +473,34 @@ impl<'a> ParserState<'a> {
         }
     }
 
+    pub(super) fn register_footnote(&self, inline: &mut InlineNode<'a>) {
+        let InlineNode::Footnote(note) = inline else {
+            return;
+        };
+        if note.number != 0
+            || self.inline_ctx.rules.contains(InlineRules::DEFER_FOOTNOTES)
+            || self.footnote_tracker.borrow_mut().push(note)
+        {
+            return;
+        }
+        let id = note.id.as_deref().unwrap_or_default();
+        self.add_warning(Warning::new(
+            WarningKind::ContentRecovery {
+                message: format!("invalid footnote reference: {id}").into(),
+            },
+            Some(self.create_error_source_location(note.location.clone())),
+        ));
+        *inline = InlineNode::Plain(Plain {
+            content: self.intern_fmt(format_args!("[{id}]")).into(),
+            location: note.location.clone(),
+            escaped: false,
+        });
+    }
+
     /// Finalize a footnote only after its locations are document-absolute.
     pub(crate) fn finalize_footnote(&self, footnote: &mut Footnote<'a>) {
         if self.scope == ParserScope::Document
+            && footnote.number != 0
             && let Some(first) = self.footnote_tracker.borrow_mut().finalize(footnote, self)
             && let Some(id) = &footnote.id
         {

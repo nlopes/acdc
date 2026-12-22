@@ -203,7 +203,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Formatted attribute labels keep their enclosing links and other macros.
   Their formatting cannot close an enclosing span. Spaces in their values
   prevent subscript and superscript formatting.
-  Cross-reference labels preserve brackets inside formatted text.
+  Cross-reference labels preserve brackets inside formatted text. Footnotes
+  in formatted attributes are numbered in reading order. An icon's text
+  does not create a footnote.
   In Asciidoctor mode, use `pass:c,m[<<id,Label>>]` to apply special
   character substitution before macros and enable shorthand cross-references.
   An escaped closing bracket has the same value in text, targets and conditions.

@@ -621,7 +621,7 @@ peg::parser! {
             let plan = state.inline_ctx.substitutions;
             let registration_substitutions = [Substitution::Attributes, Substitution::Quotes, Substitution::Replacements]
                 .into_iter().any(|stage| plan.precedes(Substitution::Macros, stage)).then_some(plan);
-            let mut footnote = Footnote {
+            let mut node = InlineNode::Footnote(Box::new(Footnote {
                 definition_source: (id.is_some() && !content_str.is_empty()).then(|| {
                     registration_source(state, IndexTermSegment { text: content_str, start: content_start }).0
                 }),
@@ -630,23 +630,9 @@ peg::parser! {
                 content: Some(std::sync::Arc::new(content.into())),
                 number: 0,
                 location: state.create_block_location(start, end, state.inline_ctx.offset),
-            };
-            if !state.footnote_tracker.borrow_mut().push(&mut footnote) {
-                let id = id.unwrap_or_default();
-                state.add_warning(crate::Warning::new(
-                    crate::WarningKind::ContentRecovery {
-                        message: format!("invalid footnote reference: {id}").into(),
-                    },
-                    Some(state.create_error_source_location(footnote.location.clone())),
-                ));
-                return Ok(InlineNode::Plain(Plain {
-                    content: state.intern_fmt(format_args!("[{id}]")).into(),
-                    location: footnote.location,
-                    escaped: false,
-                }));
-            }
-
-            Ok(InlineNode::Footnote(Box::new(footnote)))
+            }));
+            state.register_footnote(&mut node);
+            Ok(node)
         }
 
         rule footnote_match() -> (usize, Option<&'input str>, usize, &'input str, usize)

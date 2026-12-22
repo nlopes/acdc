@@ -757,6 +757,18 @@ fn process_inline_stages<'a>(
         if *first == Substitution::SpecialChars {
             rules.remove(InlineRules::LITERAL_ANGLES);
         }
+        // Parsing earlier spans can expose a footnote before preceding raw
+        // text, or in a scalar that will be discarded. Register the surviving
+        // notes in order before a later stage can copy an index label.
+        let defer_notes = *first == Substitution::Macros
+            && state
+                .inline_ctx
+                .rules
+                .contains(InlineRules::ATTRIBUTE_REPLAY)
+            && nodes
+                .iter()
+                .any(|node| matches!(node, InlineNode::Formatted(_)));
+        rules.set(InlineRules::DEFER_FOOTNOTES, defer_notes);
         nodes = apply_inline_stage(
             nodes,
             SubstitutionStage {
@@ -767,9 +779,21 @@ fn process_inline_stages<'a>(
             state,
             edges,
         );
+        if defer_notes {
+            register_stage_footnotes(&mut nodes, state);
+        }
         substitutions = following;
     }
     nodes
+}
+
+fn register_stage_footnotes<'a>(nodes: &mut [InlineNode<'a>], state: &ParserState<'a>) {
+    for node in nodes {
+        for_each_inline_children(node, &mut |children| {
+            register_stage_footnotes(children, state);
+        });
+        state.register_footnote(node);
+    }
 }
 
 fn apply_inline_stage<'a>(
