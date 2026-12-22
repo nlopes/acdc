@@ -1100,6 +1100,91 @@ fn generated_header_entries_follow_the_title(
 }
 
 #[rstest::rstest]
+#[case("ifndef::gone[:flag: Green {wrap}]\nlight")]
+#[case("include::first.inc[]\nlight")]
+#[case("include::first.adoc[]\nlight")]
+#[case("include::outer.adoc[]\nlight")]
+#[case(":flag: Green {wrap}\ninclude::last.adoc[]")]
+#[case("include::first.adoc[]\ninclude::last.inc[]")]
+#[case("include::first.inc[]\nifdef::gone[ignore]\nlight")]
+#[case("include::first.adoc[]\nifndef::gone[light]")]
+fn attribute_continuations_follow_emitted_lines(
+    #[case] entry: &str,
+    #[values(false, true)] hard: bool,
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let wrap = if hard { "+ \\" } else { "\\" };
+    for ext in ["inc", "adoc"] {
+        fs::write(
+            dir.path().join(format!("first.{ext}")),
+            format!(":flag: Green {wrap}\n"),
+        )?;
+        fs::write(dir.path().join(format!("last.{ext}")), "light\n")?;
+    }
+    fs::write(dir.path().join("outer.adoc"), "include::first.inc[]\n")?;
+    let options = Options::builder()
+        .with_compatibility_mode(mode)
+        .with_safe_mode(SafeMode::Safe)
+        .with_base_dir(dir.path())
+        .build()?;
+    let entry = entry.replace("{wrap}", wrap);
+    let source = format!("= T\n{entry}\n\nifdef::author[Wrong.]\nifdef::flag[Right.]\n\n{{flag}}");
+    let parsed = assert_streamed_parity_with(&source, &options)?;
+    let expected = if hard {
+        "Green + \\\nlight"
+    } else {
+        "Green light"
+    };
+    let attrs = parsed.document().attributes();
+    assert_eq!(attrs.get("flag").and_then(|v| v.text()), Some(expected));
+    assert!(!attrs.contains("author"));
+    assert!(!parsed.preprocessed_source().contains("Wrong."));
+    assert!(parsed.preprocessed_source().contains("Right."));
+    Ok(())
+}
+
+#[rstest::rstest]
+fn completed_entry_selects_the_include(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let dir = tempfile::tempdir()?;
+    fs::write(dir.path().join("Green light.adoc"), "Complete\n")?;
+    let options = Options::builder()
+        .with_compatibility_mode(mode)
+        .with_safe_mode(SafeMode::Safe)
+        .with_base_dir(dir.path())
+        .build()?;
+    let source = "ifndef::gone[:flag: Green \\]\nlight\n\ninclude::{flag}.adoc[]";
+    let parsed = assert_streamed_parity_with(source, &options)?;
+    assert!(parsed.preprocessed_source().contains("Complete"));
+    Ok(())
+}
+
+#[rstest::rstest]
+fn unread_include_completes_a_pending_entry(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = "= T\nifndef::gone[:flag: Green \\]\ninclude::unknown.adoc[]\n:another: hi\n\nifdef::another[Right.]";
+    let options = Options::builder()
+        .with_compatibility_mode(mode)
+        .with_safe_mode(SafeMode::Safe)
+        .with_attribute("max-include-depth", "0")
+        .build()?;
+    let parsed = assert_streamed_parity_with(source, &options)?;
+    assert_eq!(
+        parsed
+            .document()
+            .attributes()
+            .get("flag")
+            .and_then(|v| v.text()),
+        Some("Green include::unknown.adoc[]")
+    );
+    assert!(parsed.preprocessed_source().contains("Right."));
+    Ok(())
+}
+
+#[rstest::rstest]
 fn atx_section_before_an_example_is_not_a_setext_document_title(
     #[values("== T", "## T")] title: &str,
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,

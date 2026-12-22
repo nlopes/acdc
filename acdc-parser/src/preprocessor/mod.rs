@@ -974,6 +974,9 @@ impl Preprocessor {
             self.include_context.block_context.clone(),
             options.compatibility_mode,
         );
+        if scanner.has_pending_entry() {
+            return None;
+        }
         let mut style_options = has_attribute_driven_styles(text).then(|| options.clone());
         for line in normalized_lines(text) {
             if scanner.needs_body_parse(line) {
@@ -994,8 +997,7 @@ impl Preprocessor {
             if is_escaped_directive(line) {
                 return None;
             }
-            // `process_inner` reads continuation lines as part of the entry,
-            // never as directives or delimiters, which this scan can't tell.
+            // A wrapped entry needs the reader's logical line state.
             if scanner.allows_attribute_entries() && has_attribute_continuation(line) {
                 return None;
             }
@@ -1137,48 +1139,6 @@ impl Preprocessor {
         Ok(Some(
             include.process(attribute_list_as_written, source_provider)?,
         ))
-    }
-
-    /// Join a wrapped attribute entry into one line for the preprocessor's
-    /// attribute state. Returns the joined entry and the continuation lines
-    /// it consumed, as written.
-    #[tracing::instrument(skip_all)]
-    fn process_continuation<'a, I: Iterator<Item = &'a str>>(
-        line: &str,
-        lines: &mut std::iter::Peekable<I>,
-    ) -> (String, Vec<&'a str>) {
-        let mut attribute_content = String::with_capacity(line.len() * 2);
-        let mut continuation_lines = Vec::new();
-        if line.ends_with(" + \\") {
-            attribute_content.push_str(line);
-            attribute_content.push('\n');
-        } else if line.ends_with(" \\") {
-            attribute_content.push_str(line.trim_end_matches('\\'));
-        }
-        while let Some(&written) = lines.peek() {
-            let next_line = written.trim();
-            // An explicit continuation owns the next nonblank line, even if
-            // it looks like another attribute declaration.
-            if next_line.is_empty() {
-                break;
-            }
-            lines.next();
-            continuation_lines.push(written);
-            // If we get here, and we get a hard wrap, keep everything as is.
-            // If we get here, and we get a soft wrap, then remove the newline.
-            // Anything else means we're at the end of the wrapped attribute, so
-            // feed it and break.
-            if next_line.ends_with(" + \\") {
-                attribute_content.push_str(next_line);
-                attribute_content.push('\n');
-            } else if next_line.ends_with(" \\") {
-                attribute_content.push_str(next_line.trim_end_matches('\\'));
-            } else {
-                attribute_content.push_str(next_line);
-                break;
-            }
-        }
-        (attribute_content, continuation_lines)
     }
 
     /// Check if a line is a verbatim or raw block delimiter.

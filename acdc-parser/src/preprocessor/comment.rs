@@ -15,6 +15,7 @@ use super::{
 };
 use crate::{
     CompatibilityMode, DocumentAttributes, Error, Options,
+    document_attribute::append_wrapped_line,
     grammar::{
         ParserState, block_attribute_line, block_attribute_style, document_parser,
         helpers::atx_marker_width, style_overrides_block_form,
@@ -237,6 +238,7 @@ impl Prose {
 #[derive(Debug, Default, Clone)]
 pub(super) struct BlockContext {
     header: Header,
+    pending_entry: Option<String>,
     scope: Option<ReadScope>,
     // Draft tracks nested delimiters while reading the source.
     verbatim: Option<(u8, usize)>,
@@ -453,6 +455,50 @@ impl CommentScanner {
         }
     }
 
+    pub(super) fn has_pending_entry(&self) -> bool {
+        self.blocks.pending_entry.is_some()
+    }
+
+    pub(super) fn finish_entry(&mut self, options: &mut Options) -> Result<(), Error> {
+        if let Some(entry) = self.blocks.pending_entry.take() {
+            attribute::parse_line(options, &entry)?;
+        }
+        Ok(())
+    }
+
+    /// A continuation consumes the next emitted nonblank line, even when it
+    /// resembles a declaration, byline or block delimiter.
+    pub(super) fn continue_entry(
+        &mut self,
+        line: &str,
+        options: &mut Options,
+    ) -> Result<bool, Error> {
+        let Some(entry) = self.blocks.pending_entry.as_mut() else {
+            return Ok(false);
+        };
+        let line = line.trim();
+        if !line.is_empty() {
+            append_wrapped_line(entry, line);
+        }
+        if !line.ends_with(" \\") {
+            self.finish_entry(options)?;
+        }
+        Ok(!line.is_empty())
+    }
+
+    pub(super) fn start_entry(&mut self, line: &str, options: &mut Options) -> Result<(), Error> {
+        if has_attribute_continuation(line) {
+            if self.allows_generated_entry() {
+                let mut entry = String::new();
+                append_wrapped_line(&mut entry, line);
+                self.blocks.pending_entry = Some(entry);
+            }
+            Ok(())
+        } else {
+            attribute::parse_line(options, line.trim_end())
+        }
+    }
+
     /// Includes share block boundaries with their caller, even when a fence is
     /// opened or closed in a different source file.
     pub(super) fn record_expansion(
@@ -461,27 +507,18 @@ impl CommentScanner {
         options: &mut Options,
         mut emit: impl FnMut(&str, &Options),
     ) -> Result<(), Error> {
-        let mut lines = normalized_lines(text).peekable();
-        while let Some(line) = lines.next() {
-            let mut continued = Vec::new();
-            if !self.preserves_comment_line(line) {
-                self.observe_header(line, options);
-                if line.starts_with(':') && self.allows_generated_entry() {
-                    if has_attribute_continuation(line) {
-                        let (entry, tail) = Preprocessor::process_continuation(line, &mut lines);
-                        continued = tail;
-                        attribute::parse_line(options, &entry)?;
-                    } else {
-                        attribute::parse_line(options, line.trim_end())?;
+        for line in normalized_lines(text) {
+            if !self.continue_entry(line, options)? {
+                if !self.preserves_comment_line(line) {
+                    self.observe_header(line, options);
+                    if line.starts_with(':') && self.allows_generated_entry() {
+                        self.start_entry(line, options)?;
                     }
+                    self.at_draft_delimiter(line);
                 }
-                self.at_draft_delimiter(line);
+                self.record(line, &options.document_attributes);
             }
-            self.record(line, &options.document_attributes);
             emit(line, options);
-            for continuation in continued {
-                emit(continuation, options);
-            }
         }
         Ok(())
     }

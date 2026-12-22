@@ -409,6 +409,7 @@ impl IncludeScope {
             std::mem::take(&mut result.comment_context),
             self.mode,
         );
+        scanner.finish_entry(options)?;
         for line in normalized_lines(&self.suffix[..2]) {
             scanner.observe_header(line, options);
             scanner.record(line, &options.document_attributes);
@@ -917,7 +918,7 @@ impl Include {
             }
         }
         included.input =
-            Some(self.prepare_input(source_origin, line_origins, scoped_options, is_asciidoc));
+            Some(self.prepare_input(source_origin, line_origins, scoped_options, is_asciidoc)?);
         Ok(included)
     }
 
@@ -950,7 +951,7 @@ impl Include {
         line_origins: Vec<SourceLineOrigin>,
         mut scoped_options: Option<Box<Options>>,
         process_directives: bool,
-    ) -> IncludeInput {
+    ) -> Result<IncludeInput, Error> {
         let scope = scoped_options.as_ref().map(|options| IncludeScope {
             current: Self::leveloffset_assignment(&options.document_attributes),
             previous: Self::leveloffset_assignment(&self.options.document_attributes),
@@ -969,8 +970,10 @@ impl Include {
                 self.options.compatibility_mode,
             );
             for line in normalized_lines(&scope.prefix) {
-                scanner.observe_header(line, options);
-                scanner.record(line, &options.document_attributes);
+                if !scanner.continue_entry(line, options)? {
+                    scanner.observe_header(line, options);
+                    scanner.record(line, &options.document_attributes);
+                }
             }
             context.block_context = scanner.block_context();
         }
@@ -981,14 +984,14 @@ impl Include {
                 context.local_depth_limit = Some(depth);
             }
         }
-        IncludeInput {
+        Ok(IncludeInput {
             process_directives,
             source_origin,
             line_origins,
             context,
             attributes: scoped_options.map(|options| options.document_attributes),
             scope,
-        }
+        })
     }
 
     fn restore_leveloffset(

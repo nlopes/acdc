@@ -490,22 +490,25 @@ pub(crate) fn is_reference_name(name: &str, mode: CompatibilityMode) -> bool {
 pub(crate) fn join_wrapped_value(lines: &[&str]) -> String {
     // Each line keeps at most its own length plus a line break.
     let mut value = String::with_capacity(lines.iter().map(|line| line.len() + 1).sum());
-    let mut line_break = false;
     for line in lines {
-        if line_break {
-            value.push('\n');
-        }
-        line_break = line.ends_with(" + \\");
-        if line_break {
-            value.push_str(line);
-        } else if let Some(text) = line.strip_suffix(" \\") {
-            value.push_str(text);
-            value.push(' ');
-        } else {
-            value.push_str(line);
-        }
+        append_wrapped_line(&mut value, line);
     }
     value
+}
+
+/// The reader may receive the next line from a different input buffer.
+pub(crate) fn append_wrapped_line(value: &mut String, line: &str) {
+    if value.ends_with(" + \\") {
+        value.push('\n');
+    }
+    if !line.ends_with(" + \\")
+        && let Some(text) = line.strip_suffix(" \\")
+    {
+        value.push_str(text);
+        value.push(' ');
+    } else {
+        value.push_str(line);
+    }
 }
 
 /// Look up a static specification without allocating.

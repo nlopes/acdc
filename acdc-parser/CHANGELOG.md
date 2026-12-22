@@ -201,9 +201,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Entries in an active conditional or an included file such as `author.inc`
   can supply values for the byline. A `[comment]` open block or a blank line
   from a `leveloffset` include ends a titled header.
+  A one-word byline leaves `ifdef::lastname[]` false unless you set the
+  surname explicitly. The document view still shows an empty surname.
 - Inside a paragraph, an inline conditional or a wrapped line that looks
   like an attribute entry leaves later conditions unchanged. Insert a blank
   line before the entry to set or unset the attribute.
+  A continued entry can start after a page or thematic break and can
+  continue across an include or conditional.
 - A section heading before an example block stays a section heading,
   even if the opening fence is the right length for a Setext title.
 - `OptionsBuilder::with_unknown_block_macro_warnings(true)` adds a
