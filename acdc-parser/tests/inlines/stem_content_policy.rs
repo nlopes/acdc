@@ -154,3 +154,93 @@ fn block_formula_substitutions_are_shared_and_keep_the_authored_body(
     assert_eq!(parsed.warnings().len(), warnings);
     Ok(())
 }
+
+#[rstest::rstest]
+#[case("x pass:a[{v}]", "x expanded")]
+#[case("x pass:q[*z*]", "x *z*")]
+#[case("`+x+`", "`x`")]
+#[case("`pass:[{v}]`", "`{v}`")]
+#[case("x=+a+pass:[{v}]", "x=a{v}")]
+#[case(r"\+x++y+", "+x++y+")]
+#[case(r"\+x+ +y+", "+x+ y")]
+#[case("+x++y+", "x+y+")]
+#[case("{v} pass:attributes[{v}] pass:[{v}]", "{v} expanded {v}")]
+#[case("x=+a+pass:[+b+]", "x=a+b+")]
+#[case("x=+a+pass:incomplete", "x=+a+pass:incomplete")]
+fn nested_stem_passthroughs(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[values("stem", "asciimath", "latexmath")] prefix: &str,
+    #[case] body: &str,
+    #[case] expected: &str,
+) -> Result<(), Error> {
+    let options = Options::builder().with_compatibility_mode(mode).build()?;
+    let formula = format!("{prefix}:[{body}]");
+    for profile in ["direct", "m", "normal", "q,m", "a,q,m", "q,a,m", "m,a"] {
+        let (entry, call) = if profile == "direct" {
+            (String::new(), formula.as_str())
+        } else {
+            (format!(":eq: pass:{profile}[{formula}]\n"), "{eq}")
+        };
+        let source = format!(":stem:\n:v: expanded\n{entry}\nπ {{v}} {call} after {{v}}.");
+        let parsed = parse(&source, &options)?;
+        let stem = paragraph(&parsed)?
+            .inlines()
+            .find_map(|node| {
+                if let InlineKind::Stem(stem) = node.kind() {
+                    Some(stem)
+                } else {
+                    None
+                }
+            })
+            .ok_or_else(|| format!("missing formula in {source}"))?;
+        assert_eq!(stem.text(), expected, "{source}");
+        assert_eq!(parsed.warnings(), [], "{source}");
+        if profile == "direct" {
+            assert_eq!(
+                source.get(stem.location().absolute_start()..=stem.location().absolute_end()),
+                Some(call),
+                "{source}"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("skip", "expanded {missing}")]
+#[case("drop", "expanded ")]
+#[case("drop-line", "")]
+fn stem_attribute_policy_stays_inside_the_explicit_pass(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[case] policy: &str,
+    #[case] inner: &str,
+) -> Result<(), Error> {
+    let source = format!(
+        r":attribute-missing: {policy}
+:v: expanded
+:eq: pass:normal[stem:[{{v}} pass:a[{{v}} {{missing}}] after]]
+
+{{eq}} and stem:[{{v}} pass:a[{{v}} {{missing}}] after] and stem:[pass:a[{{v}} \] \{{v}}]]"
+    );
+    let parsed = parse(
+        &source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    let formulas = paragraph(&parsed)?
+        .inlines()
+        .filter_map(|node| {
+            if let InlineKind::Stem(stem) = node.kind() {
+                Some(stem.text())
+            } else {
+                None
+            }
+        })
+        .collect::<Vec<_>>();
+    let expected = format!("{{v}} {inner} after");
+    assert_eq!(
+        formulas,
+        [expected.as_str(), expected.as_str(), "expanded ] {v}"]
+    );
+    assert_eq!(parsed.warnings(), []);
+    Ok(())
+}

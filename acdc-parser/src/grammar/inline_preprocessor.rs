@@ -46,7 +46,9 @@ use crate::{
     SourceLocation, Substitution, Warning, WarningKind,
     document_attribute::{AttributeMissingPolicy, reference_name_len},
     grammar::{source::SourceView, utf8_utils::RoundDirection},
-    model::substitution::{SubstitutionPlan, parse_passthrough_substitutions},
+    model::substitution::{
+        SubstitutionPlan, parse_passthrough_substitutions, resolve_stem_passthrough,
+    },
     warning::WarningCollection,
 };
 
@@ -55,7 +57,13 @@ enum PassthroughContext {
     Attribute,
     AttributeCode,
     AttributeStem,
-    Literal,
+    Stem,
+}
+
+impl PassthroughContext {
+    fn is_stem(self) -> bool {
+        matches!(self, Self::Stem | Self::AttributeStem)
+    }
 }
 
 pub(crate) fn attribute_passthroughs<'a>(
@@ -230,6 +238,19 @@ impl<'a> InlinePreprocessorParserState<'a> {
         result
             .map(|body| format!("kbd:[{body}]"))
             .map_err(|_| "could not preprocess keyboard content")
+    }
+
+    fn preprocess_stem(
+        &self,
+        source: &'a str,
+        attributes: &DocumentAttributes<'a>,
+    ) -> Result<String, &'static str> {
+        let first = self.passthroughs.borrow().len();
+        let text = self.preprocess_passthroughs(source, PassthroughContext::Stem, attributes)?;
+        for pass in self.passthroughs.borrow_mut().iter_mut().skip(first) {
+            resolve_stem_passthrough(pass, attributes);
+        }
+        Ok(text)
     }
 
     fn preprocess_passthroughs(

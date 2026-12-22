@@ -1652,6 +1652,30 @@ pub(crate) fn resolve_attribute_entry_text<'text>(
     (resolve_attribute_references(text, attributes, false), None)
 }
 
+fn unescape_pass_brackets(body: &mut Cow<'_, str>) {
+    if body.contains(r"\]") {
+        *body = body.replace(r"\]", "]").into();
+    }
+}
+
+// A formula holds text, so its nested passes do not go through inline
+// rendering. Apply explicit attribute substitutions only inside each pass.
+// In particular, drop-line must not remove the enclosing formula.
+pub(crate) fn resolve_stem_passthrough(
+    pass: &mut InlinePassthrough<'_>,
+    attributes: &DocumentAttributes<'_>,
+) {
+    if pass.kind == PassthroughKind::Macro
+        && let Some(body) = &mut pass.text
+    {
+        unescape_pass_brackets(body);
+        if pass.substitutions.contains(&Substitution::Attributes) && body.contains('{') {
+            let (expanded, _, _) = expand_attribute_entry_references(body, &[], attributes, false);
+            *body = expanded.into();
+        }
+    }
+}
+
 fn expand_inline_entry<'text>(
     text: &'text str,
     substitutions: &[Substitution],
@@ -1672,9 +1696,7 @@ fn expand_inline_entry<'text>(
             let Some(body) = &mut pass.text else { continue };
             // The outer pass macro owns the bracket escape. Its body can
             // contain a complete STEM macro only after that escape is removed.
-            if body.contains(r"\]") {
-                *body = body.replace(r"\]", "]").into();
-            }
+            unescape_pass_brackets(body);
             let spans = attribute_passthroughs(body, &pass.substitutions, attributes, &arena)
                 .map(|(entry, _)| entry);
             if spans.is_none()
