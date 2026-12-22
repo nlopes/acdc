@@ -2,6 +2,8 @@
 
 mod diagnostic_source_offsets;
 mod front_matter;
+#[cfg(feature = "network")]
+mod http;
 mod ifeval;
 mod ifeval_quoted;
 mod include_base_dir;

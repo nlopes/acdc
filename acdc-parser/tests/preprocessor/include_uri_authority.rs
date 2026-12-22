@@ -3,8 +3,8 @@
 use std::{
     error::Error,
     fs,
-    io::{self, Write},
-    net::TcpListener,
+    io::{self, Read, Write},
+    net::{Shutdown, TcpListener, TcpStream},
     path::PathBuf,
     sync::{
         atomic::{AtomicU64, Ordering},
@@ -19,6 +19,8 @@ use acdc_parser::{
     ast::{BlockKind, BlockRef, InlineKind, InlineRef},
     parse_file,
 };
+
+use super::http::read_request_headers;
 
 type TestResult = Result<(), Box<dyn Error>>;
 
@@ -82,6 +84,8 @@ impl TestServer {
             loop {
                 match listener.accept() {
                     Ok((mut stream, _)) => {
+                        read_request_headers(&mut stream)?;
+                        stream.set_write_timeout(Some(Duration::from_secs(3)))?;
                         let response = format!(
                             "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                             body.len()
@@ -108,7 +112,7 @@ impl TestServer {
         })
     }
 
-    fn finish(mut self) -> Result<bool, Box<dyn Error>> {
+    fn finish(mut self) -> io::Result<bool> {
         let _ = self.stop.send(());
         let handle = self
             .handle
@@ -117,7 +121,6 @@ impl TestServer {
         handle
             .join()
             .map_err(|_| io::Error::other("test server thread failed"))?
-            .map_err(Into::into)
     }
 }
 
@@ -213,6 +216,32 @@ fn assert_include_fallback(result: &ParseResult, target: &str) -> TestResult {
         location.location.start.line,
         paragraph.location().start().line()
     );
+    Ok(())
+}
+
+#[test]
+fn server_waits_for_the_end_of_request_headers() -> TestResult {
+    let server = TestServer::start("Remote content.")?;
+    let address = server
+        .uri
+        .strip_prefix("http://")
+        .and_then(|uri| uri.split_once('/'))
+        .map(|(address, _)| address)
+        .ok_or("test server address")?;
+    let mut client = TcpStream::connect(address)?;
+    client.set_read_timeout(Some(Duration::from_secs(3)))?;
+    client.write_all(b"GET / HTTP/1.1\r\nHost: localhost\r\n")?;
+    client.shutdown(Shutdown::Write)?;
+    assert_eq!(
+        client.read(&mut [0])?,
+        0,
+        "server replied before the blank line"
+    );
+    let error = server
+        .finish()
+        .err()
+        .ok_or("accepted an incomplete request")?;
+    assert_eq!(error.kind(), io::ErrorKind::UnexpectedEof);
     Ok(())
 }
 

@@ -4,7 +4,7 @@ use std::{
     error::Error,
     fs,
     io::{self, Read, Write},
-    net::{TcpListener, TcpStream},
+    net::TcpListener,
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicU64, Ordering},
@@ -19,6 +19,8 @@ use acdc_parser::{
     ast::{BlockKind, BlockRef, InlineKind},
     parse_file,
 };
+
+use super::http::read_request_headers;
 
 type TestResult<T = ()> = Result<T, Box<dyn Error>>;
 
@@ -74,7 +76,6 @@ impl ResponseServer {
             loop {
                 match listener.accept() {
                     Ok((mut stream, _)) => {
-                        stream.set_nonblocking(false)?;
                         read_request_headers(&mut stream)?;
                         if let Err(error) = stream.write_all(response.as_bytes())
                             && !matches!(
@@ -155,27 +156,6 @@ impl Drop for ResponseServer {
         let _ = self.stop.send(());
         if let Some(handle) = self.handle.take() {
             let _ = handle.join();
-        }
-    }
-}
-
-fn read_request_headers(stream: &mut TcpStream) -> io::Result<()> {
-    let mut request = Vec::new();
-    let mut buffer = [0; 1024];
-    loop {
-        let read = stream.read(&mut buffer)?;
-        if read == 0 {
-            return Err(io::Error::new(
-                io::ErrorKind::UnexpectedEof,
-                "request ended before its headers",
-            ));
-        }
-        let bytes = buffer
-            .get(..read)
-            .ok_or_else(|| io::Error::other("socket read exceeded request buffer"))?;
-        request.extend_from_slice(bytes);
-        if request.windows(4).any(|window| window == b"\r\n\r\n") {
-            return Ok(());
         }
     }
 }

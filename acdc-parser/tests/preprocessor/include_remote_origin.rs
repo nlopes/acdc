@@ -20,6 +20,8 @@ use acdc_parser::{
     parse_file,
 };
 
+use super::http::read_request_headers;
+
 type TestResult = Result<(), Box<dyn Error>>;
 
 static TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(0);
@@ -75,11 +77,8 @@ impl NestedServer {
             loop {
                 match listener.accept() {
                     Ok((mut stream, _)) => {
-                        // Accepted streams can inherit the listener's nonblocking mode.
-                        stream.set_nonblocking(false)?;
-                        stream.set_read_timeout(Some(Duration::from_secs(3)))?;
-                        stream.set_write_timeout(Some(Duration::from_secs(3)))?;
                         let path = read_request_path(&mut stream)?;
+                        stream.set_write_timeout(Some(Duration::from_secs(3)))?;
                         let body = if path == "/base/parent.adoc" {
                             parent_body.clone()
                         } else {
@@ -132,22 +131,7 @@ impl Drop for NestedServer {
 }
 
 fn read_request_path(stream: &mut TcpStream) -> io::Result<String> {
-    let mut request = Vec::new();
-    let mut buffer = [0; 1024];
-    loop {
-        let read = stream.read(&mut buffer)?;
-        if read == 0 {
-            break;
-        }
-        let bytes = buffer
-            .get(..read)
-            .ok_or_else(|| io::Error::other("socket read exceeded buffer"))?;
-        request.extend_from_slice(bytes);
-        if request.windows(4).any(|window| window == b"\r\n\r\n") {
-            break;
-        }
-    }
-
+    let request = read_request_headers(stream)?;
     let request = std::str::from_utf8(&request)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
     request
