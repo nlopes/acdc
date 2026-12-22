@@ -157,6 +157,50 @@ fn plain_includes_apply_offsets_at_the_declaration(
 }
 
 #[rstest::rstest]
+#[case("", &[1, 1])]
+#[case(":leveloffset: 1\n", &[2, 2])]
+fn continued_entries_consume_the_include_offset(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[values("adoc", "inc")] ext: &str,
+    #[case] parent: &str,
+    #[case] expected: &[u8],
+) -> TestResult {
+    let directory = TempDirectory::new()?;
+    directory.write(&format!("part.{ext}"), "== Section")?;
+    for entry in [
+        ":note: test \\",
+        ":note: test + \\",
+        "ifndef::gone[:note: test \\]",
+    ] {
+        let main = directory.write(
+            "main.adoc",
+            &format!(
+                "= T\n{parent}{entry}\ninclude::part.{ext}[leveloffset=+1]\n\n== After\n\n{{note}}"
+            ),
+        )?;
+        check_reader_levels(&main, mode, expected)?;
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("", &[1, 2, 1])]
+#[case(":note: test \\\n", &[1, 1, 1])]
+fn included_setext_headings_use_the_active_offset(
+    #[values("adoc", "inc")] ext: &str,
+    #[case] entry: &str,
+    #[case] levels: &[u8],
+) -> TestResult {
+    let directory = TempDirectory::new()?;
+    directory.write(&format!("part.{ext}"), "Part\n----\n\nText.")?;
+    let main = directory.write(
+        "main.adoc",
+        &format!("= Doc\n\n== Start\n\n{entry}include::part.{ext}[leveloffset=+1]\n\nEnd\n---"),
+    )?;
+    check_reader_levels(&main, CompatibilityMode::Asciidoctor, levels)
+}
+
+#[rstest::rstest]
 fn plain_include_scopes_restore_a_nonzero_parent(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
 ) -> TestResult {
@@ -474,7 +518,10 @@ fn include_scope_entries_retain_public_text_in_literal_contexts(
     #[values("----", "....", "++++")] delimiter: &str,
 ) -> TestResult {
     let directory = TempDirectory::new()?;
-    directory.write("child.adoc", "Child text.")?;
+    directory.write(
+        "child.adoc",
+        ":flag: Green \\\nlight\n\nifdef::flag[HitFlag]\nChild text.",
+    )?;
     let main = directory.write(
         "main.adoc",
         &format!(":leveloffset: 1\n\n{delimiter}\ninclude::child.adoc[leveloffset=+1]\n{delimiter}\n\n== After"),
@@ -487,9 +534,9 @@ fn include_scope_entries_retain_public_text_in_literal_contexts(
             .build()?,
     )?;
     assert!(
-        result
-            .preprocessed_source()
-            .contains(":leveloffset: +1\n\nChild text.\n\n:leveloffset: 1")
+        result.preprocessed_source().contains(
+            ":leveloffset: +1\n\n:flag: Green \\\nlight\n\nChild text.\n\n:leveloffset: 1"
+        )
     );
     assert!(
         !result

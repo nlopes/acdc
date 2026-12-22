@@ -886,16 +886,10 @@ impl Include {
         for origin in &mut line_origins {
             origin.column_shift = column_shift;
         }
-        let scoped_options = self.scoped_options()?;
         let mut included = IncludeResult {
             content: selected_content,
             synthetic: false,
-            effective_leveloffset: scoped_options.as_deref().map(|options| {
-                options
-                    .document_attributes
-                    .text("leveloffset")
-                    .map_or(0, crate::document_attribute::ruby_to_isize)
-            }),
+            effective_leveloffset: None,
             leveloffset_ranges: Vec::new(),
             leveloffset_scopes: Vec::new(),
             target: self.target_as_written().to_string(),
@@ -917,66 +911,50 @@ impl Include {
                 included.included_files.insert(name);
             }
         }
-        included.input =
-            Some(self.prepare_input(source_origin, line_origins, scoped_options, is_asciidoc)?);
+        let input = self.prepare_input(source_origin, line_origins, is_asciidoc)?;
+        included.effective_leveloffset = input.attributes.as_ref().map(|attributes| {
+            attributes
+                .text("leveloffset")
+                .map_or(0, crate::document_attribute::ruby_to_isize)
+        });
+        included.input = Some(input);
         Ok(included)
-    }
-
-    // Keep scoped options off each recursive include frame.
-    fn scoped_options(&self) -> Result<Option<Box<Options>>, Error> {
-        let Some(value) = &self.level_offset else {
-            return Ok(None);
-        };
-        let mut options = Box::new(self.options.clone());
-        if !self.context.block_context.allows_scope_entry() {
-            return Ok(Some(options));
-        }
-        let declaration = AttributeDeclaration {
-            name: "leveloffset",
-            // Include scope values follow attribute-entry whitespace rules.
-            value: RawAttributeValue::Text(value.trim_start_matches([' ', '\t']).into()),
-            ignored_value: None,
-        };
-        super::attribute::apply_declaration(
-            &declaration,
-            &mut options.document_attributes,
-            options.compatibility_mode,
-        )?;
-        Ok(Some(options))
     }
 
     fn prepare_input(
         self,
         source_origin: SourceOrigin,
         line_origins: Vec<SourceLineOrigin>,
-        mut scoped_options: Option<Box<Options>>,
         process_directives: bool,
     ) -> Result<IncludeInput, Error> {
-        let scope = scoped_options.as_ref().map(|options| IncludeScope {
-            current: Self::leveloffset_assignment(&options.document_attributes),
-            previous: Self::leveloffset_assignment(&self.options.document_attributes),
-            mode: self.options.compatibility_mode,
-            prefix: self.leveloffset_prefix(),
-            suffix: format!(
-                "\n\n{}",
-                Self::leveloffset_control(&self.options.document_attributes)
-            ),
-        });
         let mut context = self.context;
-        if let (Some(scope), Some(options)) = (&scope, &mut scoped_options) {
+        let (attributes, scope) = if let Some(offset) = self.level_offset {
+            let prefix = format!(":leveloffset: {offset}\n\n");
+            let mode = self.options.compatibility_mode;
             let mut scanner = CommentScanner::new(
-                crate::grammar::setext::is_enabled(self.options.compatibility_mode),
+                crate::grammar::setext::is_enabled(mode),
                 std::mem::take(&mut context.block_context),
-                self.options.compatibility_mode,
+                mode,
             );
-            for line in normalized_lines(&scope.prefix) {
-                if !scanner.continue_entry(line, options)? {
-                    scanner.observe_header(line, options);
-                    scanner.record(line, &options.document_attributes);
-                }
-            }
+            // The prefix can complete a pending entry. Only a standalone
+            // declaration changes the offset for the included lines.
+            let mut options = Box::new(self.options.clone());
+            scanner.record_expansion(&prefix, &mut options, |_, _| {})?;
             context.block_context = scanner.block_context();
-        }
+            let scope = IncludeScope {
+                current: Self::leveloffset_assignment(&options.document_attributes),
+                previous: Self::leveloffset_assignment(&self.options.document_attributes),
+                mode,
+                prefix,
+                suffix: format!(
+                    "\n\n{}",
+                    Self::leveloffset_control(&self.options.document_attributes)
+                ),
+            };
+            (Some(options.document_attributes), Some(scope))
+        } else {
+            (None, None)
+        };
         if let Some(depth) = self.depth {
             let limit = context.depth.saturating_add(1).saturating_add(depth);
             if limit < context.max_depth {
@@ -989,7 +967,7 @@ impl Include {
             source_origin,
             line_origins,
             context,
-            attributes: scoped_options.map(|options| options.document_attributes),
+            attributes,
             scope,
         })
     }
@@ -1039,13 +1017,6 @@ impl Include {
             Some(value) => format!(":{attribute}: {}", value.text().unwrap_or_default()),
             None => format!(":{attribute}!:"),
         }
-    }
-
-    fn leveloffset_prefix(&self) -> String {
-        format!(
-            ":leveloffset: {}\n\n",
-            self.level_offset.as_deref().unwrap_or_default()
-        )
     }
 
     fn wrap_leveloffset(
