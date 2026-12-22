@@ -1171,6 +1171,89 @@ fn inline_and_block_code_stay_literal() -> TestResult {
 }
 
 #[test]
+fn inline_code_keeps_searchable_punctuation() -> TestResult {
+    for variant in [Variant::CommonMark, Variant::Gfm] {
+        for value in [
+            "BAT_CONFIG_PATH",
+            "a && b",
+            "[A-Z]+_X",
+            "rg -w '[A-Z]+_SUSPEND'",
+            r"rg -w 'Sherlock [A-Z]\w+'",
+        ] {
+            check_inline_code(&format!("`{value}`"), variant, &[value])?;
+            check_inline_code(
+                &format!("Use `{value}` with *care* and `{{name}}`."),
+                variant,
+                &[value],
+            )?;
+        }
+        check_inline_code("**Try**`[A-Z]+_X`*now*", variant, &["[A-Z]+_X"])?;
+        check_inline_code(
+            r#"[`BAT_CONFIG_PATH` and `a && b` and `[A-Z]+_X`](guide.md "Guide")"#,
+            variant,
+            &["BAT_CONFIG_PATH", "a && b"],
+        )?;
+        check_inline_code(
+            "`https://example.org/a_b` `a -> b` `key:: value` `__init__` `&amp;` `&#95;`",
+            variant,
+            &[],
+        )?;
+        check_inline_code(
+            "`[x]++` `[x]:: value` `link:page[Go]` `[[id]]` `[x]+` and `{name}`",
+            variant,
+            &[],
+        )?;
+    }
+    check_inline_code(
+        "| Command |\n| --- |\n| `rg -w '[A-Z]+_SUSPEND'` |\n| `make && test` |",
+        Variant::Gfm,
+        &["rg -w '[A-Z]+_SUSPEND'", "make && test"],
+    )
+}
+
+#[test]
+fn brackets_in_code_do_not_close_a_footnote() -> TestResult {
+    let result = import("Note[^1]\n\n[^1]: Use `[A-Z]+_X` here.", Variant::Gfm);
+    assert_eq!(result.warnings, []);
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        let html = render_with_mode(&result.asciidoc, mode)?;
+        let doc = Html::parse_fragment(&html);
+        let note = doc
+            .select(&Selector::parse("#footnotes .footnote")?)
+            .next()
+            .ok_or("missing footnote")?;
+        assert!(
+            note.inner_html()
+                .contains("Use <code>[A-Z]+_X</code> here."),
+            "{html}"
+        );
+    }
+    Ok(())
+}
+
+fn check_inline_code(source: &str, variant: Variant, verbatim: &[&str]) -> TestResult {
+    let result = import(source, variant);
+    assert_eq!(result.warnings, [], "{source}");
+    for value in verbatim {
+        assert!(result.asciidoc.contains(value), "{}", result.asciidoc);
+    }
+    let mut expected = String::new();
+    push_html(&mut expected, markdown(source, variant));
+    let want = normalized(&expected, true);
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        let html = render_with_mode(&result.asciidoc, mode)?;
+        assert_eq!(normalized(&html, false), want, "{mode:?}: {source}");
+        // Normalization would hide a link or other markup inside the code.
+        let doc = Html::parse_fragment(&html);
+        assert!(
+            doc.select(&Selector::parse("code *")?).next().is_none(),
+            "{html}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn operator_cells_cannot_end_a_table() -> TestResult {
     for source in [
         "| Op |\n| --- |\n| === |\n| ==== |",

@@ -22,6 +22,8 @@
   titles and code that contains commas, quotes and assignments.
   Inline code, link titles and image descriptions keep literal `::` and `;;`
   before whitespace.
+  You can search imported inline code for identifiers such as `BAT_CONFIG_PATH`,
+  patterns such as `[A-Z]+_X` and shell commands that use `&&`.
   Image descriptions also keep unsupported HTML.
   Local links still reach headings with underscores or names that conflict
   with generated HTML IDs.
