@@ -340,6 +340,11 @@ impl Renderer<'_, '_> {
     }
 
     pub(super) fn html_block(&mut self, text: &str) {
+        if fragments::standalone_break(text.trim_ascii()) {
+            // A hard break needs content on both lines to survive parsing.
+            self.block("{empty} +\n{empty}", Block::Paragraph);
+            return;
+        }
         let raw = text.trim();
         if let Some(comment) = raw.strip_prefix("<!--").and_then(|s| s.strip_suffix("-->"))
             && !comment.contains("-->")
