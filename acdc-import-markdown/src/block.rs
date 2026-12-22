@@ -415,9 +415,13 @@ impl Renderer<'_, '_> {
             Some(lang)
                 if lang
                     .chars()
-                    .all(|c| c.is_alphanumeric() || "-_+#.;".contains(c)) =>
+                    .all(|c| c.is_alphanumeric() || "-_+#.;,".contains(c)) =>
             {
-                format!("[source,{lang}]\n")
+                if lang.contains(',') {
+                    format!("[source,\"{lang}\"]\n")
+                } else {
+                    format!("[source,{lang}]\n")
+                }
             }
             Some(_) => {
                 self.diagnostics

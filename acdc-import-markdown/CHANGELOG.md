@@ -42,6 +42,8 @@
   when the anchor is alone before a heading or at the end of the document.
   Duplicate names and conflicting heading IDs keep the HTML literal and
   produce a warning.
+- Fenced code blocks keep language labels that contain commas, such as
+  `rust,no_run`, in both CommonMark and GFM imports.
 - Imports preserve nested list numbering, empty parent items, paragraphs
   after code blocks, leading hard breaks and breaks after formatted text.
   A backslash after spaces or tabs still produces a hard line break.
