@@ -9,134 +9,156 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes
 
-- Match `Error::kind()` against `ErrorKind` and use `Error::location()` in
-  place of `source_location()`.
-- An `Error` message no longer repeats its cause, such as the I/O error text.
-  Read the cause from `std::error::Error::source()`. `error_message()`
-  returns the message and its causes in one line, and reporters such as
-  `anyhow` and `miette` print the whole chain.
-- Enum `FromStr` implementations return `ParseEnumError` for unrecognized
-  values. In 0.11, `SafeMode` and `StemNotation` returned `String`. Call
-  `to_string()` on the error to get the same message. `AdmonitionVariant`
-  returned `acdc_parser::Error`. `?` converts `ParseEnumError` into
-  `acdc_parser::Error` with kind `ErrorKind::InvalidValue`.
+#### Parsing and configuration
 
-- Store `Options` and `OptionsBuilder` without lifetime parameters. Use getters
-  to read settings and `into_builder()` to change them. Pass a boolean to
-  `with_strict` and `with_timings`. Use `Options::from_attributes` for application
-  overrides. Use `parse` or `parse_inline` in place of `Parser`.
+- Remove `pre-spec-subs` and `setext` from your dependency and drop
+  `with_setext()`. Explicit block `subs=` works in every build. The default
+  Asciidoctor mode accepts underlined headings. `CompatibilityMode::Draft`
+  excludes them and also changes other rules, including attribute name matching.
+- Secure mode now truncates document-defined text attributes at 4,096 UTF-8
+  bytes without a warning. Set `max-attribute-value-size` in your application
+  to choose a different limit. A valueless setting imposes a zero-byte limit.
+  An explicit unset disables it.
+- Replace `Parser` with `parse(input, &options)` or `parse_inline(input, &options)`.
+  Drop lifetime arguments on `Options` and `OptionsBuilder` and the call to
+  `options.into_static()`. Read settings with getters and change them with
+  `options.into_builder()`. Pass a boolean to `with_strict` and `with_timings`.
+- For application overrides, rename `Options::with_attributes()` to
+  `Options::from_attributes()`. To reuse a parsed snapshot, replace
+  `options.with_document_attributes(snapshot)` with
+  `options.into_builder().build_with_document_attributes(snapshot)`. This
+  preserves assignment precedence and prepared substitutions.
+- Format `SafeMode` with `Display` in place of `name()`. Compare modes
+  directly in place of `level()`. The `safe-mode-level` document attribute
+  still uses 0, 1, 10 and 20.
+- Check `ifeval` comparisons before upgrading. In the default Asciidoctor
+  mode, `high == low` is true because both words become zero. Write
+  `"high" == "low"` to compare strings. Use the same quotes on both sides.
+  As in Asciidoctor 2.0.26, missing references expand to nothing and an
+  operator inside quotes can split the expression. Compute arithmetic and
+  function calls before passing the values to `ifeval` in either mode.
+- In Asciidoctor mode, a malformed `ifeval` can now leave the following text
+  or include active. Check `Warning::severity()` on `parsed.warnings()` even
+  when parsing succeeds.
 
-- `OptionsBuilder::build()` and `Options::from_attributes()` now return
-  `OptionsError`. Match `OptionsError::InvalidAttribute` to read the attribute
-  name, rejected value and expected format. Use `?` to propagate it as
-  `acdc_parser::Error` with kind `ErrorKind::InvalidAttribute`.
+#### Error handling
 
-- Read parsed trees through `ParseResult::document()` and typed `ast::*Ref`
-  handles, not public fields. Match `BlockKind` and `InlineKind`, and read
-  content through `ContentRef`. See "Migrating from 0.11" in the README.
-- Read block metadata through `metadata()` on `BlockRef` or any block view.
-  It returns a `BlockMetadataRef` with the ID, anchors, attributes, roles,
-  options, style, title and caption. Quote and verse also have `attribution()`
-  and `citetitle()`.
-- Many public types, methods and enum variants are renamed. For example,
-  `TableColumn` is now `TableCell`. The README migration table lists every
-  rename.
-- Remove the `pre-spec-subs` and `setext` features from your dependency.
-  Select language rules with `CompatibilityMode::Asciidoctor` (the default) or
-  `CompatibilityMode::Draft`. Only Asciidoctor mode parses setext headings.
-  Block `subs=` works in every build.
-- Replace `substitute()` and `substitute_attributes()` with
-  `attributes.substitute_attributes(text)` on a `DocumentAttributesRef`.
-  Missing names stay in the text. For position-dependent values and errors
-  on missing names, use `CompatibilityMode::try_substitute_attributes()`.
+- If you match `WarningKind::ContentRecovery` to catch an include that a
+  provider couldn't open, match `WarningKind::IncludeSource { target, error }`
+  for that case. The warning text and fallback stay the same. You can now
+  read the provider's original error.
+- Match `error.kind()` against `ErrorKind` with a fallback arm. Replace
+  `error.source_location()` with `error.location()`. An error message no
+  longer repeats its cause. Use `error_message(&error)` to show the full chain.
+- Handle integer parsing and conversion errors, URL errors and PEG errors
+  separately if you previously converted them into `acdc_parser::Error` with `?`.
+- `OptionsBuilder::build()` and `Options::from_attributes()` return `OptionsError`
+  on failure. Match `OptionsError::InvalidAttribute` to read the name, value and
+  expected format. Use `?` to propagate it as `acdc_parser::Error` with kind
+  `ErrorKind::InvalidAttribute`.
+- Parsing `SafeMode`, `StemNotation` or `AdmonitionVariant` from a string now
+  returns `ParseEnumError` on failure. For the first two, call `to_string()`
+  to get the previous message. For `AdmonitionVariant`, use `?` to propagate
+  it as `acdc_parser::Error` with kind `ErrorKind::InvalidValue`.
+
+#### Reading and changing documents
+
+- Read the tree through `parsed.document()` and typed views in `acdc_parser::ast`.
+  The owned nodes, constructors and setters are private. Match `BlockKind` and
+  `InlineKind` to distinguish nodes. For the eight formatting span types, match
+  `InlineKind::Formatted` and check `FormatKind`. See "Migrating from 0.11" in
+  the README for more name changes.
+- To change a document, edit the source and parse it again or register a tree
+  processor. Its editor repairs references and footnotes and keeps assigned
+  section and caption numbers. Reparse to renumber. Use `document.footnotes()`,
+  `document.toc_entries()` and `document.references().get(id)` to read the catalogs.
+- Replace `ParseInlineResult::inlines()` with `content().inlines()` and `source()`
+  on either parse result with `preprocessed_source()`. Keep a `String` or `Box<str>`
+  in place of `OwnedSource` to retain input on failure.
+- Use `parsed.resolve_location(block.location())` to resolve a borrowed location.
+  Keep `source_location()` for `&Location`. In place of `Location::validate()`,
+  check inclusive byte ranges against the corresponding source.
+  `Location::byte_len()` returns `None` across files.
+- Read titles, subtitles, attributions and citation titles as `Option<ContentRef>`.
+  `None` means absent. Present content can be empty. Use `ContentRef::inlines()`
+  for inline nodes. Read authors from `HeaderRef` in place of constructing them
+  with `Author::from_parts()`.
+- Use `block.metadata()` for IDs, anchors, roles, options, style, attributes,
+  title and caption. Quote and verse also have `attribution()` and `citetitle()`.
+  In place of `BlockMetadata::is_default()`, check the field you need. The
+  attribute inventory includes titles and generated IDs even on plain sections.
+- Comparing two `SectionRef` handles tests whether they identify the same node.
+  Across parses, compare the section fields you care about. Read the assigned ID
+  and kind with `SectionRef::effective_id()` and `kind()` in place of
+  `Section::generate_id_string()` and `SectionKind::from_style()`. Generated
+  section IDs have no source location.
+- Use `CaptionKind::for_block()` or `ParagraphRef::caption_kind()` in place of
+  `CaptionKind::for_delimited()` and `CaptionKind::for_style()`. Replace
+  `UNNUMBERED_SECTION_STYLES` checks with `SectionRef::number()` and validate
+  `IconRef::size()` against your backend's sizes in place of `ICON_SIZES`.
+- Read `TableColumn` as `TableCellRef` and `Reference` as `ReferenceTargetRef`.
+  Use `SourceRef::kind()` and `SourceKind::Url(text)` in place of `SourceUrl`,
+  and `IndexTermRef::catalog()` for `IndexTerm::catalog_entry()`.
 - Use `TableRef::presentation()` in place of `Table::presentation()` and
-  `TablePresentation::from_attributes()`. It returns the frame, grid and
-  stripes at the table's source position directly. Read local declarations
-  through `table.metadata().attributes()`.
-- `strip_quotes` is removed. Attribute lists already remove their delimiters.
-- To keep the original input on failure, store a `String` or `Box<str>`
-  instead of `OwnedSource`.
-- Format `SafeMode` with `Display` in place of `name()`. Compare modes directly
-  in place of `level()`. The `safe-mode-level` document attribute still uses
-  0, 1, 10 and 20.
-- `Location::validate()` is removed. Check inclusive byte ranges against
-  the corresponding source. `Location::byte_len()` returns `None` across files.
-- Replace `BlockMetadata::is_default()` with `metadata().attributes().is_empty()`
-  to check for attributes. Read the section ID and kind with
-  `SectionRef::effective_id()` and `kind()` in place of
-  `Section::generate_id_string()` and `SectionKind::from_style()`.
-- Use `CaptionKind::for_block()` or `ParagraphRef::caption_kind()` in place
-  of `CaptionKind::for_delimited()` and `CaptionKind::for_style()`.
-- `ICON_SIZES` and `UNNUMBERED_SECTION_STYLES` are removed. Check the declared
-  `IconRef::size()` against your backend's sizes. Read `SectionRef::number()`
-  to see whether a section has a number.
+  `TablePresentation::from_attributes()`. It returns the frame, grid and stripes
+  at the table's source position. Read local declarations through
+  `table.metadata().attributes()`.
+
+#### Attributes and substitutions
+
+- The `Role` and `AttributeName` aliases are removed. Read names as `&str` and
+  roles and options as `TokensRef`. Use `is_present()` to distinguish absent
+  from explicitly empty. Rename `ElementAttributes::insert()` to
+  `insert_if_absent()` and `merge()` to `merge_defaults()`.
 - Use `Substitution::NORMAL`, `Substitution::HEADER` and `Substitution::VERBATIM`
-  in place of the crate-level constants.
-  `Substitution` is now `Copy`. In place of `BlockMetadata::uses_substitution()`,
-  read the `subs` attribute, resolve its specification against the block
-  defaults and check the resulting list. An absent `subs` keeps the defaults.
-- Read role and option tokens through `TokensRef`. `is_present()` tells absent
-  from explicitly empty.
-- `ElementIdRef::location()` returns `None` for generated section IDs.
-- Admonition native JSON records the source form, `paragraph`, `indented` or
-  `delimited`, and a delimited block's actual opening delimiter. Read it with
-  `AdmonitionRef::form()`.
+  in place of the crate-level constants. To replace
+  `BlockMetadata::uses_substitution()`, resolve the `subs` specification
+  against the block defaults. An absent `subs` keeps those defaults.
+- Replace `substitute()` and `substitute_attributes()` with
+  `attributes.substitute_attributes(text)` on a `DocumentAttributesRef` when
+  the resolved steps include `Substitution::Attributes`. Missing references
+  stay in the text. For position-dependent lookups, use
+  `mode.try_substitute_attributes(text, lookup)`. Return a `Result` in place
+  of an `Option` from the lookup. The first error stops expansion.
+- Rename `parse_text_for_quotes()` to `parse_inline_formatting()`. Remove
+  `strip_quotes()` calls on parsed attributes. The parser removes delimiters.
+
+#### Rendering and native JSON
+
+- Serialize `parsed.document()` for a document or `parsed.content()` for inline
+  input. Individual `BlockRef` and `InlineRef` handles do not implement
+  `Serialize`. To serialize a single node, select and serialize its fields.
+- A bare `:toc:` changes from `""` to `true`. Validated integers serialize as
+  numbers. Header maps still omit unset values and body unsets still use `false`.
+- A footnote reference omits `inlines`. A definition keeps it, even when empty.
 - Image alt text, tooltips, UI labels, credits, custom captions and reference
   labels are now parsed inline content. Read inline images through
-  `InlineImageRef` and block images through `ImageRef`.
+  `InlineImageRef` and block images through `ImageRef`. In JSON, image alt text
+  moves from `metadata.attributes.alt` to an inline array at `alt`.
+- A video has one `source` instead of `sources`, read with `VideoRef::source()`
+  and written as `source` in native JSON. Read the provider from `poster` in
+  place of the `youtube` and `vimeo` booleans.
+- Admonition JSON records the source form, `paragraph`, `indented` or
+  `delimited`, and the actual opening delimiter for delimited blocks. Read
+  the form with `AdmonitionRef::form()`.
 - Typography replacements now produce symbol nodes. Character references
   produce `InlineKind::CharacterReference`. Render them without applying the
   replacements again.
-- A video has one `source` instead of `sources`, read with `VideoRef::source()`
-  and written as `source` in native JSON. Read the provider from `poster`, not
-  the `youtube` and `vimeo` booleans.
 - `pass:c[...]` attribute text and raw inline text now stay unencoded. Apply
-  their kept substitutions in the converter, through
+  their retained substitutions in the converter through
   `DocumentAttributeValue::parts()` and `RawRef::text_part()`.
-- Native JSON changes shape. Content fields are inline arrays, and attribute
-  presence and unsets are `true` and `false`. See the README's native JSON
-  migration.
-- The owned tree is no longer public: `Block`, `InlineNode`, `Paragraph` and
-  the other node types, with their constructors and setters. Read documents
-  through the `ast` views. `BlockKind` and `InlineKind` have one variant per
-  kind, such as `BlockKind::DelimitedListing`. Shared values, such as
-  `Location` and the enums that `ast` reads, stay at the crate root. Native
-  JSON is unchanged.
-- The eight formatting span types read as one `InlineKind::Formatted`. Branch
-  on its `FormatKind`, and read span roles as tokens with
-  `FormattedRef::roles()`.
-- Inline content reads as one `ContentRef` type. It replaces `Title`,
-  `Subtitle`, `Attribution`, `CiteTitle` and `Vec<InlineNode>` fields.
-  Optional content reads as `Option<ContentRef>`, so absent stays distinct from
-  empty. The `Role` and `AttributeName` aliases are removed.
-- `Author::from_parts()` is removed: authors come only from parsing. Read them
-  with `AuthorRef`.
-- Documents are read-only. You can no longer build a `Document` or edit a
-  parsed one, and `renumber_sections()` and `renumber_captions()` are removed.
-  To change a document after parsing, register a tree processor: its
-  `DocumentEditor` checks each edit and repairs footnotes and references, and
-  `BlockBuilder` and `InlineSpec` build what it inserts. Otherwise, edit the
-  source and parse it again. Read footnote definitions,
-  references and TOC entries with `DocumentRef::footnotes()`, `toc_entries()`,
-  `references()` and `reference(id)`.
 
 ### Added
 
 - Use `OptionsBuilder::with_conceal_paths(true)` to hide host paths in
   `user-home`, `docdir` and `docfile` without changing include resolution.
   This option is specific to acdc.
-
-- Documents with many short paragraphs, formatting spans, non-ASCII text,
-  list items or code listings can use less memory while you keep the result.
-  Lists with long lines can also parse faster. The read API and converters
-  work as before.
-- Parsing short paragraphs, hyphenated prose and tables with simple cells
-  is faster. Documents with many headings use less memory for the table of
-  contents and cross-references.
-  Documents with many table cells, links, footnotes, cross-references,
-  inline passthroughs or source listings use less memory.
+- `Substitution` is now `Copy`.
 - Share `ParseResult` and `ParseInlineResult` across threads with `Arc`.
   Both implement `Send + Sync`. Finish extension sessions before sharing.
+- `CompatibilityMode::attribute_references(text)` returns the names and
+  byte ranges of unescaped references without expanding them.
+
 - Use `with_timings(true)` and `result.timings()` to measure document or inline
   parsing. The result reports elapsed time as `Duration` values. Source-order
   extensions combine preprocessing and parsing in a single measurement.
@@ -147,8 +169,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   During conversion, `PreparedDocument::prepare_timed_into` reports inline
   macro timings separately for each conversion.
 
-- `CompatibilityMode::attribute_references(text)` returns the names and
-  byte ranges of unescaped references without expanding them.
 - `DocumentAttributesRef::has_document_assignment` tells whether the document supplied an attribute, including an explicit unset.
 - Converters can use `CrossReferenceRef::has_links_in_generated_label()` to
   keep the captured target as the destination when an extension label contains links.
@@ -167,9 +187,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `DocumentAttributesRef::compatibility_mode()`.
 - `OptionsBuilder::with_force_local_file_xrefs(true)` resolves file-qualified
   anchors locally in combined documents.
-- The caller attribute `max-attribute-value-size` caps document-defined
-  attribute values, in UTF-8 bytes. Secure mode defaults to 4096 bytes.
-  Without a value, it sets a zero-byte cap. An explicit unset disables it.
 - Include attribute lists accept quoted values, `options=`, open-ended
   `lines=` and `depth=`.
 - Body entries for header-only attributes, such as `doctype` and `toc`, add a
@@ -237,50 +254,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Draft `ifeval` compares decimal numbers exactly. Quote either operand to
-  compare the text for equality. Unset references stay literal, so
-  `ifeval::[{missing} != false]` now includes the guarded lines.
-- In Draft mode, `ifeval` ignores a target and reports it as information.
+- Draft mode compares decimal numbers exactly in `ifeval`. Quote either
+  operand to compare the text for equality. Unset references stay literal,
+  so `ifeval::[{missing} != false]` includes the guarded lines. A target
+  produces an informational diagnostic and the expression still runs.
   Quote values containing `&`, `|`, `(` or `)` to keep the expression valid.
-
-- In Asciidoctor mode, a rejected `ifeval` opener leaves the following
-  content in its surrounding context. Check `Warning::severity()` for
-  nonfatal errors, including unmatched `endif` directives.
-
-- Tree processors edit large documents with less temporary memory. Replacing
-  many plain paragraphs and processing repeated `list-of` requests also take
-  less time.
-
+- Parsing documents with many paragraphs, headings, lists, tables or source
+  blocks takes less time and memory. Keeping a parsed document open also
+  takes less memory, including documents with many links, footnotes,
+  admonitions, formatting spans or non-ASCII text.
+- Searching inlines with `inlines().find_map(...)` can take less time when
+  you stop at the first match.
+- Tree processors use less memory when editing large documents. Replacing
+  many paragraphs and processing repeated `list-of` requests take less time.
+  Preparing inline macros and generated labels for conversion also takes
+  less time and memory.
 - The first ASG export for each schema takes less time.
 - The `asg_schema_audit` example omits rejected values from error messages.
   Pass `--verbose` before any other arguments to include them.
 
-- Searching inline content with `inlines().find_map(...)` can take less CPU
-  when the search stops early.
+- Both modes support nested tilde open blocks, longer backtick fences and
+  uppercase checklist markers. Only Draft mode applies the `paragraph`
+  style to indented text.
 
-- Preparing a document for conversion uses less time and memory when only a
-  few blocks need generated labels or inline macro expansion. This also helps
-  when every paragraph contains a macro directly in its text.
+- Draft mode recognizes keyboard, button, and menu macros without
+  `experimental`. This is an acdc choice inspired by the unfinished draft
+  outline. Asciidoctor mode still requires explicit activation.
+- Draft preserves `compat-mode` and warns that it has no legacy language
+  effects. Reference labels, natural targets, and URI include fallback roles
+  follow Draft rules. Asciidoctor mode keeps the supported legacy behavior.
+  Neither attribute can change the caller's selected compatibility mode.
 
-- When an include provider fails to open a file or URI, match
-  `WarningKind::IncludeSource { target, error }` in place of `ContentRecovery`
-  to read the resolved target and the provider's original error. The displayed
-  warning and include fallback stay the same.
+- `[pass]` paragraphs retain raw content without interpreting inline macros.
+- Read the body of a simple admonition with `AdmonitionRef::simple_paragraph()`.
+  The admonition owns its title and attributes.
 
-- Parsing tables and nested description lists uses less temporary memory.
-- Keeping a document with admonitions or styled paragraphs open uses less
-  memory.
-- Parsing prose with contractions and short inline markup allocates less
-  temporary memory.
-
-- Parsing lists, tables, and paragraphs with simple formatting or Unicode
-  text is faster. Documents with many headings or automatic links also
-  take less memory to keep open.
-- Parsing long lists and tables uses less peak memory. Documents with many
-  short paragraphs, source listings, or links also parse faster.
-- Keeping a parsed document in memory takes less space, especially when it
-  has many sections, short paragraphs, list items, formatted spans, table
-  cells, footnotes, or source blocks.
 - The parser depends on `serde_json` only with the `asg` feature.
 - The end of the document header depends on the compatibility mode.
   Asciidoctor mode ignores empty lines before the title, as Asciidoctor does.
@@ -289,10 +297,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sets `toc`. References, conditionals and lookups ignore case. Draft mode
   keeps names as written. In both modes, unnormalized names add a
   `WarningKind::AttributeNameNotNormalized` warning.
-- In Asciidoctor mode, `ifeval` follows Asciidoctor 2.0.26 for quotes,
-  missing attributes and numeric conversions. Use matching quotes for strings
-  because unquoted words such as `high` and `low` both become zero.
-  Neither mode evaluates arithmetic or functions.
 - Recoverable include, directive and conditional problems now report located
   warnings and keep a usable document. Non-conforming manpage titles add a
   `WarningKind::NonConformingManpageTitle` warning.
@@ -415,8 +419,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   have no ID, as in Asciidoctor. References to them stay unresolved. Their TOC
   entries have an empty ID. Setting `sectids` again restores generated IDs.
 - Discrete headings now register their generated IDs, so references to them
-  resolve. Duplicates get number suffixes, as in Asciidoctor. `BlockRef::id()`
-  returns these IDs with `IdOrigin::Generated`, as for sections.
+  resolve. Duplicates get number suffixes, as in Asciidoctor. Read the ID
+  through `block.metadata().id()`. Its origin is `IdOrigin::Generated`, as
+  for sections.
 - Discrete heading IDs now use `idprefix` and `idseparator`.
 - An anchor that ends a heading, as in `== Title [[id]]`, now sets the
   heading's ID, as in Asciidoctor. This works with or without `sectids`, and
@@ -467,27 +472,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   caller attribute policy, and source recovery also apply to custom providers.
 
 ### Changed
-
-- Clarified the shared inline escape, Unicode boundary, and balanced index-label
-  rules, including the intentional differences from Asciidoctor in both modes.
-
-- Documented shared block extensions in both compatibility modes: nestable tilde
-  open blocks, longer backtick fences, and uppercase checklist markers. The
-  `paragraph` style on indented text remains specific to Draft mode.
-
-- Draft mode recognizes keyboard, button, and menu macros without
-  `experimental`. This is an acdc choice inspired by the unfinished draft
-  outline. Asciidoctor mode still requires explicit activation.
-- Draft preserves `compat-mode` and warns that it has no legacy language
-  effects. Reference labels, natural targets, and URI include fallback roles
-  follow Draft rules. Asciidoctor mode keeps the supported legacy behavior.
-  Neither attribute can change the caller's selected compatibility mode.
-
-- `[pass]` paragraphs retain raw content without interpreting inline macros.
-  Simple admonitions own their title and attributes once; native JSON marks
-  their source form with `form: "paragraph"`. Use `Admonition::from_paragraph`
-  to construct that form and `AdmonitionRef::simple_paragraph()` to read it.
-  `Admonition::new` constructs a compound block.
 
 - All includes in one parse now share a budget, with a default of 64 MiB. Each include counts
   its selected UTF-8 text after `indent=`, plus a separating newline for nonempty
