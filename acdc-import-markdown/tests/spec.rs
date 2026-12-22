@@ -1214,6 +1214,32 @@ fn quotes_and_apostrophes_cannot_consume_code_delimiters() -> TestResult {
 }
 
 #[test]
+fn fenced_code_keeps_commas_in_the_language_label() -> TestResult {
+    for variant in [Variant::CommonMark, Variant::Gfm] {
+        for info in [
+            "rust,no_run",
+            "rust,no_run,edition2021 extra",
+            "rust,linenums",
+        ] {
+            let source = format!("```{info}\nfn main() {{}}\n```\n");
+            check_code(&source, variant, &["fn main() {}"])?;
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn fenced_code_rejects_attribute_syntax_in_language_labels() {
+    for label in [r#"rust",linenums"#, "rust,role=example", "rust,no_run]"] {
+        let result = import(&format!("```{label}\ncode\n```\n"), Variant::Gfm);
+        assert_eq!(result.asciidoc, "----\ncode\n----\n");
+        assert!(
+            matches!(result.warnings.as_slice(), [warning] if warning.message.contains("Code block language"))
+        );
+    }
+}
+
+#[test]
 fn inline_and_block_code_stay_literal() -> TestResult {
     check_gfm(
         "`don't` `git@example.com:org/repo.git`\n\n```rust\nlet n = 1; // <1>\n```\n\n    indented <.>\n    <!--2-->",
@@ -1230,31 +1256,31 @@ fn inline_code_keeps_searchable_punctuation() -> TestResult {
             "rg -w '[A-Z]+_SUSPEND'",
             r"rg -w 'Sherlock [A-Z]\w+'",
         ] {
-            check_inline_code(&format!("`{value}`"), variant, &[value])?;
-            check_inline_code(
+            check_code(&format!("`{value}`"), variant, &[value])?;
+            check_code(
                 &format!("Use `{value}` with *care* and `{{name}}`."),
                 variant,
                 &[value],
             )?;
         }
-        check_inline_code("**Try**`[A-Z]+_X`*now*", variant, &["[A-Z]+_X"])?;
-        check_inline_code(
+        check_code("**Try**`[A-Z]+_X`*now*", variant, &["[A-Z]+_X"])?;
+        check_code(
             r#"[`BAT_CONFIG_PATH` and `a && b` and `[A-Z]+_X`](guide.md "Guide")"#,
             variant,
             &["BAT_CONFIG_PATH", "a && b"],
         )?;
-        check_inline_code(
+        check_code(
             "`https://example.org/a_b` `a -> b` `key:: value` `__init__` `&amp;` `&#95;`",
             variant,
             &[],
         )?;
-        check_inline_code(
+        check_code(
             "`[x]++` `[x]:: value` `link:page[Go]` `[[id]]` `[x]+` and `{name}`",
             variant,
             &[],
         )?;
     }
-    check_inline_code(
+    check_code(
         "| Command |\n| --- |\n| `rg -w '[A-Z]+_SUSPEND'` |\n| `make && test` |",
         Variant::Gfm,
         &["rg -w '[A-Z]+_SUSPEND'", "make && test"],
@@ -1281,7 +1307,7 @@ fn brackets_in_code_do_not_close_a_footnote() -> TestResult {
     Ok(())
 }
 
-fn check_inline_code(source: &str, variant: Variant, verbatim: &[&str]) -> TestResult {
+fn check_code(source: &str, variant: Variant, verbatim: &[&str]) -> TestResult {
     let result = import(source, variant);
     assert_eq!(result.warnings, [], "{source}");
     for value in verbatim {
