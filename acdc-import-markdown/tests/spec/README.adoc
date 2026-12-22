@@ -125,3 +125,68 @@ curl -fsS https://spec.commonmark.org/0.31.2/spec.json -o "$run/commonmark.json"
 curl -fsS https://github.github.com/gfm/ -o "$run/gfm.html"
 python3 -B "$spec/verify_sources.py" "$run/commonmark.json" "$run/gfm.html"
 ----
+
+== Review rendering changes on a pull request
+
+The `markdown-audit` job runs on pull requests that touch the importer, CLI, parser, core or HTML converter, or their build and CI configuration.
+It builds the base and candidate CLIs in separate target directories.
+Each CLI reads the corpus from its own revision.
+The runner checks the 1,329 published examples, 95 named probes and the combination fixtures when present.
+The regular Rust tests run offline without Asciidoctor.
+
+The runner imports each document and checks that both acdc modes parse it as a document.
+It renders the AsciiDoc in both modes and with Asciidoctor 2.0.26.
+All three renderers use secure mode.
+An unchanged case needs no review, even if it has a known warning.
+
+Download the `markdown-evidence` artifact from the workflow run.
+`base.jsonl` and `pr.jsonl` contain the full evidence for each case.
+`changes.json` groups identical comparisons and lists all affected IDs.
+Each group shows the Markdown, expected HTML, generated AsciiDoc, diagnostics, errors and three HTML results before and after the change.
+An added case has no previous record, and a removed case has no new record.
+An empty object means that all evidence matched.
+
+=== Run the comparison locally
+
+Run from the workspace root in Bash with Ruby and RubyGems on the path.
+Set `base_ref` to the pull request base when it differs from `origin/main`.
+
+[source,shell]
+----
+gem install asciidoctor --version 2.0.26 --no-document
+base_ref=origin/main
+run=$(mktemp -d)
+mkdir "$run/base"
+git archive "$base_ref" | tar -xf - -C "$run/base"
+export CARGO_TARGET_DIR="$run/target" RAYON_NUM_THREADS=4
+flags=(--locked -p acdc-cli --no-default-features --features html,import-markdown)
+cargo build --manifest-path "$run/base/Cargo.toml" --target-dir "$run/base-target" "${flags[@]}"
+cargo build "${flags[@]}"
+cargo build --locked -p acdc-import-markdown --example markdown_audit
+spec=acdc-import-markdown/tests/spec
+audit="$run/target/debug/examples/markdown_audit"
+"$audit" capture "$run/base-target/debug/acdc" "$run/base/$spec" "$run/base.jsonl"
+"$audit" capture "$run/target/debug/acdc" "$spec" "$run/pr.jsonl"
+"$audit" compare "$run/base.jsonl" "$run/pr.jsonl" "$run/changes.json" "$spec/reviewed-changes.json"
+----
+
+Use a fresh output path for each run. To replay a single case, append its ID.
+
+[source,shell]
+----
+"$audit" capture "$run/target/debug/acdc" "$spec" "$run/one.jsonl" gfm-620
+----
+
+=== Accept an intentional change
+
+Inspect both sides of each group in `changes.json`.
+Check every affected ID, including any added or removed cases.
+Fix unintended differences and rerun the capture.
+For an intentional change, add the group's full SHA-256 key and a short explanation to
+`reviewed-changes.json` as a JSON string pair. Include that edit in the pull request for review.
+Run `compare` again with a fresh report path.
+
+The key covers the complete pair of evidence records, excluding their IDs so identical comparisons share a decision.
+A change to either side, including a change to a warning, requires a new decision.
+The runner never writes approvals or fixture expectations.
+Command failures, parse errors and missing renderings always fail the check.

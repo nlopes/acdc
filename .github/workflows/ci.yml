@@ -23,6 +23,7 @@ jobs:
       parser: ${{ inputs.all && 'true' || steps.filter.outputs.parser }}
       converters: ${{ inputs.all && 'true' || steps.filter.outputs.converters }}
       cli: ${{ inputs.all && 'true' || steps.filter.outputs.cli }}
+      markdown: ${{ steps.filter.outputs.markdown }}
       lsp: ${{ inputs.all && 'true' || steps.filter.outputs.lsp }}
       mcp: ${{ inputs.all && 'true' || steps.filter.outputs.mcp }}
       pdf: ${{ inputs.all && 'true' || steps.filter.outputs.pdf }}
@@ -58,6 +59,17 @@ jobs:
               - 'extensions/**'
               - 'Cargo.toml'
               - 'Cargo.lock'
+            markdown:
+              - '.github/workflows/ci.yml'
+              - '.cargo/config.toml'
+              - 'acdc-cli/**'
+              - 'acdc-import-markdown/**'
+              - 'acdc-parser/**'
+              - 'converters/core/**'
+              - 'converters/html/**'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'rust-toolchain.toml'
             lsp:
               - '.github/workflows/ci.yml'
               - 'acdc-lsp/**'
@@ -146,6 +158,55 @@ jobs:
         run: cargo check -p acdc-parser --lib --all-features --locked
       - name: Check parser without default features on minimum supported Rust
         run: cargo check -p acdc-parser --lib --no-default-features --locked
+
+  markdown-audit:
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.markdown == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+      RAYON_NUM_THREADS: 4
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+      - run: gem install asciidoctor --version 2.0.26 --no-document
+      - name: Build both CLIs and the audit runner
+        run: |
+          flags=(--locked -p acdc-cli --no-default-features --features html,import-markdown)
+          cargo build --manifest-path base/Cargo.toml --target-dir target/base "${flags[@]}"
+          cargo build "${flags[@]}"
+          cargo build --locked -p acdc-import-markdown --example markdown_audit
+      - name: Compare Markdown imports with the pull request base
+        run: |
+          spec=acdc-import-markdown/tests/spec
+          audit=target/debug/examples/markdown_audit
+          mkdir markdown-evidence
+          status=0
+          "$audit" capture target/base/debug/acdc "base/$spec" markdown-evidence/base.jsonl || status=1
+          "$audit" capture target/debug/acdc "$spec" markdown-evidence/pr.jsonl || status=1
+          "$audit" compare markdown-evidence/base.jsonl markdown-evidence/pr.jsonl \
+            markdown-evidence/changes.json "$spec/reviewed-changes.json" || status=1
+          exit "$status"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: markdown-evidence
+          path: markdown-evidence/
+          if-no-files-found: warn
 
   test-parser:
     needs: changes
