@@ -292,6 +292,11 @@ fn opens(raw: &str, name: &str) -> bool {
         .is_some_and(|s| s.eq_ignore_ascii_case(name))
 }
 
+pub(super) fn standalone_break(raw: &str) -> bool {
+    raw.get(..3).is_some_and(|s| s.eq_ignore_ascii_case("<br"))
+        && matches!(tokenize(raw).as_slice(), [token] if start(token, "br", &[]).is_some())
+}
+
 pub(super) fn aligned_heading(raw: &str) -> Option<(MarkdownTag<'static>, String)> {
     let [b'<', b'h' | b'H', digit @ b'1'..=b'6', ..] = raw.as_bytes() else {
         return None;

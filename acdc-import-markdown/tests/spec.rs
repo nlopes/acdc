@@ -934,6 +934,45 @@ fn markdown_hard_breaks_consume_horizontal_whitespace() -> TestResult {
 }
 
 #[test]
+fn standalone_html_breaks_preserve_paragraph_boundaries() -> TestResult {
+    for tag in ["<br>", "<BR/>", "  <Br />  ", "<br  />"] {
+        let source = format!("Before\n\n{tag}\n\nAfter");
+        for variant in [Variant::Gfm, Variant::CommonMark] {
+            let result = import(&source, variant);
+            assert_eq!(result.warnings, []);
+            assert_eq!(result.asciidoc, "Before\n\n{empty} +\n{empty}\n\nAfter\n");
+            for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+                let html = render_with_mode(&result.asciidoc, mode)?;
+                assert_eq!(
+                    normalized(&html, false),
+                    "<p>Before</p><p><br></br></p><p>After</p>"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn html_breaks_with_attributes_or_siblings_stay_literal() {
+    for source in [
+        "<br clear=\"all\">",
+        "<br>\ntext",
+        "<br>\n<br>",
+        "<br>\n\u{a0}",
+    ] {
+        for variant in [Variant::Gfm, Variant::CommonMark] {
+            let result = import(source, variant);
+            assert!(
+                matches!(result.warnings.as_slice(), [w] if w.message.contains("Raw HTML")),
+                "{source}"
+            );
+            assert_eq!(result.asciidoc, format!("....\n{source}\n....\n"));
+        }
+    }
+}
+
+#[test]
 fn html_breaks_consume_adjacent_spaces_and_soft_breaks() -> TestResult {
     for source in [
         "first<br>\nsecond",
