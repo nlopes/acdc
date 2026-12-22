@@ -22,13 +22,19 @@
 //! when their substitution is active. Each converter decides how those nodes
 //! appear in its output.
 
-use std::{borrow::Cow, convert::Infallible, ops::Range, sync::Arc};
+use std::{borrow::Cow, convert::Infallible, mem::take, ops::Range, sync::Arc};
 
+use bumpalo::Bump;
 use serde::Serialize;
 
 use crate::{
-    CompatibilityMode, DocumentAttributes,
-    document_attribute::{is_reference_name, reference_name_len},
+    CompatibilityMode, DocumentAttributeValue, DocumentAttributes, InlinePassthrough,
+    PassthroughKind,
+    document_attribute::{AttributeMissingPolicy, reference_name_len},
+    grammar::{
+        ProcessedContent, attribute_passthroughs, passthrough_markers,
+        replace_passthrough_placeholders,
+    },
 };
 
 const SUBSTITUTION_STAGE_COUNT: usize = 7;
@@ -1546,7 +1552,7 @@ impl CompatibilityMode {
         text: &'text str,
         mut lookup: impl FnMut(&'text str) -> Result<&'value super::DocumentAttributeValue<'value>, E>,
     ) -> Result<Cow<'text, str>, E> {
-        substitute_attributes_with_ranges(text, self, |name| lookup(name).map(Some), |_, _| {})
+        substitute_attributes_with_ranges(text, self, |name, _| lookup(name).map(Some), |_, _| {})
     }
 }
 
@@ -1563,7 +1569,7 @@ pub(crate) fn substitute_attributes<'text, 'value>(
     let Ok(result) = substitute_attributes_with_ranges(
         text,
         mode,
-        |name| Ok::<_, Infallible>(lookup(name)),
+        |name, _| Ok::<_, Infallible>(lookup(name)),
         |_, _| {},
     );
     result
@@ -1577,14 +1583,8 @@ pub(crate) fn resolve_attribute_entry_text<'text>(
     if let Some(profile) = attribute_inline_profile(text, attributes) {
         return match profile {
             Ok((inner, mut substitutions)) => {
-                let source = ordered_attribute_source(inner, &substitutions, attributes);
-                let inner = if substitutions.contains(&Substitution::Attributes) {
-                    expand_attribute_entry_references(inner, &[], attributes, false)
-                        .0
-                        .into()
-                } else {
-                    Cow::Borrowed(inner)
-                };
+                let (inner, source, warning) =
+                    expand_inline_entry(inner, &substitutions, attributes);
                 if source.is_none() {
                     substitutions.retain(|stage| *stage != Substitution::Attributes);
                 }
@@ -1599,7 +1599,7 @@ pub(crate) fn resolve_attribute_entry_text<'text>(
                         Vec::new(),
                         vec![fragment],
                     ),
-                    None,
+                    warning,
                 )
             }
             Err(message) => (
@@ -1617,21 +1617,21 @@ pub(crate) fn resolve_attribute_entry_text<'text>(
         };
     }
     if let Some((inner, substitutions)) = attribute_text_substitutions(text) {
+        let mut inner = Cow::Borrowed(inner);
         if substitutions == [AttributeTextSubstitution::Attributes] {
-            let value = resolve_attribute_references(inner, attributes, true);
+            let value = resolve_attribute_references(&inner, attributes, true);
             if !value.inline_fragments().is_empty() {
-                return (value, None);
+                return (value.into_static(), None);
             }
         }
         let mut ranges = vec![super::AttributeTextFragment {
             range: 0..inner.len(),
             special_chars: 0,
         }];
-        let mut inner = Cow::Borrowed(inner);
         for substitution in substitutions {
             match substitution {
                 AttributeTextSubstitution::Attributes => {
-                    let (expanded, fragments) =
+                    let (expanded, fragments, _) =
                         expand_attribute_entry_references(&inner, &ranges, attributes, true);
                     inner = expanded.into();
                     ranges = fragments;
@@ -1652,47 +1652,568 @@ pub(crate) fn resolve_attribute_entry_text<'text>(
     (resolve_attribute_references(text, attributes, false), None)
 }
 
+fn expand_inline_entry<'text>(
+    text: &'text str,
+    substitutions: &[Substitution],
+    attributes: &DocumentAttributes<'_>,
+) -> (
+    Cow<'text, str>,
+    Option<Arc<super::AttributeInlineSource>>,
+    Option<String>,
+) {
+    let arena = Bump::new();
+    let (mut nested, warning) =
+        attribute_passthroughs(text, substitutions, attributes, &arena).unzip();
+    if let Some(entry) = &mut nested {
+        for pass in &mut entry.passthroughs {
+            if pass.kind != PassthroughKind::Macro {
+                continue;
+            }
+            let Some(body) = &mut pass.text else { continue };
+            // The outer pass macro owns the bracket escape. Its body can
+            // contain a complete STEM macro only after that escape is removed.
+            if body.contains(r"\]") {
+                *body = body.replace(r"\]", "]").into();
+            }
+            let spans = attribute_passthroughs(body, &pass.substitutions, attributes, &arena)
+                .map(|(entry, _)| entry);
+            if spans.is_none()
+                && !(body.contains('{') && pass.substitutions.contains(&Substitution::Attributes))
+            {
+                continue;
+            }
+            let (value, source) =
+                expand_inline_body(body, &pass.substitutions, attributes, spans, true);
+            if !value.is_empty() {
+                pass.attribute_fragments = Box::new([super::AttributeInlineFragment {
+                    range: 0..value.len(),
+                    substitutions: pass.substitutions.clone().into_boxed_slice(),
+                    source,
+                }]);
+            }
+            *body = value.into_owned().into();
+        }
+    }
+    let (value, source) = expand_inline_body(text, substitutions, attributes, nested, false);
+    (value, source, warning.flatten())
+}
+
+fn expand_inline_body<'text>(
+    text: &'text str,
+    substitutions: &[Substitution],
+    attributes: &DocumentAttributes<'_>,
+    nested: Option<ProcessedContent<'_>>,
+    macro_body: bool,
+) -> (Cow<'text, str>, Option<Arc<super::AttributeInlineSource>>) {
+    let outer = nested.as_ref().map_or(text, |entry| entry.text.as_ref());
+    let (value, kept) = if substitutions.contains(&Substitution::Attributes) && outer.contains('{')
+    {
+        let (value, _, kept) = expand_attribute_entry_references(outer, &[], attributes, false);
+        (Some(value), kept)
+    } else {
+        (None, Vec::new())
+    };
+    let expanded = if let Some(entry) = &nested {
+        Cow::Owned(replace_passthrough_placeholders(
+            value.as_deref().unwrap_or(outer),
+            entry,
+        ))
+    } else {
+        value.map_or(Cow::Borrowed(text), Cow::Owned)
+    };
+    let mut source = ordered_attribute_source(
+        outer,
+        substitutions,
+        attributes,
+        macro_body || nested.is_some(),
+    );
+    if let Some(source) = &mut source {
+        // At this stage a nested passthrough still occupies one outer line.
+        if !kept.is_empty() {
+            retain_source_lines(source, &kept, attributes, false);
+        }
+        if let Some(entry) = nested {
+            source.passthroughs = entry
+                .passthroughs
+                .into_iter()
+                .map(|pass| InlinePassthrough {
+                    text: pass.text.map(|text| Cow::Owned(text.into_owned())),
+                    ..pass
+                })
+                .collect();
+        }
+    }
+    (expanded, source.map(Arc::new))
+}
+
+// A single reference can introduce several lines. Missing offsets are byte
+// positions in the expanded value, so inserted text never needs a second scan.
+fn retained_lines(text: &str, missing: &[usize], attributes: &DocumentAttributes<'_>) -> Vec<bool> {
+    if missing.is_empty() {
+        return Vec::new();
+    }
+    let drop_line =
+        AttributeMissingPolicy::from_attributes(attributes) == AttributeMissingPolicy::DropLine;
+    if !drop_line && !text.contains('\n') {
+        return Vec::new();
+    }
+    let mut keep = Vec::new();
+    let mut start = 0;
+    let mut missing = missing.iter().copied().peekable();
+    for line in text.split('\n') {
+        let end = start + line.len();
+        let affected = missing.peek().is_some_and(|&offset| offset <= end);
+        while missing.next_if(|&offset| offset <= end).is_some() {}
+        keep.push(!affected || (!drop_line && !line.is_empty()));
+        start = end + 1;
+    }
+    if keep.iter().all(|&retain| retain) {
+        keep.clear();
+    }
+    keep
+}
+
+fn select_lines(
+    text: &str,
+    keep: &[bool],
+    attributes: &DocumentAttributes<'_>,
+    ranges: &mut Vec<super::AttributeTextFragment>,
+    fragments: &mut Vec<super::AttributeInlineFragment>,
+    followed: bool,
+) -> String {
+    let mut output = String::new();
+    let mut kept = Vec::new();
+    let mut start = 0;
+    let mut ends = Vec::new();
+    for (line, &retain) in text.split('\n').zip(keep) {
+        let end = start + line.len();
+        if !fragments.is_empty() {
+            ends.push(end);
+        }
+        if retain {
+            if !kept.is_empty() {
+                output.push('\n');
+            }
+            kept.push((start..end, output.len()));
+            output.push_str(line);
+        }
+        start = end + 1;
+    }
+    // The separator between retained lines belongs to the first fragment,
+    // even if the second line came from a different reference.
+    if followed && keep.last() == Some(&false) && !kept.is_empty() {
+        output.push('\n');
+    } else if let Some((last, _)) = kept.last_mut()
+        && last.end < text.len()
+        && output.ends_with(" + \\")
+    {
+        last.end -= 2;
+        output.truncate(output.len() - 2);
+    }
+    let map_offset = |offset: usize| {
+        let index = kept.partition_point(|(line, _)| line.end < offset);
+        kept.get(index).map_or(output.len(), |(line, dest)| {
+            dest + offset.saturating_sub(line.start)
+        })
+    };
+    ranges.retain_mut(|part| {
+        part.range = map_offset(part.range.start)..map_offset(part.range.end);
+        !part.range.is_empty()
+    });
+    fragments.retain_mut(|part| {
+        let range = map_offset(part.range.start)..map_offset(part.range.end);
+        if range.is_empty() {
+            return false;
+        }
+        if range.len() != part.range.len()
+            && let Some(source) = &mut part.source
+        {
+            let first = ends.partition_point(|&end| end < part.range.start);
+            let last = ends.partition_point(|&end| end < part.range.end);
+            if let Some(selection) = keep.get(first..=last) {
+                let continues = followed || range.end < output.len();
+                retain_source_lines(Arc::make_mut(source), selection, attributes, continues);
+            }
+        }
+        part.range = range;
+        true
+    });
+    output
+}
+
+enum Expansion<'a> {
+    Reference(&'a str),
+    Passthrough(usize),
+}
+
+pub(super) fn truncate_fragments(
+    fragments: &mut Box<[super::AttributeInlineFragment]>,
+    end: usize,
+    attributes: &DocumentAttributes<'_>,
+) {
+    let mut retained = take(fragments).into_vec();
+    retained.retain_mut(|fragment| {
+        if fragment.range.start >= end {
+            return false;
+        }
+        if fragment.range.end > end {
+            fragment.range.end = end;
+            if let Some(source) = &mut fragment.source {
+                truncate_source(
+                    Arc::make_mut(source),
+                    fragment.range.len(),
+                    attributes,
+                    fragment.substitutions.contains(&Substitution::Attributes),
+                );
+            }
+        }
+        true
+    });
+    *fragments = retained.into_boxed_slice();
+}
+
+// The byte budget counts expanded text. Only count escape characters that
+// survive replay. A partial escaped reference no longer needs its backslash.
+fn clipping_spans(
+    text: &str,
+    mode: CompatibilityMode,
+    expand: bool,
+) -> Vec<(Range<usize>, Option<Expansion<'_>>)> {
+    let mut spans = Vec::new();
+    if expand {
+        spans.extend(
+            entry_reference_spans(text, mode).map(|(range, name, escaped)| {
+                (range, (!escaped).then_some(Expansion::Reference(name)))
+            }),
+        );
+    }
+    spans.extend(
+        passthrough_markers(text)
+            .map(|(range, index)| (range, Some(Expansion::Passthrough(index)))),
+    );
+    spans.sort_unstable_by_key(|(range, _)| range.start);
+    spans
+}
+
+fn truncate_source(
+    source: &mut super::AttributeInlineSource,
+    mut remaining: usize,
+    attributes: &DocumentAttributes<'_>,
+    expand: bool,
+) {
+    let mut cursor = 0;
+    for (range, expansion) in clipping_spans(&source.text, attributes.reference_mode(), expand) {
+        if range.start < cursor {
+            continue;
+        }
+        let literal = range.start - cursor;
+        if remaining <= literal {
+            break;
+        }
+        let budget = remaining - literal;
+        let len = match expansion {
+            None => {
+                let literal = source.text[range.clone()].replace('\\', "");
+                if budget < literal.len() {
+                    let prefix = literal.get(..budget).unwrap_or_default();
+                    source.text = format!("{}{prefix}", &source.text[..range.start]).into();
+                    return;
+                }
+                literal.len()
+            }
+            Some(Expansion::Passthrough(index)) => {
+                let Some(pass) = source.passthroughs.get_mut(index) else {
+                    continue;
+                };
+                let Some(body) = &mut pass.text else { continue };
+                if body.len() > budget {
+                    let end = (0..=budget)
+                        .rev()
+                        .find(|&i| body.is_char_boundary(i))
+                        .unwrap_or_default();
+                    body.to_mut().truncate(end);
+                    truncate_fragments(&mut pass.attribute_fragments, end, attributes);
+                    remaining = 0;
+                    cursor = range.end;
+                    break;
+                }
+                body.len()
+            }
+            Some(Expansion::Reference(name)) => {
+                let key = attributes.lookup_name(name);
+                let Some(value) = source.reference(&key) else {
+                    continue;
+                };
+                let len = value.text().map_or_else(
+                    || value.as_integer().map_or(0, |n| n.to_string().len()),
+                    str::len,
+                );
+                if len > budget {
+                    let mut clipped = if let Some(number) = value.as_integer() {
+                        DocumentAttributeValue::from(
+                            value
+                                .text()
+                                .map_or_else(|| number.to_string(), str::to_owned),
+                        )
+                    } else {
+                        value.clone()
+                    };
+                    clipped.truncate_text(budget, attributes);
+                    // A preceding use of the same name must keep the full value.
+                    let mut alias = String::from("retained");
+                    while source.reference_index(&alias).is_some() {
+                        alias.push('_');
+                    }
+                    source.text = format!("{}{{{alias}}}", &source.text[..range.start]).into();
+                    let mut refs = take(&mut source.references).into_vec();
+                    refs.push((alias.into_boxed_str(), Some(clipped)));
+                    refs.sort_by(|(a, _), (b, _)| a.cmp(b));
+                    source.references = refs.into_boxed_slice();
+                    return;
+                }
+                len
+            }
+        };
+        remaining = budget - len;
+        cursor = range.end;
+    }
+    let mut end = source.text.len().min(cursor + remaining);
+    while !source.text.is_char_boundary(end) {
+        end -= 1;
+    }
+    source.text = source.text[..end].into();
+}
+
+fn line_expansions(line: &str, mode: CompatibilityMode) -> Vec<(Range<usize>, Expansion<'_>)> {
+    let mut expansions: Vec<_> = mode
+        .attribute_references(line)
+        .map(|(range, name)| (range, Expansion::Reference(name)))
+        .collect();
+    if line.contains('�') {
+        expansions.extend(
+            passthrough_markers(line).map(|(range, index)| (range, Expansion::Passthrough(index))),
+        );
+        expansions.sort_unstable_by_key(|(range, _)| range.start);
+    }
+    expansions
+}
+
+// Clip only the body. The placeholder still carries the entire substitution profile.
+fn retain_passthrough_lines(
+    pass: &mut InlinePassthrough<'_>,
+    keep: &[bool],
+    attributes: &DocumentAttributes<'_>,
+    followed: bool,
+) {
+    if let Some(body) = &mut pass.text {
+        let mut fragments = take(&mut pass.attribute_fragments).into_vec();
+        *body = select_lines(
+            body,
+            keep,
+            attributes,
+            &mut Vec::new(),
+            &mut fragments,
+            followed,
+        )
+        .into();
+        pass.attribute_fragments = fragments.into_boxed_slice();
+    }
+}
+
+fn retain_reference_lines(
+    value: &DocumentAttributeValue<'_>,
+    text: &str,
+    keep: &[bool],
+    attributes: &DocumentAttributes<'_>,
+    followed: bool,
+) -> DocumentAttributeValue<'static> {
+    let mut ranges = value.text_fragments().to_vec();
+    let mut fragments = value.inline_fragments().to_vec();
+    let text = select_lines(
+        text,
+        keep,
+        attributes,
+        &mut ranges,
+        &mut fragments,
+        followed,
+    );
+    DocumentAttributeValue::with_inline_fragments(Cow::Owned(text), ranges, fragments)
+}
+
+// Keep the authored references until their substitution stage. A reference
+// can add line boundaries that do not appear in the source itself.
+fn retain_source_lines(
+    source: &mut super::AttributeInlineSource,
+    keep: &[bool],
+    attributes: &DocumentAttributes<'_>,
+    followed: bool,
+) {
+    if source.text.split('\n').count() == keep.len() {
+        source.text = select_lines(
+            &source.text,
+            keep,
+            attributes,
+            &mut Vec::new(),
+            &mut Vec::new(),
+            followed,
+        )
+        .into();
+        return;
+    }
+    let mut retained = String::new();
+    let mut added = Vec::new();
+    let mut line_index = 0;
+    let mut needs_separator = false;
+    let last_kept = keep.iter().rposition(|&kept| kept);
+    for line in source.text.split('\n') {
+        let start = line_index;
+        let mut cursor = 0;
+        let mut content = String::new();
+        for (range, expansion) in line_expansions(line, attributes.reference_mode()) {
+            if range.start < cursor {
+                continue;
+            }
+            let text = match expansion {
+                Expansion::Reference(name) => source
+                    .reference(&attributes.lookup_name(name))
+                    .and_then(DocumentAttributeValue::as_str),
+                Expansion::Passthrough(index) => source
+                    .passthroughs
+                    .get(index)
+                    .and_then(|pass| pass.text.as_deref()),
+            };
+            let Some(text) = text.filter(|s| s.contains('\n')) else {
+                continue;
+            };
+            let end = line_index + text.matches('\n').count();
+            let Some(selection) = keep.get(line_index..=end) else {
+                continue;
+            };
+            if selection.first() == Some(&true) {
+                content.push_str(&line[cursor..range.start]);
+            }
+            if selection.iter().all(|&kept| kept) {
+                content.push_str(&line[range.clone()]);
+            } else if selection.iter().any(|&kept| kept) {
+                let continues = followed || last_kept.is_some_and(|last| end < last);
+                match expansion {
+                    Expansion::Passthrough(index) => {
+                        if let Some(pass) = source.passthroughs.get_mut(index) {
+                            retain_passthrough_lines(pass, selection, attributes, continues);
+                        }
+                        content.push_str(&line[range.clone()]);
+                    }
+                    Expansion::Reference(name) => {
+                        let Some(value) = source.reference(&attributes.lookup_name(name)) else {
+                            continue;
+                        };
+                        // Each use of a multiline reference can lose different lines.
+                        let clipped =
+                            retain_reference_lines(value, text, selection, attributes, continues);
+                        let mut alias = format!("retained-{}", added.len());
+                        while source.reference_index(&alias).is_some() {
+                            alias.push('_');
+                        }
+                        content.push('{');
+                        content.push_str(&alias);
+                        content.push('}');
+                        added.push((alias.into_boxed_str(), Some(clipped)));
+                    }
+                }
+            }
+            line_index = end;
+            cursor = range.end;
+        }
+        if keep.get(line_index) == Some(&true) {
+            content.push_str(&line[cursor..]);
+        }
+        if keep
+            .get(start..=line_index)
+            .is_some_and(|mask| mask.iter().any(|&v| v))
+        {
+            if needs_separator {
+                retained.push('\n');
+            }
+            retained.push_str(&content);
+            needs_separator = keep.get(line_index) == Some(&true);
+        }
+        line_index += 1;
+    }
+    if !followed && keep.last() == Some(&false) && retained.ends_with(" + \\") {
+        retained.truncate(retained.len() - 2);
+    }
+    source.text = retained.into();
+    if !added.is_empty() {
+        let mut references = take(&mut source.references).into_vec();
+        references.extend(added);
+        references.sort_by(|(a, _), (b, _)| a.cmp(b));
+        source.references = references.into_boxed_slice();
+    }
+}
+
+fn entry_reference<'a>(
+    attributes: &'a DocumentAttributes<'_>,
+    name: &str,
+    on_missing: impl FnOnce(),
+) -> Option<&'a DocumentAttributeValue<'a>> {
+    static EMPTY: DocumentAttributeValue<'static> = DocumentAttributeValue::presence();
+    attributes.get(name).or_else(
+        || match AttributeMissingPolicy::from_attributes(attributes) {
+            AttributeMissingPolicy::Drop | AttributeMissingPolicy::DropLine => {
+                on_missing();
+                Some(&EMPTY)
+            }
+            AttributeMissingPolicy::Warn | AttributeMissingPolicy::Skip => None,
+        },
+    )
+}
+
 fn ordered_attribute_source(
     text: &str,
     substitutions: &[Substitution],
     attributes: &DocumentAttributes<'_>,
-) -> Option<Arc<super::AttributeInlineSource>> {
-    let position = substitutions
-        .iter()
-        .position(|stage| *stage == Substitution::Attributes)?;
-    let prepared_references = !resolve_attribute_references(text, attributes, false)
-        .text_fragments()
-        .is_empty();
-    if !text.contains('{')
-        || !prepared_references
-            && !substitutions.iter().take(position).any(|stage| {
-                matches!(
-                    stage,
-                    Substitution::Quotes
-                        | Substitution::Macros
-                        | Substitution::Replacements
-                        | Substitution::PostReplacements
-                )
-            })
-    {
-        return None;
+    nested: bool,
+) -> Option<super::AttributeInlineSource> {
+    if !nested {
+        let position = substitutions
+            .iter()
+            .position(|stage| *stage == Substitution::Attributes)?;
+        if !text.contains('{') {
+            return None;
+        }
+        if !substitutions.iter().take(position).any(|stage| {
+            matches!(
+                stage,
+                Substitution::Quotes
+                    | Substitution::Macros
+                    | Substitution::Replacements
+                    | Substitution::PostReplacements
+            )
+        }) {
+            let value = resolve_attribute_references(text, attributes, false);
+            if value.text_fragments().is_empty() && value.inline_fragments().is_empty() {
+                return None;
+            }
+        }
     }
+    Some(frozen_source(text, attributes))
+}
+
+fn frozen_source(text: &str, attributes: &DocumentAttributes<'_>) -> super::AttributeInlineSource {
     let mut references = rustc_hash::FxHashMap::default();
-    let _ = substitute_attributes(text, attributes.reference_mode(), |name| {
-        let value = attributes.get(name);
-        references.entry(Box::<str>::from(name)).or_insert_with(|| {
-            value
-                .cloned()
-                .map(super::DocumentAttributeValue::into_static)
-        });
-        value
-    });
+    for (_, name) in attributes.reference_mode().attribute_references(text) {
+        let value = entry_reference(attributes, name, || {});
+        references
+            .entry(Box::<str>::from(attributes.lookup_name(name)))
+            .or_insert_with(|| value.cloned().map(DocumentAttributeValue::into_static));
+    }
     let mut references: Vec<_> = references.into_iter().collect();
     references.sort_by(|(left, _), (right, _)| left.cmp(right));
-    Some(Arc::new(super::AttributeInlineSource {
+    super::AttributeInlineSource {
         text: text.into(),
+        passthroughs: Box::default(),
         references: references.into_boxed_slice(),
-    }))
+    }
 }
 
 fn resolve_attribute_references<'text>(
@@ -1702,10 +2223,13 @@ fn resolve_attribute_references<'text>(
 ) -> super::DocumentAttributeValue<'text> {
     let mut ranges = Vec::new();
     let mut fragments = Vec::new();
-    let Ok(text) = substitute_attributes_with_ranges(
+    let mut missing = Vec::new();
+    let Ok(mut text) = substitute_attributes_with_ranges(
         text,
         attributes.reference_mode(),
-        |name| Ok::<_, Infallible>(attributes.get(name)),
+        |name, offset| {
+            Ok::<_, Infallible>(entry_reference(attributes, name, || missing.push(offset)))
+        },
         |value, offset| {
             fragments.extend(
                 value
@@ -1725,6 +2249,17 @@ fn resolve_attribute_references<'text>(
             }));
         },
     );
+    let keep = retained_lines(&text, &missing, attributes);
+    if !keep.is_empty() {
+        text = Cow::Owned(select_lines(
+            &text,
+            &keep,
+            attributes,
+            &mut ranges,
+            &mut fragments,
+            false,
+        ));
+    }
     if protect_gaps && !fragments.is_empty() {
         // An explicit `a` list imports referenced profiles but enables no
         // structural rules for the surrounding source.
@@ -1878,45 +2413,52 @@ fn append_attribute_slice(
     }
 }
 
+// Attribute entries allow the author to escape either brace. Include both
+// escapes in the source range so expansion and byte limits use the same span.
+fn entry_reference_spans(
+    text: &str,
+    mode: CompatibilityMode,
+) -> impl Iterator<Item = (Range<usize>, &str, bool)> {
+    text.match_indices('{').filter_map(move |(start, _)| {
+        let candidate = &text[start + 1..];
+        let (name, rest) = candidate.split_at(reference_name_len(candidate, mode));
+        if name.is_empty() || !(rest.starts_with('}') || rest.starts_with(r"\}")) {
+            return None;
+        }
+        let opening = text[..start].ends_with('\\');
+        let closing = rest.starts_with('\\');
+        let end = start + name.len() + 2 + usize::from(closing);
+        Some((start - usize::from(opening)..end, name, opening || closing))
+    })
+}
+
 fn expand_attribute_entry_references(
     text: &str,
     fragments: &[super::AttributeTextFragment],
     attributes: &DocumentAttributes<'_>,
     prepare_document_values: bool,
-) -> (String, Vec<super::AttributeTextFragment>) {
+) -> (String, Vec<super::AttributeTextFragment>, Vec<bool>) {
     let mut output = String::with_capacity(text.len());
     let mut prepared = Vec::new();
+    let mut missing = Vec::new();
     let mut cursor = 0;
-    // Driven by the finite set of braces; `cursor` only skips consumed ones.
-    for (start, _) in text.match_indices('{') {
-        if start < cursor {
-            continue;
-        }
-        let Some(close) = text[start..].find('}') else {
-            break;
-        };
-        let end = start + close + 1;
-        let name = &text[start + 1..end - 1];
-        if !is_reference_name(
-            name.strip_suffix('\\').unwrap_or(name),
-            attributes.reference_mode(),
-        ) {
-            continue;
-        }
-        let escaped_start = text[cursor..start].ends_with('\\');
-        if escaped_start || name.ends_with('\\') {
+    for (Range { start, end }, name, escaped) in
+        entry_reference_spans(text, attributes.reference_mode())
+    {
+        if escaped {
             append_attribute_slice(
                 &mut output,
                 &mut prepared,
                 text,
-                cursor..start - usize::from(escaped_start),
+                cursor..start,
                 fragments,
                 0,
             );
-            let literal = format!("{{{}}}", name.strip_suffix('\\').unwrap_or(name));
+            let literal = format!("{{{name}}}");
+            let brace = start + usize::from(text[start..].starts_with('\\'));
             let escaping = fragments
                 .iter()
-                .find(|f| f.range.contains(&start))
+                .find(|f| f.range.contains(&brace))
                 .map_or(0, |f| f.special_chars);
             append_attribute_slice(
                 &mut output,
@@ -1926,7 +2468,9 @@ fn expand_attribute_entry_references(
                 &[],
                 escaping,
             );
-        } else if let Some(value) = attributes.get(name) {
+        } else if let Some(value) = entry_reference(attributes, name, || {
+            missing.push(output.len() + (start - cursor));
+        }) {
             append_attribute_slice(
                 &mut output,
                 &mut prepared,
@@ -1958,7 +2502,18 @@ fn expand_attribute_entry_references(
         fragments,
         0,
     );
-    (output, prepared)
+    let keep = retained_lines(&output, &missing, attributes);
+    if !keep.is_empty() {
+        output = select_lines(
+            &output,
+            &keep,
+            attributes,
+            &mut prepared,
+            &mut Vec::new(),
+            false,
+        );
+    }
+    (output, prepared, keep)
 }
 
 fn reference_spans(
@@ -1981,6 +2536,7 @@ fn substitute_attributes_with_ranges<'text, 'value, E>(
     mode: CompatibilityMode,
     mut lookup: impl FnMut(
         &'text str,
+        usize,
     ) -> Result<Option<&'value super::DocumentAttributeValue<'value>>, E>,
     mut substituted: impl FnMut(&super::DocumentAttributeValue<'value>, usize),
 ) -> Result<Cow<'text, str>, E> {
@@ -1991,7 +2547,10 @@ fn substitute_attributes_with_ranges<'text, 'value, E>(
             let output = output.get_or_insert_with(|| String::with_capacity(text.len()));
             output.push_str(&text[cursor..range.start - 1]);
             output.push_str(&text[range.clone()]);
-        } else if let Some(value) = lookup(name)? {
+        } else if let Some(value) = lookup(
+            name,
+            output.as_ref().map_or(0, String::len) + (range.start - cursor),
+        )? {
             let output = output.get_or_insert_with(|| String::with_capacity(text.len()));
             output.push_str(&text[cursor..range.start]);
             substituted(value, output.len());

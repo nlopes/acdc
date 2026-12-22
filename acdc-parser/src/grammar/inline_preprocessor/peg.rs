@@ -13,8 +13,11 @@ use crate::{
 };
 
 use super::{
-    InlinePreprocessorParserState, ProcessedContent, ProcessedKind,
-    recognition::{constrained_passthrough_end, constrained_passthrough_start, unprocessed_end},
+    InlinePreprocessorParserState, PassthroughContext, ProcessedContent, ProcessedKind,
+    recognition::{
+        constrained_passthrough_close, constrained_passthrough_end, constrained_passthrough_start,
+        unprocessed_end,
+    },
 };
 
 peg::parser! {
@@ -30,12 +33,11 @@ peg::parser! {
                     .sort_by_key(|replacement| replacement.absolute_start);
                 let mut content = content;
                 source_map.drop_missing_lines(&state.input.borrow(), &mut content, state.substring_start_offset.get());
-                ProcessedContent {
-                    text: content,
-                    passthroughs: take(&mut *state.passthroughs.borrow_mut()),
+                ProcessedContent::new(
+                    content,
+                    take(&mut *state.passthroughs.borrow_mut()),
                     source_map,
-                    attribute_substitutions: crate::model::substitution::SubstitutionPlan::default(),
-                }
+                )
             }
 
         pub(in crate::grammar::inline_preprocessor) rule content() -> String
@@ -59,12 +61,30 @@ peg::parser! {
                 if text == input { Cow::Borrowed(input) } else { text }
             }
 
-        pub(in crate::grammar::inline_preprocessor) rule stem_content() -> String
+        pub(in crate::grammar::inline_preprocessor) rule passthrough_content(context: PassthroughContext) -> String
             = parts:(
-                source:$(monospace_pattern()) { state.advance(source); Cow::Borrowed(source) }
+                span:passthrough_code(context) {?
+                    let (source, width) = span;
+                    if context != PassthroughContext::Attribute {
+                        state.advance(source);
+                        return Ok(Cow::Borrowed(source));
+                    }
+                    let marker = &source[..width];
+                    let inner = &source[width..source.len() - width];
+                    state.advance_by(width);
+                    let content = state.preprocess_passthroughs(inner, PassthroughContext::AttributeCode, document_attributes)?;
+                    state.advance_by(width);
+                    Ok(Cow::Owned(format!("{marker}{content}{marker}")))
+                }
+                / source:$(attribute_stem(context)) {?
+                    state.preprocess_passthroughs(source, PassthroughContext::AttributeStem, document_attributes).map(Cow::Owned)
+                }
+                / &"{" text:literal_reference(<stem_reference(context) {}>) { Cow::Owned(text) }
+                / text:escaped_single_plus() { Cow::Owned(text) }
+                / text:$("\\+" !"+") { state.advance(text); Cow::Borrowed(text) }
                 / text:escaped_passthrough() { Cow::Owned(text) }
                 / text:passthrough() { Cow::Owned(text) }
-                / source:stem_text() { Cow::Borrowed(source) }
+                / source:passthrough_text(context) { Cow::Borrowed(source) }
             )+ {
                 let mut output = String::with_capacity(parts.iter().map(|part| part.len()).sum());
                 for part in parts {
@@ -73,12 +93,53 @@ peg::parser! {
                 output
             }
 
-        // Attribute references and their escapes are formula text in this context.
-        rule stem_text() -> &'input str
+        rule passthrough_code(context: PassthroughContext) -> (&'input str, usize)
+            = &"`" ({? (context != PassthroughContext::AttributeStem).then_some(()).ok_or("literal formula") })
+              span:monospace_pattern() { span }
+
+        // The attribute stage runs after this scan. Keep formula arguments
+        // literal through both declaration-time expansion and inline replay.
+        rule attribute_stem(context: PassthroughContext)
+            = &['l' | 'a' | 's'] ({? matches!(context, PassthroughContext::Attribute | PassthroughContext::AttributeCode)
+                  .then_some(()).ok_or("outside an attribute") })
+              unescaped_stem_pattern()
+
+        rule stem_reference(context: PassthroughContext)
+            = &"{" ({? (context == PassthroughContext::AttributeStem).then_some(()).ok_or("outside a formula") })
+              "{" attribute_name_pattern() "\\"? "}"
+
+        rule passthrough_text(context: PassthroughContext) -> &'input str
             = source:$((
-                [^'+' | '`' | 'p' | '\\']+
-                / !(escaped_passthrough_pattern() / passthrough_pattern(false) / monospace_pattern()) [_]
+                ordinary_text()
+                / image_data_pattern()
+                / !(attribute_stem(context) / stem_reference(context) / "\\+" / escaped_passthrough_pattern() / passthrough_pattern(false) / passthrough_code(context)) [_]
             )+) { state.advance(source); source }
+
+        // A pass macro is opaque before single-plus processing. Its inner
+        // pluses cannot close an escape, and its opening is a word boundary.
+        rule escaped_single_plus() -> String
+            = "\\" prefix:$("+" !['+' | ' ' | '\t'..='\r'] escaped_plus_text())
+              parts:(call:$(pass_macro_pattern()) tail:$(escaped_plus_text()) { (call, tail) })*
+              escaped_plus_close() {
+                let mut output = state.expand_escaped_passthrough(prefix, document_attributes, false);
+                for (call, tail) in parts {
+                    output.push_str(&state.extract_pass_macro(call, state.get_position()));
+                    output.push_str(tail);
+                    state.advance(tail);
+                }
+                output.push('+');
+                state.advance_by(1);
+                output
+            }
+
+        rule escaped_plus_text()
+            = ([^'p' | '+']+ / !(pass_macro_pattern() / escaped_plus_close()) [_])*
+
+        rule escaped_plus_close()
+            = end:position!() "+" before_pass:(&pass_macro_pattern() { true } / { false }) {?
+                constrained_passthrough_close(&state.input.borrow(), end, before_pass)
+                    .then_some(()).ok_or("end of escaped plus")
+            }
 
         rule inlines() -> Cow<'input, str> = quiet!{
             text:(
@@ -171,7 +232,7 @@ peg::parser! {
 
         rule stem_macro() -> String
             = source:$(stem_macro_pattern()) {?
-                state.preprocess_stem(source, document_attributes)
+                state.preprocess_passthroughs(source, PassthroughContext::Literal, document_attributes)
             }
 
         /// Recognize unsupported counter references, remove them, and return a warning.
@@ -200,7 +261,10 @@ peg::parser! {
             }
 
         rule escaped_attribute_reference() -> String
-            = &['\\' | '{'] start:position() source:$(escaped_attribute_reference_pattern()) {
+            = &['\\' | '{'] text:literal_reference(<escaped_attribute_reference_pattern() {}>) { text }
+
+        rule literal_reference(pattern: rule<()>) -> String
+            = start:position() source:$(pattern()) {
                 let location = state.calculate_location(start, source, 0);
                 let text = if state.attributes_enabled.get() {
                     let text = source.strip_prefix('\\').unwrap_or(source);
@@ -222,7 +286,7 @@ peg::parser! {
                     kind: PassthroughKind::AttributeRef,
                 });
                 state.source_map.borrow_mut().add_replacement(
-                    location.absolute_start, location.absolute_end, placeholder.len(), ProcessedKind::Escape,
+                    location.absolute_start, location.absolute_end, placeholder.len(), ProcessedKind::EscapedAttribute,
                 );
                 state.pass_found_count.set(index + 1);
                 placeholder
@@ -352,12 +416,15 @@ peg::parser! {
         rule substitution_value() -> &'input str
             = $(['a'..='z' | 'A'..='Z' | '0'..='9' | '_']+)
 
+        rule ordinary_text()
+            = #{|input, start| {
+                let end = unprocessed_end(input, start);
+                if end > start { peg::RuleResult::Matched(end, ()) } else { peg::RuleResult::Failed }
+            }}
+
         rule unprocessed_text() -> &'input str
             = text:$((
-                #{|input, start| {
-                    let end = unprocessed_end(input, start);
-                    if end > start { peg::RuleResult::Matched(end, ()) } else { peg::RuleResult::Failed }
-                }}
+                ordinary_text()
                 / stem_literal_pattern()
                 /
                 !(image_data_pattern() / unsupported_stem_macro_pattern() / stem_macro_pattern() / escaped_passthrough_pattern() / escaped_attribute_reference_pattern() / passthrough_pattern(false) / counter_reference_pattern() / attribute_reference_pattern() / kbd_macro_pattern() / monospace_pattern()) [_]
@@ -379,7 +446,10 @@ peg::parser! {
         rule stem_macro_pattern()
             = &['l' | 'a' | 's'] &("latexmath:[" / "asciimath:[" / "stem:[") (check_macros()
               {? state.attributes_enabled.get().then_some(()).ok_or("STEM attributes already protected") })
-              (start:position!()
+              unescaped_stem_pattern()
+
+        rule unescaped_stem_pattern()
+            = (start:position!()
               {? (!state.input.borrow()[..start].ends_with('\\'))
                   .then_some(()).ok_or("escaped STEM macro") })
               ("latexmath" / "asciimath" / "stem") ":["

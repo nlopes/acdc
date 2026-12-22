@@ -14,8 +14,8 @@ use bumpalo::Bump;
 
 use crate::{
     CalloutMarker, CaptionKind, DocumentAttribute, DocumentAttributes, Error, Footnote,
-    FootnoteDefinition, InlinePassthrough, Location, Options, Position, SourceLocation, TocEntry,
-    Warning, WarningKind, XrefCaptionLabel, XrefSignifier,
+    FootnoteDefinition, InlineNode, InlinePassthrough, Location, Options, Plain, Position,
+    SourceLocation, TocEntry, Warning, WarningKind, XrefCaptionLabel, XrefSignifier,
     document_attribute::{
         AttributeDeclaration, RawAttributeValue, is_header_only, normalize_toc_attributes,
         normalized_entry_name, starts_like_entry_name,
@@ -193,7 +193,7 @@ pub(crate) struct ParserState<'a> {
     /// them in source order so their notes precede later literal references.
     pub(super) attribute_passthroughs: Rc<[InlinePassthrough<'a>]>,
     // Resolved references cannot contribute syntax to a later stage.
-    pub(super) resolved_reference_ranges: Vec<Range<usize>>,
+    pub(super) resolved_reference_ranges: Vec<ResolvedReference>,
     /// When parsing content extracted from a constrained formatting rule, holds
     /// the delimiter byte of the outer formatting (e.g., `b'_'` for italic).
     /// Used to correctly fail boundary checks when the outer delimiter is a
@@ -208,6 +208,15 @@ pub(crate) struct ParserState<'a> {
     pub(super) inline_depth: usize,
     /// Target positions that share an absent or incomplete link label.
     pub(super) failed_link_target_range: Cell<Option<(usize, usize)>>,
+}
+
+/// Character references block new tokens. A formatted value also hides
+/// its delimiters while the grammar searches for the end of an outer span.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct ResolvedReference {
+    pub(super) start: usize,
+    pub(super) end: usize,
+    pub(super) formatted: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -258,6 +267,12 @@ bitflags! {
         const PRESERVE_BLANK_LINES = 1 << 10;
         /// Treat the outer text edges as boundaries for replacement characters.
         const ISOLATED_TEXT = 1 << 11;
+        /// Nested spans and labels reuse the declaration's passthrough markers.
+        const ATTRIBUTE_REPLAY = 1 << 12;
+        /// Raw angle brackets in a passthrough cannot start a shorthand xref.
+        const LITERAL_ANGLES = 1 << 13;
+        /// Register notes once the macro stage has selected its label nodes.
+        const DEFER_FOOTNOTES = 1 << 14;
     }
 }
 
@@ -458,9 +473,34 @@ impl<'a> ParserState<'a> {
         }
     }
 
+    pub(super) fn register_footnote(&self, inline: &mut InlineNode<'a>) {
+        let InlineNode::Footnote(note) = inline else {
+            return;
+        };
+        if note.number != 0
+            || self.inline_ctx.rules.contains(InlineRules::DEFER_FOOTNOTES)
+            || self.footnote_tracker.borrow_mut().push(note)
+        {
+            return;
+        }
+        let id = note.id.as_deref().unwrap_or_default();
+        self.add_warning(Warning::new(
+            WarningKind::ContentRecovery {
+                message: format!("invalid footnote reference: {id}").into(),
+            },
+            Some(self.create_error_source_location(note.location.clone())),
+        ));
+        *inline = InlineNode::Plain(Plain {
+            content: self.intern_fmt(format_args!("[{id}]")).into(),
+            location: note.location.clone(),
+            escaped: false,
+        });
+    }
+
     /// Finalize a footnote only after its locations are document-absolute.
     pub(crate) fn finalize_footnote(&self, footnote: &mut Footnote<'a>) {
         if self.scope == ParserScope::Document
+            && footnote.number != 0
             && let Some(first) = self.footnote_tracker.borrow_mut().finalize(footnote, self)
             && let Some(id) = &footnote.id
         {
@@ -1044,6 +1084,18 @@ impl<'a> ParserState<'a> {
         Ok(BlockDepth(depth))
     }
 
+    pub(super) fn resolved_references_in(
+        &self,
+        span: Range<usize>,
+    ) -> impl Iterator<Item = &ResolvedReference> {
+        let ranges = &self.resolved_reference_ranges;
+        let first = ranges.partition_point(|range| range.end <= span.start);
+        ranges
+            .iter()
+            .skip(first)
+            .take_while(move |range| range.start < span.end)
+    }
+
     /// Lightweight constructor for inline parsing that reuses parent state fields
     /// instead of creating expensive defaults that get immediately overwritten.
     pub(super) fn for_inline_parsing(
@@ -1111,13 +1163,15 @@ impl<'a> ParserState<'a> {
                 })
                 .map_or_else(Vec::new, |start| {
                     parent
-                        .resolved_reference_ranges
-                        .iter()
+                        .resolved_references_in(start..start + input.len())
                         .filter_map(|range| {
                             let left = range.start.max(start);
                             let right = range.end.min(start + input.len());
-                            (left < right)
-                                .then_some(left.saturating_sub(start)..right.saturating_sub(start))
+                            (left < right).then(|| ResolvedReference {
+                                start: left - start,
+                                end: right - start,
+                                ..*range
+                            })
                         })
                         .collect()
                 }),

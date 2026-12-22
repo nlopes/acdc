@@ -42,12 +42,14 @@ pub(crate) use document::{
     order_block_prefix_events, prepare_generated, replace_generated_source,
 };
 pub(crate) use inline_preprocessor::{
-    InlinePreprocessorParserState, ProcessedContent, inline_preprocessing,
+    InlinePreprocessorParserState, ProcessedContent, attribute_passthroughs, inline_preprocessing,
+    passthrough_markers,
 };
 pub(crate) use inline_processing::process_inlines;
 pub(crate) use inlines::inline_parser;
 pub(crate) use line_map::{DenseLines, LineMap};
 pub(crate) use location_walk::{walk_document_inline_nodes_mut, walk_inline_nodes_mut};
+pub(crate) use passthrough_processing::replace_passthrough_placeholders;
 pub use passthrough_processing::{parse_inline_formatting, parse_inline_formatting_with_limits};
 pub(crate) use source_remap::{Origins, remap_document_to_source, remap_inlines_to_source};
 pub(crate) use state::{InlineRules, ParserScope, ParserState};

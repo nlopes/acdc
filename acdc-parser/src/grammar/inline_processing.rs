@@ -3,10 +3,7 @@ use std::{borrow::Cow, ops::Range, rc::Rc};
 use crate::{
     Error, InlineNode, InlinePreprocessorParserState, Location, Plain, Position, ProcessedContent,
     SourceLocation,
-    grammar::{
-        inline_preprocessor::{ProcessedKind, SourceMap},
-        utf8_utils::RoundDirection,
-    },
+    grammar::{inline_preprocessor::SourceMap, utf8_utils::RoundDirection},
     inline_preprocessing,
     model::{BibliographyLabel, Substitution, substitution::SubstitutionPlan},
 };
@@ -16,7 +13,7 @@ use super::{
     attributes::ResolvedContentAttribute,
     helpers::BlockParsingMetadata,
     inlines::{inline_parser, parse_nested_inlines},
-    state::{InlineContext, InlineRules, ParserScope},
+    state::{InlineContext, InlineRules, ParserScope, ResolvedReference},
 };
 
 mod prepared;
@@ -220,18 +217,17 @@ fn preprocess_inline_content<'a>(
             && (content.contains("pass:")
                 || super::inline_preprocessor::has_stem_substitution_list(content)));
 
-    if !needs_preprocessing {
-        // Hot path: no preprocessing trigger characters. Borrow directly from
-        // the input instead of allocating — this is the single largest
-        // per-node cost the profiler shows on inline-heavy documents.
+    if !needs_preprocessing
+        || state
+            .inline_ctx
+            .rules
+            .contains(InlineRules::ATTRIBUTE_REPLAY)
+    {
+        // Nested spans in attribute values share the original scan. A second
+        // scan would change the meaning of escapes and renumber markers.
         return Ok((
             location,
-            ProcessedContent {
-                text: Cow::Borrowed(content),
-                passthroughs: Vec::new(),
-                source_map: SourceMap::default(),
-                attribute_substitutions: crate::model::substitution::SubstitutionPlan::default(),
-            },
+            ProcessedContent::new(Cow::Borrowed(content), Vec::new(), SourceMap::default()),
         ));
     }
 
@@ -307,15 +303,16 @@ fn resolved_reference_ranges(
     processed: &ProcessedContent<'_>,
     parent: &ParserState<'_>,
     location: &Location,
-) -> Vec<Range<usize>> {
+) -> Vec<ResolvedReference> {
     let mut ranges = Vec::new();
     let mut replacements = processed.source_map.replacements.iter().peekable();
     let mut original = location.absolute_start;
     let mut projected = 0;
-    for range in parent.resolved_reference_ranges.iter().filter(|range| {
-        range.start >= location.absolute_start
-            && range.end <= location.absolute_end.saturating_add(1)
-    }) {
+    let end = location.absolute_end.saturating_add(1);
+    for range in parent
+        .resolved_references_in(location.absolute_start..end)
+        .filter(|range| range.start >= location.absolute_start && range.end <= end)
+    {
         while let Some(replacement) = replacements.peek() {
             if replacement.absolute_end > range.start {
                 break;
@@ -332,7 +329,11 @@ fn resolved_reference_ranges(
         {
             continue;
         }
-        ranges.push(projected + range.start - original..projected + range.end - original);
+        ranges.push(ResolvedReference {
+            start: projected + range.start - original,
+            end: projected + range.end - original,
+            ..*range
+        });
     }
     ranges
 }
@@ -652,15 +653,7 @@ fn late_attribute_sources<'a>(
             continue;
         }
         expanded += replacement.absolute_start - original;
-        let attribute_passthrough = matches!(
-            replacement.kind,
-            ProcessedKind::Passthrough | ProcessedKind::Escape
-        ) && processed.passthroughs.iter().any(|pass| {
-            pass.kind == crate::PassthroughKind::AttributeRef
-                && pass.location.absolute_start == replacement.absolute_start
-                && pass.location.absolute_end == replacement.absolute_end
-        });
-        if (replacement.kind.is_attribute() || attribute_passthrough)
+        if replacement.kind.is_reference()
             && let Some(source) =
                 state.source_slice(replacement.absolute_start..replacement.absolute_end)
         {

@@ -2,15 +2,17 @@ use std::{borrow::Cow, mem::take};
 
 use crate::{
     Anchor, AttributeValue, CompatibilityMode, Error, IndexTermKind, IndexTermRelationship,
-    InlineNode, Location, PassthroughKind, Plain, ProcessedContent, Source, Substitution,
+    InlineNode, Location, Plain, ProcessedContent, Raw, Source, Substitution,
     model::substitution::{SubstitutionPlan, character_reference_end},
 };
 
 use super::{
     ParserState,
     character_references::{restore, whole},
+    inline_preprocessor::passthrough_markers,
     marked_text::map_marked_text_locations,
     passthrough_processing::replace_passthrough_placeholders,
+    reference_text::restore_label_markers,
     utf8_utils::RoundDirection,
 };
 
@@ -53,7 +55,7 @@ pub(super) struct LocationMappingContext<'a, 'b> {
 }
 
 impl<'a> LocationMappingContext<'_, 'a> {
-    fn restore_passthrough_text(&self, text: &str) -> Option<&'a str> {
+    pub(super) fn restore_passthrough_text(&self, text: &str) -> Option<&'a str> {
         contains_passthrough_placeholders(text, self.processed).then(|| {
             self.state
                 .intern_str(&replace_passthrough_placeholders(text, self.processed))
@@ -218,16 +220,7 @@ pub(super) fn map_inner_content_locations<'a>(
             InlineNode::Symbol(symbol) => {
                 symbol.location = ctx.map_symbol_location(&symbol.location)?;
             }
-            InlineNode::Raw(raw) => {
-                raw.location = ctx.map_location(&raw.location)?;
-                if let Some(id) = raw
-                    .metadata
-                    .as_mut()
-                    .and_then(|metadata| metadata.id.as_mut())
-                {
-                    id.location = ctx.map_location(&id.location)?;
-                }
-            }
+            InlineNode::Raw(raw) => return map_raw_inline_locations(raw, ctx),
             // Invisible nodes and resolved escapes still use the enclosing text's local coordinates.
             InlineNode::Verbatim(_)
             | InlineNode::StandaloneCurvedApostrophe(_)
@@ -276,11 +269,7 @@ fn map_nodes<'a>(
 
 fn contains_passthrough_placeholders(content: &str, processed: &ProcessedContent<'_>) -> bool {
     !processed.passthroughs.is_empty()
-        && content.contains("���")
-        && processed.passthroughs.iter().enumerate().any(|(index, _)| {
-            let placeholder = format!("���{index}���");
-            content.contains(&placeholder)
-        })
+        && passthrough_markers(content).any(|(_, index)| index < processed.passthroughs.len())
 }
 
 /// Map parsed inline locations to source coordinates and expand passthrough placeholders.
@@ -355,37 +344,7 @@ fn map_locations<'a>(
             | InlineNode::Stem(_)
             | InlineNode::UrlMacro(_)) => map_inline_macro(inline_macro, &ctx)?,
             InlineNode::LineBreak(lb) => lb.location = ctx.map_location(&lb.location)?,
-            InlineNode::Raw(raw) => {
-                if contains_passthrough_placeholders(&raw.content, processed) {
-                    let mut plain = Plain {
-                        content: raw.content.clone(),
-                        location: raw.location.clone(),
-                        escaped: false,
-                    };
-                    let expanded = map_plain_text_inline_locations(&mut plain, &ctx)?;
-                    return Ok(expanded.map(|mut nodes| {
-                        for node in &mut nodes {
-                            if let InlineNode::Plain(plain) = node {
-                                *node = InlineNode::raw(crate::Raw {
-                                    metadata: None,
-                                    content: plain.content.clone(),
-                                    location: plain.location.clone(),
-                                    subs: raw.subs.clone(),
-                                });
-                            }
-                        }
-                        nodes
-                    }));
-                }
-                raw.location = ctx.map_location(&raw.location)?;
-                if let Some(id) = raw
-                    .metadata
-                    .as_mut()
-                    .and_then(|metadata| metadata.id.as_mut())
-                {
-                    id.location = ctx.map_location(&id.location)?;
-                }
-            }
+            InlineNode::Raw(raw) => return map_raw_inline_locations(raw, &ctx),
             InlineNode::Verbatim(verbatim) => {
                 verbatim.location = ctx.map_location(&verbatim.location)?;
             }
@@ -404,11 +363,7 @@ fn resolve_profile_context<'a>(
     ctx: &LocationMappingContext<'_, 'a>,
     paragraph: bool,
 ) -> Vec<InlineNode<'a>> {
-    let empty_profile = ctx
-        .processed
-        .passthroughs
-        .iter()
-        .any(|pass| pass.text.as_deref().is_some_and(str::is_empty));
+    let empty_profile = ctx.processed.has_empty_passthrough;
     if !super::inlines::typography::needs_profile_context(&nodes, empty_profile) {
         return nodes;
     }
@@ -426,14 +381,7 @@ fn resolve_profile_context<'a>(
             .source_map
             .replacements
             .iter()
-            .filter(|replacement| {
-                replacement.kind.is_attribute()
-                    || ctx.processed.passthroughs.iter().any(|pass| {
-                        pass.kind == PassthroughKind::AttributeRef
-                            && pass.location.absolute_start == replacement.absolute_start
-                            && pass.location.absolute_end == replacement.absolute_end
-                    })
-            })
+            .filter(|replacement| replacement.kind.is_reference())
             .map(|replacement| replacement.absolute_start..replacement.absolute_end),
     );
     state
@@ -480,37 +428,6 @@ fn map_anchor_locations<'a>(
             map_inline_locations(state, processed, take(content.inlines_mut()), location)?;
     }
     Ok(())
-}
-
-fn restore_reference_label_passthroughs<'a>(
-    label: &'a str,
-    state: &ParserState<'a>,
-    processed: &ProcessedContent<'a>,
-) -> &'a str {
-    let mut restored = None;
-    for (index, passthrough) in processed.passthroughs.iter().enumerate() {
-        let placeholder = format!("���{index}���");
-        let current = restored.as_deref().unwrap_or(label);
-        if !current.contains(&placeholder) {
-            continue;
-        }
-        let replacement = match passthrough.kind {
-            PassthroughKind::AttributeRef => passthrough.text.as_deref().unwrap_or_default(),
-            PassthroughKind::Single
-            | PassthroughKind::Double
-            | PassthroughKind::Triple
-            | PassthroughKind::Macro => state
-                .input
-                .get(passthrough.location.absolute_start..passthrough.location.absolute_end)
-                .or(passthrough.text.as_deref())
-                .unwrap_or_default(),
-        };
-        restored = Some(current.replace(&placeholder, replacement));
-    }
-    match restored {
-        Some(restored) => state.intern_str(&restored),
-        None => label,
-    }
 }
 
 fn restore_inline_metadata<'a>(
@@ -676,9 +593,16 @@ fn restore_macro_passthroughs<'a>(
 
     let text = match inline_macro {
         InlineNode::Footnote(footnote) => {
-            footnote.definition_source = footnote
-                .definition_source
-                .map(|body| restore_reference_label_passthroughs(body, ctx.state, ctx.processed));
+            if let Some(body) = footnote.definition_source
+                && let Some(text) = restore_label_markers(
+                    body,
+                    &ctx.state.source_view(),
+                    &ctx.processed.passthroughs,
+                    None,
+                )
+            {
+                footnote.definition_source = Some(ctx.state.intern_str(&text));
+            }
             None
         }
         InlineNode::Stem(stem) => Some(&mut stem.content),
@@ -1132,6 +1056,42 @@ fn attribute_fragments<'a>(
             fragments.extend(expanded.unwrap_or_else(|| vec![InlineNode::Plain(fragment)]));
         }
         return Ok(Some(fragments));
+    }
+    Ok(None)
+}
+
+fn map_raw_inline_locations<'a>(
+    raw: &mut Raw<'a>,
+    ctx: &LocationMappingContext<'_, 'a>,
+) -> Result<Option<Vec<InlineNode<'a>>>, Error> {
+    if contains_passthrough_placeholders(&raw.content, ctx.processed) {
+        let mut plain = Plain {
+            content: raw.content.clone(),
+            location: raw.location.clone(),
+            escaped: false,
+        };
+        let expanded = map_plain_text_inline_locations(&mut plain, ctx)?;
+        return Ok(expanded.map(|mut nodes| {
+            for node in &mut nodes {
+                if let InlineNode::Plain(plain) = node {
+                    *node = InlineNode::raw(Raw {
+                        metadata: None,
+                        content: plain.content.clone(),
+                        location: plain.location.clone(),
+                        subs: raw.subs.clone(),
+                    });
+                }
+            }
+            nodes
+        }));
+    }
+    raw.location = ctx.map_location(&raw.location)?;
+    if let Some(id) = raw
+        .metadata
+        .as_mut()
+        .and_then(|metadata| metadata.id.as_mut())
+    {
+        id.location = ctx.map_location(&id.location)?;
     }
     Ok(None)
 }

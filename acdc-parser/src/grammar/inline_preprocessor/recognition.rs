@@ -8,6 +8,13 @@ pub(super) fn constrained_passthrough_start(previous: Option<char>) -> bool {
     })
 }
 
+pub(super) fn constrained_passthrough_close(source: &str, end: usize, before_pass: bool) -> bool {
+    let last = source[..end].chars().next_back();
+    let next = source[end + 1..].chars().next();
+    !matches!(last, None | Some(' ' | '\t'..='\r'))
+        && (before_pass || next.is_none_or(|value| !is_word_character(value)))
+}
+
 pub(super) fn constrained_passthrough_end(source: &str, start: usize) -> Option<usize> {
     let content_start = start + 1;
     let first = source[content_start..].chars().next()?;
@@ -21,10 +28,7 @@ pub(super) fn constrained_passthrough_end(source: &str, start: usize) -> Option<
             continue;
         }
         let end = content_start + relative_end;
-        let last = source[content_start..end].chars().next_back()?;
-        let next = source[end + 1..].chars().next();
-        if !matches!(last, ' ' | '\t'..='\r') && next.is_none_or(|value| !is_word_character(value))
-        {
+        if constrained_passthrough_close(source, end, false) {
             return Some(end);
         }
     }

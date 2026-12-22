@@ -8,6 +8,7 @@ use crate::{
     grammar::{
         ParserState,
         inline_boundaries::check_constrained_opening_boundary,
+        inline_preprocessor::passthrough_marker,
         state::{InlineRules, InlineUrlBoundary},
     },
 };
@@ -170,14 +171,8 @@ pub(super) fn plain_text_start(state: &ParserState<'_>, start: usize) -> bool {
 /// Unprofiled placeholders remain plain text until source mapping expands them.
 /// Attribute profiles must still run at their grammar position for side effects.
 fn plain_placeholder_end(state: &ParserState<'_>, start: usize) -> Option<usize> {
-    const MARKER: &str = "���";
-    let tail = state.input.get(start..)?.strip_prefix(MARKER)?;
-    let digits = tail.bytes().take_while(u8::is_ascii_digit).count();
-    if digits == 0 || !tail.get(digits..)?.starts_with(MARKER) {
-        return None;
-    }
-    if let Some(pass) = tail
-        .get(..digits)?
+    let (index, len) = passthrough_marker(state.input.get(start..)?)?;
+    if let Some(pass) = index
         .parse::<usize>()
         .ok()
         .and_then(|index| state.attribute_passthroughs.get(index))
@@ -185,7 +180,7 @@ fn plain_placeholder_end(state: &ParserState<'_>, start: usize) -> Option<usize>
     {
         return None;
     }
-    Some(start + MARKER.len() * 2 + digits)
+    Some(start + len)
 }
 
 // A plain run can contain many words that look like macro names. Check
@@ -260,7 +255,11 @@ pub(super) fn formatting_text_end(input: &str, start: usize, marker: char) -> us
 }
 
 /// End of the unconstrained span, such as `**text**`, that opens at `start`.
-pub(super) fn unconstrained_pair_end(input: &str, start: usize, marker: char) -> Option<usize> {
+pub(super) fn unconstrained_pair_end(
+    state: &ParserState<'_>,
+    start: usize,
+    marker: char,
+) -> Option<usize> {
     let pair = match marker {
         '*' => "**",
         '_' => "__",
@@ -268,15 +267,26 @@ pub(super) fn unconstrained_pair_end(input: &str, start: usize, marker: char) ->
         '#' => "##",
         _ => return None,
     };
-    let (before, rest) = input.split_at_checked(start)?;
-    let content = rest.strip_prefix(pair)?;
+    let (before, rest) = state.input.split_at_checked(start)?;
     // An escaped opener is literal. Pairing it with a later marker would
     // skip the single delimiter that closes the surrounding span.
-    if before.ends_with('\\') {
+    if !rest.starts_with(pair) || before.ends_with('\\') || resolved_formatting(state, start, 2) {
         return None;
     }
-    let length = content.find(pair).filter(|length| *length > 0)?;
-    Some(start + length + 2 * pair.len())
+    let body = start + pair.len();
+    let mut cursor = body;
+    loop {
+        let close = cursor + state.input.get(cursor..)?.find(pair)?;
+        // A nested pair must skip the same resolved markers as the grammar.
+        if let Some(range) = state
+            .resolved_references_in(close..close + pair.len())
+            .find(|range| range.formatted)
+        {
+            cursor = range.end;
+        } else {
+            return (close > body).then_some(close + pair.len());
+        }
+    }
 }
 
 pub(super) fn link_label_opening_ahead(state: &ParserState<'_>, position: usize) -> bool {
@@ -321,19 +331,22 @@ pub(super) fn byte_came_from_attribute(state: &ParserState<'_>, position: usize)
         .is_some_and(|range| range.contains(&position))
 }
 
+pub(super) fn resolved_formatting(state: &ParserState<'_>, start: usize, len: usize) -> bool {
+    state
+        .resolved_references_in(start..start + len)
+        .any(|range| range.formatted)
+}
+
 pub(super) fn structural_token_allowed(
     state: &ParserState<'_>,
     substitution: Substitution,
     start: usize,
     len: usize,
 ) -> bool {
-    let index = state
-        .resolved_reference_ranges
-        .partition_point(|range| range.end <= start);
     if state
-        .resolved_reference_ranges
-        .get(index)
-        .is_some_and(|range| range.start < start + len)
+        .resolved_references_in(start..start + len)
+        .next()
+        .is_some()
     {
         return false;
     }
@@ -479,6 +492,23 @@ pub(super) fn code_followed_by_attribute(state: &ParserState<'_>, position: usiz
             .any(|(range, _)| range.start == position)
 }
 
+pub(super) fn check_quote_opening_boundary(
+    state: &ParserState<'_>,
+    position: usize,
+    marker: u8,
+) -> bool {
+    // The closing underscore of an expanded italic span is punctuation
+    // here, even though a literal underscore belongs to the preceding word.
+    check_constrained_opening_boundary(
+        position,
+        state.input.as_bytes(),
+        state.outer_constrained_delimiter,
+        marker,
+    ) || position > 0
+        && state.input.as_bytes().get(position - 1) == Some(&b'_')
+        && resolved_formatting(state, position - 1, 1)
+}
+
 pub(super) fn check_code_opening_boundary(state: &ParserState<'_>, position: usize) -> bool {
     // A reference ended in `}` when quotes ran. Its later value must not turn
     // a literal closing backtick into a new opening delimiter.
@@ -493,10 +523,5 @@ pub(super) fn check_code_opening_boundary(state: &ParserState<'_>, position: usi
     {
         return false;
     }
-    check_constrained_opening_boundary(
-        position,
-        state.input.as_bytes(),
-        state.outer_constrained_delimiter,
-        b'`',
-    )
+    check_quote_opening_boundary(state, position, b'`')
 }

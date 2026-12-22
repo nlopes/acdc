@@ -5,13 +5,14 @@ use std::{borrow::Cow, collections::HashMap, rc::Rc, sync::Arc};
 use super::{
     ParserState,
     attributes::{AttributeQuote, ResolvedContentAttribute, expand_attribute_list},
-    inline_preprocessor::SourceMap,
+    inline_preprocessor::{ProcessedKind, SourceMap, passthrough_markers},
     inline_processing::process_attribute_inlines_with_substitutions,
     source::SourceView,
     state::InlineRules,
 };
 use crate::{
-    CompatibilityMode, Content, Error, FormatKind, InlineNode, Raw, Substitution,
+    CompatibilityMode, Content, Error, FormatKind, InlineNode, InlinePassthrough, PassthroughKind,
+    Raw, Substitution,
     model::{NaturalLookup, substitution::SubstitutionPlan},
 };
 
@@ -161,7 +162,7 @@ impl<'a> NaturalTargets<'a> {
 #[derive(Debug)]
 pub(super) struct ReferenceTextContext<'a> {
     pub(super) source: SourceView<'a>,
-    pub(super) passthroughs: Rc<[crate::InlinePassthrough<'a>]>,
+    pub(super) passthroughs: Rc<[InlinePassthrough<'a>]>,
 }
 
 #[derive(Clone, Debug)]
@@ -299,12 +300,7 @@ pub(super) fn capture_document_attribute<'a>(
     if expanded.text != text {
         // Normalized values still refer to the complete authored value.
         map = SourceMap::default();
-        map.add_replacement(
-            0,
-            authored.len(),
-            text.len(),
-            super::inline_preprocessor::ProcessedKind::Attribute,
-        );
+        map.add_replacement(0, authored.len(), text.len(), ProcessedKind::Attribute);
     }
     capture(
         state,
@@ -407,12 +403,7 @@ pub(super) fn resolve_shared<'a>(
 pub(super) fn capture_macro<'a>(state: &ParserState<'a>, text: &'a str, start: usize) -> usize {
     let mut map = SourceMap::default();
     for (offset, _) in text.match_indices("\\]") {
-        map.add_replacement(
-            offset,
-            offset + 2,
-            1,
-            super::inline_preprocessor::ProcessedKind::Escape,
-        );
+        map.add_replacement(offset, offset + 2, 1, ProcessedKind::Escape);
     }
     let decoded = state.intern_str(&text.replace("\\]", "]"));
     capture(
@@ -435,42 +426,64 @@ fn restore_passthroughs<'a>(
     state: &ParserState<'a>,
     mut value: ResolvedContentAttribute<'a>,
 ) -> ResolvedContentAttribute<'a> {
-    use super::inline_preprocessor::ProcessedKind;
     let Some(context) = &state.reference_text_context else {
         return value;
     };
-    let mut replacements = Vec::new();
-    for (index, passthrough) in context.passthroughs.iter().enumerate() {
-        let placeholder = format!("���{index}���");
-        let replacement = if passthrough.kind == crate::PassthroughKind::AttributeRef {
-            passthrough.text.as_deref().unwrap_or_default()
-        } else {
-            context
-                .source
-                .get(passthrough.location.absolute_start..passthrough.location.absolute_end)
-                .or(passthrough.text.as_deref())
-                .unwrap_or_default()
-        };
-        for (start, _) in value.text.match_indices(&placeholder) {
-            replacements.push((start, start + placeholder.len(), replacement));
-        }
-    }
-    if !replacements.is_empty() {
-        replacements.sort_by_key(|(start, _, _)| *start);
-        let mut restored = String::new();
-        let mut map = SourceMap::default();
-        let mut cursor = 0;
-        for (start, end, replacement) in replacements {
-            restored.push_str(&value.text[cursor..start]);
-            restored.push_str(replacement);
-            map.add_replacement(start, end, replacement.len(), ProcessedKind::Attribute);
-            cursor = end;
-        }
-        restored.push_str(&value.text[cursor..]);
-        value.text = state.intern_str(&restored);
+    let mut map = SourceMap::default();
+    if let Some(text) = restore_label_markers(
+        value.text,
+        &context.source,
+        &context.passthroughs,
+        Some(&mut map),
+    ) {
+        value.text = state.intern_str(&text);
         value.source_map = map.with_origin(value.source_map, 0);
     }
     value
+}
+
+// Reference labels and named footnotes keep the authored passthrough
+// delimiters. Attribute references contribute their resolved text.
+pub(super) fn restore_label_markers(
+    text: &str,
+    source: &SourceView<'_>,
+    passes: &[InlinePassthrough<'_>],
+    mut map: Option<&mut SourceMap>,
+) -> Option<String> {
+    let mut restored = String::new();
+    let mut cursor = 0;
+    for (range, index) in passthrough_markers(text) {
+        let Some(pass) = passes.get(index) else {
+            continue;
+        };
+        if range.start < cursor {
+            continue;
+        }
+        let replacement = if pass.kind == PassthroughKind::AttributeRef {
+            pass.text.as_deref().unwrap_or_default()
+        } else {
+            source
+                .get(pass.location.absolute_start..pass.location.absolute_end)
+                .or(pass.text.as_deref())
+                .unwrap_or_default()
+        };
+        restored.push_str(&text[cursor..range.start]);
+        restored.push_str(replacement);
+        if let Some(map) = map.as_deref_mut() {
+            map.add_replacement(
+                range.start,
+                range.end,
+                replacement.len(),
+                ProcessedKind::Attribute,
+            );
+        }
+        cursor = range.end;
+    }
+    if cursor == 0 {
+        return None;
+    }
+    restored.push_str(&text[cursor..]);
+    Some(restored)
 }
 
 pub(super) fn resolve_tree<'a>(

@@ -10,6 +10,7 @@ use crate::{
         inlines::{
             attributes::insert_named_metadata,
             index_terms::IndexTermSegment,
+            recognition::resolved_formatting,
             text::{
                 RestoredRange, parse_bracket_label, registration_source, restored_label_offset,
             },
@@ -212,6 +213,30 @@ pub(super) struct ProcessedLinkContent<'a> {
     pub(super) body: Option<&'a str>,
 }
 
+impl<'a> ProcessedLinkContent<'a> {
+    fn parse_label(
+        &mut self,
+        state: &mut ParserState<'a>,
+        metadata: &BlockParsingMetadata<'_>,
+        start: usize,
+        mut text: &'a str,
+        quote: AttributeQuote,
+    ) -> Result<(), crate::Error> {
+        if let Some(label) = text.strip_suffix('^')
+            && !resolved_formatting(state, start + label.len(), 1)
+        {
+            text = label;
+            self.macro_attributes
+                .attributes
+                .insert_if_absent("window".into(), "_blank".into());
+        }
+        if !text.is_empty() {
+            self.text = parse_bracket_label(state, metadata, text, start, quote, None)?;
+        }
+        Ok(())
+    }
+}
+
 pub(super) fn process_link_content<'a>(
     state: &mut ParserState<'a>,
     metadata: &BlockParsingMetadata<'_>,
@@ -304,16 +329,7 @@ pub(super) fn process_link_content<'a>(
             }
         }
     }
-    if let Some(label) = text.strip_suffix('^') {
-        text = label;
-        result
-            .macro_attributes
-            .attributes
-            .insert_if_absent("window".into(), "_blank".into());
-    }
-    if !text.is_empty() {
-        result.text = parse_bracket_label(state, metadata, text, start + offset, quote, None)?;
-    }
+    result.parse_label(state, metadata, start + offset, text, quote)?;
     if let Some((from, to, quote)) = tooltip {
         result.tooltip = Some(super::attributes::parse_content(
             state,
