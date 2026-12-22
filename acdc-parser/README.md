@@ -915,9 +915,13 @@ backend. See [STEM syntax](https://docs.asciidoctor.org/asciidoc/latest/stem/).
 Body assignments change the notation for following content. Caller-supplied
 attribute values retain the normal attribute locking rules.
 
-By default, formula bodies keep attribute references and formatting markers
-as formula text. Inline passthroughs run before STEM macros: `stem:[x=+y+]`
-contains `x=y`, while a literal `+` remains part of the formula.
+Inline formulas keep ordinary attribute references and formatting markers as text.
+Use `stem:[pass:a[{value}]]` to expand only the reference inside `pass:a[]`.
+Inline passthroughs run before STEM macros, so `stem:[x=+y+]` contains `x=y`.
+Backticks inside a formula stay literal and do not hide a passthrough.
+In both modes, `stem:[pass:q[*z*]]` gives the converter the text `*z*`.
+Asciidoctor inserts bold markup into the formula.
+
 A STEM block can opt in to attribute expansion with
 `[stem,subs="+attributes"]`. The original block body remains available through
 `source_text()`. STEM supports attribute expansion and output escaping; other

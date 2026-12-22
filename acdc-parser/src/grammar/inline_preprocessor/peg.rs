@@ -80,7 +80,14 @@ peg::parser! {
                     state.preprocess_passthroughs(source, PassthroughContext::AttributeStem, document_attributes).map(Cow::Owned)
                 }
                 / &"{" text:literal_reference(<stem_reference(context) {}>) { Cow::Owned(text) }
-                / text:escaped_single_plus() { Cow::Owned(text) }
+                / text:(escaped_single_plus() / stem_single_plus(context)) adjacent:adjacent_plus(context)? {
+                    let mut text = text;
+                    if adjacent.is_some() {
+                        text.push('+');
+                        state.advance_by(1);
+                    }
+                    Cow::Owned(text)
+                }
                 / text:$("\\+" !"+") { state.advance(text); Cow::Borrowed(text) }
                 / text:escaped_passthrough() { Cow::Owned(text) }
                 / text:passthrough() { Cow::Owned(text) }
@@ -94,7 +101,7 @@ peg::parser! {
             }
 
         rule passthrough_code(context: PassthroughContext) -> (&'input str, usize)
-            = &"`" ({? (context != PassthroughContext::AttributeStem).then_some(()).ok_or("literal formula") })
+            = &"`" ({? (!context.is_stem()).then_some(()).ok_or("literal formula") })
               span:monospace_pattern() { span }
 
         // The attribute stage runs after this scan. Keep formula arguments
@@ -112,8 +119,25 @@ peg::parser! {
             = source:$((
                 ordinary_text()
                 / image_data_pattern()
-                / !(attribute_stem(context) / stem_reference(context) / "\\+" / escaped_passthrough_pattern() / passthrough_pattern(false) / passthrough_code(context)) [_]
+                / !(attribute_stem(context) / stem_reference(context) / "\\+" / escaped_passthrough_pattern() / stem_plus_before_pass(context) / passthrough_pattern(false) / passthrough_code(context)) [_]
             )+) { state.advance(source); source }
+
+        // A single-plus match consumes its closing boundary. The next
+        // character cannot use that same boundary to start a second span.
+        rule adjacent_plus(context: PassthroughContext) -> ()
+            = "+" !"+" {? context.is_stem().then_some(()).ok_or("outside a formula") }
+
+        rule stem_single_plus(context: PassthroughContext) -> String
+            = &"+" !"++" ({? context.is_stem().then_some(()).ok_or("outside a formula") })
+              value:single_plus_passthrough(<stem_plus_before_pass(context) / single_plus_pattern(false)>) { value }
+
+        // A complete pass macro is already opaque when plus spans match.
+        // Its opening counts as punctuation instead of the letter p.
+        rule stem_plus_before_pass(context: PassthroughContext) -> &'input str
+            = source:$(start:position!() "+" !['+' | ' ' | '\t'..='\r']
+                ({? (context.is_stem() && constrained_passthrough_start(state.input.borrow()[..start].chars().next_back()))
+                    .then_some(()).ok_or("single plus in formula") })
+                escaped_plus_text() "+" &pass_macro_pattern()) { source }
 
         // A pass macro is opaque before single-plus processing. Its inner
         // pluses cannot close an escape, and its opening is a word boundary.
@@ -232,7 +256,7 @@ peg::parser! {
 
         rule stem_macro() -> String
             = source:$(stem_macro_pattern()) {?
-                state.preprocess_passthroughs(source, PassthroughContext::Literal, document_attributes)
+                state.preprocess_stem(source, document_attributes)
             }
 
         /// Recognize unsupported counter references, remove them, and return a warning.
@@ -332,11 +356,11 @@ peg::parser! {
             }) { expanded }
 
         rule passthrough() -> String = quiet!{
-            &['+' | 'p'] &("+" / "pass:") check_macros() text:(triple_plus_passthrough() / double_plus_passthrough() / single_plus_passthrough() / pass_macro()) { text }
+            &['+' | 'p'] &("+" / "pass:") check_macros() text:(triple_plus_passthrough() / double_plus_passthrough() / single_plus_passthrough(<single_plus_pattern(false)>) / pass_macro()) { text }
         } / expected!("passthrough parser failed")
 
-        rule single_plus_passthrough() -> String
-        = start:position() source:single_plus_pattern(false)
+        rule single_plus_passthrough(pattern: rule<&'input str>) -> String
+        = start:position() source:pattern()
         {
             let content = &source[1..source.len() - 1];
             let location = state.calculate_location(start, content, 2);
@@ -453,7 +477,7 @@ peg::parser! {
               {? (!state.input.borrow()[..start].ends_with('\\'))
                   .then_some(()).ok_or("escaped STEM macro") })
               ("latexmath" / "asciimath" / "stem") ":["
-              (escaped_passthrough_pattern() / passthrough_pattern(false)
+              (escaped_passthrough_pattern() / stem_plus_before_pass(PassthroughContext::Stem) / passthrough_pattern(false)
                 / "\\\\" / "\\" ['[' | ']'] / [^(']' | '\\' | '+' | 'p')]+ / "\\" / ['+' | 'p'])* "]"
 
         /// Pattern for counter references: {counter:name} or {counter:name:initial} or {counter2:...}
