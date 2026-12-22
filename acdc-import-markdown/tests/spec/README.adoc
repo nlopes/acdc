@@ -190,3 +190,46 @@ The key covers the complete pair of evidence records, excluding their IDs so ide
 A change to either side, including a change to a warning, requires a new decision.
 The runner never writes approvals or fixture expectations.
 Command failures, parse errors and missing renderings always fail the check.
+
+== Replay the README audit
+
+Use the pinned sources and replay script in https://github.com/nlopes/acdc/issues/676[issue 676].
+Check the complete documents in both acdc modes and Asciidoctor 2.0.26 in secure mode.
+The following checks cover https://github.com/nlopes/acdc/issues/686[the remaining HTML fragments].
+
+[cols="1,4",options="header"]
+|===
+|README |Expected result
+
+|bat
+|Both sponsor links enclose the image, three line breaks, bold text, subscript and superscript.
+The first link follows prose in the same paragraph.
+The second starts a separate HTML block.
+Check the full query strings and the words after each comma.
+
+|Serde JSON
+|One superscript contains the complete license sentence and both links.
+The contribution text stays in one subscript.
+The generated source uses `pass:c[]` to keep spaces inside each phrase.
+
+|Got
+|The logo table has four, four and two cells in source order.
+The last two cells each span two columns.
+Without the spans, all three readers drop the last row.
+A rectangular table needs no spans.
+
+|Got
+|The banner stays literal with a warning.
+A hard break inside the superscript leaves visible carets around the acknowledgment.
+Check this separately from the table.
+
+|Chalk
+|The centered heading stays literal with a warning.
+A multiline AsciiDoc heading moves the logo outside the heading.
+Both acdc modes also read the second line as an author.
+|===
+
+Across the 16 inputs, each renderer keeps 619 of 621 links and 169 of 173 images.
+All 33 same-page links reach their targets.
+The Got banner accounts for two linked images and one unlinked logo.
+The Chalk heading accounts for the fourth image.

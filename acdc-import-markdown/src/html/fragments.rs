@@ -1,5 +1,7 @@
 //! Accept complete HTML fragments without repairing malformed markup.
+mod logos;
 mod navigation;
+mod phrases;
 
 use std::{cell::RefCell, fmt::Write as _};
 
@@ -358,6 +360,10 @@ pub(super) fn anchor_name(raw: &str) -> Option<String> {
     .then(|| name.to_owned())
 }
 
+pub(super) fn captioned_link(raw: &str) -> Option<String> {
+    phrases::captioned_link(trim(&tokenize(raw)))
+}
+
 pub(super) fn linked_image(raw: &str) -> Option<String> {
     if !opens(raw, "img") {
         return None;
@@ -393,6 +399,9 @@ pub(crate) fn prepare(events: &[Event<'_>], renderer: &mut Renderer<'_, '_>) -> 
             ..,
         ] if opens(raw.trim_start(), "p")
             || opens(raw.trim_start(), "div")
+            || raw.trim_start().get(..4).is_some_and(|s| {
+                s.eq_ignore_ascii_case("<sup") || s.eq_ignore_ascii_case("<sub")
+            })
             || raw
                 .as_bytes()
                 .windows(4)
@@ -400,9 +409,13 @@ pub(crate) fn prepare(events: &[Event<'_>], renderer: &mut Renderer<'_, '_>) -> 
         {
             let source = tokenize(raw);
             let tokens = trim(&source);
-            if let Some(row) = render_images(tokens, true) {
+            if let Some(row) = render_images(tokens, true).or_else(|| logos::table(tokens)) {
                 renderer.fragments.extend(row.fragments);
                 return Some(Group::Block(row.text));
+            }
+            if let Some(text) = phrases::script(tokens).or_else(|| phrases::captioned_link(tokens))
+            {
+                return Some(Group::Block(text));
             }
             let (body, align) = wrapper(tokens)?;
             navigation::render(body, align?, renderer).map(Group::Block)
