@@ -377,6 +377,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A line such as `:.x: value \` stays ordinary text. The next block
+  delimiter still takes effect, so entries inside a listing cannot
+  change later conditionals.
+- Section headings honor normalized attribute names such as
+  `:LevelOffset: 1` and `:LevelOffset!:` in both modes.
+
 - Inline `stem`, `asciimath` and `latexmath` formulas expand references inside
   `pass:a[]`. Backticks keep their contents inside the formula. A single plus
   can close a passthrough before `pass:[]`. An escaped plus span keeps the

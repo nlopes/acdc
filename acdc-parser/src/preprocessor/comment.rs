@@ -511,6 +511,9 @@ impl CommentScanner {
     }
 
     pub(super) fn start_entry(&mut self, line: &str, options: &mut Options) -> Result<(), Error> {
+        let Some(declaration) = attribute::declaration(line.trim_end()) else {
+            return Ok(());
+        };
         if has_attribute_continuation(line) {
             if self.allows_generated_entry() {
                 let mut entry = String::new();
@@ -519,7 +522,11 @@ impl CommentScanner {
             }
             Ok(())
         } else {
-            attribute::parse_line(options, line.trim_end())
+            attribute::apply_declaration(
+                &declaration,
+                &mut options.document_attributes,
+                options.compatibility_mode,
+            )
         }
     }
 
