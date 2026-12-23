@@ -110,13 +110,8 @@ impl Document {
                     path.extension().unwrap_or_default().to_string_lossy()
                 ),
             );
-        for (name, attribute) in config.attributes() {
-            options = attribute.apply(name, options);
-        }
-        for (name, value) in attributes {
-            options = options.with_attribute(name.clone(), value.clone());
-        }
-        let options = options
+        let options = config
+            .apply_attributes(options, attributes)
             .with_attribute("allow-uri-read", false)
             .build()
             .map_err(acdc_parser::Error::from)?;
