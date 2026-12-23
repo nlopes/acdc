@@ -1,8 +1,8 @@
 use std::error::Error as _;
 
 use acdc_parser::{
-    AttributeValue, DocumentAttributeValue, DocumentAttributes, ErrorKind, Options, OptionsError,
-    parse,
+    AttributeValue, CompatibilityMode, DocumentAttributeValue, DocumentAttributes, ErrorKind,
+    Options, OptionsError, SafeMode, parse,
 };
 
 type Error = Box<dyn std::error::Error>;
@@ -279,6 +279,93 @@ fn defaults_have_the_same_precedence_in_either_builder_order() -> Result<(), Err
                 .and_then(|value| value.text()),
             Some("pdf")
         );
+    }
+    Ok(())
+}
+
+#[test]
+fn explicit_overrides_and_defaults_resolve_before_document_entries() -> Result<(), Error> {
+    let names = ["project", "figure-caption", "user-home"];
+    for hard in [
+        None,
+        Some(AttributeValue::None),
+        Some(AttributeValue::from("hard")),
+    ] {
+        for soft in [
+            None,
+            Some(AttributeValue::Bool(false)),
+            Some(AttributeValue::from("soft")),
+        ] {
+            let overrides = names
+                .into_iter()
+                .filter_map(|name| hard.clone().map(|value| (name.to_uppercase(), value)))
+                .collect::<Vec<_>>();
+            let defaults = names
+                .into_iter()
+                .filter_map(|name| soft.clone().map(|value| (name, value)))
+                .collect::<Vec<_>>();
+            let (initial, assigned) = match (&hard, &soft) {
+                (Some(AttributeValue::None), _) => {
+                    ([None, None, Some(".")], [None, None, Some(".")])
+                }
+                (Some(_), _) => ([Some("hard"); 3], [Some("hard"); 3]),
+                (None, Some(AttributeValue::Bool(false))) => (
+                    [None, None, Some(".")],
+                    [Some("doc"), Some("doc"), Some(".")],
+                ),
+                (None, Some(_)) => ([Some("soft"); 3], [Some("doc"); 3]),
+                (None, None) => (
+                    [None, Some("Figure"), Some(".")],
+                    [Some("doc"), Some("doc"), Some(".")],
+                ),
+            };
+            for builder in [
+                Options::builder()
+                    .with_attributes(overrides.clone())
+                    .with_defaults(defaults.clone()),
+                Options::builder()
+                    .with_defaults(defaults)
+                    .with_attributes(overrides),
+            ] {
+                let options = builder.with_safe_mode(SafeMode::Server).build()?;
+                for (input, expected) in [
+                    ("= Title\n\nContent.", initial),
+                    (
+                        "= Title\n:project: doc\n:figure-caption: doc\n:user-home: doc\n\nContent.",
+                        assigned,
+                    ),
+                ] {
+                    let result = parse(input, &options)?;
+                    let header = result.document().attributes();
+                    let actual =
+                        names.map(|name| header.get(name).and_then(DocumentAttributeValue::text));
+                    assert_eq!(actual, expected, "{hard:?} {soft:?} {input}");
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn caller_spelling_order_is_resolved_in_the_selected_mode() -> Result<(), Error> {
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        let options = Options::builder()
+            .with_attribute("project", "first")
+            .with_attribute("PROJECT", "second")
+            .with_attribute("project", "last")
+            .with_default_attribute("team", "first")
+            .with_default_attribute("TEAM", "second")
+            .with_compatibility_mode(mode)
+            .build()?;
+        let parsed = parse("{project} {PROJECT} {team} {TEAM}", &options)?;
+        let attrs = parsed.document().attributes();
+        let actual = attrs.substitute_attributes("{project} {PROJECT} {team} {TEAM}");
+        if mode == CompatibilityMode::Asciidoctor {
+            assert_eq!(actual, "second second second second");
+        } else {
+            assert_eq!(actual, "last second first second");
+        }
     }
     Ok(())
 }

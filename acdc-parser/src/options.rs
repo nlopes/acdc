@@ -686,7 +686,11 @@ impl OptionsBuilder {
     ///
     /// Returns [`OptionsError::InvalidAttribute`] for an invalid attribute or default.
     pub fn build(mut self) -> Result<Options, OptionsError> {
-        self.options.document_attributes = initialize_configuration(self.overrides, self.defaults)?;
+        self.options.document_attributes = initialize_configuration(
+            self.overrides,
+            self.defaults,
+            self.options.compatibility_mode,
+        )?;
         Ok(self.options)
     }
 

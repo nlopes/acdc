@@ -38,8 +38,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- `acdc convert -a user-home=HOME` and `-a user-home=HOME@` keep the supplied
-  value in all safe modes. Use `-a user-home!` to restore the safe mode's default.
+- In Asciidoctor mode, `acdc convert -a user-home=HOME@` lets the document
+  change or unset `user-home`. Omit `@` to lock the value in any safe mode.
+  Use `-a user-home!` to restore the locked safe-mode default.
+- In Asciidoctor mode, repeated `-a` flags keep the first position and last
+  value of each spelling before the CLI resolves case and modifiers. Both
+  `-a !name=@` and `-a name!=@` supply a soft unset.
 
 - With `--compatibility-mode draft`, a target on `ifeval` produces an
   informational message that does not trigger `--fail-on-warnings`.

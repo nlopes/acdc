@@ -1668,15 +1668,23 @@ Read full diagnostics from `ParseResult::warnings()`,
 `ParseInlineResult::warnings()`, and returned errors.
 These diagnostics can contain source text and paths.
 
-[#intrinsic-document-attributes]
 == Attribute precedence
 
-The last CLI assignment for a name selects the value and whether it is locked.
-An application override wins over a default. A document can replace a default
-only if the attribute accepts document entries. For example, a document can
-change `project`, but it cannot change `user-home`, even with a soft default.
+For a writable attribute, a locked caller assignment wins. A document entry
+takes precedence over a soft caller assignment. Both kinds of caller assignment
+take precedence over the built-in default. An unset can also be locked or soft.
 
-In Server mode, a document that sets `:user-home: document` gets these results.
+In the Rust API, use `with_attribute` for an override and `with_default_attribute`
+for a soft value. An override wins in either builder order. The CLI accepts
+`name=value@` and `name@=value` for a soft set and `!name=@` for a soft unset.
+
+In Asciidoctor mode, each distinct spelling of a CLI name keeps its first
+position and its last value. The CLI then resolves modifiers and lowercases
+names in that order. For example, `-a x=a -a x@=b -a x=c` supplies a soft `b`.
+Draft preserves case and uses the last flag for the same name.
+
+The table shows the result of `:user-home: document` with
+`CompatibilityMode::Asciidoctor` and `SafeMode::Server`.
 
 [cols="2,3,1",options="header"]
 |===
@@ -1684,13 +1692,18 @@ In Server mode, a document that sets `:user-home: document` gets these results.
 | No flag | No assignment | `.`
 | `-a user-home!` | `with_attribute("user-home", ())` | `.`
 | `-a user-home=HOME` | `with_attribute("user-home", "HOME")` | `HOME`
-| `-a user-home=HOME@` | `with_default_attribute("user-home", "HOME")` | `HOME`
+| `-a user-home=HOME@` | `with_default_attribute("user-home", "HOME")` | `document`
+| `-a !user-home=@` | `with_default_attribute("user-home", false)` | `.`
 |===
 
-An explicit unset of `user-home` restores the safe mode's default.
+In all safe modes, a caller unset of `user-home` restores the locked safe-mode
+default. In Asciidoctor mode, a soft set lets the document change or unset
+`user-home` in the header or body. Draft keeps `user-home` read-only.
+
 For an ordinary attribute, use `assignment()` to distinguish an explicit unset
 from a missing assignment. Use `get()` for the effective value.
 
+[#intrinsic-document-attributes]
 == Intrinsic document attributes
 
 acdc initializes the intrinsic backend, input, time, safe-mode, and environment

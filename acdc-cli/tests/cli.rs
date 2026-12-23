@@ -3900,14 +3900,21 @@ fn native_terminal_selection_is_unavailable_without_build_capability() -> Result
 
 #[cfg(feature = "html")]
 #[test]
-fn caller_user_home_overrides_the_safe_mode_default() -> Result<(), Box<dyn Error>> {
+fn caller_user_home_selects_the_value_and_document_write_access() -> Result<(), Box<dyn Error>> {
     for (flags, expected) in [
         (&[][..], "."),
         (&["-a", "user-home!"], "."),
         (&["-a", "user-home=HOME"], "HOME"),
-        (&["-a", "user-home=HOME@"], "HOME"),
+        (&["-a", "user-home=HOME@"], "document"),
+        (&["-a", "USER-HOME@=HOME"], "document"),
+        (&["-a", "!user-home=@"], "."),
+        (&["-a", "user-home!=@"], "."),
+        (
+            &["-a", "user-home=HOME@", "--compatibility-mode", "draft"],
+            "HOME",
+        ),
         (&["-a", "user-home=HOME", "-a", "!user-home=@"], "."),
-        (&["-a", "user-home!", "-a", "user-home=last@"], "last"),
+        (&["-a", "user-home!", "-a", "user-home=last@"], "document"),
     ] {
         let mut args = vec![
             "convert",
@@ -3929,6 +3936,86 @@ fn caller_user_home_overrides_the_safe_mode_default() -> Result<(), Box<dyn Erro
             "{flags:?}"
         );
     }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn repeated_cli_keys_keep_their_first_position_in_asciidoctor_mode() -> Result<(), Box<dyn Error>> {
+    let source =
+        "= Title\n:project: header\n\nBefore {project}.\n\n:project: body\n\nAfter {project}.";
+    for (mode, before, after) in [("asciidoctor", "header", "body"), ("draft", "last", "last")] {
+        let output = run_acdc(
+            &[
+                "convert",
+                "--embedded",
+                "--stdin",
+                "-o",
+                "-",
+                "--compatibility-mode",
+                mode,
+                "-a",
+                "project=first",
+                "-a",
+                "project@=soft",
+                "-a",
+                "project=last",
+            ],
+            Some(source),
+        )?;
+        assert!(output.status.success(), "{}", output_text(&output.stderr));
+        let html = output_text(&output.stdout);
+        assert!(html.contains(&format!("Before {before}.")), "{html}");
+        assert!(html.contains(&format!("After {after}.")), "{html}");
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn attribute_spelling_and_order_control_substitutions_and_section_ids() -> Result<(), Box<dyn Error>>
+{
+    let source = concat!(
+        "= Example\n:project: header\n:team: header\n\n== Section\n\n",
+        "Before {project} {team} {name} {figure-caption}.\n\n",
+        ":project!:\n:team: body\n\nAfter {project} {team}.",
+    );
+    let output = run_acdc(
+        &[
+            "convert",
+            "--embedded",
+            "--stdin",
+            "-o",
+            "-",
+            "--compatibility-mode",
+            "asciidoctor",
+            "-a",
+            "project=first",
+            "-a",
+            "project@=soft",
+            "-a",
+            "project=last",
+            "-a",
+            "team=locked",
+            "-a",
+            "TEAM=soft@",
+            "-a",
+            "name@=value@",
+            "-a",
+            "sectids!=@",
+            "-a",
+            "!figure-caption=@",
+        ],
+        Some(source),
+    )?;
+    assert!(output.status.success(), "{}", output_text(&output.stderr));
+    let html = output_text(&output.stdout);
+    assert!(html.contains("<h2>Section</h2>"), "{html}");
+    assert!(
+        html.contains("Before header header value@ {figure-caption}."),
+        "{html}"
+    );
+    assert!(html.contains("After {project} body."), "{html}");
     Ok(())
 }
 

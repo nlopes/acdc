@@ -146,7 +146,7 @@ fn document_values_keep_defaults_explicit_unsets_and_their_own_namespace(
 }
 
 #[rstest::rstest]
-fn home_and_writable_attributes_follow_separate_rules(
+fn home_and_ordinary_attributes_follow_caller_precedence(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
     #[values(SafeMode::Unsafe, SafeMode::Safe, SafeMode::Server, SafeMode::Secure)] safe: SafeMode,
 ) -> Result<(), Error> {
@@ -161,24 +161,33 @@ fn home_and_writable_attributes_follow_separate_rules(
         .get("user-home")
         .and_then(DocumentAttributeValue::text)
         .ok_or("missing home")?;
-    for (options, expected) in [
-        (builder.clone(), home),
-        (builder.clone().with_attribute("user-home", ()), home),
+    let soft = if mode == CompatibilityMode::Asciidoctor {
+        ["document", "{user-home}", "body"]
+    } else {
+        ["soft"; 3]
+    };
+    for (options, [header, unset, body]) in [
+        (builder.clone(), [home; 3]),
+        (builder.clone().with_attribute("user-home", ()), [home; 3]),
         (
             builder.clone().with_default_attribute("user-home", false),
-            home,
+            [home; 3],
         ),
         (
             builder.clone().with_default_attribute("user-home", "soft"),
-            "soft",
+            soft,
         ),
         (
             builder.clone().with_attribute("user-home", "locked"),
-            "locked",
+            ["locked"; 3],
         ),
     ] {
         let parsed = parse(
-            "= T\n:user-home: document\n:state: header\n\n{user-home} {state}\n\n:state: body\n\n{state}",
+            concat!(
+                "= T\n:user-home: document\n:state: header\n\n{user-home} {state}\n\n",
+                ":user-home!:\n:state!:\n\n{user-home} {state}\n\n",
+                ":user-home: body\n:state: body\n\n{user-home} {state}",
+            ),
             &options.build()?,
         )?;
         let document = parsed.document();
@@ -187,7 +196,7 @@ fn home_and_writable_attributes_follow_separate_rules(
             attributes
                 .get("user-home")
                 .and_then(DocumentAttributeValue::text),
-            Some(expected)
+            Some(header)
         );
         assert_eq!(
             attributes
@@ -207,7 +216,11 @@ fn home_and_writable_attributes_follow_separate_rules(
             .collect::<Result<Vec<_>, _>>()?;
         assert_eq!(
             paragraphs,
-            [format!("{expected} header"), "body".to_owned()]
+            [
+                format!("{header} header"),
+                format!("{unset} {{state}}"),
+                format!("{body} body")
+            ]
         );
     }
     Ok(())

@@ -275,6 +275,7 @@ pub(crate) fn initialize_nested_attributes<'a>(
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum AssignmentPolicy {
     Modifiable,
+    SoftSetOnly,
     ApiOnly,
     ReadOnly,
 }
@@ -511,6 +512,16 @@ pub(crate) fn append_wrapped_line(value: &mut String, line: &str) {
     }
 }
 
+fn assignment_policy(name: &str, mode: CompatibilityMode) -> AssignmentPolicy {
+    // Asciidoctor locks the fallback home but lets the document replace
+    // an explicit soft value. Draft keeps the intrinsic read-only.
+    if name == "user-home" && mode == CompatibilityMode::Asciidoctor {
+        AssignmentPolicy::SoftSetOnly
+    } else {
+        attribute_spec(name).assignment_policy
+    }
+}
+
 /// Look up a static specification without allocating.
 fn attribute_spec(name: &str) -> AttributeSpec {
     if let Some(spec) = default_spec(name) {
@@ -613,11 +624,33 @@ fn initialize_convenience_attributes(defaults: &mut RawAttributes<'_>) {
     }
 }
 
+fn input_names(inputs: RawAttributes<'_>, mode: CompatibilityMode) -> RawAttributes<'_> {
+    if mode == CompatibilityMode::Draft
+        || !inputs.keys().any(|key| key.chars().any(char::is_uppercase))
+    {
+        return inputs;
+    }
+    inputs
+        .into_iter()
+        .map(|(name, value)| {
+            let name = if name.chars().any(char::is_uppercase) {
+                Cow::Owned(name.to_lowercase())
+            } else {
+                name
+            };
+            (name, value)
+        })
+        .collect()
+}
+
 /// Resolve caller precedence and processor-derived flags before parsing starts.
 pub(crate) fn initialize_configuration<'a>(
-    mut overrides: RawAttributes<'a>,
-    mut defaults: RawAttributes<'a>,
+    overrides: RawAttributes<'a>,
+    defaults: RawAttributes<'a>,
+    mode: CompatibilityMode,
 ) -> Result<DocumentAttributes<'a>, OptionsError> {
+    let mut overrides = input_names(overrides, mode);
+    let mut defaults = input_names(defaults, mode);
     if defaults.contains_key("backend") {
         overrides.retain(|name, _| !backend_owns_attribute(name));
     }
@@ -627,17 +660,20 @@ pub(crate) fn initialize_configuration<'a>(
         attributes.apply_input(name, value, Some(AssignmentState::CALLER_LOCKED))?;
     }
     for (name, value) in defaults {
-        let state = default_assignment_state(&name, attributes.is_explicit(&name));
+        let state = default_assignment_state(&name, attributes.is_explicit(&name), mode);
         attributes.apply_input(name, value, state)?;
     }
     Ok(attributes)
 }
 
-fn default_assignment_state(name: &str, has_override: bool) -> Option<AssignmentState> {
+fn default_assignment_state(
+    name: &str,
+    has_override: bool,
+    mode: CompatibilityMode,
+) -> Option<AssignmentState> {
     if name == "backend" {
         Some(AssignmentState::PROCESSOR_LOCKED)
-    } else if !has_override || attribute_spec(name).assignment_policy == AssignmentPolicy::ReadOnly
-    {
+    } else if !has_override || assignment_policy(name, mode) == AssignmentPolicy::ReadOnly {
         Some(AssignmentState::PROCESSOR)
     } else {
         None
@@ -787,6 +823,7 @@ pub(crate) enum AssignmentDecision {
 
 #[derive(Debug)]
 pub(crate) struct AssignmentRequest<'a> {
+    pub(crate) mode: CompatibilityMode,
     pub(crate) raw: RawAttributeValue<'a>,
     pub(crate) state: AssignmentState,
     pub(crate) in_header: bool,
@@ -825,14 +862,18 @@ pub(crate) fn assignment_decision(
     if matches!(name, "outdir" | "outfile") {
         return AssignmentDecision::Reject;
     }
-    let spec = attribute_spec(name);
     if current_lock_rejects(name, current, request) {
         return AssignmentDecision::Reject;
     }
     if request.state.origin == AttributeOrigin::Document {
-        match spec.assignment_policy {
+        match assignment_policy(name, request.mode) {
             AssignmentPolicy::Modifiable => {}
-            AssignmentPolicy::ApiOnly | AssignmentPolicy::ReadOnly => {
+            // Caller unsets have already restored the locked fallback.
+            // A document unset must still permit subsequent assignments.
+            AssignmentPolicy::SoftSetOnly if current.is_some() => {}
+            AssignmentPolicy::SoftSetOnly
+            | AssignmentPolicy::ApiOnly
+            | AssignmentPolicy::ReadOnly => {
                 return AssignmentDecision::Reject;
             }
         }
@@ -1253,20 +1294,16 @@ mod tests {
 
     #[test]
     fn policy_uses_origin_header_state_and_lock_as_separate_inputs() {
-        let document_header = AssignmentRequest {
+        let request = |state, in_header, force_locked| AssignmentRequest {
+            mode: CompatibilityMode::Asciidoctor,
             raw: RawAttributeValue::Text("value".into()),
-            state: AssignmentState::document(),
-            in_header: true,
-            force_locked: false,
+            state,
+            in_header,
+            force_locked,
             source_location: None,
         };
-        let document_body = AssignmentRequest {
-            raw: RawAttributeValue::Text("value".into()),
-            state: AssignmentState::document(),
-            in_header: false,
-            force_locked: false,
-            source_location: None,
-        };
+        let document_header = request(AssignmentState::document(), true, false);
+        let document_body = request(AssignmentState::document(), false, false);
 
         assert_eq!(
             assignment_decision("safe-mode-name", None, &document_header),
@@ -1276,13 +1313,7 @@ mod tests {
             assignment_decision("ordinary", None, &document_header),
             AssignmentDecision::Apply
         );
-        let processor = AssignmentRequest {
-            raw: RawAttributeValue::Text("value".into()),
-            state: AssignmentState::PROCESSOR,
-            in_header: true,
-            force_locked: false,
-            source_location: None,
-        };
+        let processor = request(AssignmentState::PROCESSOR, true, false);
         assert_eq!(
             assignment_decision("safe-mode-name", None, &processor),
             AssignmentDecision::Apply
@@ -1312,13 +1343,7 @@ mod tests {
             ),
             AssignmentDecision::Reject
         );
-        let nested = AssignmentRequest {
-            raw: RawAttributeValue::Text("value".into()),
-            state: AssignmentState::document(),
-            in_header: false,
-            force_locked: true,
-            source_location: None,
-        };
+        let nested = request(AssignmentState::document(), false, true);
         assert_eq!(
             assignment_decision("ordinary", None, &nested),
             AssignmentDecision::Reject
@@ -1356,6 +1381,7 @@ mod tests {
     #[test]
     fn max_depth_validation_keeps_numeric_semantics_separate() -> Result<(), String> {
         let request = AssignmentRequest {
+            mode: CompatibilityMode::Asciidoctor,
             raw: RawAttributeValue::Text("064".into()),
             state: AssignmentState::PROCESSOR,
             in_header: true,

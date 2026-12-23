@@ -1,5 +1,6 @@
 use miette::Result as MietteResult;
 use std::{
+    borrow::Cow,
     collections::HashMap,
     error::Error,
     fmt::Display,
@@ -32,11 +33,12 @@ use acdc_converters_pdf::{PageOrientation, PageSize, PdfOptions, ThemeFormat};
 #[cfg(feature = "terminal")]
 use acdc_converters_terminal::Error as TerminalError;
 use acdc_parser::{
-    AttributeValue, Options as ParserOptions, OptionsBuilder, ParseResult, ParseTimings, SafeMode,
-    Warning,
+    AttributeValue, CompatibilityMode, Options as ParserOptions, OptionsBuilder, ParseResult,
+    ParseTimings, SafeMode, Warning,
 };
 
 use clap::{ArgAction, Args as ClapArgs, ValueEnum};
+use indexmap::IndexMap;
 use rayon::prelude::*;
 
 use super::{DiagnosticSummary, FailureLevel};
@@ -64,8 +66,8 @@ mod pipeline_tests;
 #[allow(clippy::struct_excessive_bools)] // CLI flags are naturally booleans
 pub(crate) struct Args {
     /// Language rules: asciidoctor or draft
-    #[arg(long, value_name = "MODE", default_value_t = acdc_parser::CompatibilityMode::default())]
-    compatibility_mode: acdc_parser::CompatibilityMode,
+    #[arg(long, value_name = "MODE", default_value_t = CompatibilityMode::default())]
+    compatibility_mode: CompatibilityMode,
 
     /// Input from stdin
     #[arg(long, conflicts_with = "files")]
@@ -1525,7 +1527,7 @@ mod tests {
     }
 
     #[test]
-    fn last_cli_assignment_selects_both_value_and_lock() -> Result<(), Box<dyn Error>> {
+    fn repeated_flags_select_both_value_and_lock() -> Result<(), Box<dyn Error>> {
         for (values, expected) in [
             (["probe=first", "probe=last@"], Some("document")),
             (["probe!", "!probe=@"], Some("document")),
@@ -1533,8 +1535,13 @@ mod tests {
             (["probe=first@", "probe=last"], Some("last")),
             (["probe=first@", "probe!"], None),
             (["probe=first", "probe=last"], Some("last")),
+            (["probe=first", "PROBE=last@"], Some("document")),
+            (["probe=first", "probe!=@"], Some("document")),
+            (["!probe=@", "probe=last"], Some("last")),
         ] {
-            let options = cli_attributes(&values.map(str::to_string)).build()?;
+            let options =
+                cli_attributes(&values.map(str::to_string), CompatibilityMode::Asciidoctor)
+                    .build()?;
             let parsed = acdc_parser::parse(":probe: document\n\n{probe}\n", &options)?;
             assert_eq!(
                 parsed
@@ -1550,13 +1557,44 @@ mod tests {
     }
 
     #[test]
+    fn repeated_flags_match_asciidoctor_before_and_after_a_document_entry()
+    -> Result<(), Box<dyn Error>> {
+        for (flags, initial, assigned) in [
+            (["x=a", "x@=b", "x=c"], Some("b"), Some("document")),
+            (["x=a", "x!", "x=c@"], None, None),
+            (["x=a", "!x=@", "x=c"], None, Some("document")),
+            (["x=a", "x!=@", "x=c"], None, Some("document")),
+            (["x=a", "X=b", "x=c"], Some("b"), Some("b")),
+            (["x=a", "x=b@", "x=c"], Some("c"), Some("c")),
+            (["x=a", "x!", "x@=c@"], Some("c@"), Some("document")),
+        ] {
+            let options =
+                cli_attributes(&flags.map(str::to_string), CompatibilityMode::Asciidoctor)
+                    .build()?;
+            for (input, expected) in [("Text.", initial), (":x: document\n\nText.", assigned)] {
+                let parsed = acdc_parser::parse(input, &options)?;
+                let attrs = parsed.document().attributes();
+                assert_eq!(
+                    attrs.get("x").and_then(|value| value.text()),
+                    expected,
+                    "{flags:?} {input}"
+                );
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
     fn cli_attribute_input_keeps_text_and_typed_numeric_values() -> Result<(), Box<dyn Error>> {
-        let parsed = parse_attribute("max-include-depth=064");
+        let parsed = asciidoctor_attribute("max-include-depth", Some("064"));
         assert_eq!(parsed.value, AttributeValue::from("064"));
 
-        let attributes = cli_attributes(&["max-include-depth=064".to_string()])
-            .build()?
-            .into_document_attributes();
+        let attributes = cli_attributes(
+            &["max-include-depth=064".to_string()],
+            CompatibilityMode::Asciidoctor,
+        )
+        .build()?
+        .into_document_attributes();
         assert_eq!(
             attributes
                 .get("max-include-depth")
@@ -2115,25 +2153,37 @@ impl BackendArg {
     }
 }
 
-fn cli_attributes(values: &[String]) -> OptionsBuilder {
-    // Resolve repeated flags before choosing the assignment policy. The last
-    // occurrence can replace a locked value with a default or vice versa.
+fn cli_attributes(values: &[String], mode: CompatibilityMode) -> OptionsBuilder {
     let mut assignments = HashMap::with_capacity(values.len());
-    for raw in values {
-        let attribute = parse_attribute(raw);
-        assignments.insert(attribute.name, attribute);
+    if mode == CompatibilityMode::Asciidoctor {
+        // Repeating a raw key changes its value in place. Only after that
+        // does Asciidoctor resolve modifiers and case in first-seen order.
+        let mut flags = IndexMap::with_capacity(values.len());
+        for raw in values {
+            let raw = raw.trim_end_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c', '\0']);
+            if !matches!(raw, "" | "=") {
+                let (name, value) = raw
+                    .split_once('=')
+                    .map_or((raw, None), |(n, v)| (n, Some(v)));
+                flags.insert(name, value);
+            }
+        }
+        for (name, value) in flags {
+            let attr = asciidoctor_attribute(name, value);
+            assignments.insert(Cow::Owned(attr.name.to_lowercase()), attr);
+        }
+    } else {
+        for raw in values {
+            let attr = draft_attribute(raw);
+            assignments.insert(Cow::Borrowed(attr.name), attr);
+        }
     }
-    let mut builder = ParserOptions::builder();
-    for ParsedAttribute {
-        name,
-        value,
-        locked,
-    } in assignments.into_values()
-    {
-        builder = if locked {
-            builder.with_attribute(name, value)
+    let mut builder = ParserOptions::builder().with_compatibility_mode(mode);
+    for (name, attr) in assignments {
+        builder = if attr.locked {
+            builder.with_attribute(name, attr.value)
         } else {
-            builder.with_default_attribute(name, value)
+            builder.with_default_attribute(name, attr.value)
         };
     }
     builder
@@ -2151,7 +2201,37 @@ fn strip_soft_modifier(value: &str) -> (&str, bool) {
         .map_or((value, false), |value| (value, true))
 }
 
-fn parse_attribute(raw_attr: &str) -> ParsedAttribute<'_> {
+fn asciidoctor_attribute<'a>(name: &'a str, value: Option<&'a str>) -> ParsedAttribute<'a> {
+    let (name, soft_name) = strip_soft_modifier(name);
+    if let Some(name) = name.strip_prefix('!').or_else(|| name.strip_suffix('!')) {
+        let soft = soft_name || value == Some("@");
+        return ParsedAttribute {
+            name,
+            value: if soft {
+                AttributeValue::Bool(false)
+            } else {
+                AttributeValue::None
+            },
+            locked: !soft,
+        };
+    }
+    // A name modifier protects a literal trailing @ in the value.
+    let (value, soft) = match value {
+        None => (AttributeValue::Bool(true), soft_name),
+        Some(text) if soft_name => (text.into(), true),
+        Some(text) => {
+            let (text, soft) = strip_soft_modifier(text);
+            (text.into(), soft)
+        }
+    };
+    ParsedAttribute {
+        name,
+        value,
+        locked: !soft,
+    }
+}
+
+fn draft_attribute(raw_attr: &str) -> ParsedAttribute<'_> {
     let (name, value, locked) = if let Some((raw_name, raw_value)) = raw_attr.split_once('=') {
         let (name, name_is_soft) = strip_soft_modifier(raw_name);
         let (value, value_is_soft) = strip_soft_modifier(raw_value);
@@ -2195,9 +2275,8 @@ fn parse_attribute(raw_attr: &str) -> ParsedAttribute<'_> {
 
 /// Build parser options from CLI args and base options
 fn build_parser_options(args: &Args, base_options: &Options) -> OptionsBuilder {
-    cli_attributes(&args.attributes)
+    cli_attributes(&args.attributes, args.compatibility_mode)
         .with_safe_mode(base_options.safe_mode())
-        .with_compatibility_mode(args.compatibility_mode)
         .with_max_total_include_bytes(args.max_total_include_bytes)
         .with_nesting_limits(args.nesting.limits())
         .with_timings(args.timings == Some(TimingMode::Detailed))

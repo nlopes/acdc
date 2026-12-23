@@ -285,10 +285,17 @@ Values passed with `-a` or `--attribute` take precedence over matching attribute
 Use `-a name`, `-a name=value`, or `-a name!` to set, assign, or unset a locked value.
 Add `@` to the name or value, such as `-a name@=value`, `-a name=value@`, or
 `-a !name=@`, to supply a default.
-The last flag for the same name determines both the value and the lock.
-A document can replace a default only for writable attributes.
-For example, `-a user-home=HOME@` keeps `HOME` even if the document sets `user-home`.
-Use `-a user-home!` to restore the safe mode's default.
+
+In Asciidoctor mode, repeating the same spelling replaces the value in its original position.
+The CLI then resolves modifiers and lowercases names in that order.
+For example, `-a x=a -a x@=b -a x=c` supplies the soft value `b`.
+Use `-a name@=value@` to keep a literal trailing `@` in a soft value.
+Draft keeps case and uses the last flag for the same name.
+
+Use `-a user-home=HOME` to lock the value in any safe mode.
+In Asciidoctor mode, `-a user-home=HOME@` lets the document change or unset it.
+Draft keeps `user-home` read-only.
+A caller unset such as `-a user-home!` or `-a !user-home=@` restores the locked safe-mode default.
 
 ==== Forced local file references
 

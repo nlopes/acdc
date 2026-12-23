@@ -407,25 +407,40 @@ fn intrinsic_values_do_not_change_json_shape() -> TestResult {
 }
 
 #[test]
-fn caller_user_home_wins_in_every_safe_mode() -> TestResult {
+fn user_home_is_writable_only_after_a_soft_set_in_every_safe_mode() -> TestResult {
     for mode in [
         SafeMode::Unsafe,
         SafeMode::Safe,
         SafeMode::Server,
         SafeMode::Secure,
     ] {
-        for builder in [
-            Options::builder().with_attribute("user-home", "HOME"),
-            Options::builder().with_defaults([("user-home", "HOME")]),
-            Options::builder()
-                .with_conceal_paths(true)
-                .with_attribute("user-home", "HOME"),
+        for (builder, expected) in [
+            (
+                Options::builder().with_attribute("user-home", "HOME"),
+                "HOME",
+            ),
+            (
+                Options::builder().with_defaults([("user-home", "HOME")]),
+                "document",
+            ),
+            (
+                Options::builder()
+                    .with_conceal_paths(true)
+                    .with_attribute("user-home", "HOME"),
+                "HOME",
+            ),
+            (
+                Options::builder()
+                    .with_conceal_paths(true)
+                    .with_default_attribute("user-home", "HOME"),
+                "document",
+            ),
         ] {
             let options = builder.with_safe_mode(mode).build()?;
             let parsed = parse("= Title\n:user-home: document\n\n{user-home}", &options)?;
             assert_eq!(
                 text(parsed.document().attributes(), "user-home"),
-                Some("HOME")
+                Some(expected)
             );
         }
     }
