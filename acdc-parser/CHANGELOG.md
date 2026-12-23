@@ -380,6 +380,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A line such as `:.x: value \` stays ordinary text. The next block
   delimiter still takes effect, so entries inside a listing cannot
   change later conditionals.
+- Lines such as `:flag: yes` inside a paragraph no longer change later
+  conditionals. Leave a blank line before the entry to set the attribute.
 - Section headings honor normalized attribute names such as
   `:LevelOffset: 1` and `:LevelOffset!:` in both modes.
 

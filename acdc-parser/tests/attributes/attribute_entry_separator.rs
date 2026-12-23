@@ -192,6 +192,28 @@ fn name_text_line_ending_in_backslash_is_not_continued(
 }
 
 #[rstest::rstest]
+fn paragraph_text_cannot_change_a_later_conditional(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> Result<(), Error> {
+    let options = options(mode)?;
+    for first in [r":.x: v \", "Paragraph.", "ifndef::missing[Selected]"] {
+        let input = format!("{first}\n:flag: yes\n\nifndef::flag[Kept]\n");
+        let parsed = parse(&input, &options)?;
+        assert!(parsed.preprocessed_source().ends_with("Kept"), "{input}");
+    }
+
+    Ok(())
+}
+
+#[test]
+fn closing_a_conditional_does_not_end_the_paragraph_before_an_unset() -> Result<(), Error> {
+    let input = ":flag:\n\nifdef::flag[]\nSelected\nendif::[]\n:flag!:\nifdef::flag[Still set.]";
+    let parsed = parse(input, &options(CompatibilityMode::Asciidoctor)?)?;
+    assert!(parsed.preprocessed_source().ends_with("Still set."));
+    Ok(())
+}
+
+#[rstest::rstest]
 fn invalid_entry_cannot_consume_a_listing_fence(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
     #[values(false, true)] streamed: bool,
