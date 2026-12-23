@@ -214,7 +214,9 @@ pub(crate) struct Args {
     #[arg(long, value_name = "FILE")]
     emit_typst: Option<PathBuf>,
 
-    /// Attributes to pass to the backend
+    /// Set (NAME), assign (NAME=VALUE) or unset (NAME!) a document attribute
+    ///
+    /// The assignment takes precedence over the document. To let the document change it, add `@` to the name or value: `NAME=VALUE@`, `NAME@=VALUE` or `!NAME=@`. Repeat as needed.
     #[arg(
         short = 'a',
         long = "attribute",
