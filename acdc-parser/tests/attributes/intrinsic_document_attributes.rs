@@ -234,6 +234,30 @@ fn filetype_override_only_applies_to_string_input() -> TestResult {
 }
 
 #[test]
+fn rebuilt_filetype_flags_are_intrinsic_and_keep_the_processor_spelling() -> TestResult {
+    let directory = TempDirectory::new()?;
+    let path = directory.0.join("input.adoc");
+    fs::write(&path, "Text")?;
+    for (filetype, expected) in [("MyType", "{filetype-MyType}"), ("mytype", "")] {
+        let options = Options::builder()
+            .with_default_attribute("filetype", filetype)
+            .build()?;
+        let flag = format!("filetype-{filetype}");
+        assert!(options.document_attributes().assignment(&flag).is_some());
+        let string = parse("Text", &options)?;
+        let reader = parse_from_reader(Cursor::new("Text"), &options)?;
+        let file = parse_file(&path, &options)?;
+        for parsed in [&string, &reader, &file] {
+            let attrs = parsed.document().attributes();
+            assert_eq!(text(attrs, "filetype"), Some(filetype));
+            assert!(attrs.assignment(&flag).is_none());
+            assert_eq!(attrs.substitute_attributes("{filetype-MyType}"), expected);
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn intrinsic_assignments_drive_preprocessing_and_the_final_model_consistently() -> TestResult {
     let parsed = parse(
         ":localyear: 1999\n:outfilesuffix: .custom\n:backend: spoof\n:docname: spoof\n:outfile: spoof\nifdef::localyear[]\n:conditional-year: {localyear}\nendif::[]\nifdef::outfilesuffix[]\n:conditional-suffix: {outfilesuffix}\nendif::[]\nifdef::outfile[]\n:post-conversion-visible:\nendif::[]\n\nText.\n\n:localyear: 2000\n:outfilesuffix!:\n",

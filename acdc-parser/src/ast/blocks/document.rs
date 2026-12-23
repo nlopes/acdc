@@ -263,6 +263,7 @@ impl<'doc> DocumentAttributesRef<'doc> {
     }
 
     /// An explicit assignment, including an unset; `None` means no assignment.
+    /// Use the spelling from [`Self::assignments`] for a mixed-case generated flag.
     #[must_use]
     pub fn assignment(self, name: &str) -> Option<&'doc DocumentAttributeAssignment<'doc>> {
         self.attributes.assignment(name)
