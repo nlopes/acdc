@@ -146,6 +146,74 @@ fn document_values_keep_defaults_explicit_unsets_and_their_own_namespace(
 }
 
 #[rstest::rstest]
+fn home_and_writable_attributes_follow_separate_rules(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[values(SafeMode::Unsafe, SafeMode::Safe, SafeMode::Server, SafeMode::Secure)] safe: SafeMode,
+) -> Result<(), Error> {
+    let builder = Options::builder()
+        .with_safe_mode(safe)
+        .with_compatibility_mode(mode)
+        .with_default_attribute("state", "default");
+    let baseline = parse("{user-home}", &builder.clone().build()?)?;
+    let home = baseline
+        .document()
+        .attributes()
+        .get("user-home")
+        .and_then(DocumentAttributeValue::text)
+        .ok_or("missing home")?;
+    for (options, expected) in [
+        (builder.clone(), home),
+        (builder.clone().with_attribute("user-home", ()), home),
+        (
+            builder.clone().with_default_attribute("user-home", false),
+            home,
+        ),
+        (
+            builder.clone().with_default_attribute("user-home", "soft"),
+            "soft",
+        ),
+        (
+            builder.clone().with_attribute("user-home", "locked"),
+            "locked",
+        ),
+    ] {
+        let parsed = parse(
+            "= T\n:user-home: document\n:state: header\n\n{user-home} {state}\n\n:state: body\n\n{state}",
+            &options.build()?,
+        )?;
+        let document = parsed.document();
+        let attributes = document.attributes();
+        assert_eq!(
+            attributes
+                .get("user-home")
+                .and_then(DocumentAttributeValue::text),
+            Some(expected)
+        );
+        assert_eq!(
+            attributes
+                .get("state")
+                .and_then(DocumentAttributeValue::text),
+            Some("header")
+        );
+        let paragraphs = document
+            .blocks()
+            .filter_map(|block| {
+                if let BlockKind::Paragraph(p) = block.kind() {
+                    Some(text(p.content()))
+                } else {
+                    None
+                }
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        assert_eq!(
+            paragraphs,
+            [format!("{expected} header"), "body".to_owned()]
+        );
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
 fn snapshots_stay_fixed_while_accepted_body_assignments_replay_in_order(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
 ) -> Result<(), Error> {

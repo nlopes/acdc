@@ -284,7 +284,11 @@ Parallel calls can add up to more than the wall-clock time.
 Values passed with `-a` or `--attribute` take precedence over matching attribute entries in the document.
 Use `-a name`, `-a name=value`, or `-a name!` to set, assign, or unset a locked value.
 Add `@` to the name or value, such as `-a name@=value`, `-a name=value@`, or
-`-a !name=@`, when the document must be allowed to replace that command-line default.
+`-a !name=@`, to supply a default.
+The last flag for the same name determines both the value and the lock.
+A document can replace a default only for writable attributes.
+For example, `-a user-home=HOME@` keeps `HOME` even if the document sets `user-home`.
+Use `-a user-home!` to restore the safe mode's default.
 
 ==== Forced local file references
 

@@ -275,11 +275,11 @@ impl Options {
     /// Reopen configuration while preserving application overrides and defaults.
     #[must_use]
     pub fn into_builder(mut self) -> OptionsBuilder {
-        let (attributes, defaults) =
+        let (overrides, defaults) =
             std::mem::take(&mut self.document_attributes).into_configuration();
         OptionsBuilder {
             options: self,
-            attributes,
+            overrides,
             defaults,
         }
     }
@@ -322,7 +322,7 @@ impl Options {
 #[non_exhaustive]
 pub struct OptionsBuilder {
     options: Options,
-    attributes: RawAttributes<'static>,
+    overrides: RawAttributes<'static>,
     defaults: RawAttributes<'static>,
 }
 
@@ -620,7 +620,7 @@ impl OptionsBuilder {
         value: impl Into<AttributeValue<'a>>,
     ) -> Self {
         let (name, value) = owned_attribute((name, value));
-        self.attributes.insert(name, value);
+        self.overrides.insert(name, value);
         self
     }
 
@@ -631,7 +631,7 @@ impl OptionsBuilder {
         N: Into<Cow<'a, str>>,
         V: Into<AttributeValue<'a>>,
     {
-        self.attributes = attributes.into_iter().map(owned_attribute).collect();
+        self.overrides = attributes.into_iter().map(owned_attribute).collect();
         self
     }
 
@@ -666,9 +666,7 @@ impl OptionsBuilder {
     /// Inspect a supplied override or default before validation.
     #[must_use]
     pub fn attribute(&self, name: &str) -> Option<&AttributeValue<'static>> {
-        self.attributes
-            .get(name)
-            .or_else(|| self.defaults.get(name))
+        self.overrides.get(name).or_else(|| self.defaults.get(name))
     }
 
     /// Build the `Options` from this builder.
@@ -688,8 +686,7 @@ impl OptionsBuilder {
     ///
     /// Returns [`OptionsError::InvalidAttribute`] for an invalid attribute or default.
     pub fn build(mut self) -> Result<Options, OptionsError> {
-        self.options.document_attributes =
-            initialize_configuration(self.attributes, self.defaults)?;
+        self.options.document_attributes = initialize_configuration(self.overrides, self.defaults)?;
         Ok(self.options)
     }
 

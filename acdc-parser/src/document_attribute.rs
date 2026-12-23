@@ -615,29 +615,28 @@ fn initialize_convenience_attributes(defaults: &mut RawAttributes<'_>) {
 
 /// Resolve caller precedence and processor-derived flags before parsing starts.
 pub(crate) fn initialize_configuration<'a>(
-    mut caller: RawAttributes<'a>,
+    mut overrides: RawAttributes<'a>,
     mut defaults: RawAttributes<'a>,
 ) -> Result<DocumentAttributes<'a>, OptionsError> {
     if defaults.contains_key("backend") {
-        caller.retain(|name, _| !backend_owns_attribute(name));
+        overrides.retain(|name, _| !backend_owns_attribute(name));
     }
     initialize_convenience_attributes(&mut defaults);
-    let mut attributes = DocumentAttributes::from_inputs(caller, AssignmentState::CALLER_LOCKED)?;
-    attributes.merge(DocumentAttributes::from_inputs(
-        defaults,
-        AssignmentState::PROCESSOR,
-    )?);
+    let mut attributes = DocumentAttributes::default();
+    for (name, value) in overrides {
+        attributes.apply_input(name, value, Some(AssignmentState::CALLER_LOCKED))?;
+    }
+    for (name, value) in defaults {
+        let state = default_assignment_state(&name, attributes.is_explicit(&name));
+        attributes.apply_input(name, value, state)?;
+    }
     Ok(attributes)
 }
 
-pub(crate) fn processor_assignment_state(
-    name: &str,
-    already_assigned: bool,
-) -> Option<AssignmentState> {
+fn default_assignment_state(name: &str, has_override: bool) -> Option<AssignmentState> {
     if name == "backend" {
         Some(AssignmentState::PROCESSOR_LOCKED)
-    } else if !already_assigned
-        || attribute_spec(name).assignment_policy == AssignmentPolicy::ReadOnly
+    } else if !has_override || attribute_spec(name).assignment_policy == AssignmentPolicy::ReadOnly
     {
         Some(AssignmentState::PROCESSOR)
     } else {
@@ -980,7 +979,10 @@ const LOCAL_TIMESTAMP_ATTRIBUTE_NAMES: [&str; 4] =
 fn initialize_safe_mode(attributes: &mut DocumentAttributes<'_>, safe_mode: SafeMode) {
     attributes.remove_explicit_with_prefix("safe-mode-");
     // An explicit unset masks the safe-mode default. Clear only that marker.
-    if !attributes.contains_key("user-home") {
+    if matches!(
+        attributes.assignment("user-home"),
+        Some(DocumentAttributeAssignment::Unset)
+    ) {
         attributes.remove_explicit("user-home");
     }
     attributes.set_base_map(cached_base_attributes(safe_mode));

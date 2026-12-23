@@ -407,7 +407,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Asciidoctor mode trims trailing carriage returns, vertical tabs, form feeds,
   and NUL characters. Draft preserves them. Both modes treat CRLF as one line ending.
 
-- A caller-supplied `user-home` now takes precedence in all safe modes, as in Asciidoctor.
+- A caller-supplied `user-home` now takes precedence in all safe modes.
+  A document cannot replace it, even when supplied as a default.
+  Unsetting it restores the safe mode's default.
 
 - Extension edits and normalization preserve both source locations in duplicate ID
   warnings, including conflicts with generated discrete heading IDs. Removing a

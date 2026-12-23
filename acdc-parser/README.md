@@ -1339,6 +1339,26 @@ Use `mode.attribute_references(text)` to scan unescaped references under
 these rules. Each item gives the byte range including braces and the name
 without braces.
 
+## Attribute precedence
+
+The last CLI assignment for a name selects the value and whether it is locked.
+An application override wins over a default. A document can replace a default
+only if the attribute accepts document entries. For example, a document can
+change `project`, but it cannot change `user-home`, even with a soft default.
+
+In Server mode, a document that sets `:user-home: document` gets these results.
+
+| CLI input | Builder input | `user-home` |
+| --- | --- | --- |
+| No flag | No assignment | `.` |
+| `-a user-home!` | `with_attribute("user-home", ())` | `.` |
+| `-a user-home=HOME` | `with_attribute("user-home", "HOME")` | `HOME` |
+| `-a user-home=HOME@` | `with_default_attribute("user-home", "HOME")` | `HOME` |
+
+An explicit unset of `user-home` restores the safe mode's default.
+For an ordinary attribute, use `assignment()` to distinguish an explicit unset
+from a missing assignment. Use `get()` for the effective value.
+
 ## Intrinsic document attributes
 
 acdc initializes the intrinsic backend, input, time, safe-mode, and environment

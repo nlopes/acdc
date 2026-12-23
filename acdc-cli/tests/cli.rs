@@ -3901,23 +3901,33 @@ fn native_terminal_selection_is_unavailable_without_build_capability() -> Result
 #[cfg(feature = "html")]
 #[test]
 fn caller_user_home_overrides_the_safe_mode_default() -> Result<(), Box<dyn Error>> {
-    for assignment in ["user-home=HOME", "user-home=HOME@"] {
+    for (flags, expected) in [
+        (&[][..], "."),
+        (&["-a", "user-home!"], "."),
+        (&["-a", "user-home=HOME"], "HOME"),
+        (&["-a", "user-home=HOME@"], "HOME"),
+        (&["-a", "user-home=HOME", "-a", "!user-home=@"], "."),
+        (&["-a", "user-home!", "-a", "user-home=last@"], "last"),
+    ] {
+        let mut args = vec![
+            "convert",
+            "--embedded",
+            "--stdin",
+            "-o",
+            "-",
+            "-S",
+            "server",
+        ];
+        args.extend_from_slice(flags);
         let output = run_acdc(
-            &[
-                "convert",
-                "--embedded",
-                "--stdin",
-                "-o",
-                "-",
-                "-S",
-                "server",
-                "-a",
-                assignment,
-            ],
+            &args,
             Some("= Title\n:user-home: document\n\nHome {user-home}\n"),
         )?;
         assert!(output.status.success(), "{}", output_text(&output.stderr));
-        assert!(output_text(&output.stdout).contains("Home HOME"));
+        assert!(
+            output_text(&output.stdout).contains(&format!("Home {expected}</p>")),
+            "{flags:?}"
+        );
     }
     Ok(())
 }

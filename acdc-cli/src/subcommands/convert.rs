@@ -1,6 +1,6 @@
 use miette::Result as MietteResult;
 use std::{
-    borrow::Cow,
+    collections::HashMap,
     error::Error,
     fmt::Display,
     io::BufReader,
@@ -53,8 +53,6 @@ enum TimingMode {
     Summary,
     Detailed,
 }
-
-type RawAttributes<'a> = std::collections::HashMap<Cow<'a, str>, AttributeValue<'a>>;
 
 #[cfg(test)]
 #[path = "convert/pipeline_tests.rs"]
@@ -1527,17 +1525,16 @@ mod tests {
     }
 
     #[test]
-    fn later_cli_defaults_cancel_earlier_overrides() -> Result<(), Box<dyn Error>> {
-        for values in [
-            ["probe=first", "probe=last@"],
-            ["probe!", "!probe=@"],
-            ["probe=first", "probe@=last"],
+    fn last_cli_assignment_selects_both_value_and_lock() -> Result<(), Box<dyn Error>> {
+        for (values, expected) in [
+            (["probe=first", "probe=last@"], Some("document")),
+            (["probe!", "!probe=@"], Some("document")),
+            (["probe=first", "probe@=last"], Some("document")),
+            (["probe=first@", "probe=last"], Some("last")),
+            (["probe=first@", "probe!"], None),
+            (["probe=first", "probe=last"], Some("last")),
         ] {
-            let values = values.map(str::to_string);
-            let options = ParserOptions::builder()
-                .with_attributes(build_attribute_overrides(&values))
-                .with_defaults(build_attributes_map(&values))
-                .build()?;
+            let options = cli_attributes(&values.map(str::to_string)).build()?;
             let parsed = acdc_parser::parse(":probe: document\n\n{probe}\n", &options)?;
             assert_eq!(
                 parsed
@@ -1545,7 +1542,8 @@ mod tests {
                     .attributes()
                     .get("probe")
                     .and_then(|value| value.text()),
-                Some("document")
+                expected,
+                "{values:?}"
             );
         }
         Ok(())
@@ -1554,12 +1552,11 @@ mod tests {
     #[test]
     fn cli_attribute_input_keeps_text_and_typed_numeric_values() -> Result<(), Box<dyn Error>> {
         let parsed = parse_attribute("max-include-depth=064");
-        assert_eq!(parsed.value, AttributeValue::String(Cow::Borrowed("064")));
+        assert_eq!(parsed.value, AttributeValue::from("064"));
 
-        let attributes = ParserOptions::from_attributes(build_attributes_map(&[
-            "max-include-depth=064".to_string(),
-        ]))?
-        .into_document_attributes();
+        let attributes = cli_attributes(&["max-include-depth=064".to_string()])
+            .build()?
+            .into_document_attributes();
         assert_eq!(
             attributes
                 .get("max-include-depth")
@@ -2118,33 +2115,33 @@ impl BackendArg {
     }
 }
 
-fn build_attributes_map(values: &[String]) -> RawAttributes<'static> {
-    let mut map = RawAttributes::with_capacity(values.len());
-
-    for raw_attr in values {
-        let attribute = parse_attribute(raw_attr);
-        map.insert(attribute.name, attribute.value);
+fn cli_attributes(values: &[String]) -> OptionsBuilder {
+    // Resolve repeated flags before choosing the assignment policy. The last
+    // occurrence can replace a locked value with a default or vice versa.
+    let mut assignments = HashMap::with_capacity(values.len());
+    for raw in values {
+        let attribute = parse_attribute(raw);
+        assignments.insert(attribute.name, attribute);
     }
-    map
-}
-
-fn build_attribute_overrides(values: &[String]) -> RawAttributes<'static> {
-    let mut overrides = RawAttributes::with_capacity(values.len());
-    for raw_attr in values {
-        let attribute = parse_attribute(raw_attr);
-        if attribute.locked {
-            overrides.insert(attribute.name, attribute.value);
+    let mut builder = ParserOptions::builder();
+    for ParsedAttribute {
+        name,
+        value,
+        locked,
+    } in assignments.into_values()
+    {
+        builder = if locked {
+            builder.with_attribute(name, value)
         } else {
-            // A later default cancels an earlier override for the same name.
-            overrides.remove(&attribute.name);
-        }
+            builder.with_default_attribute(name, value)
+        };
     }
-    overrides
+    builder
 }
 
-struct ParsedAttribute {
-    name: Cow<'static, str>,
-    value: AttributeValue<'static>,
+struct ParsedAttribute<'a> {
+    name: &'a str,
+    value: AttributeValue<'a>,
     locked: bool,
 }
 
@@ -2154,7 +2151,7 @@ fn strip_soft_modifier(value: &str) -> (&str, bool) {
         .map_or((value, false), |value| (value, true))
 }
 
-fn parse_attribute(raw_attr: &str) -> ParsedAttribute {
+fn parse_attribute(raw_attr: &str) -> ParsedAttribute<'_> {
     let (name, value, locked) = if let Some((raw_name, raw_value)) = raw_attr.split_once('=') {
         let (name, name_is_soft) = strip_soft_modifier(raw_name);
         let (value, value_is_soft) = strip_soft_modifier(raw_value);
@@ -2167,7 +2164,7 @@ fn parse_attribute(raw_attr: &str) -> ParsedAttribute {
         } else {
             (
                 name,
-                AttributeValue::String(value.to_string().into()),
+                AttributeValue::String(value.into()),
                 !(name_is_soft || value_is_soft),
             )
         }
@@ -2190,7 +2187,7 @@ fn parse_attribute(raw_attr: &str) -> ParsedAttribute {
     };
 
     ParsedAttribute {
-        name: name.to_string().into(),
+        name,
         value,
         locked,
     }
@@ -2198,13 +2195,11 @@ fn parse_attribute(raw_attr: &str) -> ParsedAttribute {
 
 /// Build parser options from CLI args and base options
 fn build_parser_options(args: &Args, base_options: &Options) -> OptionsBuilder {
-    ParserOptions::builder()
+    cli_attributes(&args.attributes)
         .with_safe_mode(base_options.safe_mode())
         .with_compatibility_mode(args.compatibility_mode)
         .with_max_total_include_bytes(args.max_total_include_bytes)
         .with_nesting_limits(args.nesting.limits())
-        .with_attributes(build_attribute_overrides(&args.attributes))
-        .with_defaults(build_attributes_map(&args.attributes))
         .with_timings(args.timings == Some(TimingMode::Detailed))
         .with_strict(args.strict)
         .with_force_local_file_xrefs(args.force_local_file_xrefs)

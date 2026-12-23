@@ -12,7 +12,7 @@ use crate::{
     document_attribute::{
         AssignmentDecision, AssignmentRequest, AssignmentState, AttributeLock, AttributeOrigin,
         MAX_INCLUDE_DEPTH_ATTR, RawAttributeValue, assignment_decision, default_value,
-        is_intrinsic, processor_assignment_state, validate_assignment_value,
+        is_intrinsic, validate_assignment_value,
     },
 };
 
@@ -606,31 +606,30 @@ pub struct DocumentAttributes<'a> {
 }
 
 impl<'a> DocumentAttributes<'a> {
-    pub(crate) fn from_inputs(
-        inputs: RawAttributes<'a>,
-        state: AssignmentState,
-    ) -> Result<DocumentAttributes<'a>, OptionsError> {
-        let mut attributes = DocumentAttributes::default();
-        attributes.entries.reserve(inputs.len());
-        for (name, value) in inputs {
-            if matches!(name.as_ref(), "outdir" | "outfile") {
-                continue;
-            }
-            validate_bounded_attribute(&name, &value);
-            let entry = validate_assignment_value(&name, RawAttributeValue::from(value)).map_err(
-                |invalid| OptionsError::InvalidAttribute {
-                    name: name.to_string(),
-                    value: invalid.value,
-                    expected: invalid.expected,
-                },
-            )?;
-            attributes.set_entry(name, entry, state);
+    // Validate even a shadowed default, as required by OptionsBuilder::build.
+    pub(crate) fn apply_input(
+        &mut self,
+        name: Cow<'a, str>,
+        value: AttributeValue<'a>,
+        state: Option<AssignmentState>,
+    ) -> Result<(), OptionsError> {
+        if matches!(name.as_ref(), "outdir" | "outfile") {
+            return Ok(());
         }
-        Ok(attributes)
+        validate_bounded_attribute(&name, &value);
+        let assignment = validate_assignment_value(&name, RawAttributeValue::from(value)).map_err(
+            |invalid| OptionsError::InvalidAttribute {
+                name: name.to_string(),
+                value: invalid.value,
+                expected: invalid.expected,
+            },
+        )?;
+        if let Some(state) = state {
+            self.set_entry(name, assignment, state);
+        }
+        Ok(())
     }
-}
 
-impl<'a> DocumentAttributes<'a> {
     fn into_input_map(self) -> RawAttributes<'a> {
         let mut inputs = RawAttributes::default();
         let defaults = default_document_attribute_values();
@@ -1251,51 +1250,6 @@ impl<'a> DocumentAttributes<'a> {
             .all(|entry| matches!(entry.assignment, DocumentAttributeAssignment::Unset))
     }
 
-    /// Merge processor defaults without replacing explicit input, except for
-    /// protected processor attributes. Incoming assignments become processor values.
-    pub(crate) fn merge(&mut self, other: Self) {
-        let Self {
-            entries: other_entries,
-            base,
-            entry_filter: _,
-            max_attribute_value_size: _,
-            name_mode: _,
-        } = other;
-        if let Some(base) = base {
-            if self.base.is_none() {
-                self.base = Some(base);
-            } else if !self
-                .base
-                .as_ref()
-                .is_some_and(|current| Arc::ptr_eq(current, &base))
-            {
-                for (name, value) in base.iter() {
-                    if !self.entries.contains_key(name.as_ref())
-                        && !self
-                            .base
-                            .as_ref()
-                            .is_some_and(|current| current.contains_key(name.as_ref()))
-                    {
-                        Arc::make_mut(self.base.get_or_insert_with(|| {
-                            Arc::new(FxHashMap::with_capacity_and_hasher(16, FxBuildHasher))
-                        }))
-                        .insert(name.clone(), value.clone());
-                    }
-                }
-            }
-        }
-        for (name, mut entry) in other_entries {
-            let Some(state) =
-                processor_assignment_state(&name, self.entries.contains_key(name.as_ref()))
-            else {
-                continue;
-            };
-            entry.state = state;
-            self.entries.insert(name, entry);
-        }
-        self.rebuild_entry_filter();
-    }
-
     /// Clone the attributes into an independent `'static` copy. Used by
     /// converters that cache document attributes on a processor whose
     /// lifetime is independent of the document being rendered.
@@ -1689,16 +1643,11 @@ mod document_attribute_tests {
     }
 
     #[test]
-    fn merge_preserves_processor_origin_and_numeric_value() {
-        let mut processor = DocumentAttributes::default();
-        assert!(
-            processor
-                .set(MAX_INCLUDE_DEPTH_ATTR.into(), "064".into())
-                .is_ok()
-        );
-
-        let mut attributes = DocumentAttributes::default();
-        attributes.merge(processor);
+    fn defaults_preserve_processor_origin_and_numeric_value() -> Result<(), OptionsError> {
+        let attributes = crate::Options::builder()
+            .with_default_attribute(MAX_INCLUDE_DEPTH_ATTR, "064")
+            .build()?
+            .into_document_attributes();
 
         assert_eq!(
             attributes.assignment_state(MAX_INCLUDE_DEPTH_ATTR),
@@ -1711,10 +1660,11 @@ mod document_attribute_tests {
             Some(64)
         );
         assert_eq!(attributes.text(MAX_INCLUDE_DEPTH_ATTR), Some("064"));
+        Ok(())
     }
 
     #[test]
-    fn document_attributes_track_clones_merges_and_removed_assignments() {
+    fn document_attributes_track_clones_and_removed_assignments() {
         let mut attributes = DocumentAttributes::default();
         assert!(attributes.set("name".into(), "header".into()).is_ok());
         let header = attributes.clone();
@@ -1722,11 +1672,6 @@ mod document_attribute_tests {
         assert!(attributes.set("name".into(), "body".into()).is_ok());
         assert_eq!(header.text("name"), Some("header"));
         assert_eq!(attributes.text("name"), Some("body"));
-
-        let mut processor = DocumentAttributes::empty();
-        assert!(processor.set("merged".into(), "value".into()).is_ok());
-        attributes.merge(processor);
-        assert_eq!(attributes.text("merged"), Some("value"));
 
         assert!(
             attributes
@@ -1748,6 +1693,15 @@ mod document_attribute_tests {
             attributes.processor_convenience_value("filetype-"),
             Some("alpha".to_string())
         );
+    }
+
+    #[test]
+    fn shadowed_defaults_are_still_validated() {
+        let result = crate::Options::builder()
+            .with_attribute(MAX_INCLUDE_DEPTH_ATTR, "3")
+            .with_default_attribute(MAX_INCLUDE_DEPTH_ATTR, "2junk")
+            .build();
+        assert!(matches!(result, Err(OptionsError::InvalidAttribute { .. })));
     }
 
     #[test]

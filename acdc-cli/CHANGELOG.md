@@ -38,6 +38,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `acdc convert -a user-home=HOME` and `-a user-home=HOME@` keep the supplied
+  value in all safe modes. Use `-a user-home!` to restore the safe mode's default.
+
 - With `--compatibility-mode draft`, a target on `ifeval` produces an
   informational message that does not trigger `--fail-on-warnings`.
 
