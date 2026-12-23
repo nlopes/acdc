@@ -410,6 +410,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In both modes, `with_default_attribute("user-home", value)` lets
   the document change or unset the value. Use `with_attribute` to lock it.
   A caller unset restores the locked safe-mode default.
+  When you reuse a header snapshot with `build_with_document_attributes`,
+  a document unset keeps `user-home` unset until the document sets it again.
 - In both modes, `OptionsBuilder` ignores case in attribute names. The last
   value wins within each set of overrides or defaults.
 

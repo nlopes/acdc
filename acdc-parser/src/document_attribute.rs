@@ -1005,11 +1005,13 @@ const LOCAL_TIMESTAMP_ATTRIBUTE_NAMES: [&str; 4] =
 
 fn initialize_safe_mode(attributes: &mut DocumentAttributes<'_>, safe_mode: SafeMode) {
     attributes.remove_explicit_with_prefix("safe-mode-");
-    // An explicit unset masks the safe-mode default. Clear only that marker.
+    // Caller unsets restore the locked fallback. A document unset in a
+    // reused snapshot must still mask it and allow a later document write.
     if matches!(
         attributes.assignment("user-home"),
         Some(DocumentAttributeAssignment::Unset)
-    ) {
+    ) && !attributes.is_document_value("user-home")
+    {
         attributes.remove_explicit("user-home");
     }
     attributes.set_base_map(cached_base_attributes(safe_mode));
