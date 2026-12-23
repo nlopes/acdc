@@ -85,7 +85,9 @@ fn streaming_registry() -> acdc_parser::extensions::Registry {
 }
 
 pub(crate) fn fixture_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/tests")
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("fixtures")
+        .join("tests")
 }
 
 pub(crate) fn discover_sources(root: &Path) -> Result<Vec<PathBuf>, Error> {
