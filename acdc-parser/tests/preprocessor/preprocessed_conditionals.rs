@@ -11,7 +11,7 @@ fn conditional_decisions_keep_source_order_and_recovery(
 ) -> TestResult {
     let source = concat!(
         "= Doc\n:header:\n\n:body:\n",
-        "ifdef::body[]\nselected\nendif::[]\n",
+        "ifdef::body[]\n== selected\nendif::[]\n",
         ":header!:\nifdef::header[]\nomitted\nendif::[]\n",
         "ifdef::missing[]\nifdef::body[]\nnested\nendif::[]\nendif::[]\n",
         "ifdef::body[inline]\n\\ifdef::body[]\n",

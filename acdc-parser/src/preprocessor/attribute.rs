@@ -199,8 +199,15 @@ pub(super) fn apply_declaration(
     Ok(())
 }
 
+pub(super) fn declaration(line: &str) -> Option<AttributeDeclaration<'_>> {
+    if !line.starts_with(':') {
+        return None;
+    }
+    attribute_parser::document_attribute(line).ok()
+}
+
 pub(super) fn is_declaration(line: &str) -> bool {
-    line.starts_with(':') && attribute_parser::document_attribute(line).is_ok()
+    declaration(line).is_some()
 }
 
 #[cfg(test)]

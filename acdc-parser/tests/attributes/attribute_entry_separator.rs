@@ -7,6 +7,7 @@
 use acdc_parser::{
     CompatibilityMode, DocumentAttributeValue, Options, ParseResult, WarningKind,
     ast::{BlockKind, BlockRef, ContentRef, DocumentRef, HeaderRef, InlineKind},
+    extensions::Registry,
     parse,
 };
 
@@ -187,6 +188,70 @@ fn name_text_line_ending_in_backslash_is_not_continued(
         body(document)?,
         [":foo:bar \\\nnext", "attribute ok", "first second"]
     );
+    Ok(())
+}
+
+#[rstest::rstest]
+fn paragraph_text_cannot_change_a_later_conditional(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> Result<(), Error> {
+    let options = options(mode)?;
+    for first in [r":.x: v \", "Paragraph.", "ifndef::missing[Selected]"] {
+        let input = format!("{first}\n:flag: yes\n\nifndef::flag[Kept]\n");
+        let parsed = parse(&input, &options)?;
+        assert!(parsed.preprocessed_source().ends_with("Kept"), "{input}");
+    }
+
+    Ok(())
+}
+
+#[test]
+fn closing_a_conditional_does_not_end_the_paragraph_before_an_unset() -> Result<(), Error> {
+    let input = ":flag:\n\nifdef::flag[]\nSelected\nendif::[]\n:flag!:\nifdef::flag[Still set.]";
+    let parsed = parse(input, &options(CompatibilityMode::Asciidoctor)?)?;
+    assert!(parsed.preprocessed_source().ends_with("Still set."));
+    Ok(())
+}
+
+#[rstest::rstest]
+fn invalid_entry_cannot_consume_a_listing_fence(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[values(false, true)] streamed: bool,
+) -> Result<(), Error> {
+    let mut builder = Options::builder().with_compatibility_mode(mode);
+    if streamed {
+        let mut registry = Registry::builder();
+        registry.always_read_in_source_order();
+        builder = builder.with_extension_registry(registry.build());
+    }
+    let options = builder.build()?;
+    for line in [r":.x: v \", r":-x: v \", r":!.x: v \", r":x:no-space \"] {
+        let input = format!("{line}\n----\n:flag: yes\n----\n\nifndef::flag[]\nKept\nendif::[]\n");
+        let parsed = parse(&input, &options)?;
+        assert!(
+            parsed.warnings().is_empty(),
+            "{line}: {:?}",
+            parsed.warnings()
+        );
+        let blocks = parsed
+            .document()
+            .blocks()
+            .map(BlockRef::kind)
+            .collect::<Vec<_>>();
+        let [
+            BlockKind::Paragraph(first),
+            BlockKind::DelimitedListing(listing),
+            BlockKind::Paragraph(last),
+        ] = blocks.as_slice()
+        else {
+            return Err(format!("{line}: {blocks:?}").into());
+        };
+        assert_eq!(text(first.content())?, line);
+        assert_eq!(listing.location().start().line(), 2);
+        assert_eq!(listing.source_text(), Some(":flag: yes\n"));
+        assert_eq!(text(last.content())?, "Kept");
+        assert_eq!(last.location().start().line(), 7);
+    }
     Ok(())
 }
 

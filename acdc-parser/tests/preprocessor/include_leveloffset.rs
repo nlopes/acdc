@@ -129,6 +129,37 @@ fn streamed_leveloffset_changes_cover_later_headings(
     check_reader_levels(&main, mode, &[2, 2])
 }
 
+#[rstest::rstest]
+fn normalized_leveloffset_matches_the_streamed_reader(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let directory = TempDirectory::new()?;
+    for entry in [":LevelOffset: 1", ":Level.Offset: +1", ":Level Offset: 1"] {
+        let main = directory.write(
+            "main.adoc",
+            &format!("= Doc\n\n== Outer\n\n{entry}\n\n== Inner\n"),
+        )?;
+        check_reader_levels(&main, mode, &[1, 2])?;
+    }
+    for unset in [":LevelOffset!:", ":!LevelOffset:"] {
+        let input = format!("= Doc\n{unset}\n\n== Outer\n");
+        let builder = Options::builder().with_compatibility_mode(mode);
+        for (options, level) in [
+            (
+                builder.clone().with_default_attribute("leveloffset", "1"),
+                1,
+            ),
+            (builder.with_attribute("leveloffset", "1"), 2),
+        ] {
+            let parsed = parse(&input, &options.build()?)?;
+            let mut sections = Vec::new();
+            collect_sections(parsed.document().blocks(), &mut sections)?;
+            assert_eq!(sections, [("Outer".to_owned(), level)], "{unset}");
+        }
+    }
+    Ok(())
+}
+
 #[test]
 fn streamed_leveloffset_survives_a_dropped_comment() -> TestResult {
     let directory = TempDirectory::new()?;
