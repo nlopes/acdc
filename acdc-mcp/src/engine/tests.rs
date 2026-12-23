@@ -346,6 +346,76 @@ fn documents_change_soft_startup_attributes_but_not_request_attributes() {
 }
 
 #[test]
+fn request_overrides_startup_backend_without_changing_later_requests() {
+    let root = TempDir::new().unwrap();
+    write(
+        root.path(),
+        "guide.adoc",
+        "= Guide\n\n== Use\n\nUsing {backend} for {team}.\n",
+    );
+    for (flag, original) in [
+        ("backend=startup@", "startup"),
+        ("Backend@=startup", "startup"),
+        ("!backend=@", "{backend}"),
+        ("backend=startup", "startup"),
+    ] {
+        let config = configuration(&[root.path().to_owned()], &[flag, "team=docs@"]);
+        let engine = Engine::new(Arc::new(config), CancellationToken::new());
+        let mut request = read("guide.adoc", "Use");
+        for (value, expected) in [
+            (AttributeValue::from("request"), "request"),
+            (AttributeValue::Bool(false), "{backend}"),
+        ] {
+            request.common.attributes.insert("BaCkEnD".into(), value);
+            let text = content(&engine.read(&request, true).unwrap());
+            assert!(
+                text.contains(&format!("Using {expected} for docs.")),
+                "{flag}: {text}"
+            );
+            let mut metadata = file("guide.adoc");
+            metadata.common = request.common.clone();
+            let items = records(&engine.metadata(&metadata).unwrap());
+            assert!(!items.iter().any(|item| item["name"] == "backend-startup"));
+        }
+        request.common.attributes.clear();
+        let text = content(&engine.read(&request, true).unwrap());
+        assert!(
+            text.contains(&format!("Using {original} for docs.")),
+            "{flag}: {text}"
+        );
+    }
+}
+
+#[test]
+fn soft_backend_keeps_independent_request_attributes() {
+    let root = TempDir::new().unwrap();
+    write(
+        root.path(),
+        "guide.adoc",
+        "= Guide\n\n== Use\n\n{backend} {basebackend} {filetype}\n",
+    );
+    for flags in [
+        &["backend=startup@"][..],
+        &["backend=startup@", "basebackend=old@", "filetype=old@"],
+        &["backend=startup", "basebackend=old@"],
+    ] {
+        let config = configuration(&[root.path().to_owned()], flags);
+        let engine = Engine::new(Arc::new(config), CancellationToken::new());
+        let mut request = read("guide.adoc", "Use");
+        request
+            .common
+            .attributes
+            .insert("basebackend".into(), "base".into());
+        request
+            .common
+            .attributes
+            .insert("FileType".into(), "ext".into());
+        let text = content(&engine.read(&request, true).unwrap());
+        assert!(text.contains("startup base ext"), "{flags:?}: {text}");
+    }
+}
+
+#[test]
 fn structural_search_respects_gitignore_and_does_not_search_body_prose() {
     let root = TempDir::new().unwrap();
     write(root.path(), ".gitignore", "ignored/\n");

@@ -56,14 +56,9 @@ pub(super) struct StartupAttribute {
     locked: bool,
 }
 
-impl StartupAttribute {
-    pub(super) fn apply(&self, name: &str, options: OptionsBuilder) -> OptionsBuilder {
-        if self.locked {
-            options.with_attribute(name, self.value.clone())
-        } else {
-            options.with_default_attribute(name, self.value.clone())
-        }
-    }
+fn attribute_key(name: &str) -> String {
+    // Match the parser's character-by-character lowercase conversion.
+    name.chars().flat_map(char::to_lowercase).collect()
 }
 
 #[derive(Clone, Debug)]
@@ -104,8 +99,7 @@ fn parse_attribute(input: &str) -> std::result::Result<AttributeFlag, String> {
     }
     Ok(AttributeFlag {
         key: key.to_owned(),
-        // Match the parser's character-by-character lowercase conversion.
-        name: name.chars().flat_map(char::to_lowercase).collect(),
+        name: attribute_key(name),
         attribute: StartupAttribute {
             value,
             locked: !soft,
@@ -171,6 +165,40 @@ impl Config {
 
     pub(super) fn attributes(&self) -> &BTreeMap<String, StartupAttribute> {
         &self.attributes
+    }
+
+    pub(super) fn apply_attributes(
+        &self,
+        mut options: OptionsBuilder,
+        request: &BTreeMap<String, AttributeValue<'static>>,
+    ) -> OptionsBuilder {
+        let mut attributes = self.attributes.clone();
+        for (name, value) in request {
+            attributes.insert(
+                attribute_key(name),
+                StartupAttribute {
+                    value: value.clone(),
+                    locked: true,
+                },
+            );
+        }
+
+        // A backend default makes the parser take these protected values
+        // from the backend too. Supply them together after resolving requests.
+        let backend_default = attributes.get("backend").is_some_and(|attr| !attr.locked);
+        for (name, attr) in attributes {
+            let backend_value = backend_default
+                && matches!(
+                    name.as_str(),
+                    "basebackend" | "filetype" | "htmlsyntax" | "embedded"
+                );
+            options = if attr.locked && !backend_value {
+                options.with_attribute(name, attr.value)
+            } else {
+                options.with_default_attribute(name, attr.value)
+            };
+        }
+        options
     }
 
     pub(super) fn check_path(&self, path: &Path) -> Result<PathBuf> {

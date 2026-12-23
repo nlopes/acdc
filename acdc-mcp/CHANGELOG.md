@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   keep it. Documents can change that value.
 - Syntax error messages give the position once.
 
+### Fixed
+
+- Request attributes override a soft startup `backend` or `basebackend`,
+  including when a request changes the case of the name or unsets it.
+
 ## [0.2.3] - 2026-12-12
 
 ### Changed
