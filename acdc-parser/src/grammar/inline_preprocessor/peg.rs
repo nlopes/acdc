@@ -512,8 +512,8 @@ peg::parser! {
         // As in Asciidoctor, a name starts with a word character and continues
         // with word characters and `-`.
         rule attribute_name_pattern()
-            = [c if starts_reference_name(c, document_attributes.reference_mode())]
-              [c if continues_reference_name(c, document_attributes.reference_mode())]*
+            = [c if starts_reference_name(c)]
+              [c if continues_reference_name(c)]*
 
         rule kbd_macro_pattern() = "kbd:[" balanced_bracket_content() "]"
 

@@ -353,6 +353,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `toc` and `:First Name:` sets `firstname`. References and lookups ignore
   case. Unnormalized entries produce a `WarningKind::AttributeNameNotNormalized`
   warning. A line such as `:.name: value` is ordinary text.
+- Both modes preserve the zero-width non-joiner (U+200C) and zero-width
+  joiner (U+200D) in attribute entries and references. Names that differ
+  only by a join control now identify separate attributes.
 - In Asciidoctor mode, `ifeval` follows Asciidoctor 2.0.26 for quotes,
   missing attributes and numeric conversions. Use matching quotes for strings
   because unquoted words such as `high` and `low` both become zero.

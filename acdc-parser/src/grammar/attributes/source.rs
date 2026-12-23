@@ -29,7 +29,7 @@ pub(in crate::grammar) fn expand_attribute_list<'a>(
             continue;
         }
         let name_start = open + 1;
-        let name_len = reference_name_len(&source[name_start..], mode);
+        let name_len = reference_name_len(&source[name_start..]);
         let close = name_start + name_len;
         if name_len == 0 || !source[close..].starts_with('}') {
             continue;

@@ -215,7 +215,7 @@ impl Warning {
                 "An unset entry such as `:!name:` or `:name!:` takes no value. Remove the text after it, or use `:name: value` to set the attribute.",
             ),
             WarningKind::AttributeNameNotNormalized { .. } => Some(
-                "Start attribute names with a letter, a digit, or `_`, and write them in lowercase using only letters, digits, `_`, and `-`. Both modes remove other characters and lowercase the rest.",
+                "Start attribute names with a Unicode word character. Use lowercase word characters and hyphens after the first character.",
             ),
             WarningKind::UnknownBlockMacro { .. } => Some(
                 "Check the macro name for a typo. acdc's block macros are `image`, `video`, `audio`, and `toc`; any other `name::target[]` line renders as paragraph text.",
@@ -462,9 +462,7 @@ pub enum WarningKind {
         value: String,
     },
 
-    /// An attribute entry's name contains uppercase letters or characters
-    /// other than letters, digits, `_`, and `-`. Both modes remove the other
-    /// characters and lowercase the rest.
+    /// An entry name needs normalization or starts with an invalid character.
     #[error("{}", unnormalized_name_message(.name, .normalized.as_deref(), *.applied))]
     AttributeNameNotNormalized {
         /// The name as written.
@@ -571,7 +569,7 @@ fn unnormalized_name_message(name: &str, normalized: Option<&str>, applied: bool
             format!("attribute name `{name}` isn't normalized: use `{normalized}`")
         }
         (None, _) => format!(
-            "attribute name `{name}` doesn't start with a letter, a digit, or `_`: the entry is text"
+            "attribute name `{name}` doesn't start with a Unicode word character. The entry is text"
         ),
     }
 }

@@ -64,6 +64,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   warning containing the entire image. This saves memory and reduces
   the amount of data sent to the editor on each edit.
 
+- In both modes, the editor recognizes attribute definitions and references
+  that contain a zero-width non-joiner (U+200C) or joiner (U+200D).
+
 ## [0.4.4] - 2026-12-12
 
 ### Changed

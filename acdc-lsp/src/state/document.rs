@@ -262,6 +262,13 @@ impl DocumentState {
     }
 }
 
+fn is_attribute_name_candidate(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .chars()
+            .all(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '\u{200C}' | '\u{200D}'))
+}
+
 /// Extract attribute definitions (`:name: value`) from raw text.
 pub(super) fn extract_attribute_defs(text: &str) -> Vec<(String, Location)> {
     let mut defs = Vec::new();
@@ -285,10 +292,7 @@ pub(super) fn extract_attribute_defs(text: &str) -> Vec<(String, Location)> {
             continue;
         };
         if let Some(name_candidate) = after_colon.get(..end)
-            && !name_candidate.is_empty()
-            && name_candidate
-                .chars()
-                .all(|c| c.is_alphanumeric() || c == '-' || c == '_')
+            && is_attribute_name_candidate(name_candidate)
         {
             let col_offset = line.find(':').unwrap_or(0);
             let line_end = line.len();
@@ -328,10 +332,7 @@ pub(super) fn extract_attribute_refs(
         if let Some(after_colon) = trimmed.strip_prefix(':')
             && let Some(end) = after_colon.find(':')
             && let Some(name_candidate) = after_colon.get(..end)
-            && !name_candidate.is_empty()
-            && name_candidate
-                .chars()
-                .all(|c| c.is_alphanumeric() || c == '-' || c == '_')
+            && is_attribute_name_candidate(name_candidate)
         {
             if let Some(value_part) = after_colon.get(end + 1..) {
                 extract_refs_from_line(
@@ -716,15 +717,17 @@ mod tests {
     }
 
     #[test]
-    fn test_extract_attribute_refs_join_controls_follow_mode() {
-        let text = "{a\u{200C}b} and {ab}\n";
-        for (mode, expected) in [
-            (CompatibilityMode::Asciidoctor, &["ab"][..]),
-            (CompatibilityMode::Draft, &["a\u{200C}b", "ab"][..]),
-        ] {
+    fn attribute_definitions_and_references_preserve_join_controls() {
+        let text = ":a\u{200D}b: {a\u{200C}b}\n\n{a\u{200D}b} and {ab}\n";
+        let defs = extract_attribute_defs(text);
+        assert_eq!(
+            defs.first().map(|(name, _)| name.as_str()),
+            Some("a\u{200D}b")
+        );
+        for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
             let refs = extract_attribute_refs(text, mode);
             let names: Vec<_> = refs.iter().map(|(name, _)| name.as_str()).collect();
-            assert_eq!(names, expected, "{mode:?}");
+            assert_eq!(names, ["a\u{200C}b", "a\u{200D}b", "ab"], "{mode:?}");
         }
     }
 
