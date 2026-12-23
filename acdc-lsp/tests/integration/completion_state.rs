@@ -1,7 +1,7 @@
 use std::{error::Error, fs};
 
 use serde_json::json;
-use tower_lsp_server::ls_types::{CompletionItem, CompletionItemKind, Position};
+use tower_lsp_server::ls_types::{CodeLens, CompletionItem, CompletionItemKind, Position};
 
 use crate::common::{LspTestClient, Project};
 
@@ -25,6 +25,52 @@ fn complete(
         "textDocument/completion",
         json!({"textDocument":{"uri":uri}, "position":position}),
     )?)?)
+}
+
+#[test]
+fn attribute_completion_and_lenses_ignore_case() -> TestResult {
+    let project = Project::new("attribute-case")?;
+    let uri = project.uri("guide.adoc")?;
+    let other = project.uri("chapter.adoc")?;
+    let source = ":projectName: acdc\n:ΟΣ: example\n\n{projectName} {PROJECTNAME} {projectname} \\{projectName}\n\n😀 {projectN\n{PROJECTN\n{projectn\n{ΟΣ\n{TOC\n:TOC\n";
+    for mode in ["asciidoctor", "draft"] {
+        let mut client = LspTestClient::new()?;
+        client.initialize_with_options(json!({"compatibilityMode":mode}))?;
+        client.open_document(&uri, source)?;
+        for (prefix, expected) in [
+            ("😀 {projectN", "projectname"),
+            ("{PROJECTN", "projectname"),
+            ("{projectn", "projectname"),
+            ("{ΟΣ", "οσ"),
+            ("{TOC", "toc"),
+            (":TOC", "toc"),
+        ] {
+            let items = complete(&mut client, &uri, source, prefix)?;
+            assert!(
+                items.iter().any(|item| item.label == expected),
+                "{mode} {prefix}: {items:?}"
+            );
+        }
+        for expected in ["3 references", "5 references"] {
+            let lenses: Vec<CodeLens> = serde_json::from_value(
+                client
+                    .send_request("textDocument/codeLens", json!({"textDocument":{"uri":uri}}))?,
+            )?;
+            let lens = lenses
+                .iter()
+                .find(|lens| lens.range.start == Position::new(0, 0))
+                .ok_or("attribute lens")?;
+            assert_eq!(
+                lens.command.as_ref().ok_or("references command")?.title,
+                expected
+            );
+            if expected == "3 references" {
+                client.open_document(&other, "{ProjectName} {projectName}\n")?;
+            }
+        }
+        client.shutdown();
+    }
+    Ok(())
 }
 
 #[test]

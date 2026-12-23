@@ -246,7 +246,7 @@ fn detect_context(text: &str, position: Position) -> Option<CompletionContext> {
         // Make sure we're not past a closing }
         if !prefix.contains('}') {
             return Some(CompletionContext::AttributeReference {
-                prefix: prefix.to_string(),
+                prefix: super::attribute_key(prefix),
             });
         }
     }
@@ -268,7 +268,7 @@ fn detect_context(text: &str, position: Position) -> Option<CompletionContext> {
         // Make sure we're not past the closing :
         if !prefix.contains(':') {
             return Some(CompletionContext::AttributeDefinition {
-                prefix: prefix.to_string(),
+                prefix: super::attribute_key(prefix),
             });
         }
     }
