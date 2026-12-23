@@ -1,0 +1,19 @@
+:attribute-missing: drop-line
+:input: *Bold* & <B>
+:label: pass:q,a[First + \
+Second]
+:filtered: pass:q,a[{input} + \
+{missing} + \
+{input}]
+:strong: pass:q,a[*First + \
+Second*]
+:soft: pass:q,a[First \
+Second]
+
+{label}
+
+{filtered}
+
+{strong}
+
+{soft}

@@ -399,6 +399,12 @@ fn process_passthrough_stages<'a>(
                 state,
             ));
         }
+        if passthrough.kind == PassthroughKind::AttributeRef
+            && remaining.contains(&Substitution::PostReplacements)
+            && content.contains(HARD_CONTINUATION)
+        {
+            resolve_attribute_continuations(&mut nodes, state);
+        }
         // These characters replace one source reference, irrespective of the
         // retained text's length or the number of parsing profiles it contains.
         for node in &mut nodes {
@@ -420,6 +426,44 @@ fn process_passthrough_stages<'a>(
         return process_attribute_fragment(raw, &substitutions, None, state);
     }
     process_passthrough_body(raw, passthrough.kind, &substitutions, state)
+}
+
+const HARD_CONTINUATION: &str = " + \\\n";
+
+// A formatted entry can omit post-replacements. At the reference, consume
+// only its surviving continuations without reinterpreting the inserted text.
+fn resolve_attribute_continuations<'a>(nodes: &mut Vec<InlineNode<'a>>, state: &ParserState<'a>) {
+    let mut result = Vec::with_capacity(nodes.len());
+    for mut node in take(nodes) {
+        let InlineNode::Raw(raw) = node else {
+            for_each_inline_children(&mut node, &mut |children| {
+                resolve_attribute_continuations(children, state);
+            });
+            result.push(node);
+            continue;
+        };
+        if !raw.content.contains(HARD_CONTINUATION) {
+            result.push(InlineNode::Raw(raw));
+            continue;
+        }
+        let mut cursor = 0;
+        for (start, marker) in raw.content.match_indices(HARD_CONTINUATION) {
+            push_raw_segment(&mut result, &raw, cursor, start, raw.subs.clone(), state);
+            result.push(InlineNode::LineBreak(LineBreak {
+                location: raw.location.clone(),
+            }));
+            cursor = start + marker.len();
+        }
+        push_raw_segment(
+            &mut result,
+            &raw,
+            cursor,
+            raw.content.len(),
+            raw.subs.clone(),
+            state,
+        );
+    }
+    *nodes = result;
 }
 
 fn process_passthrough_body<'a>(
