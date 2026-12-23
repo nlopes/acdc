@@ -30,7 +30,7 @@ use serde::Serialize;
 use crate::{
     CompatibilityMode, DocumentAttributeValue, DocumentAttributes, InlinePassthrough,
     PassthroughKind,
-    document_attribute::{AttributeMissingPolicy, reference_name_len},
+    document_attribute::{AttributeMissingPolicy, lookup_name, reference_name_len},
     grammar::{
         ProcessedContent, attribute_passthroughs, passthrough_markers,
         replace_passthrough_placeholders,
@@ -1962,7 +1962,7 @@ fn truncate_source(
                 body.len()
             }
             Some(Expansion::Reference(name)) => {
-                let key = attributes.lookup_name(name);
+                let key = lookup_name(name);
                 let Some(value) = source.reference(&key) else {
                     continue;
                 };
@@ -2097,7 +2097,7 @@ fn retain_source_lines(
             }
             let text = match expansion {
                 Expansion::Reference(name) => source
-                    .reference(&attributes.lookup_name(name))
+                    .reference(&lookup_name(name))
                     .and_then(DocumentAttributeValue::as_str),
                 Expansion::Passthrough(index) => source
                     .passthroughs
@@ -2126,7 +2126,7 @@ fn retain_source_lines(
                         content.push_str(&line[range.clone()]);
                     }
                     Expansion::Reference(name) => {
-                        let Some(value) = source.reference(&attributes.lookup_name(name)) else {
+                        let Some(value) = source.reference(&lookup_name(name)) else {
                             continue;
                         };
                         // Each use of a multiline reference can lose different lines.
@@ -2226,7 +2226,7 @@ fn frozen_source(text: &str, attributes: &DocumentAttributes<'_>) -> super::Attr
     for (_, name) in attributes.reference_mode().attribute_references(text) {
         let value = entry_reference(attributes, name, || {});
         references
-            .entry(Box::<str>::from(attributes.lookup_name(name)))
+            .entry(Box::<str>::from(lookup_name(name)))
             .or_insert_with(|| value.cloned().map(DocumentAttributeValue::into_static));
     }
     let mut references: Vec<_> = references.into_iter().collect();

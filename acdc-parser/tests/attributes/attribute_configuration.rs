@@ -1,8 +1,8 @@
 use std::error::Error as _;
 
 use acdc_parser::{
-    AttributeValue, DocumentAttributeValue, DocumentAttributes, ErrorKind, Options, OptionsError,
-    parse,
+    AttributeValue, CompatibilityMode, DocumentAttributeValue, DocumentAttributes, ErrorKind,
+    Options, OptionsError, SafeMode, parse,
 };
 
 type Error = Box<dyn std::error::Error>;
@@ -120,6 +120,71 @@ fn processor_convenience_flags_use_final_defaults(
             .and_then(|value| value.text()),
         Some(".custom")
     );
+    Ok(())
+}
+
+#[test]
+fn mixed_case_backend_flags_keep_asciidoctor_conditional_output() -> Result<(), Error> {
+    let input = "ifdef::backend-MyBackend[MIXED]\nifdef::backend-mybackend[LOWER]\n";
+    for (backend, expected) in [("MyBackend", ""), ("mybackend", "MIXED\nLOWER")] {
+        let options = Options::builder()
+            .with_compatibility_mode(CompatibilityMode::Asciidoctor)
+            .with_default_attribute("backend", backend)
+            .build()?;
+        let parsed = parse(input, &options)?;
+        assert_eq!(parsed.preprocessed_source(), expected);
+        let attrs = parsed.document().attributes();
+        assert_eq!(
+            attrs.get("backend").and_then(DocumentAttributeValue::text),
+            Some(backend)
+        );
+        assert_eq!(
+            attrs.substitute_attributes("{backend-MyBackend}|{backend-mybackend}"),
+            if backend == "MyBackend" {
+                "{backend-MyBackend}|{backend-mybackend}"
+            } else {
+                "|"
+            }
+        );
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn generated_assignments_are_readable_by_their_stored_names(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> Result<(), Error> {
+    let options = Options::builder()
+        .with_compatibility_mode(mode)
+        .with_defaults([
+            ("backend", "MyBackend"),
+            ("basebackend", "MyBase"),
+            ("doctype", "MyDoc"),
+            ("filetype", "MyType"),
+        ])
+        .build()?;
+    let configured = options.document_attributes();
+    assert!(
+        configured
+            .assignments()
+            .any(|(name, _)| name == "filetype-MyType")
+    );
+    for (name, value) in configured.assignments() {
+        assert_eq!(configured.assignment(name), Some(value), "{name}");
+        assert!(configured.is_explicit(name), "{name}");
+    }
+    let parsed = parse("Text", &options)?;
+    let header = parsed.document().attributes();
+    for name in [
+        "backend-MyBackend",
+        "basebackend-MyBase",
+        "doctype-MyDoc",
+        "backend-MyBackend-doctype-MyDoc",
+        "basebackend-MyBase-doctype-MyDoc",
+    ] {
+        assert!(header.assignment(name).is_some(), "{name}");
+        assert!(header.is_explicit(name), "{name}");
+    }
     Ok(())
 }
 
@@ -279,6 +344,102 @@ fn defaults_have_the_same_precedence_in_either_builder_order() -> Result<(), Err
                 .and_then(|value| value.text()),
             Some("pdf")
         );
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn explicit_overrides_and_defaults_resolve_before_document_entries(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> Result<(), Error> {
+    let names = ["project", "figure-caption", "user-home"];
+    for hard in [
+        None,
+        Some(AttributeValue::None),
+        Some(AttributeValue::from("hard")),
+    ] {
+        for soft in [
+            None,
+            Some(AttributeValue::Bool(false)),
+            Some(AttributeValue::from("soft")),
+        ] {
+            let overrides = names
+                .into_iter()
+                .filter_map(|name| hard.clone().map(|value| (name.to_uppercase(), value)))
+                .collect::<Vec<_>>();
+            let defaults = names
+                .into_iter()
+                .filter_map(|name| soft.clone().map(|value| (name, value)))
+                .collect::<Vec<_>>();
+            let (initial, assigned) = match (&hard, &soft) {
+                (Some(AttributeValue::None), _) => {
+                    ([None, None, Some(".")], [None, None, Some(".")])
+                }
+                (Some(_), _) => ([Some("hard"); 3], [Some("hard"); 3]),
+                (None, Some(AttributeValue::Bool(false))) => (
+                    [None, None, Some(".")],
+                    [Some("doc"), Some("doc"), Some(".")],
+                ),
+                (None, Some(_)) => ([Some("soft"); 3], [Some("doc"); 3]),
+                (None, None) => (
+                    [None, Some("Figure"), Some(".")],
+                    [Some("doc"), Some("doc"), Some(".")],
+                ),
+            };
+            for builder in [
+                Options::builder()
+                    .with_attributes(overrides.clone())
+                    .with_defaults(defaults.clone()),
+                Options::builder()
+                    .with_defaults(defaults)
+                    .with_attributes(overrides),
+            ] {
+                let options = builder
+                    .with_compatibility_mode(mode)
+                    .with_safe_mode(SafeMode::Server)
+                    .build()?;
+                for (input, expected) in [
+                    ("= Title\n\nContent.", initial),
+                    (
+                        "= Title\n:project: doc\n:figure-caption: doc\n:user-home: doc\n\nContent.",
+                        assigned,
+                    ),
+                ] {
+                    let result = parse(input, &options)?;
+                    let header = result.document().attributes();
+                    let actual =
+                        names.map(|name| header.get(name).and_then(DocumentAttributeValue::text));
+                    assert_eq!(actual, expected, "{hard:?} {soft:?} {input}");
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn last_caller_assignment_wins_regardless_of_case() -> Result<(), Error> {
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        let options = Options::builder()
+            .with_attribute("project", "first")
+            .with_attribute("PROJECT", "second")
+            .with_attribute("project", "last")
+            .with_default_attribute("team", "first")
+            .with_default_attribute("TEAM", "second")
+            .with_compatibility_mode(mode);
+        for (name, expected) in [
+            ("project", "last"),
+            ("PROJECT", "last"),
+            ("team", "second"),
+            ("TEAM", "second"),
+        ] {
+            assert_eq!(options.attribute(name), Some(&expected.into()));
+        }
+        let options = options.build()?;
+        let parsed = parse("{project} {PROJECT} {team} {TEAM}", &options)?;
+        let attrs = parsed.document().attributes();
+        let actual = attrs.substitute_attributes("{project} {PROJECT} {team} {TEAM}");
+        assert_eq!(actual, "last last second second");
     }
     Ok(())
 }

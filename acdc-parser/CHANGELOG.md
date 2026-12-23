@@ -343,10 +343,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The end of the document header depends on the compatibility mode.
   Asciidoctor mode ignores empty lines before the title, as Asciidoctor does.
   In Draft mode, the first empty line ends the header. This rule may change.
-- Asciidoctor mode normalizes attribute names as Asciidoctor does, so `:TOC:`
-  sets `toc`. References, conditionals and lookups ignore case. Draft mode
-  keeps names as written. In both modes, unnormalized names add a
-  `WarningKind::AttributeNameNotNormalized` warning.
+- Both modes normalize attribute entries as Asciidoctor does. `:TOC:` sets
+  `toc` and `:First Name:` sets `firstname`. References and lookups ignore
+  case. Unnormalized entries produce a `WarningKind::AttributeNameNotNormalized`
+  warning. A line such as `:.name: value` is ordinary text.
 - In Asciidoctor mode, `ifeval` follows Asciidoctor 2.0.26 for quotes,
   missing attributes and numeric conversions. Use matching quotes for strings
   because unquoted words such as `high` and `low` both become zero.
@@ -376,6 +376,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `toc2` now reports a deprecation warning. Use `toc=left` instead.
 
 ### Fixed
+
+- A line such as `:.x: value \` stays ordinary text. The next block
+  delimiter still takes effect, so entries inside a listing cannot
+  change later conditionals.
+- Lines such as `:flag: yes` inside a paragraph no longer change later
+  conditionals. Leave a blank line before the entry to set the attribute.
+- Section headings honor normalized attribute names such as
+  `:LevelOffset: 1` and `:LevelOffset!:` in both modes.
 
 - Inline `stem`, `asciimath` and `latexmath` formulas expand references inside
   `pass:a[]`. Backticks keep their contents inside the formula. A single plus
@@ -407,7 +415,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Asciidoctor mode trims trailing carriage returns, vertical tabs, form feeds,
   and NUL characters. Draft preserves them. Both modes treat CRLF as one line ending.
 
-- A caller-supplied `user-home` now takes precedence in all safe modes, as in Asciidoctor.
+- In both modes, `with_default_attribute("user-home", value)` lets
+  the document change or unset the value. Use `with_attribute` to lock it.
+  A caller unset restores the locked safe-mode default.
+  When you reuse a header snapshot with `build_with_document_attributes`,
+  a document unset keeps `user-home` unset until the document sets it again.
+- In both modes, `OptionsBuilder` ignores case in attribute names. The last
+  value wins within each set of overrides or defaults.
+- `assignment()` and `is_explicit()` recognize the exact names returned by
+  `assignments()` for mixed-case flags such as `backend-MyBackend`.
+  Use lowercase backend names to make the flags available to `ifdef`.
 
 - Extension edits and normalization preserve both source locations in duplicate ID
   warnings, including conflicts with generated discrete heading IDs. Removing a

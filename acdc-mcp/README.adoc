@@ -35,7 +35,16 @@ Repeat `--attribute` (or `-a`) for startup document attributes:
 
 * `-a edition=community` sets a string value.
 * `-a community` sets a presence attribute.
-* `-a community!` unsets an attribute.
+* `-a community!` or `-a !community` unsets an attribute.
+
+These assignments take precedence over documents.
+Add `@` to the name or value to let documents change them:
+
+* `-a edition=community@` or `-a edition@=community` sets a default value.
+* `-a !sectids=@` unsets an attribute that is on by default.
+
+Use `-a name@=value@` to keep a literal trailing `@`.
+Attributes in a tool request override both kinds of startup attribute.
 
 The server uses Asciidoctor compatibility by default.
 Pass `--compatibility-mode draft` to select the supported draft rules for all tool calls,

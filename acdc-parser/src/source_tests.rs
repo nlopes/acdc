@@ -519,7 +519,7 @@ fn source_driver_preserves_reader_attributes_from_parser_lookahead() -> TestResu
         let options = options(mode)?;
         let mut handler = Configure::default();
         let parsed = crate::parse_with_source_handler(
-            "Paragraph.\n:reader-only:\n\nconfigure::first[]\n\nifdef::reader-only[]\nSelected {enabled}.\nendif::[]",
+            "Paragraph.\n\n:reader-only:\n\nconfigure::first[]\n\nifdef::reader-only[]\nSelected {enabled}.\nendif::[]",
             &options,
             None,
             Some(&mut handler),

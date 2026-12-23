@@ -1,7 +1,7 @@
 use std::sync::OnceLock;
 
 use acdc_parser::{
-    CompatibilityMode, DocumentAttributeAssignment, DocumentAttributeValue,
+    DocumentAttributeAssignment, DocumentAttributeValue,
     ast::{
         BlockKind, BlockRef, DocumentAttributeRef, DocumentAttributesRef, DocumentRef,
         FootnoteDefinitionRef, StructuralRef, TableCellRef,
@@ -292,10 +292,10 @@ impl<'doc> TraversalContext<'doc> {
         if self.overlay.is_empty() {
             return None;
         }
-        if self.header.compatibility_mode() == CompatibilityMode::Asciidoctor
-            && (!name.is_ascii() || name.bytes().any(|byte| byte.is_ascii_uppercase()))
-        {
-            self.overlay.get(name.to_lowercase().as_str()).copied()
+        if !name.is_ascii() || name.bytes().any(|byte| byte.is_ascii_uppercase()) {
+            // As in the parser, lowercase each character independently.
+            let key: String = name.chars().flat_map(char::to_lowercase).collect();
+            self.overlay.get(key.as_str()).copied()
         } else {
             self.overlay.get(name).copied()
         }
@@ -344,7 +344,7 @@ impl<'doc> TraversalContext<'doc> {
 mod tests {
     use std::{convert::Infallible, fmt, ptr::eq};
 
-    use acdc_parser::{DocumentAttributes, Options, ast::BlockRef, parse};
+    use acdc_parser::{CompatibilityMode, DocumentAttributes, Options, ast::BlockRef, parse};
 
     use super::*;
     use crate::{document_attribute_text, visitor::BlockVisitor};
@@ -489,18 +489,15 @@ mod tests {
 
     #[test]
     fn body_override_lookup_uses_the_document_name_rules() -> Result<(), Error> {
-        for (mode, folded) in [
-            (CompatibilityMode::Asciidoctor, true),
-            (CompatibilityMode::Draft, false),
-        ] {
+        for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
             let parsed = parse(
-                "= Doc\n:Fóo: header\n\nBody.\n\n:Fóo: body\n\n:Fóo!:\n",
+                "= Doc\n:FóoΣ: header\n\nBody.\n\n:fóoσ: body\n\n:FÓOΣ!:\n",
                 &Options::builder().with_compatibility_mode(mode).build()?,
             )?;
             let doc = parsed.document();
             let mut context = TraversalContext::new(doc.attributes());
-            assert!(context.header().has_document_assignment("Fóo"));
-            assert!(!context.overrides_header("Fóo"));
+            assert!(context.header().has_document_assignment("FóoΣ"));
+            assert!(!context.overrides_header("FóoΣ"));
             let mut entries = doc.blocks().filter_map(|block| {
                 let BlockKind::DocumentAttribute(entry) = block.kind() else {
                     return None;
@@ -510,16 +507,13 @@ mod tests {
             for expected in [Some("body"), None] {
                 let entry = entries.next().ok_or("missing body assignment")?;
                 context.apply(entry);
-                for (name, matches) in [("Fóo", true), ("FÓO", folded), ("fóo", folded)] {
-                    assert_eq!(context.overrides_header(name), matches);
-                    assert_eq!(context.is_explicit(name), matches);
-                    assert_eq!(
-                        context.attribute_assignment(name),
-                        matches.then(|| entry.assignment())
-                    );
+                for name in ["FóoΣ", "FÓOΣ", "fóoσ"] {
+                    assert!(context.overrides_header(name));
+                    assert!(context.is_explicit(name));
+                    assert_eq!(context.attribute_assignment(name), Some(entry.assignment()));
                     assert_eq!(
                         context.get(name).and_then(DocumentAttributeValue::text),
-                        expected.filter(|_| matches)
+                        expected
                     );
                 }
             }

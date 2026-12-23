@@ -1,6 +1,6 @@
 use acdc_parser::{
-    CompatibilityMode, DocumentAttributeAssignment, DocumentAttributeValue, FormatKind, Options,
-    SafeMode,
+    CompatibilityMode, DocumentAttributeAssignment, DocumentAttributeValue, DocumentAttributes,
+    FormatKind, Options, SafeMode,
     ast::{AttributeValueRef, BlockKind, ContentRef, DocumentRef, InlineKind},
     parse, parse_file,
 };
@@ -141,6 +141,137 @@ fn document_values_keep_defaults_explicit_unsets_and_their_own_namespace(
             .assignments()
             .any(|(name, value)| name == "removed"
                 && matches!(value, DocumentAttributeAssignment::Unset))
+    );
+    Ok(())
+}
+
+#[rstest::rstest]
+fn home_and_ordinary_attributes_follow_caller_precedence(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[values(SafeMode::Unsafe, SafeMode::Safe, SafeMode::Server, SafeMode::Secure)] safe: SafeMode,
+) -> Result<(), Error> {
+    let builder = Options::builder()
+        .with_safe_mode(safe)
+        .with_compatibility_mode(mode)
+        .with_default_attribute("state", "default");
+    let baseline = parse("{user-home}", &builder.clone().build()?)?;
+    let home = baseline
+        .document()
+        .attributes()
+        .get("user-home")
+        .and_then(DocumentAttributeValue::text)
+        .ok_or("missing home")?;
+    for (options, [header, unset, body]) in [
+        (builder.clone(), [home; 3]),
+        (builder.clone().with_attribute("user-home", ()), [home; 3]),
+        (
+            builder.clone().with_default_attribute("user-home", false),
+            [home; 3],
+        ),
+        (
+            builder.clone().with_default_attribute("user-home", "soft"),
+            ["document", "{user-home}", "body"],
+        ),
+        (
+            builder.clone().with_attribute("user-home", "locked"),
+            ["locked"; 3],
+        ),
+    ] {
+        let parsed = parse(
+            concat!(
+                "= T\n:user-home: document\n:state: header\n\n{user-home} {state}\n\n",
+                ":user-home!:\n:state!:\n\n{user-home} {state}\n\n",
+                ":user-home: body\n:state: body\n\n{user-home} {state}",
+            ),
+            &options.build()?,
+        )?;
+        let document = parsed.document();
+        let attributes = document.attributes();
+        assert_eq!(
+            attributes
+                .get("user-home")
+                .and_then(DocumentAttributeValue::text),
+            Some(header)
+        );
+        assert_eq!(
+            attributes
+                .get("state")
+                .and_then(DocumentAttributeValue::text),
+            Some("header")
+        );
+        let paragraphs = document
+            .blocks()
+            .filter_map(|block| {
+                if let BlockKind::Paragraph(p) = block.kind() {
+                    Some(text(p.content()))
+                } else {
+                    None
+                }
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        assert_eq!(
+            paragraphs,
+            [
+                format!("{header} header"),
+                format!("{unset} {{state}}"),
+                format!("{body} body")
+            ]
+        );
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn snapshot_keeps_a_document_unset_of_user_home(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[values(SafeMode::Unsafe, SafeMode::Safe, SafeMode::Server, SafeMode::Secure)] safe: SafeMode,
+    #[values(false, true)] conceal: bool,
+) -> Result<(), Error> {
+    let builder = Options::builder()
+        .with_compatibility_mode(mode)
+        .with_safe_mode(safe)
+        .with_conceal_paths(conceal);
+    let first = parse(
+        "= First\n:user-home!:\n\nText",
+        &builder
+            .clone()
+            .with_default_attribute("user-home", "soft")
+            .build()?,
+    )?;
+    let snapshot = DocumentAttributes::from(first.document().attributes());
+    let options = builder.build_with_document_attributes(snapshot);
+    let second = parse(
+        "= Second\n\n{user-home}\n\n:user-home: later\n\n{user-home}",
+        &options,
+    )?;
+    let header = second.document().attributes();
+    assert!(header.has_document_assignment("user-home"));
+    assert!(matches!(
+        header.assignment("user-home"),
+        Some(DocumentAttributeAssignment::Unset)
+    ));
+    assert!(header.get("user-home").is_none());
+    let paragraphs = second
+        .document()
+        .blocks()
+        .filter_map(|block| {
+            if let BlockKind::Paragraph(p) = block.kind() {
+                Some(text(p.content()))
+            } else {
+                None
+            }
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    assert_eq!(paragraphs, ["{user-home}", "later"]);
+
+    let reset = parse("= Third\n:user-home: header\n\nText", &options)?;
+    assert_eq!(
+        reset
+            .document()
+            .attributes()
+            .get("user-home")
+            .and_then(DocumentAttributeValue::text),
+        Some("header")
     );
     Ok(())
 }

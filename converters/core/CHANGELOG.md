@@ -45,6 +45,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Body assignments and unsets now override the header regardless of name
+  capitalization in both compatibility modes.
+
 - Image targets recognize the `data:` scheme regardless of case.
 - Readable timings omit redundant fractional zeros, so 53 milliseconds
   appears as `53ms`.

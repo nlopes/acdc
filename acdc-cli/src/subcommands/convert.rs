@@ -1,6 +1,6 @@
 use miette::Result as MietteResult;
 use std::{
-    borrow::Cow,
+    collections::HashMap,
     error::Error,
     fmt::Display,
     io::BufReader,
@@ -32,8 +32,8 @@ use acdc_converters_pdf::{PageOrientation, PageSize, PdfOptions, ThemeFormat};
 #[cfg(feature = "terminal")]
 use acdc_converters_terminal::Error as TerminalError;
 use acdc_parser::{
-    AttributeValue, Options as ParserOptions, OptionsBuilder, ParseResult, ParseTimings, SafeMode,
-    Warning,
+    AttributeValue, CompatibilityMode, Options as ParserOptions, OptionsBuilder, ParseResult,
+    ParseTimings, SafeMode, Warning,
 };
 
 use clap::{ArgAction, Args as ClapArgs, ValueEnum};
@@ -54,8 +54,6 @@ enum TimingMode {
     Detailed,
 }
 
-type RawAttributes<'a> = std::collections::HashMap<Cow<'a, str>, AttributeValue<'a>>;
-
 #[cfg(test)]
 #[path = "convert/pipeline_tests.rs"]
 mod pipeline_tests;
@@ -66,8 +64,8 @@ mod pipeline_tests;
 #[allow(clippy::struct_excessive_bools)] // CLI flags are naturally booleans
 pub(crate) struct Args {
     /// Language rules: asciidoctor or draft
-    #[arg(long, value_name = "MODE", default_value_t = acdc_parser::CompatibilityMode::default())]
-    compatibility_mode: acdc_parser::CompatibilityMode,
+    #[arg(long, value_name = "MODE", default_value_t = CompatibilityMode::default())]
+    compatibility_mode: CompatibilityMode,
 
     /// Input from stdin
     #[arg(long, conflicts_with = "files")]
@@ -216,7 +214,9 @@ pub(crate) struct Args {
     #[arg(long, value_name = "FILE")]
     emit_typst: Option<PathBuf>,
 
-    /// Attributes to pass to the backend
+    /// Set (NAME), assign (NAME=VALUE) or unset (NAME!) a document attribute
+    ///
+    /// The assignment takes precedence over the document. To let the document change it, add `@` to the name or value: `NAME=VALUE@`, `NAME@=VALUE` or `!NAME=@`. Repeat as needed.
     #[arg(
         short = 'a',
         long = "attribute",
@@ -1527,17 +1527,19 @@ mod tests {
     }
 
     #[test]
-    fn later_cli_defaults_cancel_earlier_overrides() -> Result<(), Box<dyn Error>> {
-        for values in [
-            ["probe=first", "probe=last@"],
-            ["probe!", "!probe=@"],
-            ["probe=first", "probe@=last"],
+    fn repeated_flags_select_both_value_and_lock() -> Result<(), Box<dyn Error>> {
+        for (values, expected) in [
+            (["probe=first", "probe=last@"], Some("document")),
+            (["probe!", "!probe=@"], Some("document")),
+            (["probe=first", "probe@=last"], Some("document")),
+            (["probe=first@", "probe=last"], Some("last")),
+            (["probe=first@", "probe!"], None),
+            (["probe=first", "probe=last"], Some("last")),
+            (["probe=first", "PROBE=last@"], Some("document")),
+            (["probe=first", "probe!=@"], Some("document")),
+            (["!probe=@", "probe=last"], Some("last")),
         ] {
-            let values = values.map(str::to_string);
-            let options = ParserOptions::builder()
-                .with_attributes(build_attribute_overrides(&values))
-                .with_defaults(build_attributes_map(&values))
-                .build()?;
+            let options = cli_attributes(&values.map(str::to_string)).build()?;
             let parsed = acdc_parser::parse(":probe: document\n\n{probe}\n", &options)?;
             assert_eq!(
                 parsed
@@ -1545,21 +1547,47 @@ mod tests {
                     .attributes()
                     .get("probe")
                     .and_then(|value| value.text()),
-                Some("document")
+                expected,
+                "{values:?}"
             );
         }
         Ok(())
     }
 
     #[test]
-    fn cli_attribute_input_keeps_text_and_typed_numeric_values() -> Result<(), Box<dyn Error>> {
-        let parsed = parse_attribute("max-include-depth=064");
-        assert_eq!(parsed.value, AttributeValue::String(Cow::Borrowed("064")));
+    fn repeated_flags_match_asciidoctor_before_and_after_a_document_entry()
+    -> Result<(), Box<dyn Error>> {
+        for (flags, initial, assigned) in [
+            (["x=a", "x@=b", "x=c"], Some("b"), Some("document")),
+            (["x=a", "x!", "x=c@"], None, None),
+            (["x=a", "!x=@", "x=c"], None, Some("document")),
+            (["x=a", "x!=@", "x=c"], None, Some("document")),
+            (["x=a", "X=b", "x=c"], Some("b"), Some("b")),
+            (["x=a", "x=b@", "x=c"], Some("c"), Some("c")),
+            (["x=a", "x!", "x@=c@"], Some("c@"), Some("document")),
+        ] {
+            let options = cli_attributes(&flags.map(str::to_string)).build()?;
+            for (input, expected) in [("Text.", initial), (":x: document\n\nText.", assigned)] {
+                let parsed = acdc_parser::parse(input, &options)?;
+                let attrs = parsed.document().attributes();
+                assert_eq!(
+                    attrs.get("x").and_then(|value| value.text()),
+                    expected,
+                    "{flags:?} {input}"
+                );
+            }
+        }
+        Ok(())
+    }
 
-        let attributes = ParserOptions::from_attributes(build_attributes_map(&[
-            "max-include-depth=064".to_string(),
-        ]))?
-        .into_document_attributes();
+    #[test]
+    fn cli_attribute_input_keeps_text_and_typed_numeric_values() -> Result<(), Box<dyn Error>> {
+        let parsed = parse_attribute("max-include-depth", Some("064"));
+        assert_eq!(parsed.value, AttributeValue::from("064"));
+
+        let attributes = cli_attributes(&["max-include-depth=064".to_string()])
+            .build()?
+            .into_document_attributes();
         assert_eq!(
             attributes
                 .get("max-include-depth")
@@ -2118,33 +2146,44 @@ impl BackendArg {
     }
 }
 
-fn build_attributes_map(values: &[String]) -> RawAttributes<'static> {
-    let mut map = RawAttributes::with_capacity(values.len());
-
-    for raw_attr in values {
-        let attribute = parse_attribute(raw_attr);
-        map.insert(attribute.name, attribute.value);
-    }
-    map
-}
-
-fn build_attribute_overrides(values: &[String]) -> RawAttributes<'static> {
-    let mut overrides = RawAttributes::with_capacity(values.len());
-    for raw_attr in values {
-        let attribute = parse_attribute(raw_attr);
-        if attribute.locked {
-            overrides.insert(attribute.name, attribute.value);
-        } else {
-            // A later default cancels an earlier override for the same name.
-            overrides.remove(&attribute.name);
+fn cli_attributes(values: &[String]) -> OptionsBuilder {
+    // Repeating a raw key changes its value in place. Only after that
+    // does Asciidoctor resolve modifiers and case in first-seen order.
+    let mut flags: Vec<(&str, Option<&str>)> = Vec::with_capacity(values.len());
+    for raw in values {
+        let raw = raw.trim_end_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c', '\0']);
+        if !matches!(raw, "" | "=") {
+            let (name, value) = raw
+                .split_once('=')
+                .map_or((raw, None), |(n, v)| (n, Some(v)));
+            if let Some(flag) = flags.iter_mut().find(|(key, _)| *key == name) {
+                flag.1 = value;
+            } else {
+                flags.push((name, value));
+            }
         }
     }
-    overrides
+    let mut assignments = HashMap::with_capacity(flags.len());
+    for (name, value) in flags {
+        let attr = parse_attribute(name, value);
+        // Match the parser's character-by-character lowercase conversion.
+        let key: String = attr.name.chars().flat_map(char::to_lowercase).collect();
+        assignments.insert(key, attr);
+    }
+    let mut builder = ParserOptions::builder();
+    for (name, attr) in assignments {
+        builder = if attr.locked {
+            builder.with_attribute(name, attr.value)
+        } else {
+            builder.with_default_attribute(name, attr.value)
+        };
+    }
+    builder
 }
 
-struct ParsedAttribute {
-    name: Cow<'static, str>,
-    value: AttributeValue<'static>,
+struct ParsedAttribute<'a> {
+    name: &'a str,
+    value: AttributeValue<'a>,
     locked: bool,
 }
 
@@ -2154,57 +2193,43 @@ fn strip_soft_modifier(value: &str) -> (&str, bool) {
         .map_or((value, false), |value| (value, true))
 }
 
-fn parse_attribute(raw_attr: &str) -> ParsedAttribute {
-    let (name, value, locked) = if let Some((raw_name, raw_value)) = raw_attr.split_once('=') {
-        let (name, name_is_soft) = strip_soft_modifier(raw_name);
-        let (value, value_is_soft) = strip_soft_modifier(raw_value);
-
-        if value_is_soft
-            && value.is_empty()
-            && let Some(name) = name.strip_prefix('!')
-        {
-            (name, AttributeValue::Bool(false), false)
-        } else {
-            (
-                name,
-                AttributeValue::String(value.to_string().into()),
-                !(name_is_soft || value_is_soft),
-            )
-        }
-    } else {
-        let (raw_attr, is_soft) = strip_soft_modifier(raw_attr);
-
-        if let Some(name) = raw_attr
-            .strip_prefix('!')
-            .or_else(|| raw_attr.strip_suffix('!'))
-        {
-            let value = if is_soft {
+fn parse_attribute<'a>(name: &'a str, value: Option<&'a str>) -> ParsedAttribute<'a> {
+    let (name, soft_name) = strip_soft_modifier(name);
+    if let Some(name) = name.strip_prefix('!').or_else(|| name.strip_suffix('!')) {
+        let soft = soft_name || value == Some("@");
+        return ParsedAttribute {
+            name,
+            value: if soft {
                 AttributeValue::Bool(false)
             } else {
                 AttributeValue::None
-            };
-            (name, value, !is_soft)
-        } else {
-            (raw_attr, AttributeValue::Bool(true), !is_soft)
+            },
+            locked: !soft,
+        };
+    }
+    // A name modifier protects a literal trailing @ in the value.
+    let (value, soft) = match value {
+        None => (AttributeValue::Bool(true), soft_name),
+        Some(text) if soft_name => (text.into(), true),
+        Some(text) => {
+            let (text, soft) = strip_soft_modifier(text);
+            (text.into(), soft)
         }
     };
-
     ParsedAttribute {
-        name: name.to_string().into(),
+        name,
         value,
-        locked,
+        locked: !soft,
     }
 }
 
 /// Build parser options from CLI args and base options
 fn build_parser_options(args: &Args, base_options: &Options) -> OptionsBuilder {
-    ParserOptions::builder()
-        .with_safe_mode(base_options.safe_mode())
+    cli_attributes(&args.attributes)
         .with_compatibility_mode(args.compatibility_mode)
+        .with_safe_mode(base_options.safe_mode())
         .with_max_total_include_bytes(args.max_total_include_bytes)
         .with_nesting_limits(args.nesting.limits())
-        .with_attributes(build_attribute_overrides(&args.attributes))
-        .with_defaults(build_attributes_map(&args.attributes))
         .with_timings(args.timings == Some(TimingMode::Detailed))
         .with_strict(args.strict)
         .with_force_local_file_xrefs(args.force_local_file_xrefs)

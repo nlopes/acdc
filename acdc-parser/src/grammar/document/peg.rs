@@ -1116,11 +1116,10 @@ peg::parser! {
         rule document_attribute_block(offset: usize) -> Result<Block<'input>, Error>
         = att:document_attribute_match()
         {
-            let name = att.attribute_name(state.options.compatibility_mode);
             let location = state.create_block_location(span_start, span_end, offset);
             let event = state
                 .apply_document_attribute(&att, false, location.clone())
-                .unwrap_or_else(|| DocumentAttribute::rejected(name, location));
+                .unwrap_or_else(|| DocumentAttribute::rejected(att.attribute_name(), location));
             Ok(Block::DocumentAttribute(event))
         }
 
@@ -3864,13 +3863,9 @@ peg::parser! {
                 / key:$([^':' | '\n']+) { (true, key) }
             ) {?
                 // Asciidoctor reads a line such as `:.name:` as text.
-                if state.options.compatibility_mode == CompatibilityMode::Asciidoctor
-                    && !starts_like_entry_name(entry.1)
-                {
-                    Err("attribute name starting with a word character")
-                } else {
-                    Ok(entry)
-                }
+                starts_like_entry_name(entry.1)
+                    .then_some(entry)
+                    .ok_or("attribute name starting with a word character")
             }
         )
         ":" &([' ' | '\t' | '\n'] / ![_])

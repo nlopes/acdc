@@ -284,7 +284,16 @@ Parallel calls can add up to more than the wall-clock time.
 Values passed with `-a` or `--attribute` take precedence over matching attribute entries in the document.
 Use `-a name`, `-a name=value`, or `-a name!` to set, assign, or unset a locked value.
 Add `@` to the name or value, such as `-a name@=value`, `-a name=value@`, or
-`-a !name=@`, when the document must be allowed to replace that command-line default.
+`-a !name=@`, to supply a default.
+
+In both compatibility modes, repeating the same spelling replaces the value in its original position.
+The CLI then resolves modifiers and lowercases names in that order.
+For example, `-a x=a -a x@=b -a x=c` supplies the soft value `b`.
+Use `-a name@=value@` to keep a literal trailing `@` in a soft value.
+
+Use `-a user-home=HOME` to lock the value in any safe mode.
+Use `-a user-home=HOME@` to let the document change or unset it.
+A caller unset such as `-a user-home!` or `-a !user-home=@` restores the locked safe-mode default.
 
 ==== Forced local file references
 

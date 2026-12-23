@@ -1,8 +1,5 @@
-//! Asciidoctor mode normalizes attribute names as Asciidoctor does: an entry's
-//! name loses every character other than a letter, a digit, `_`, or `-`, and is
-//! lowercased, and references, conditional directives, and caller attributes
-//! are lowercased. Draft mode keeps names as written. Both modes warn about an
-//! entry whose name isn't normalized.
+//! Both modes normalize document entries and look up names without regard to case.
+//! Caller names keep punctuation.
 
 use std::collections::BTreeMap;
 
@@ -74,9 +71,11 @@ fn name_warnings(parsed: &ParseResult) -> Vec<(String, Option<String>, bool, Opt
 const PROBE: &str = "= Title\n:TOC:\n:First Name: Dan\n:my.attr: dotted\n:Mixed-Case_Name: mixed\n\nupper-ref={TOC}x first={FirstName}|{firstname} dotted={myattr}|{my.attr} mixed={mixed-case_name}|{MIXED-CASE_NAME}\n";
 
 /// The output of Asciidoctor 2.0.26 for `PROBE`.
-#[test]
-fn asciidoctor_mode_normalizes_names_like_asciidoctor() -> Result<(), Error> {
-    let parsed = parse(PROBE, &options(CompatibilityMode::Asciidoctor)?)?;
+#[rstest::rstest]
+fn entries_normalize_names_like_asciidoctor(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> Result<(), Error> {
+    let parsed = parse(PROBE, &options(mode)?)?;
     assert_eq!(
         paragraphs(&parsed),
         ["upper-ref=x first=Dan|Dan dotted=dotted|{my.attr} mixed=mixed|mixed"]
@@ -93,30 +92,12 @@ fn asciidoctor_mode_normalizes_names_like_asciidoctor() -> Result<(), Error> {
     Ok(())
 }
 
-#[test]
-fn draft_mode_keeps_names_as_written() -> Result<(), Error> {
-    let parsed = parse(PROBE, &options(CompatibilityMode::Draft)?)?;
-    assert_eq!(
-        paragraphs(&parsed),
-        [
-            "upper-ref=x first={FirstName}|{firstname} dotted={myattr}|{my.attr} mixed={mixed-case_name}|{MIXED-CASE_NAME}"
-        ]
-    );
-    let attributes = parsed.document().attributes();
-    for name in ["TOC", "First Name", "my.attr", "Mixed-Case_Name"] {
-        assert!(attributes.assignment(name).is_some(), "{name}");
-    }
-    assert!(attributes.assignment("toc").is_none());
-    Ok(())
-}
-
 #[rstest::rstest]
 fn entries_whose_names_are_not_normalized_warn(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
 ) -> Result<(), Error> {
     let source = format!("{PROBE}\n:Body-Attr: body\n:!Body.Attr:\n:ok_name-1: fine\n");
     let parsed = parse(&source, &options(mode)?)?;
-    let applied = mode == CompatibilityMode::Asciidoctor;
     let expected = [
         ("TOC", "toc", 2),
         ("First Name", "firstname", 3),
@@ -129,7 +110,7 @@ fn entries_whose_names_are_not_normalized_warn(
         (
             name.to_owned(),
             Some(normalized.to_owned()),
-            applied,
+            true,
             Some(line),
         )
     });
@@ -137,14 +118,13 @@ fn entries_whose_names_are_not_normalized_warn(
     Ok(())
 }
 
-/// Built-in attributes take effect under their normalized names: in
-/// Asciidoctor mode, `:TOC:` and `:Description:` give the same attributes as
-/// `:toc:` and `:description:`.
-#[test]
-fn built_in_attributes_are_set_by_their_normalized_names() -> Result<(), Error> {
+#[rstest::rstest]
+fn built_in_attributes_are_set_by_their_normalized_names(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> Result<(), Error> {
     let written = "= Title\n:TOC: left\n:Description: Upper\n\n== Section\n\nText.\n";
     let normalized = "= Title\n:toc: left\n:description: Upper\n\n== Section\n\nText.\n";
-    let effective = |source: &str, mode| -> Result<BTreeMap<String, String>, Error> {
+    let effective = |source: &str| -> Result<BTreeMap<String, String>, Error> {
         let parsed = parse(source, &options(mode)?)?;
         Ok(parsed
             .document()
@@ -153,25 +133,16 @@ fn built_in_attributes_are_set_by_their_normalized_names() -> Result<(), Error> 
             .map(|(name, value)| (name.to_owned(), format!("{value:?}")))
             .collect())
     };
-    let asciidoctor = effective(written, CompatibilityMode::Asciidoctor)?;
-    assert!(asciidoctor.contains_key("toc"));
-    assert!(asciidoctor.contains_key("description"));
-    assert_eq!(
-        asciidoctor,
-        effective(normalized, CompatibilityMode::Asciidoctor)?
-    );
-    let draft = effective(written, CompatibilityMode::Draft)?;
-    assert!(!draft.contains_key("toc"));
-    assert!(!draft.contains_key("description"));
+    let attributes = effective(written)?;
+    assert!(attributes.contains_key("toc"));
+    assert!(attributes.contains_key("description"));
+    assert_eq!(attributes, effective(normalized)?);
     Ok(())
 }
 
 #[rstest::rstest]
-#[case::asciidoctor(CompatibilityMode::Asciidoctor, &["body|body", "body|body"])]
-#[case::draft(CompatibilityMode::Draft, &["{body-attr}|{BODY-ATTR}", "body|{body-attr}"])]
 fn body_entries_set_their_normalized_names(
-    #[case] mode: CompatibilityMode,
-    #[case] expected: &[&str],
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
 ) -> Result<(), Error> {
     let parsed = parse(
         "= Title\n\n:Body-Attr: body\n{body-attr}|{BODY-ATTR}\n\n{Body-Attr}|{body-attr}\n",
@@ -188,50 +159,34 @@ fn body_entries_set_their_normalized_names(
             }
         })
         .ok_or("attribute entry")?;
-    let expected_name = if mode == CompatibilityMode::Asciidoctor {
-        "body-attr"
-    } else {
-        "Body-Attr"
-    };
-    assert_eq!(name, expected_name);
-    let text = paragraphs(&parsed);
-    assert_eq!(text, expected);
+    assert_eq!(name, "body-attr");
+    assert_eq!(paragraphs(&parsed), ["body|body", "body|body"]);
     Ok(())
 }
 
 #[rstest::rstest]
-#[case::asciidoctor(CompatibilityMode::Asciidoctor, &["upper", "lower", "either", "eval"])]
-#[case::draft(CompatibilityMode::Draft, &["not"])]
-fn conditional_directives_ignore_case_in_asciidoctor_mode(
-    #[case] mode: CompatibilityMode,
-    #[case] expected: &[&str],
+fn conditional_directives_ignore_case(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
 ) -> Result<(), Error> {
     let source = "= Title\n:Lower-Me: yes\n\nifdef::LOWER-ME[]\nupper\nendif::[]\n\nifdef::lower-me[]\nlower\nendif::[]\n\nifndef::LOWER-ME[]\nnot\nendif::[]\n\nifdef::MISSING,LOWER-ME[]\neither\nendif::[]\n\nifeval::[\"{LOWER-ME}\" == \"yes\"]\neval\nendif::[]\n";
     let parsed = parse(source, &options(mode)?)?;
-    assert_eq!(paragraphs(&parsed), expected);
+    assert_eq!(paragraphs(&parsed), ["upper", "lower", "either", "eval"]);
     Ok(())
 }
 
 #[rstest::rstest]
-#[case::asciidoctor(CompatibilityMode::Asciidoctor, &["x", "{some-attr}", "{other-attr}"])]
-#[case::draft(CompatibilityMode::Draft, &["{some-attr}", "{some-attr}", "{other-attr}"])]
 fn unset_entries_unset_their_normalized_names(
-    #[case] mode: CompatibilityMode,
-    #[case] expected: &[&str],
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
 ) -> Result<(), Error> {
     let source = "= Title\n:Some-Attr: x\n:Other-Attr: y\n\n{some-attr}\n\n:!SOME-ATTR:\n{some-attr}\n\n:OTHER-ATTR!:\n{other-attr}\n";
     let parsed = parse(source, &options(mode)?)?;
-    assert_eq!(paragraphs(&parsed), expected);
+    assert_eq!(paragraphs(&parsed), ["x", "{some-attr}", "{other-attr}"]);
     Ok(())
 }
 
-/// Asciidoctor lowercases caller attribute names but doesn't remove characters.
 #[rstest::rstest]
-#[case::asciidoctor(CompatibilityMode::Asciidoctor, &["v|v|{firstname}", "defined"])]
-#[case::draft(CompatibilityMode::Draft, &["{my-attr}|{MY-ATTR}|{firstname}"])]
-fn caller_attribute_names_are_lowercased_in_asciidoctor_mode(
-    #[case] mode: CompatibilityMode,
-    #[case] expected: &[&str],
+fn caller_names_are_lowercased_without_removing_characters(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
 ) -> Result<(), Error> {
     let options = Options::builder()
         .with_compatibility_mode(mode)
@@ -242,62 +197,45 @@ fn caller_attribute_names_are_lowercased_in_asciidoctor_mode(
         "{my-attr}|{MY-ATTR}|{firstname}\n\nifdef::my-attr[]\ndefined\nendif::[]\n",
         &options,
     )?;
-    assert_eq!(paragraphs(&parsed), expected);
+    assert_eq!(paragraphs(&parsed), ["v|v|{firstname}", "defined"]);
+    assert_eq!(
+        parsed
+            .document()
+            .attributes()
+            .get("FIRST NAME")
+            .and_then(|v| v.text()),
+        Some("Dan")
+    );
     assert_eq!(name_warnings(&parsed), []);
     Ok(())
 }
 
-/// Asciidoctor reads an entry only when its name starts with a letter, a
-/// digit, or `_`. Draft mode reads the entry and warns.
 #[rstest::rstest]
-#[case::asciidoctor(CompatibilityMode::Asciidoctor, &[":.x: dot\n:-x: dash"], 0)]
-#[case::draft(CompatibilityMode::Draft, &[], 2)]
-fn names_must_start_with_a_word_character_in_asciidoctor_mode(
-    #[case] mode: CompatibilityMode,
-    #[case] expected: &[&str],
-    #[case] warnings: usize,
+fn names_must_start_with_a_word_character(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
 ) -> Result<(), Error> {
     let parsed = parse(":.x: dot\n:-x: dash\n", &options(mode)?)?;
-    assert_eq!(paragraphs(&parsed), expected);
-    let found = name_warnings(&parsed);
-    assert_eq!(found.len(), warnings);
-    assert!(
-        found
-            .iter()
-            .all(|(_, normalized, applied, _)| normalized.is_none() && !applied)
+    assert_eq!(paragraphs(&parsed), [":.x: dot\n:-x: dash"]);
+    assert_eq!(name_warnings(&parsed), []);
+    Ok(())
+}
+
+#[rstest::rstest]
+fn conditional_directives_see_normalized_entries(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> Result<(), Error> {
+    let source = ":my.attr: x\n:First Name: Dan\n\nifdef::my.attr[]\nexact-dotted\nendif::[]\n\nifdef::myattr[]\nnormalized-dotted\nendif::[]\n\nifdef::firstname[]\nnormalized-spaced\nendif::[]\n";
+    let parsed = parse(source, &options(mode)?)?;
+    assert_eq!(
+        paragraphs(&parsed),
+        ["normalized-dotted", "normalized-spaced"]
     );
     Ok(())
 }
 
-/// Conditional directives see entries whose names have characters other than
-/// letters, digits, `_`, and `-`: by the normalized name in Asciidoctor mode,
-/// and by the name as written in Draft mode.
 #[rstest::rstest]
-#[case::asciidoctor(CompatibilityMode::Asciidoctor, &["normalized-dotted", "normalized-spaced"])]
-#[case::draft(CompatibilityMode::Draft, &["exact-dotted"])]
-fn conditional_directives_see_entries_with_any_name_characters(
-    #[case] mode: CompatibilityMode,
-    #[case] expected: &[&str],
-) -> Result<(), Error> {
-    let source = ":my.attr: x\n:First Name: Dan\n\nifdef::my.attr[]\nexact-dotted\nendif::[]\n\nifdef::myattr[]\nnormalized-dotted\nendif::[]\n\nifdef::firstname[]\nnormalized-spaced\nendif::[]\n";
-    let parsed = parse(source, &options(mode)?)?;
-    assert_eq!(paragraphs(&parsed), expected);
-    Ok(())
-}
-
-/// Reference names follow Asciidoctor in both modes: they start with a word
-/// character (a letter, a mark, a decimal digit, or `_`) and continue with word
-/// characters and `-`. The caller attributes `-x` and `x²` exist, but `{-x}` and
-/// `{x²}` aren't references.
-#[rstest::rstest]
-#[case::asciidoctor(
-    CompatibilityMode::Asciidoctor,
-    "latte|latte|nfd|_|{-x}|{x²}|{a b}|{a bee"
-)]
-#[case::draft(CompatibilityMode::Draft, "latte|{CAFÉ}|nfd|_|{-x}|{x²}|{a b}|{a bee")]
 fn reference_names_follow_asciidoctor(
-    #[case] mode: CompatibilityMode,
-    #[case] expected: &str,
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
 ) -> Result<(), Error> {
     let options = Options::builder()
         .with_compatibility_mode(mode)
@@ -308,7 +246,37 @@ fn reference_names_follow_asciidoctor(
         ":café: latte\n:cafe\u{301}d: nfd\n:_u: _\n:b: bee\n\n{café}|{CAFÉ}|{cafe\u{301}d}|{_u}|{-x}|{x²}|{a b}|{a {b}\n",
         &options,
     )?;
-    assert_eq!(paragraphs(&parsed), [expected]);
+    assert_eq!(
+        paragraphs(&parsed),
+        ["latte|latte|nfd|_|{-x}|{x²}|{a b}|{a bee"]
+    );
+    Ok(())
+}
+
+#[rstest::rstest]
+fn unicode_names_use_the_same_lowercase_mapping_for_entries_and_callers(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> Result<(), Error> {
+    let options = Options::builder()
+        .with_compatibility_mode(mode)
+        .with_attribute("ǅabc", "titlecase")
+        .with_default_attribute("ΟΣΑΟΣ", "caller")
+        .build()?;
+    assert_eq!(
+        options
+            .document_attributes()
+            .get("ǅABC")
+            .and_then(|v| v.text()),
+        Some("titlecase")
+    );
+    let parsed = parse(
+        ":ΟΣ: entry\n\n{ΟΣ}|{οσ}|{ος}|{ΟΣΑΟΣ}|{οσαοσ}|{ǅabc}|{ǆabc}",
+        &options,
+    )?;
+    assert_eq!(
+        paragraphs(&parsed),
+        ["entry|entry|{ος}|caller|caller|titlecase|titlecase"]
+    );
     Ok(())
 }
 
@@ -367,13 +335,11 @@ fn every_reference_context_reads_the_same_names(
     Ok(())
 }
 
-/// Like Asciidoctor, Asciidoctor mode doesn't count the zero-width non-joiner
-/// (U+200C) and zero-width joiner (U+200D) as word characters: an entry drops
-/// them from its name, and a reference that contains one is text. Draft mode
-/// counts them in reference names.
+/// Entries drop join controls in both modes. Draft recognizes them in
+/// references to names supplied by a caller.
 #[rstest::rstest]
 #[case::asciidoctor(CompatibilityMode::Asciidoctor, &["{a\u{200C}b}|plain|{\u{200D}x}"])]
-#[case::draft(CompatibilityMode::Draft, &["nonjoiner|plain|joiner", "defined"])]
+#[case::draft(CompatibilityMode::Draft, &["{a\u{200C}b}|plain|joiner"])]
 fn join_controls_are_word_characters_only_in_draft_mode(
     #[case] mode: CompatibilityMode,
     #[case] expected: &[&str],
@@ -392,7 +358,7 @@ fn join_controls_are_word_characters_only_in_draft_mode(
         [(
             "a\u{200C}b".to_owned(),
             Some("ab".to_owned()),
-            mode == CompatibilityMode::Asciidoctor,
+            true,
             Some(1)
         )]
     );

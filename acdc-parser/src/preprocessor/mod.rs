@@ -986,19 +986,8 @@ impl Preprocessor {
                 scanner.record(line, attributes);
                 continue;
             }
-            if scanner.allows_attribute_entries()
-                && (line.starts_with(":leveloffset:")
-                    || line.starts_with(":leveloffset!:")
-                    || line.starts_with(":!leveloffset:"))
-            {
-                return None;
-            }
             // `process_inner` unescapes escaped directives.
             if is_escaped_directive(line) {
-                return None;
-            }
-            // A wrapped entry needs the reader's logical line state.
-            if scanner.allows_attribute_entries() && has_attribute_continuation(line) {
                 return None;
             }
             // Directive lines: include::, ifdef::, ifndef::, ifeval::, endif::
@@ -1008,11 +997,20 @@ impl Preprocessor {
             if self.include_context.depth > 0 && !scanner.skip_header_line(line, options) {
                 return None;
             }
-            if let Some(options) = style_options.as_mut()
-                && line.starts_with(':')
-                && scanner.allows_attribute_entries()
+            if scanner.allows_attribute_entries()
+                && let Some(entry) = attribute::declaration(line)
             {
-                attribute::parse_line(options, line).ok()?;
+                if has_attribute_continuation(line) || entry.attribute_name() == "leveloffset" {
+                    return None;
+                }
+                if let Some(options) = style_options.as_mut() {
+                    attribute::apply_declaration(
+                        &entry,
+                        &mut options.document_attributes,
+                        options.compatibility_mode,
+                    )
+                    .ok()?;
+                }
             }
             let attributes = style_options
                 .as_ref()

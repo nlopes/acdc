@@ -275,6 +275,7 @@ pub(crate) fn initialize_nested_attributes<'a>(
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum AssignmentPolicy {
     Modifiable,
+    SoftSetOnly,
     ApiOnly,
     ReadOnly,
 }
@@ -411,7 +412,7 @@ pub(crate) fn starts_like_entry_name(name: &str) -> bool {
 
 /// The name Asciidoctor gives an attribute entry: every character other than a
 /// word character or `-` removed, and the rest lowercased.
-pub(crate) fn normalized_entry_name(name: &str) -> Cow<'_, str> {
+fn normalized_entry_name(name: &str) -> Cow<'_, str> {
     if name.bytes().all(|byte| {
         byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'_' | b'-')
     }) {
@@ -535,16 +536,16 @@ fn default_spec(name: &str) -> Option<AttributeSpec> {
 fn intrinsic_spec(name: &str) -> Option<AttributeSpec> {
     if matches!(name, "outdir" | "outfile") {
         Some(POST_CONVERSION_READ_ONLY)
+    } else if name == "user-home" {
+        Some(AttributeSpec {
+            assignment_policy: AssignmentPolicy::SoftSetOnly,
+            ..INTRINSIC_READ_ONLY
+        })
     } else if INTRINSIC_HEADER_LISTED_EXACT.contains(&name) {
         Some(INTRINSIC_MODIFIABLE)
     } else if matches!(
         name,
-        "basebackend"
-            | "embedded"
-            | "htmlsyntax"
-            | "safe-mode-level"
-            | "safe-mode-name"
-            | "user-home"
+        "basebackend" | "embedded" | "htmlsyntax" | "safe-mode-level" | "safe-mode-name"
     ) || READ_ONLY_PREFIXES
         .iter()
         .any(|prefix| name.starts_with(prefix))
@@ -613,31 +614,56 @@ fn initialize_convenience_attributes(defaults: &mut RawAttributes<'_>) {
     }
 }
 
+// Ruby lowercases each character independently. Lowercasing the entire
+// string would turn a final Greek capital sigma into ς instead of σ.
+pub(crate) fn lookup_name(name: &str) -> Cow<'_, str> {
+    if name.is_ascii() {
+        return if name.bytes().any(|byte| byte.is_ascii_uppercase()) {
+            Cow::Owned(name.to_ascii_lowercase())
+        } else {
+            Cow::Borrowed(name)
+        };
+    }
+    let lowercase: String = name.chars().flat_map(char::to_lowercase).collect();
+    if lowercase == name {
+        Cow::Borrowed(name)
+    } else {
+        Cow::Owned(lowercase)
+    }
+}
+
+/// Lowercase a supplied name, keeping its allocation when it is already lowercase.
+pub(crate) fn input_name(name: Cow<'_, str>) -> Cow<'_, str> {
+    match lookup_name(&name) {
+        Cow::Borrowed(_) => name,
+        Cow::Owned(lowercase) => Cow::Owned(lowercase),
+    }
+}
+
 /// Resolve caller precedence and processor-derived flags before parsing starts.
 pub(crate) fn initialize_configuration<'a>(
-    mut caller: RawAttributes<'a>,
+    mut overrides: RawAttributes<'a>,
     mut defaults: RawAttributes<'a>,
 ) -> Result<DocumentAttributes<'a>, OptionsError> {
     if defaults.contains_key("backend") {
-        caller.retain(|name, _| !backend_owns_attribute(name));
+        overrides.retain(|name, _| !backend_owns_attribute(name));
     }
     initialize_convenience_attributes(&mut defaults);
-    let mut attributes = DocumentAttributes::from_inputs(caller, AssignmentState::CALLER_LOCKED)?;
-    attributes.merge(DocumentAttributes::from_inputs(
-        defaults,
-        AssignmentState::PROCESSOR,
-    )?);
+    let mut attributes = DocumentAttributes::default();
+    for (name, value) in overrides {
+        attributes.apply_input(name, value, Some(AssignmentState::CALLER_LOCKED))?;
+    }
+    for (name, value) in defaults {
+        let state = default_assignment_state(&name, attributes.is_explicit(&name));
+        attributes.apply_input(name, value, state)?;
+    }
     Ok(attributes)
 }
 
-pub(crate) fn processor_assignment_state(
-    name: &str,
-    already_assigned: bool,
-) -> Option<AssignmentState> {
+fn default_assignment_state(name: &str, has_override: bool) -> Option<AssignmentState> {
     if name == "backend" {
         Some(AssignmentState::PROCESSOR_LOCKED)
-    } else if !already_assigned
-        || attribute_spec(name).assignment_policy == AssignmentPolicy::ReadOnly
+    } else if !has_override || attribute_spec(name).assignment_policy == AssignmentPolicy::ReadOnly
     {
         Some(AssignmentState::PROCESSOR)
     } else {
@@ -655,21 +681,17 @@ pub(crate) struct AttributeDeclaration<'a> {
 }
 
 impl<'a> AttributeDeclaration<'a> {
-    /// The attribute the entry sets. Asciidoctor mode normalizes the name as
-    /// written; Draft mode keeps it.
-    pub(crate) fn attribute_name(&self, mode: CompatibilityMode) -> Cow<'a, str> {
-        match mode {
-            CompatibilityMode::Asciidoctor => normalized_entry_name(self.name),
-            CompatibilityMode::Draft => Cow::Borrowed(self.name),
-        }
+    pub(crate) fn attribute_name(&self) -> Cow<'a, str> {
+        normalized_entry_name(self.name)
     }
 
     pub(crate) fn resolve_value(
         &self,
+        name: &str,
         attributes: &DocumentAttributes<'_>,
         mode: CompatibilityMode,
     ) -> (RawAttributeValue<'a>, Option<String>) {
-        let is_leveloffset = self.attribute_name(mode) == "leveloffset";
+        let is_leveloffset = name == "leveloffset";
         // Asciidoctor resolves literal signed offsets before attribute substitutions.
         // A sign introduced by a reference therefore remains an absolute value.
         if is_leveloffset
@@ -826,14 +848,18 @@ pub(crate) fn assignment_decision(
     if matches!(name, "outdir" | "outfile") {
         return AssignmentDecision::Reject;
     }
-    let spec = attribute_spec(name);
     if current_lock_rejects(name, current, request) {
         return AssignmentDecision::Reject;
     }
     if request.state.origin == AttributeOrigin::Document {
-        match spec.assignment_policy {
+        match attribute_spec(name).assignment_policy {
             AssignmentPolicy::Modifiable => {}
-            AssignmentPolicy::ApiOnly | AssignmentPolicy::ReadOnly => {
+            // Caller unsets have already restored the locked fallback.
+            // A document unset must still permit subsequent assignments.
+            AssignmentPolicy::SoftSetOnly if current.is_some() => {}
+            AssignmentPolicy::SoftSetOnly
+            | AssignmentPolicy::ApiOnly
+            | AssignmentPolicy::ReadOnly => {
                 return AssignmentDecision::Reject;
             }
         }
@@ -979,8 +1005,13 @@ const LOCAL_TIMESTAMP_ATTRIBUTE_NAMES: [&str; 4] =
 
 fn initialize_safe_mode(attributes: &mut DocumentAttributes<'_>, safe_mode: SafeMode) {
     attributes.remove_explicit_with_prefix("safe-mode-");
-    // An explicit unset masks the safe-mode default. Clear only that marker.
-    if !attributes.contains_key("user-home") {
+    // Caller unsets restore the locked fallback. A document unset in a
+    // reused snapshot must still mask it and allow a later document write.
+    if matches!(
+        attributes.assignment("user-home"),
+        Some(DocumentAttributeAssignment::Unset)
+    ) && !attributes.is_document_value("user-home")
+    {
         attributes.remove_explicit("user-home");
     }
     attributes.set_base_map(cached_base_attributes(safe_mode));
@@ -1251,20 +1282,15 @@ mod tests {
 
     #[test]
     fn policy_uses_origin_header_state_and_lock_as_separate_inputs() {
-        let document_header = AssignmentRequest {
+        let request = |state, in_header, force_locked| AssignmentRequest {
             raw: RawAttributeValue::Text("value".into()),
-            state: AssignmentState::document(),
-            in_header: true,
-            force_locked: false,
+            state,
+            in_header,
+            force_locked,
             source_location: None,
         };
-        let document_body = AssignmentRequest {
-            raw: RawAttributeValue::Text("value".into()),
-            state: AssignmentState::document(),
-            in_header: false,
-            force_locked: false,
-            source_location: None,
-        };
+        let document_header = request(AssignmentState::document(), true, false);
+        let document_body = request(AssignmentState::document(), false, false);
 
         assert_eq!(
             assignment_decision("safe-mode-name", None, &document_header),
@@ -1274,13 +1300,7 @@ mod tests {
             assignment_decision("ordinary", None, &document_header),
             AssignmentDecision::Apply
         );
-        let processor = AssignmentRequest {
-            raw: RawAttributeValue::Text("value".into()),
-            state: AssignmentState::PROCESSOR,
-            in_header: true,
-            force_locked: false,
-            source_location: None,
-        };
+        let processor = request(AssignmentState::PROCESSOR, true, false);
         assert_eq!(
             assignment_decision("safe-mode-name", None, &processor),
             AssignmentDecision::Apply
@@ -1310,13 +1330,7 @@ mod tests {
             ),
             AssignmentDecision::Reject
         );
-        let nested = AssignmentRequest {
-            raw: RawAttributeValue::Text("value".into()),
-            state: AssignmentState::document(),
-            in_header: false,
-            force_locked: true,
-            source_location: None,
-        };
+        let nested = request(AssignmentState::document(), false, true);
         assert_eq!(
             assignment_decision("ordinary", None, &nested),
             AssignmentDecision::Reject

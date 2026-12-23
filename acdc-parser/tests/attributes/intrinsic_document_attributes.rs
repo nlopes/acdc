@@ -234,6 +234,30 @@ fn filetype_override_only_applies_to_string_input() -> TestResult {
 }
 
 #[test]
+fn rebuilt_filetype_flags_are_intrinsic_and_keep_the_processor_spelling() -> TestResult {
+    let directory = TempDirectory::new()?;
+    let path = directory.0.join("input.adoc");
+    fs::write(&path, "Text")?;
+    for (filetype, expected) in [("MyType", "{filetype-MyType}"), ("mytype", "")] {
+        let options = Options::builder()
+            .with_default_attribute("filetype", filetype)
+            .build()?;
+        let flag = format!("filetype-{filetype}");
+        assert!(options.document_attributes().assignment(&flag).is_some());
+        let string = parse("Text", &options)?;
+        let reader = parse_from_reader(Cursor::new("Text"), &options)?;
+        let file = parse_file(&path, &options)?;
+        for parsed in [&string, &reader, &file] {
+            let attrs = parsed.document().attributes();
+            assert_eq!(text(attrs, "filetype"), Some(filetype));
+            assert!(attrs.assignment(&flag).is_none());
+            assert_eq!(attrs.substitute_attributes("{filetype-MyType}"), expected);
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn intrinsic_assignments_drive_preprocessing_and_the_final_model_consistently() -> TestResult {
     let parsed = parse(
         ":localyear: 1999\n:outfilesuffix: .custom\n:backend: spoof\n:docname: spoof\n:outfile: spoof\nifdef::localyear[]\n:conditional-year: {localyear}\nendif::[]\nifdef::outfilesuffix[]\n:conditional-suffix: {outfilesuffix}\nendif::[]\nifdef::outfile[]\n:post-conversion-visible:\nendif::[]\n\nText.\n\n:localyear: 2000\n:outfilesuffix!:\n",
@@ -407,25 +431,40 @@ fn intrinsic_values_do_not_change_json_shape() -> TestResult {
 }
 
 #[test]
-fn caller_user_home_wins_in_every_safe_mode() -> TestResult {
+fn user_home_is_writable_only_after_a_soft_set_in_every_safe_mode() -> TestResult {
     for mode in [
         SafeMode::Unsafe,
         SafeMode::Safe,
         SafeMode::Server,
         SafeMode::Secure,
     ] {
-        for builder in [
-            Options::builder().with_attribute("user-home", "HOME"),
-            Options::builder().with_defaults([("user-home", "HOME")]),
-            Options::builder()
-                .with_conceal_paths(true)
-                .with_attribute("user-home", "HOME"),
+        for (builder, expected) in [
+            (
+                Options::builder().with_attribute("user-home", "HOME"),
+                "HOME",
+            ),
+            (
+                Options::builder().with_defaults([("user-home", "HOME")]),
+                "document",
+            ),
+            (
+                Options::builder()
+                    .with_conceal_paths(true)
+                    .with_attribute("user-home", "HOME"),
+                "HOME",
+            ),
+            (
+                Options::builder()
+                    .with_conceal_paths(true)
+                    .with_default_attribute("user-home", "HOME"),
+                "document",
+            ),
         ] {
             let options = builder.with_safe_mode(mode).build()?;
             let parsed = parse("= Title\n:user-home: document\n\n{user-home}", &options)?;
             assert_eq!(
                 text(parsed.document().attributes(), "user-home"),
-                Some("HOME")
+                Some(expected)
             );
         }
     }

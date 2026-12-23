@@ -35,16 +35,11 @@ pub(super) fn prepare_manpage_name_attributes<'input>(
     if let Some(section) = section {
         let mut attributes = DocumentAttributes::clone(&state.document_attributes);
         for declaration in section.metadata_attributes {
+            let name = declaration.attribute_name();
             let value = declaration
-                .resolve_value(&attributes, state.options.compatibility_mode)
+                .resolve_value(&name, &attributes, state.options.compatibility_mode)
                 .0;
-            let _ = attributes.assign_document_value(
-                declaration.attribute_name(state.options.compatibility_mode),
-                value,
-                false,
-                false,
-                None,
-            );
+            let _ = attributes.assign_document_value(name, value, false, false, None);
         }
 
         let name = attributes.substitute_attributes(&section.attributes.name);

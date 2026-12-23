@@ -2,7 +2,7 @@
   "name": "document",
   "type": "block",
   "attributes": {
-    "snippetFilename": "./index.js"
+    "snippetfilename": "./index.js"
   },
   "blocks": [
     {

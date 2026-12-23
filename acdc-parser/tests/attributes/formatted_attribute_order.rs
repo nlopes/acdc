@@ -397,11 +397,10 @@ fn drop_line_preserves_expanded_formatting(
 }
 
 #[rstest::rstest]
-#[case(CompatibilityMode::Asciidoctor, ":optional: Early\n", "Early")]
-#[case(CompatibilityMode::Draft, ":optional: Early\n", "")]
-#[case(CompatibilityMode::Asciidoctor, "", "")]
-fn formatted_references_freeze_the_mode_specific_name(
-    #[case] mode: CompatibilityMode,
+#[case(":optional: Early\n", "Early")]
+#[case("", "")]
+fn formatted_references_freeze_the_normalized_name(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
     #[case] initial: &str,
     #[case] expected: &str,
 ) -> Result<(), Error> {

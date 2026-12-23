@@ -18,7 +18,6 @@ use crate::{
     SourceLocation, TocEntry, Warning, WarningKind, XrefCaptionLabel, XrefSignifier,
     document_attribute::{
         AttributeDeclaration, RawAttributeValue, is_header_only, normalize_toc_attributes,
-        normalized_entry_name, starts_like_entry_name,
     },
     grammar::{
         LineMap, ProcessedContent,
@@ -696,23 +695,23 @@ impl<'a> ParserState<'a> {
         }
     }
 
-    /// Warn, in either mode, when Asciidoctor would read an entry's name
-    /// differently: it normalizes the name, or doesn't read the entry at all.
-    fn warn_unnormalized_name(&self, declaration: &AttributeDeclaration<'a>, location: &Location) {
-        let normalized = normalized_entry_name(declaration.name);
-        let starts = starts_like_entry_name(declaration.name);
-        if starts && matches!(normalized, Cow::Borrowed(_)) {
-            return;
+    fn document_attribute_name(
+        &self,
+        declaration: &AttributeDeclaration<'a>,
+        location: &Location,
+    ) -> Cow<'a, str> {
+        let key = declaration.attribute_name();
+        if let Cow::Owned(normalized) = &key {
+            self.add_warning(Warning::new(
+                WarningKind::AttributeNameNotNormalized {
+                    name: declaration.name.to_owned(),
+                    normalized: Some(normalized.clone()),
+                    applied: true,
+                },
+                Some(self.create_error_source_location(location.clone())),
+            ));
         }
-        let applied = self.options.compatibility_mode == crate::CompatibilityMode::Asciidoctor;
-        self.add_warning(Warning::new(
-            WarningKind::AttributeNameNotNormalized {
-                name: declaration.name.to_owned(),
-                normalized: starts.then(|| normalized.into_owned()),
-                applied,
-            },
-            Some(self.create_error_source_location(location.clone())),
-        ));
+        key
     }
 
     /// Warn when an accepted body entry sets an attribute that only takes
@@ -784,8 +783,7 @@ impl<'a> ParserState<'a> {
         let AttributeDeclaration { value, .. } = declaration;
         // The text is ignored whether or not policy accepts the unset.
         self.warn_ignored_unset_value(declaration, &location);
-        self.warn_unnormalized_name(declaration, &location);
-        let key = declaration.attribute_name(self.options.compatibility_mode);
+        let key = self.document_attribute_name(declaration, &location);
         if key == "leveloffset"
             && let offset = self.document_offset(location.absolute_start)
             && let Some(scope) = self
@@ -801,8 +799,11 @@ impl<'a> ParserState<'a> {
         }
         let set = !matches!(value, RawAttributeValue::Unset);
         let previous_attributes = (key == "reftext").then(|| Rc::clone(&self.document_attributes));
-        let (value, profile_warning) =
-            declaration.resolve_value(&self.document_attributes, self.options.compatibility_mode);
+        let (value, profile_warning) = declaration.resolve_value(
+            &key,
+            &self.document_attributes,
+            self.options.compatibility_mode,
+        );
         let force_locked = self
             .nested_parent_attributes
             .as_ref()

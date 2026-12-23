@@ -25,3 +25,8 @@ pub(crate) mod semantic_tokens;
 pub(crate) mod signature_help;
 pub(crate) mod symbols;
 pub(crate) mod workspace_symbols;
+
+// Match the parser's per-character mapping, including a final Greek sigma.
+fn attribute_key(name: &str) -> String {
+    name.chars().flat_map(char::to_lowercase).collect()
+}

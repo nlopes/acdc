@@ -272,8 +272,9 @@ pub(super) struct BlockContext {
 }
 
 impl BlockContext {
-    fn allows_attribute_entries(&self) -> bool {
-        self.scope.is_none()
+    pub(super) fn allows_scope_entry(&self) -> bool {
+        self.prose.at_boundary()
+            && self.scope.is_none()
             && self.verbatim.is_none()
             && self.table.is_none()
             && self.paragraph != ParagraphContext::Active
@@ -281,10 +282,6 @@ impl BlockContext {
             // line literal, including after attached paragraph text.
             && !(self.paragraph == ParagraphContext::Pending
                 && matches!(self.prose, Prose::Continuation | Prose::Metadata { after_attachment: true }))
-    }
-
-    pub(super) fn allows_scope_entry(&self) -> bool {
-        self.allows_attribute_entries() && self.prose.at_boundary()
     }
 }
 
@@ -300,15 +297,9 @@ pub(super) struct CommentScanner {
 }
 
 impl CommentScanner {
-    /// Attribute declarations are inactive in raw blocks and styled verbatim
-    /// paragraphs. Include and conditional directives still apply there.
+    /// Attribute entries require a block boundary in the emitted source.
+    /// A conditional directive alone does not end a paragraph.
     pub(super) fn allows_attribute_entries(&self) -> bool {
-        self.blocks.allows_attribute_entries()
-    }
-
-    /// Keep plain reader entries available during lookahead. Generated and
-    /// continued entries also need a block boundary in the emitted source.
-    pub(super) fn allows_generated_entry(&self) -> bool {
         self.blocks.allows_scope_entry()
     }
 
@@ -511,15 +502,20 @@ impl CommentScanner {
     }
 
     pub(super) fn start_entry(&mut self, line: &str, options: &mut Options) -> Result<(), Error> {
+        let Some(declaration) = attribute::declaration(line.trim_end()) else {
+            return Ok(());
+        };
         if has_attribute_continuation(line) {
-            if self.allows_generated_entry() {
-                let mut entry = String::new();
-                append_wrapped_line(&mut entry, line);
-                self.blocks.pending_entry = Some(entry);
-            }
+            let mut entry = String::new();
+            append_wrapped_line(&mut entry, line);
+            self.blocks.pending_entry = Some(entry);
             Ok(())
         } else {
-            attribute::parse_line(options, line.trim_end())
+            attribute::apply_declaration(
+                &declaration,
+                &mut options.document_attributes,
+                options.compatibility_mode,
+            )
         }
     }
 
@@ -537,7 +533,7 @@ impl CommentScanner {
             if !self.continue_entry(line, options)? {
                 if !self.preserves_comment_line(line) {
                     self.observe_header(line, options);
-                    if line.starts_with(':') && self.allows_generated_entry() {
+                    if line.starts_with(':') && self.allows_attribute_entries() {
                         self.start_entry(line, options)?;
                     }
                     self.at_draft_delimiter(line);
@@ -688,7 +684,7 @@ impl CommentScanner {
             self.record_metadata(list, attributes);
         } else if !line.is_empty()
             && !is_line_comment(line)
-            && !super::attribute::is_declaration(line, self.compatibility_mode)
+            && !super::attribute::is_declaration(line)
             && !line
                 .strip_prefix('.')
                 .is_some_and(|title| !title.is_empty() && !title.starts_with([' ', '\t', '.']))

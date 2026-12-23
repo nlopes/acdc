@@ -2,8 +2,8 @@
   "name": "document",
   "type": "block",
   "attributes": {
-    "attributeA": "a simple attribute",
-    "attributeB": "another attribute"
+    "attributea": "a simple attribute",
+    "attributeb": "another attribute"
   },
   "location": [
     {

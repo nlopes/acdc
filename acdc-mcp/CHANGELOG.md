@@ -7,9 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Startup attributes accept the `@` modifier, as in `acdc convert`.
+  `-a name=value@`, `-a name@=value` and `-a !name=@` let documents change the
+  value. `-a !name` unsets an attribute, like `-a name!`.
+
 ### Changed
 
+- `-a name=value@` no longer keeps the trailing `@`. Use `-a name@=value@` to
+  keep it. Documents can change that value.
 - Syntax error messages give the position once.
+
+### Fixed
+
+- Request attributes override a soft startup `backend` or `basebackend`,
+  including when a request changes the case of the name or unsets it.
 
 ## [0.2.3] - 2026-12-12
 

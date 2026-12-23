@@ -12,7 +12,7 @@ use crate::{
     document_attribute::{
         AssignmentDecision, AssignmentRequest, AssignmentState, AttributeLock, AttributeOrigin,
         MAX_INCLUDE_DEPTH_ATTR, RawAttributeValue, assignment_decision, default_value,
-        is_intrinsic, processor_assignment_state, validate_assignment_value,
+        is_intrinsic, lookup_name, validate_assignment_value,
     },
 };
 
@@ -24,6 +24,7 @@ pub(crate) fn canonical_attribute_name(name: &str) -> &str {
     }
 }
 
+/// Caller-supplied attributes, keyed by lowercase name.
 pub(crate) type RawAttributes<'a> = FxHashMap<Cow<'a, str>, AttributeValue<'a>>;
 
 pub const MAX_TOC_LEVELS: u8 = 5;
@@ -597,40 +598,36 @@ pub struct DocumentAttributes<'a> {
     base: Option<Arc<FxHashMap<Cow<'static, str>, DocumentAttributeValue<'static>>>>,
     entry_filter: EntryFilter,
     max_attribute_value_size: Option<usize>,
-    /// The compatibility mode whose name rules apply, recorded when parsing
-    /// starts. Asciidoctor mode stores every name in lowercase and looks names
-    /// up ignoring case. Draft mode also accepts the join controls U+200C and
-    /// U+200D in reference names. Attributes built outside a parse match names
-    /// exactly and read references as Asciidoctor mode does.
-    name_mode: Option<CompatibilityMode>,
+    /// Parsed names are lowercase in both modes. The mode still determines
+    /// which characters can occur in an attribute reference.
+    name_mode: CompatibilityMode,
 }
 
 impl<'a> DocumentAttributes<'a> {
-    pub(crate) fn from_inputs(
-        inputs: RawAttributes<'a>,
-        state: AssignmentState,
-    ) -> Result<DocumentAttributes<'a>, OptionsError> {
-        let mut attributes = DocumentAttributes::default();
-        attributes.entries.reserve(inputs.len());
-        for (name, value) in inputs {
-            if matches!(name.as_ref(), "outdir" | "outfile") {
-                continue;
-            }
-            validate_bounded_attribute(&name, &value);
-            let entry = validate_assignment_value(&name, RawAttributeValue::from(value)).map_err(
-                |invalid| OptionsError::InvalidAttribute {
-                    name: name.to_string(),
-                    value: invalid.value,
-                    expected: invalid.expected,
-                },
-            )?;
-            attributes.set_entry(name, entry, state);
+    // Validate even a shadowed default, as required by OptionsBuilder::build.
+    pub(crate) fn apply_input(
+        &mut self,
+        name: Cow<'a, str>,
+        value: AttributeValue<'a>,
+        state: Option<AssignmentState>,
+    ) -> Result<(), OptionsError> {
+        if matches!(name.as_ref(), "outdir" | "outfile") {
+            return Ok(());
         }
-        Ok(attributes)
+        validate_bounded_attribute(&name, &value);
+        let assignment = validate_assignment_value(&name, RawAttributeValue::from(value)).map_err(
+            |invalid| OptionsError::InvalidAttribute {
+                name: name.to_string(),
+                value: invalid.value,
+                expected: invalid.expected,
+            },
+        )?;
+        if let Some(state) = state {
+            self.set_entry(name, assignment, state);
+        }
+        Ok(())
     }
-}
 
-impl<'a> DocumentAttributes<'a> {
     fn into_input_map(self) -> RawAttributes<'a> {
         let mut inputs = RawAttributes::default();
         let defaults = default_document_attribute_values();
@@ -706,7 +703,7 @@ impl Default for DocumentAttributes<'_> {
             base: Some(default_document_attribute_values()),
             entry_filter: EntryFilter::default(),
             max_attribute_value_size: None,
-            name_mode: None,
+            name_mode: CompatibilityMode::default(),
         }
     }
 }
@@ -720,7 +717,7 @@ impl<'a> DocumentAttributes<'a> {
             base,
             entry_filter: EntryFilter::default(),
             max_attribute_value_size: None,
-            name_mode: None,
+            name_mode: CompatibilityMode::default(),
         }
         .into_input_map();
         for (name, stored) in entries {
@@ -776,59 +773,16 @@ impl<'a> DocumentAttributes<'a> {
             base: None,
             entry_filter: EntryFilter::default(),
             max_attribute_value_size: None,
-            name_mode: None,
+            name_mode: CompatibilityMode::default(),
         }
     }
 
-    /// Apply the name rules of `mode`. Asciidoctor mode looks names up
-    /// ignoring case, as Asciidoctor does for attribute references and
-    /// conditional directives, and stores them lowercase.
-    pub(crate) fn apply_name_rules(&mut self, mode: CompatibilityMode) {
-        self.name_mode = Some(mode);
-        if mode != CompatibilityMode::Asciidoctor {
-            return;
-        }
-        let renamed: Vec<_> = self
-            .entries
-            .keys()
-            .filter(|name| matches!(self.lookup_name(name), Cow::Owned(_)))
-            .cloned()
-            .collect();
-        if renamed.is_empty() {
-            return;
-        }
-        for name in renamed {
-            if let Some(entry) = self.entries.remove(&name) {
-                let lowercase = name.to_lowercase();
-                // An entry already spelled in lowercase keeps its value.
-                self.entries.entry(Cow::Owned(lowercase)).or_insert(entry);
-            }
-        }
-        self.rebuild_entry_filter();
+    pub(crate) fn set_reference_mode(&mut self, mode: CompatibilityMode) {
+        self.name_mode = mode;
     }
 
-    /// The compatibility mode whose rules decide which names are references.
     pub(crate) fn reference_mode(&self) -> CompatibilityMode {
-        self.name_mode.unwrap_or_default()
-    }
-
-    /// The stored spelling of `name`.
-    pub(super) fn lookup_name<'n>(&self, name: &'n str) -> Cow<'n, str> {
-        if self.name_mode != Some(CompatibilityMode::Asciidoctor) {
-            return Cow::Borrowed(name);
-        }
-        if name.is_ascii() {
-            if name.bytes().any(|byte| byte.is_ascii_uppercase()) {
-                return Cow::Owned(name.to_ascii_lowercase());
-            }
-            return Cow::Borrowed(name);
-        }
-        let lowercase = name.to_lowercase();
-        if lowercase == name {
-            Cow::Borrowed(name)
-        } else {
-            Cow::Owned(lowercase)
-        }
+        self.name_mode
     }
 
     /// Iterate over effective, referenceable attributes.
@@ -1098,7 +1052,7 @@ impl<'a> DocumentAttributes<'a> {
     /// Whether an explicit assignment exists, including an unset assignment.
     #[must_use]
     pub fn is_explicit(&self, name: &str) -> bool {
-        self.entry(&self.lookup_name(name)).is_some()
+        self.assignment(name).is_some()
     }
 
     pub(crate) fn locks_nested_attribute(&self, name: &str) -> bool {
@@ -1131,7 +1085,7 @@ impl<'a> DocumentAttributes<'a> {
     /// Borrow the effective value, including referenceable defaults.
     #[must_use]
     pub fn get(&self, name: &str) -> Option<&DocumentAttributeValue<'_>> {
-        let name = &*self.lookup_name(name);
+        let name = &*lookup_name(name);
         if let Some(entry) = self.entry(name) {
             return match &entry.assignment {
                 DocumentAttributeAssignment::Set(value) => Some(value),
@@ -1145,15 +1099,20 @@ impl<'a> DocumentAttributes<'a> {
     }
 
     /// Borrow an explicit assignment, distinguishing unset from absent.
+    /// Generated flags retain the spelling of their value. Use the exact key
+    /// from [`Self::assignments`] to read one that contains uppercase letters.
     #[must_use]
     pub fn assignment(&self, name: &str) -> Option<&DocumentAttributeAssignment<'_>> {
-        self.entry(&self.lookup_name(name))
-            .map(|entry| &entry.assignment)
+        let entry = self.entry(name).or_else(|| match lookup_name(name) {
+            Cow::Borrowed(_) => None,
+            Cow::Owned(key) => self.entry(&key),
+        })?;
+        Some(&entry.assignment)
     }
 
     /// Borrow an assignment the application supplied, ignoring processor defaults.
     pub(crate) fn caller_assignment(&self, name: &str) -> Option<&DocumentAttributeAssignment<'_>> {
-        self.entry(&self.lookup_name(name))
+        self.entry(&lookup_name(name))
             .filter(|entry| entry.state.origin == AttributeOrigin::Caller)
             .map(|entry| &entry.assignment)
     }
@@ -1166,7 +1125,7 @@ impl<'a> DocumentAttributes<'a> {
     }
 
     pub(crate) fn status(&self, name: &str) -> DocumentAttributeStatus<'_> {
-        let name = &*self.lookup_name(name);
+        let name = &*lookup_name(name);
         if let Some(entry) = self.entry(name) {
             return match &entry.assignment {
                 DocumentAttributeAssignment::Set(value) => DocumentAttributeStatus::Set(value),
@@ -1189,7 +1148,7 @@ impl<'a> DocumentAttributes<'a> {
     }
 
     pub(crate) fn is_document_value(&self, name: &str) -> bool {
-        self.entry(&self.lookup_name(name))
+        self.entry(&lookup_name(name))
             .is_some_and(|entry| entry.state.origin == AttributeOrigin::Document)
     }
 
@@ -1249,51 +1208,6 @@ impl<'a> DocumentAttributes<'a> {
         self.entries
             .values()
             .all(|entry| matches!(entry.assignment, DocumentAttributeAssignment::Unset))
-    }
-
-    /// Merge processor defaults without replacing explicit input, except for
-    /// protected processor attributes. Incoming assignments become processor values.
-    pub(crate) fn merge(&mut self, other: Self) {
-        let Self {
-            entries: other_entries,
-            base,
-            entry_filter: _,
-            max_attribute_value_size: _,
-            name_mode: _,
-        } = other;
-        if let Some(base) = base {
-            if self.base.is_none() {
-                self.base = Some(base);
-            } else if !self
-                .base
-                .as_ref()
-                .is_some_and(|current| Arc::ptr_eq(current, &base))
-            {
-                for (name, value) in base.iter() {
-                    if !self.entries.contains_key(name.as_ref())
-                        && !self
-                            .base
-                            .as_ref()
-                            .is_some_and(|current| current.contains_key(name.as_ref()))
-                    {
-                        Arc::make_mut(self.base.get_or_insert_with(|| {
-                            Arc::new(FxHashMap::with_capacity_and_hasher(16, FxBuildHasher))
-                        }))
-                        .insert(name.clone(), value.clone());
-                    }
-                }
-            }
-        }
-        for (name, mut entry) in other_entries {
-            let Some(state) =
-                processor_assignment_state(&name, self.entries.contains_key(name.as_ref()))
-            else {
-                continue;
-            };
-            entry.state = state;
-            self.entries.insert(name, entry);
-        }
-        self.rebuild_entry_filter();
     }
 
     /// Clone the attributes into an independent `'static` copy. Used by
@@ -1689,16 +1603,11 @@ mod document_attribute_tests {
     }
 
     #[test]
-    fn merge_preserves_processor_origin_and_numeric_value() {
-        let mut processor = DocumentAttributes::default();
-        assert!(
-            processor
-                .set(MAX_INCLUDE_DEPTH_ATTR.into(), "064".into())
-                .is_ok()
-        );
-
-        let mut attributes = DocumentAttributes::default();
-        attributes.merge(processor);
+    fn defaults_preserve_processor_origin_and_numeric_value() -> Result<(), OptionsError> {
+        let attributes = crate::Options::builder()
+            .with_default_attribute(MAX_INCLUDE_DEPTH_ATTR, "064")
+            .build()?
+            .into_document_attributes();
 
         assert_eq!(
             attributes.assignment_state(MAX_INCLUDE_DEPTH_ATTR),
@@ -1711,10 +1620,11 @@ mod document_attribute_tests {
             Some(64)
         );
         assert_eq!(attributes.text(MAX_INCLUDE_DEPTH_ATTR), Some("064"));
+        Ok(())
     }
 
     #[test]
-    fn document_attributes_track_clones_merges_and_removed_assignments() {
+    fn document_attributes_track_clones_and_removed_assignments() {
         let mut attributes = DocumentAttributes::default();
         assert!(attributes.set("name".into(), "header".into()).is_ok());
         let header = attributes.clone();
@@ -1722,11 +1632,6 @@ mod document_attribute_tests {
         assert!(attributes.set("name".into(), "body".into()).is_ok());
         assert_eq!(header.text("name"), Some("header"));
         assert_eq!(attributes.text("name"), Some("body"));
-
-        let mut processor = DocumentAttributes::empty();
-        assert!(processor.set("merged".into(), "value".into()).is_ok());
-        attributes.merge(processor);
-        assert_eq!(attributes.text("merged"), Some("value"));
 
         assert!(
             attributes
@@ -1748,6 +1653,15 @@ mod document_attribute_tests {
             attributes.processor_convenience_value("filetype-"),
             Some("alpha".to_string())
         );
+    }
+
+    #[test]
+    fn shadowed_defaults_are_still_validated() {
+        let result = crate::Options::builder()
+            .with_attribute(MAX_INCLUDE_DEPTH_ATTR, "3")
+            .with_default_attribute(MAX_INCLUDE_DEPTH_ATTR, "2junk")
+            .build();
+        assert!(matches!(result, Err(OptionsError::InvalidAttribute { .. })));
     }
 
     #[test]

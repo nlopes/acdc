@@ -11,7 +11,9 @@ pub use crate::safe_mode::SafeMode;
 
 use crate::{
     AttributeValue, DocumentAttributes, IncludeLoader, OptionsError,
-    document_attribute::{InputKind, initialize_configuration, initialize_intrinsics},
+    document_attribute::{
+        InputKind, initialize_configuration, initialize_intrinsics, input_name, lookup_name,
+    },
     model::RawAttributes,
 };
 
@@ -275,20 +277,18 @@ impl Options {
     /// Reopen configuration while preserving application overrides and defaults.
     #[must_use]
     pub fn into_builder(mut self) -> OptionsBuilder {
-        let (attributes, defaults) =
+        let (overrides, defaults) =
             std::mem::take(&mut self.document_attributes).into_configuration();
         OptionsBuilder {
             options: self,
-            attributes,
+            overrides,
             defaults,
         }
     }
 
     pub(crate) fn prepare_for_parse(mut self, input_kind: InputKind<'_>) -> Self {
-        // Asciidoctor lowercases caller attribute names and the names that
-        // references and conditional directives look up.
         self.document_attributes
-            .apply_name_rules(self.compatibility_mode);
+            .set_reference_mode(self.compatibility_mode);
         let conceal_paths = self.conceal_paths() || self.safe_mode >= SafeMode::Server;
         initialize_intrinsics(
             &mut self.document_attributes,
@@ -322,7 +322,7 @@ impl Options {
 #[non_exhaustive]
 pub struct OptionsBuilder {
     options: Options,
-    attributes: RawAttributes<'static>,
+    overrides: RawAttributes<'static>,
     defaults: RawAttributes<'static>,
 }
 
@@ -330,7 +330,7 @@ fn owned_attribute<'a>(
     (name, value): (impl Into<Cow<'a, str>>, impl Into<AttributeValue<'a>>),
 ) -> (Cow<'static, str>, AttributeValue<'static>) {
     (
-        Cow::Owned(name.into().into_owned()),
+        Cow::Owned(input_name(name.into()).into_owned()),
         value.into().into_static(),
     )
 }
@@ -620,7 +620,7 @@ impl OptionsBuilder {
         value: impl Into<AttributeValue<'a>>,
     ) -> Self {
         let (name, value) = owned_attribute((name, value));
-        self.attributes.insert(name, value);
+        self.overrides.insert(name, value);
         self
     }
 
@@ -631,7 +631,7 @@ impl OptionsBuilder {
         N: Into<Cow<'a, str>>,
         V: Into<AttributeValue<'a>>,
     {
-        self.attributes = attributes.into_iter().map(owned_attribute).collect();
+        self.overrides = attributes.into_iter().map(owned_attribute).collect();
         self
     }
 
@@ -663,12 +663,11 @@ impl OptionsBuilder {
         self
     }
 
-    /// Inspect a supplied override or default before validation.
+    /// Inspect a supplied override or default before validation. Names ignore case.
     #[must_use]
     pub fn attribute(&self, name: &str) -> Option<&AttributeValue<'static>> {
-        self.attributes
-            .get(name)
-            .or_else(|| self.defaults.get(name))
+        let name = &*lookup_name(name);
+        self.overrides.get(name).or_else(|| self.defaults.get(name))
     }
 
     /// Build the `Options` from this builder.
@@ -688,8 +687,7 @@ impl OptionsBuilder {
     ///
     /// Returns [`OptionsError::InvalidAttribute`] for an invalid attribute or default.
     pub fn build(mut self) -> Result<Options, OptionsError> {
-        self.options.document_attributes =
-            initialize_configuration(self.attributes, self.defaults)?;
+        self.options.document_attributes = initialize_configuration(self.overrides, self.defaults)?;
         Ok(self.options)
     }
 

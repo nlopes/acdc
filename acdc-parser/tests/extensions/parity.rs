@@ -935,6 +935,7 @@ fn include_targets_follow_accepted_body_entries(
 
 #[rstest::rstest]
 #[case("ifndef::missing[:flag: set]")]
+#[case(":flag: set")]
 #[case(":flag: set + \\\nnext")]
 #[case(":flag: set \\\nnext")]
 fn conditional_entries_require_a_paragraph_boundary(

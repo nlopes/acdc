@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- In Draft mode, `attribute-name-not-normalized` reports the name the entry
+  sets. A line such as `:.name: value` is ordinary text and produces no warning.
+
 ## [0.3.0] - 2026-12-12
 
 ### Added
