@@ -110,7 +110,10 @@ impl Document {
                     path.extension().unwrap_or_default().to_string_lossy()
                 ),
             );
-        for (name, value) in config.attributes().iter().chain(attributes) {
+        for (name, attribute) in config.attributes() {
+            options = attribute.apply(name, options);
+        }
+        for (name, value) in attributes {
             options = options.with_attribute(name.clone(), value.clone());
         }
         let options = options

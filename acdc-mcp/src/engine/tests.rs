@@ -319,6 +319,33 @@ fn attributes_override_startup_and_apply_at_their_source_position() {
 }
 
 #[test]
+fn documents_change_soft_startup_attributes_but_not_request_attributes() {
+    let root = TempDir::new().unwrap();
+    write(
+        root.path(),
+        "guide.adoc",
+        "= Guide\n:product: Document\n\n== Use\n\nUse {product} in {place}.\n",
+    );
+    for (flags, expected) in [
+        (["product=Startup", "place=here"], "Use Startup in here."),
+        (["product=Startup@", "place=here@"], "Use Document in here."),
+        (["!product=@", "place@=here"], "Use Document in here."),
+    ] {
+        let config = configuration(&[root.path().to_owned()], &flags);
+        let engine = Engine::new(Arc::new(config), CancellationToken::new());
+        let mut request = read("guide.adoc", "Use");
+        let text = content(&engine.read(&request, true).unwrap());
+        assert!(text.contains(expected), "{flags:?}: {text}");
+        request
+            .common
+            .attributes
+            .insert("product".into(), AttributeValue::from("Request"));
+        let text = content(&engine.read(&request, true).unwrap());
+        assert!(text.contains("Use Request in here."), "{flags:?}: {text}");
+    }
+}
+
+#[test]
 fn structural_search_respects_gitignore_and_does_not_search_body_prose() {
     let root = TempDir::new().unwrap();
     write(root.path(), ".gitignore", "ignored/\n");
