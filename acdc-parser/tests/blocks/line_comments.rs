@@ -83,16 +83,18 @@ fn verse_and_quote_read_the_same_lines_differently(#[case] metadata: &str) -> Re
 }
 
 #[test]
-fn draft_keeps_its_reader_behavior() -> Result<(), Error> {
+fn draft_passes_comments_to_the_block_parser() -> Result<(), Error> {
     let options = Options::builder()
         .with_compatibility_mode(CompatibilityMode::Draft)
         .build()?;
     let input = "First\n// hidden\nLast\n\n[verse]\n____\nFirst\n// hidden\nLast\n____";
     let parsed = parse(input, &options)?;
-    assert_eq!(
-        parsed.preprocessed_source(),
-        input.replace("// hidden\n", "")
-    );
+    assert_eq!(parsed.preprocessed_source(), input);
+    let Some(BlockKind::Paragraph(p)) = parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("expected paragraph".into());
+    };
+    assert_eq!(p.source_text(), Some("First\nLast"));
     Ok(())
 }
 
@@ -360,7 +362,11 @@ fn table_after_a_list_preserves_slash_lines_in_the_next_listing(
     assert_eq!(listing.source_text(), Some("Text\n// literal\n"));
     assert_eq!(
         parsed.preprocessed_source(),
-        source.replace("// hidden\n", "")
+        if mode == CompatibilityMode::Draft {
+            source
+        } else {
+            source.replace("// hidden\n", "")
+        }
     );
     Ok(())
 }

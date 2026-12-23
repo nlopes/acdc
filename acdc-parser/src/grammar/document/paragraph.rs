@@ -154,8 +154,7 @@ pub(super) fn short_paragraph<'a>(
         || params.admonition.is_some()
         || !block_metadata.metadata.is_default()
         || block_metadata.title.is_present()
-        || (state.options.compatibility_mode == CompatibilityMode::Asciidoctor
-            && params.content.contains("\n//"))
+        || params.content.contains("\n//")
         || params.content.starts_with([' ', '\t'])
     {
         return None;
@@ -215,7 +214,9 @@ pub(super) fn build_paragraph<'a>(
         authored_style
     };
 
-    let prose = if style_overrides_block_form(state.options.compatibility_mode, selected_style) {
+    let prose = if state.options.compatibility_mode == CompatibilityMode::Asciidoctor
+        && style_overrides_block_form(state.options.compatibility_mode, selected_style)
+    {
         Prose::unfiltered(content, content_start + offset)
     } else {
         Prose::new(state, content, content_start + offset)

@@ -165,12 +165,15 @@ fn body_entries_set_their_normalized_names(
 }
 
 #[rstest::rstest]
-fn conditional_directives_ignore_case(
-    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+#[case::asciidoctor(CompatibilityMode::Asciidoctor, &["upper", "lower", "either", "eval"])]
+#[case::draft(CompatibilityMode::Draft, &["not"])]
+fn only_asciidoctor_directives_read_document_entries(
+    #[case] mode: CompatibilityMode,
+    #[case] expected: &[&str],
 ) -> Result<(), Error> {
     let source = "= Title\n:Lower-Me: yes\n\nifdef::LOWER-ME[]\nupper\nendif::[]\n\nifdef::lower-me[]\nlower\nendif::[]\n\nifndef::LOWER-ME[]\nnot\nendif::[]\n\nifdef::MISSING,LOWER-ME[]\neither\nendif::[]\n\nifeval::[\"{LOWER-ME}\" == \"yes\"]\neval\nendif::[]\n";
     let parsed = parse(source, &options(mode)?)?;
-    assert_eq!(paragraphs(&parsed), ["upper", "lower", "either", "eval"]);
+    assert_eq!(paragraphs(&parsed), expected);
     Ok(())
 }
 
@@ -181,6 +184,29 @@ fn unset_entries_unset_their_normalized_names(
     let source = "= Title\n:Some-Attr: x\n:Other-Attr: y\n\n{some-attr}\n\n:!SOME-ATTR:\n{some-attr}\n\n:OTHER-ATTR!:\n{other-attr}\n";
     let parsed = parse(source, &options(mode)?)?;
     assert_eq!(paragraphs(&parsed), ["x", "{some-attr}", "{other-attr}"]);
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case::soft(false, "reader", "document")]
+#[case::locked(true, "caller", "caller")]
+fn draft_directives_and_prose_share_caller_rules_but_keep_separate_values(
+    #[case] locked: bool,
+    #[case] directive: &str,
+    #[case] document: &str,
+) -> Result<(), Error> {
+    let builder = Options::builder().with_compatibility_mode(CompatibilityMode::Draft);
+    let options = if locked {
+        builder.with_attribute("Flag", "caller")
+    } else {
+        builder.with_default_attribute("Flag", "caller")
+    }
+    .build()?;
+    let source = format!(
+        "= Title\n:FLAG: document\n\ndef::flag[reader]\nifeval::[\"{{FLAG}}\" == \"{directive}\"]\nValue {{fLag}}.\nendif::[]\n"
+    );
+    let parsed = parse(&source, &options)?;
+    assert_eq!(paragraphs(&parsed), [format!("Value {document}.")]);
     Ok(())
 }
 
@@ -221,15 +247,15 @@ fn names_must_start_with_a_word_character(
 }
 
 #[rstest::rstest]
-fn conditional_directives_see_normalized_entries(
-    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+#[case::asciidoctor(CompatibilityMode::Asciidoctor, &["normalized-dotted", "normalized-spaced"])]
+#[case::draft(CompatibilityMode::Draft, &["ifdef::my.attr[]\nexact-dotted"])]
+fn only_asciidoctor_directives_read_normalized_entries(
+    #[case] mode: CompatibilityMode,
+    #[case] expected: &[&str],
 ) -> Result<(), Error> {
     let source = ":my.attr: x\n:First Name: Dan\n\nifdef::my.attr[]\nexact-dotted\nendif::[]\n\nifdef::myattr[]\nnormalized-dotted\nendif::[]\n\nifdef::firstname[]\nnormalized-spaced\nendif::[]\n";
     let parsed = parse(source, &options(mode)?)?;
-    assert_eq!(
-        paragraphs(&parsed),
-        ["normalized-dotted", "normalized-spaced"]
-    );
+    assert_eq!(paragraphs(&parsed), expected);
     Ok(())
 }
 
@@ -339,7 +365,7 @@ fn every_reference_context_reads_the_same_names(
 /// references to names supplied by a caller.
 #[rstest::rstest]
 #[case::asciidoctor(CompatibilityMode::Asciidoctor, &["{a\u{200C}b}|plain|{\u{200D}x}"])]
-#[case::draft(CompatibilityMode::Draft, &["{a\u{200C}b}|plain|joiner"])]
+#[case::draft(CompatibilityMode::Draft, &["{a\u{200C}b}|plain|joiner", "ifdef::a\u{200C}b[]\ndefined"])]
 fn join_controls_are_word_characters_only_in_draft_mode(
     #[case] mode: CompatibilityMode,
     #[case] expected: &[&str],

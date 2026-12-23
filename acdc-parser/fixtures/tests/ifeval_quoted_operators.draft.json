@@ -417,37 +417,6 @@
             {
               "name": "text",
               "type": "string",
-              "value": "Q10 Attribute references compare with literal markup.",
-              "location": [
-                {
-                  "line": 52,
-                  "col": 1
-                },
-                {
-                  "line": 52,
-                  "col": 53
-                }
-              ]
-            }
-          ],
-          "location": [
-            {
-              "line": 52,
-              "col": 1
-            },
-            {
-              "line": 52,
-              "col": 53
-            }
-          ]
-        },
-        {
-          "name": "paragraph",
-          "type": "block",
-          "inlines": [
-            {
-              "name": "text",
-              "type": "string",
               "value": "Q11 Attribute references preserve operator text.",
               "location": [
                 {

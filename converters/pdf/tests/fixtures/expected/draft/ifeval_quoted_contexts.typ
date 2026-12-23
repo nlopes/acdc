@@ -31,15 +31,9 @@
 
 #heading(level: 1)[#"DESCRIPTION"] <id-5f6465736372697074696f6e>
 
-#"C01 Header assignment: accepted."
+#"C01 Header assignment: {header-result}."
 
-#"C02 The initial value matches."
-
-#"C03 The body assignment takes effect."
-
-#"C04 Body assignment: accepted."
-
-#"C05 A quoted comparison nests inside ifdef."
+#"C04 Body assignment: {body-result}."
 
 #"C06 Active nested comparisons include their content."
 

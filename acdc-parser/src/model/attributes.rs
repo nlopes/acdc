@@ -14,6 +14,7 @@ use crate::{
         MAX_INCLUDE_DEPTH_ATTR, RawAttributeValue, assignment_decision, default_value,
         is_intrinsic, lookup_name, validate_assignment_value,
     },
+    options::NameMode,
 };
 
 pub(crate) fn canonical_attribute_name(name: &str) -> &str {
@@ -598,9 +599,7 @@ pub struct DocumentAttributes<'a> {
     base: Option<Arc<FxHashMap<Cow<'static, str>, DocumentAttributeValue<'static>>>>,
     entry_filter: EntryFilter,
     max_attribute_value_size: Option<usize>,
-    /// Parsed names are lowercase in both modes. The mode still determines
-    /// which characters can occur in an attribute reference.
-    name_mode: CompatibilityMode,
+    name_mode: NameMode,
 }
 
 impl<'a> DocumentAttributes<'a> {
@@ -703,7 +702,7 @@ impl Default for DocumentAttributes<'_> {
             base: Some(default_document_attribute_values()),
             entry_filter: EntryFilter::default(),
             max_attribute_value_size: None,
-            name_mode: CompatibilityMode::default(),
+            name_mode: NameMode::Document(CompatibilityMode::default()),
         }
     }
 }
@@ -717,7 +716,7 @@ impl<'a> DocumentAttributes<'a> {
             base,
             entry_filter: EntryFilter::default(),
             max_attribute_value_size: None,
-            name_mode: CompatibilityMode::default(),
+            name_mode: NameMode::Document(CompatibilityMode::default()),
         }
         .into_input_map();
         for (name, stored) in entries {
@@ -773,16 +772,25 @@ impl<'a> DocumentAttributes<'a> {
             base: None,
             entry_filter: EntryFilter::default(),
             max_attribute_value_size: None,
-            name_mode: CompatibilityMode::default(),
+            name_mode: NameMode::Document(CompatibilityMode::default()),
         }
     }
 
     pub(crate) fn set_reference_mode(&mut self, mode: CompatibilityMode) {
-        self.name_mode = mode;
+        self.name_mode = NameMode::Document(mode);
+    }
+
+    pub(crate) fn for_draft_directives(&self) -> Self {
+        let mut attributes = self.clone();
+        attributes.name_mode = NameMode::DraftDirectives;
+        attributes
     }
 
     pub(crate) fn reference_mode(&self) -> CompatibilityMode {
-        self.name_mode
+        match self.name_mode {
+            NameMode::Document(mode) => mode,
+            NameMode::DraftDirectives => CompatibilityMode::Draft,
+        }
     }
 
     /// Iterate over effective, referenceable attributes.
@@ -1055,6 +1063,17 @@ impl<'a> DocumentAttributes<'a> {
         self.entry(&lookup_name(name)).is_some()
     }
 
+    pub(crate) fn directive_locked(&self, name: &str) -> bool {
+        if let Some(entry) = self.entry(name) {
+            return entry.state.lock == AttributeLock::Locked;
+        }
+        is_intrinsic(name)
+            && self
+                .base
+                .as_ref()
+                .is_some_and(|base| base.contains_key(name))
+    }
+
     pub(crate) fn locks_nested_attribute(&self, name: &str) -> bool {
         crate::document_attribute::nested_attribute_is_inherited(name)
             && (self.contains_key(name)
@@ -1089,6 +1108,13 @@ impl<'a> DocumentAttributes<'a> {
         if let Some(entry) = self.entry(name) {
             return match &entry.assignment {
                 DocumentAttributeAssignment::Set(value) => Some(value),
+                // A directive unset must also hide registry defaults such as
+                // max-include-depth. The reader still enforces the caller's limit.
+                DocumentAttributeAssignment::Unset
+                    if self.name_mode == NameMode::DraftDirectives =>
+                {
+                    None
+                }
                 DocumentAttributeAssignment::Unset => {
                     self.base.as_ref()?;
                     default_value(name)

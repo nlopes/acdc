@@ -27,6 +27,7 @@ fn surname_conditions_distinguish_implicit_and_explicit_empty_values(
             builder = builder.with_extension_registry(registry.build());
         }
         let parsed = parse(&source, &builder.build()?)?;
+        let present = present && mode == CompatibilityMode::Asciidoctor;
         assert_eq!(parsed.preprocessed_source().contains("Found"), present);
         assert_eq!(parsed.preprocessed_source().contains("Missing"), !present);
         let attributes = parsed.document().attributes();

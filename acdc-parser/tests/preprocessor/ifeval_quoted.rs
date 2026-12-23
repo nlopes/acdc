@@ -116,6 +116,7 @@ fn quoted_ifeval_keeps_caller_attribute_precedence(
             if paragraph.content().inlines().any(|inline| matches!(inline.kind(),
                 InlineKind::Plain(text) if text.text().starts_with("F01"))))
         });
-    assert_eq!(old_value_matches, locked);
+    // A document entry cannot replace a directive input, even a soft default.
+    assert!(old_value_matches);
     Ok(())
 }

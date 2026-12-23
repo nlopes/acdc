@@ -169,31 +169,16 @@
       ]
     },
     {
-      "name": "conditional-result",
+      "name": "inactive-result",
       "type": "attribute",
-      "value": "active",
+      "value": "wrong",
       "location": [
         {
-          "line": 17,
+          "line": 20,
           "col": 1
         },
         {
-          "line": 17,
-          "col": 27
-        }
-      ]
-    },
-    {
-      "name": "ifeval-result",
-      "type": "attribute",
-      "value": "matched",
-      "location": [
-        {
-          "line": 23,
-          "col": 1
-        },
-        {
-          "line": 23,
+          "line": 20,
           "col": 23
         }
       ]
@@ -235,7 +220,7 @@
         {
           "name": "text",
           "type": "string",
-          "value": "Conditionals: {state-value}; active; {inactive-result}; matched; active.",
+          "value": "Conditionals: {state-value}; {conditional-result}; wrong; {ifeval-result}; active.",
           "location": [
             {
               "line": 31,

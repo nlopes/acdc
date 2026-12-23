@@ -513,6 +513,18 @@ fn extensions_callback_attributes_precede_conditionals_and_nested_includes() -> 
             assert!(document.contains("after"), "{document}");
             assert!(!document.contains("inactive"), "{document}");
             assert!(document.contains("unknown::ordinary[]"), "{document}");
+            if mode == CompatibilityMode::Draft {
+                assert!(parsed.deferred_blocks().is_empty());
+                assert_eq!(
+                    parsed
+                        .parsed
+                        .conditionals()
+                        .map(crate::ConditionalEvaluation::is_active)
+                        .collect::<Vec<_>>(),
+                    [false, true, false]
+                );
+                continue;
+            }
             let request = &parsed.deferred_blocks()[0];
             assert_eq!(
                 request.invocation.document_attributes.text("enabled"),
@@ -575,7 +587,11 @@ fn extensions_callback_assignments_obey_locks_and_preserve_body_events() -> Test
         assert_eq!(record["target"], "caller");
         assert_eq!(record["positional"], json!(["accepted", null, ""]));
         assert_eq!(record["attributes"]["third"], "");
-        assert!(paragraphs[1].contains("unset"));
+        if mode == CompatibilityMode::Draft {
+            assert_eq!(paragraphs.len(), 1);
+        } else {
+            assert!(paragraphs[1].contains("unset"));
+        }
     }
     Ok(())
 }
@@ -686,7 +702,11 @@ fn extensions_compound_callbacks_precede_following_conditionals() -> TestResult 
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         let parsed = support::registry().start_session("====\nconfigure::enabled[yes]\n\nifdef::enabled[]\nrecord::selected[]\nendif::[]\n====", &options)?;
         let document = to_string(parsed.parsed.document_storage())?;
-        assert!(document.contains("selected"), "{document}");
+        assert_eq!(
+            document.contains("selected"),
+            mode == CompatibilityMode::Asciidoctor,
+            "{document}"
+        );
     }
     Ok(())
 }
@@ -707,20 +727,23 @@ fn extensions_table_callbacks_precede_cell_directives_and_keep_local_attributes(
         let source = "[cols=2*a]\n|===\na|configure::local[cell]\n\nifdef::local[]\ninclude::{local}.adoc[]\nendif::[]\na|\nifndef::local[]\nrecord::sibling[]\nendif::[]\n|===\n\nifndef::local[]\nrecord::outer[]\nendif::[]";
         let result = support::registry().start_session(source, &options)?;
         let requests = result.deferred_blocks();
-        assert_eq!(requests.len(), 1);
-        assert_eq!(
-            requests[0].invocation.document_attributes.text("local"),
-            Some("cell")
-        );
-        assert!(
-            requests[0]
-                .invocation
-                .location
-                .file
-                .as_ref()
-                .is_some_and(|path| path.ends_with("cell.adoc"))
-        );
-        assert_eq!(requests[0].invocation.location.location.start.line, 3);
+        let selected = mode == CompatibilityMode::Asciidoctor;
+        assert_eq!(requests.len(), usize::from(selected));
+        if selected {
+            assert_eq!(
+                requests[0].invocation.document_attributes.text("local"),
+                Some("cell")
+            );
+            assert!(
+                requests[0]
+                    .invocation
+                    .location
+                    .file
+                    .as_ref()
+                    .is_some_and(|path| path.ends_with("cell.adoc"))
+            );
+            assert_eq!(requests[0].invocation.location.location.start.line, 3);
+        }
         let document = to_string(result.parsed.document_storage())?;
         assert!(document.contains("sibling"), "{document}");
         assert!(document.contains("outer"), "{document}");
@@ -730,7 +753,7 @@ fn extensions_table_callbacks_precede_cell_directives_and_keep_local_attributes(
                 .conditionals()
                 .map(crate::ConditionalEvaluation::is_active)
                 .collect::<Vec<_>>(),
-            [true, true, true]
+            [selected, true, true]
         );
     }
     Ok(())
@@ -845,6 +868,14 @@ fn extensions_streamed_table_include_errors_escape_list_recovery() -> TestResult
             .with_include_loader(crate::IncludeLoader::custom(|_: &crate::IncludeSourceTarget| -> Result<crate::IncludeSource, crate::IncludeSourceError> {
                 Err(crate::IncludeSourceError::new(crate::IncludeSourceErrorKind::Fatal, "deliberate source failure"))
             })).build()?;
+        let options = if mode == CompatibilityMode::Draft {
+            options
+                .into_builder()
+                .with_attribute("enabled", true)
+                .build()?
+        } else {
+            options
+        };
         let error = support::registry().start_session("* Item\n+\n[cols=a]\n|===\n|configure::enabled[yes]\n\nifdef::enabled[]\ninclude::failure.adoc[]\nendif::[]\n|===\n\nrecord::later[]", &options).expect_err("fatal include error");
         assert!(
             crate::error_message(&error).contains("deliberate source failure"),

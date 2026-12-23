@@ -624,23 +624,7 @@ impl<'input> InputCursor<'input> {
             current_offset: origin.offset,
             source_origin: self.source_origin.as_ref(),
         };
-        let blocked = if options.include_loader.provider().is_none()
-            && options.safe_mode != crate::SafeMode::Secure
-        {
-            Some("include not read because include loading is disabled".to_owned())
-        } else {
-            self.preprocessor
-                .include_context
-                .blocked_limit(options.safe_mode)
-                .map(|limit| {
-                    if limit == 0 {
-                        "include not read because maximum include depth is zero".to_owned()
-                    } else {
-                        format!("maximum include depth of {limit} exceeded")
-                    }
-                })
-        };
-        if let Some(message) = blocked {
+        if let Some(message) = self.preprocessor.include_context.blocked_reason(options) {
             self.preprocessor.recover_content_at(
                 message,
                 Preprocessor::create_source_location(ctx.source_line, ctx.current_file()),
@@ -650,10 +634,9 @@ impl<'input> InputCursor<'input> {
         self.out.flush_run();
         let Some(mut included) = self.preprocessor.process_include(
             line,
-            ctx.source_line,
-            ctx.current_offset,
-            ctx.source_origin,
+            &ctx,
             options,
+            &options.document_attributes,
             super::IncludeContext {
                 block_context: self.scanner.block_context(),
                 ..self.preprocessor.include_context.clone()

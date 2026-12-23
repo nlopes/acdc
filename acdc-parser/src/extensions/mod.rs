@@ -54,7 +54,8 @@
 //! Each accepted macro runs once at its committed block boundary, in source order.
 //! Its attribute snapshot reflects the macro's position. The callback's mutable
 //! [`MacroExecutionContext`] queues attribute sets and unsets. The host applies
-//! accepted changes as body attribute events before advancing the source reader.
+//! accepted changes as body attribute events. In Asciidoctor mode they can
+//! affect later directives. Draft finishes preprocessing before callbacks run.
 //! Caller locks, intrinsic restrictions, and nested-document policy still apply.
 //! Callback errors stop parsing; effects from earlier callbacks are not undone.
 //! Deferred blocks retain their arguments and a session-local identity; they are not

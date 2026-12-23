@@ -145,7 +145,7 @@
                   "col": 1
                 },
                 {
-                  "line": 18,
+                  "line": 16,
                   "col": 7
                 }
               ]
@@ -275,15 +275,15 @@
             {
               "name": "text",
               "type": "string",
-              "value": "ifdef::enabled[]\nC06 enabled\nendif::[]",
+              "value": "",
               "location": [
                 {
-                  "line": 25,
+                  "line": 28,
                   "col": 1
                 },
                 {
-                  "line": 27,
-                  "col": 9
+                  "line": 28,
+                  "col": 1
                 }
               ]
             }
@@ -296,6 +296,21 @@
             {
               "line": 28,
               "col": 4
+            }
+          ]
+        },
+        {
+          "name": "comment",
+          "type": "block",
+          "content": " C07 after slash delimiters",
+          "location": [
+            {
+              "line": 29,
+              "col": 1
+            },
+            {
+              "line": 29,
+              "col": 30
             }
           ]
         },
@@ -759,7 +774,7 @@
                                 "col": 1
                               },
                               {
-                                "line": 77,
+                                "line": 76,
                                 "col": 12
                               }
                             ]
@@ -829,7 +844,7 @@
                   "col": 1
                 },
                 {
-                  "line": 88,
+                  "line": 87,
                   "col": 7
                 }
               ]

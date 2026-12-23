@@ -3,7 +3,8 @@
 use std::ops::Range;
 
 use crate::{
-    Anchor, BlockMetadata, Error, Location, TitleSlot, Warning, WarningKind,
+    Anchor, BlockMetadata, CompatibilityMode, Error, Location, TitleSlot, Warning, WarningKind,
+    document_attribute::ruby_to_isize,
     grammar::{
         ParserState,
         helpers::{BlockParsingMetadata, bracket_anchor_id},
@@ -26,6 +27,16 @@ pub(super) fn apply_leveloffset(
         &state.leveloffset_ranges,
         state.document_offset(heading_start),
     );
+
+    let total_offset = if state.options.compatibility_mode == CompatibilityMode::Draft {
+        let document = state
+            .document_attributes
+            .text("leveloffset")
+            .map_or(0, ruby_to_isize);
+        document.saturating_add(total_offset)
+    } else {
+        total_offset
+    };
 
     if total_offset != 0 {
         let adjusted = isize::from(base_level).saturating_add(total_offset);

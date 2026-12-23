@@ -497,9 +497,10 @@ impl Registry {
     ///
     /// This registry takes precedence over any registry in the options.
     /// Timings stop when the session is returned, before manual edits or [`ExtensionParseResult::finish`].
-    /// Macro processors run once at committed block boundaries, before the
-    /// reader advances to later conditionals and includes. Attribute changes
-    /// follow normal document assignment policy. Reference normalizers run once
+    /// Macro processors run once at committed block boundaries. Attribute changes
+    /// follow normal document assignment policy. They can affect later directives
+    /// in Asciidoctor mode. Draft finishes preprocessing before the first callback.
+    /// Reference normalizers run once
     /// the document is parsed. Tree processors then run once in registration
     /// order, with catalog repair after each edit. Effects from completed
     /// callbacks are not rolled back if a later block fails.

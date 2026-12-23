@@ -127,7 +127,10 @@ endif::[]
 endif::[]"#
     );
     let parsed = assert_streamed_parity(&source, mode)?;
-    assert!(parsed.preprocessed_source().contains("Visible."));
+    assert_eq!(
+        parsed.preprocessed_source().contains("Visible."),
+        mode == CompatibilityMode::Asciidoctor
+    );
     let attrs = parsed.document().attributes();
     assert_eq!(
         attrs.get("byline").and_then(|v| v.text()),
@@ -190,7 +193,7 @@ fn book_author_condition_follows_the_header_boundary(
     let parsed = assert_streamed_parity_with(&source, &options)?;
     assert_eq!(
         parsed.preprocessed_source().contains("Has author."),
-        has_author
+        has_author && mode == CompatibilityMode::Asciidoctor
     );
     assert_eq!(
         parsed.document().attributes().contains("author"),
@@ -205,7 +208,10 @@ fn conditional_entries_do_not_derive_authors_in_the_body(
 ) -> TestResult {
     let source = "= Doc\n\nAda Lovelace\n\n:attribute-missing: drop\n:byline: {author}\n\nifeval::[\"{byline}\" == \"\"]\nMissing.\nendif::[]";
     let parsed = assert_streamed_parity(source, mode)?;
-    assert!(parsed.preprocessed_source().contains("Missing."));
+    assert_eq!(
+        parsed.preprocessed_source().contains("Missing."),
+        mode == CompatibilityMode::Asciidoctor
+    );
     Ok(())
 }
 
@@ -946,7 +952,7 @@ fn conditional_entries_require_a_paragraph_boundary(
         let parsed = assert_streamed_parity(&source, mode)?;
         assert_eq!(
             parsed.preprocessed_source().contains("Branch."),
-            accepted,
+            accepted && mode == CompatibilityMode::Asciidoctor,
             "{source}"
         );
         assert!(parsed.preprocessed_source().contains(":flag: set"));
@@ -960,11 +966,15 @@ fn conditional_end_does_not_separate_an_unset_from_its_paragraph(
 ) -> TestResult {
     let source = ":flag:\n\nifdef::flag[]\nOrdinary.\nendif::[]\nifndef::missing[:flag!:]\nifdef::flag[Still set.]";
     let parsed = assert_streamed_parity(source, mode)?;
-    assert!(
-        parsed
-            .preprocessed_source()
-            .contains("Ordinary.\n:flag!:\nStill set.")
-    );
+    if mode == CompatibilityMode::Draft {
+        assert_eq!(parsed.preprocessed_source(), ":flag:\n\n:flag!:");
+    } else {
+        assert!(
+            parsed
+                .preprocessed_source()
+                .contains("Ordinary.\n:flag!:\nStill set.")
+        );
+    }
     Ok(())
 }
 
@@ -984,7 +994,10 @@ fn conditional_entries_refresh_author_fields_after_the_header(
     let attrs = parsed.document().attributes();
     assert_eq!(attrs.get("early").and_then(|v| v.text()), Some(early));
     assert_eq!(attrs.get("firstname").and_then(|v| v.text()), Some("Grace"));
-    assert!(parsed.preprocessed_source().contains("Visible."));
+    assert_eq!(
+        parsed.preprocessed_source().contains("Visible."),
+        mode == CompatibilityMode::Asciidoctor
+    );
     Ok(())
 }
 
@@ -1008,7 +1021,10 @@ fn leveloffset_blank_lines_end_the_header(
         "{prefix}include::chapter.adoc[leveloffset=+1]\n{suffix}\nifdef::author[Has author.]\n\nEnd."
     );
     let parsed = assert_streamed_parity_with(&source, &options)?;
-    assert!(!parsed.document().attributes().contains("author"));
+    assert_eq!(
+        parsed.document().attributes().contains("author"),
+        mode == CompatibilityMode::Draft
+    );
     assert!(!parsed.preprocessed_source().contains("Has author."));
     Ok(())
 }
@@ -1087,7 +1103,7 @@ fn generated_entries_follow_block_boundaries(
         assert_eq!(assigned, accepted, "{source}");
         assert_eq!(
             parsed.preprocessed_source().contains("HitFlag"),
-            assigned,
+            assigned && mode == CompatibilityMode::Asciidoctor,
             "{source}"
         );
     }
@@ -1127,11 +1143,7 @@ fn generated_entries_in_attached_verbatim_blocks_follow_the_mode(
         let source =
             format!("= T\n\n{before}\n{entry}\n\nifdef::flag[HitFlag]\n\nEndValue {{flag}}.");
         let parsed = assert_streamed_parity(&source, mode)?;
-        assert_eq!(
-            parsed.preprocessed_source().contains("HitFlag"),
-            mode == CompatibilityMode::Draft,
-            "{source}"
-        );
+        assert!(!parsed.preprocessed_source().contains("HitFlag"));
     }
     Ok(())
 }
@@ -1142,10 +1154,7 @@ fn metadata_in_a_styled_paragraph_follows_the_mode(
 ) -> TestResult {
     let source = "= T\n\n[source]\nText\n[[anchor]]\n:flag: Green \\\nlight\n\nifdef::flag[HitFlag]\n\n{flag}";
     let parsed = assert_streamed_parity(source, mode)?;
-    assert_eq!(
-        parsed.preprocessed_source().contains("HitFlag"),
-        mode == CompatibilityMode::Draft
-    );
+    assert!(!parsed.preprocessed_source().contains("HitFlag"));
     Ok(())
 }
 
@@ -1241,10 +1250,7 @@ fn generated_entry_after_invalid_anchor(
 ) -> TestResult {
     let source = "= T\n\n[[ ]]\nifndef::gone[:flag: Green]\n\nifdef::flag[HitFlag]\n\n{flag}";
     let parsed = assert_streamed_parity(source, mode)?;
-    assert_eq!(
-        parsed.preprocessed_source().contains("HitFlag"),
-        mode == CompatibilityMode::Draft
-    );
+    assert!(!parsed.preprocessed_source().contains("HitFlag"));
     Ok(())
 }
 
@@ -1267,7 +1273,10 @@ fn generated_header_entries_follow_the_title(
         Some("Grace Lovelace")
     );
     assert_eq!(attrs.get("revnumber").and_then(|v| v.text()), Some("2"));
-    assert!(parsed.preprocessed_source().contains("Right."));
+    assert_eq!(
+        parsed.preprocessed_source().contains("Right."),
+        mode == CompatibilityMode::Asciidoctor
+    );
     Ok(())
 }
 
@@ -1312,7 +1321,10 @@ fn attribute_continuations_follow_emitted_lines(
     assert_eq!(attrs.get("flag").and_then(|v| v.text()), Some(expected));
     assert!(!attrs.contains("author"));
     assert!(!parsed.preprocessed_source().contains("Wrong."));
-    assert!(parsed.preprocessed_source().contains("Right."));
+    assert_eq!(
+        parsed.preprocessed_source().contains("Right."),
+        mode == CompatibilityMode::Asciidoctor
+    );
     Ok(())
 }
 
@@ -1355,7 +1367,7 @@ fn plain_includes_in_delimited_blocks_update_the_reader_after_the_fence(
             let parsed = assert_streamed_parity_with(&source, &options)?;
             assert_eq!(
                 parsed.preprocessed_source().contains("HitFlag"),
-                selected,
+                selected && mode == CompatibilityMode::Asciidoctor,
                 "{source}"
             );
         }
@@ -1376,7 +1388,10 @@ fn completed_entry_selects_the_include(
         .build()?;
     let source = "ifndef::gone[:flag: Green \\]\nlight\n\ninclude::{flag}.adoc[]";
     let parsed = assert_streamed_parity_with(source, &options)?;
-    assert!(parsed.preprocessed_source().contains("Complete"));
+    assert_eq!(
+        parsed.preprocessed_source().contains("Complete"),
+        mode == CompatibilityMode::Asciidoctor
+    );
     Ok(())
 }
 
@@ -1399,7 +1414,10 @@ fn unread_include_completes_a_pending_entry(
             .and_then(|v| v.text()),
         Some("Green include::unknown.adoc[]")
     );
-    assert!(parsed.preprocessed_source().contains("Right."));
+    assert_eq!(
+        parsed.preprocessed_source().contains("Right."),
+        mode == CompatibilityMode::Asciidoctor
+    );
     Ok(())
 }
 

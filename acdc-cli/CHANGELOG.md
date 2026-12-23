@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking changes
+
+- With `--compatibility-mode draft`, use `def::name[value]` for conditionals
+  and includes. Keep `:name: value` for prose. Use `// include::file.adoc[]` to
+  disable an include, even inside a comment block.
+
 ### Added
 
 - If you want `acdc parse` to fail on a malformed `ifeval` and still get the JSON,

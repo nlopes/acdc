@@ -43,8 +43,6 @@
 
 #"Q09 Brackets remain inside quoted operands."
 
-#"Q10 Attribute references compare with literal markup."
-
 #"Q11 Attribute references preserve operator text."
 
 #"Q12 Both quote styles represent the empty string."

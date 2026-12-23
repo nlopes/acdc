@@ -3675,7 +3675,12 @@ fn include_leveloffset_limits_apply_in_both_modes() -> Result<(), Box<dyn Error>
             )?;
             assert!(output.status.success(), "{}", output_text(&output.stderr));
             let html = output_text(&output.stdout);
-            assert!(html.contains("<h2 id=\"_child\">Child</h2>"), "{html}");
+            let (heading, expected) = if mode == "draft" {
+                (r#"<h3 id="_child">Child</h3>"#, "{leveloffset}")
+            } else {
+                (r#"<h2 id="_child">Child</h2>"#, expected)
+            };
+            assert!(html.contains(heading), "{html}");
             assert!(
                 html.contains(&format!("<p>Offset: {expected}.</p>")),
                 "{html}"
@@ -3721,7 +3726,11 @@ fn include_leveloffset_entries_render_public_text_in_literal_contexts() -> Resul
             )?;
             assert!(output.status.success(), "{}", output_text(&output.stderr));
             let html = output_text(&output.stdout);
-            assert!(html.contains(":leveloffset: +1"), "{html}");
+            assert_eq!(
+                html.contains(":leveloffset: +1"),
+                mode == "asciidoctor",
+                "{html}"
+            );
             assert!(html.contains(child), "{html}");
             assert!(!html.contains("__acdc_parser_internal"), "{html}");
             assert!(html.contains("<h3 id=\"_after_1\">After 1</h3>"), "{html}");

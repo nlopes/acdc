@@ -31,15 +31,9 @@
 quoted\-contexts \- retain conditional source order
 .SH "DESCRIPTION"
 .sp
-C01 Header assignment: accepted.
+C01 Header assignment: {header\-result}.
 .sp
-C02 The initial value matches.
-.sp
-C03 The body assignment takes effect.
-.sp
-C04 Body assignment: accepted.
-.sp
-C05 A quoted comparison nests inside ifdef.
+C04 Body assignment: {body\-result}.
 .sp
 C06 Active nested comparisons include their content.
 .sp

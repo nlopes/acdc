@@ -281,6 +281,7 @@ fn included_assignments_keep_authored_unicode_coordinates(
         &main,
         &Options::builder()
             .with_compatibility_mode(mode)
+            .with_default_attribute("enabled", true)
             .with_safe_mode(SafeMode::Unsafe)
             .build()?,
     )?;

@@ -87,6 +87,12 @@ impl FromStr for CompatibilityMode {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NameMode {
+    Document(CompatibilityMode),
+    DraftDirectives,
+}
+
 impl CompatibilityMode {
     pub(crate) fn legacy_controls_enabled(self, attributes: &DocumentAttributes<'_>) -> bool {
         self == Self::Asciidoctor && attributes.contains_key("compat-mode")

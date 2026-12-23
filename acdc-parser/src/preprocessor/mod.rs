@@ -26,6 +26,7 @@ mod attribute;
 mod comment;
 mod conditional;
 mod cursor;
+mod draft;
 mod include;
 #[cfg(test)]
 mod include_budget_tests;
@@ -33,10 +34,10 @@ mod source;
 mod tag;
 
 use comment::CommentScanner;
-pub(crate) use comment::is_line_comment;
 pub(crate) use include::uri_scheme;
 use include::{Include, IncludeResult, LocationContext};
 pub(crate) use source::SourceReader;
+pub(crate) use {comment::is_line_comment, tag::is_tag_directive_line};
 
 /// Includes and single-line conditionals can supply part or all of a body.
 fn may_supply_body_input(text: &str) -> bool {
@@ -264,6 +265,7 @@ struct IncludeContext {
     depth: usize,
     max_depth: usize,
     local_depth_limit: Option<usize>,
+    draft_leveloffset: isize,
     // Clones share one counter across all sibling and nested includes.
     remaining_include_bytes: Rc<Cell<usize>>,
     block_context: comment::BlockContext,
@@ -282,6 +284,7 @@ impl IncludeContext {
             depth: 0,
             max_depth,
             local_depth_limit: None,
+            draft_leveloffset: 0,
             remaining_include_bytes: Rc::new(Cell::new(options.max_total_include_bytes())),
             block_context: comment::BlockContext::default(),
         }
@@ -306,6 +309,22 @@ impl IncludeContext {
         };
         self.remaining_include_bytes.set(remaining);
         true
+    }
+
+    fn blocked_reason(&self, options: &Options) -> Option<String> {
+        if options.include_loader.provider().is_none()
+            && options.safe_mode != crate::SafeMode::Secure
+        {
+            Some("include not read because include loading is disabled".to_owned())
+        } else {
+            self.blocked_limit(options.safe_mode).map(|limit| {
+                if limit == 0 {
+                    "include not read because maximum include depth is zero".to_owned()
+                } else {
+                    format!("maximum include depth of {limit} exceeded")
+                }
+            })
+        }
     }
 
     /// The limit that stops this include from being expanded, if it is blocked:
@@ -1085,16 +1104,18 @@ impl Preprocessor {
     /// Process an include directive.
     ///
     /// Returns the included content along with any leveloffset that applies.
-    #[tracing::instrument(skip_all, fields(line_number = line_number, current_offset = current_offset))]
     fn process_include(
         &self,
         line: &str,
-        line_number: usize,
-        current_offset: usize,
-        source_origin: Option<&SourceOrigin>,
+        ctx: &DirectiveContext<'_>,
         options: &Options,
+        attributes: &crate::DocumentAttributes<'_>,
         include_context: IncludeContext,
     ) -> Result<Option<IncludeResult>, Error> {
+        static DENIED: DeniedIncludeSourceProvider = DeniedIncludeSourceProvider;
+        let line_number = ctx.source_line;
+        let current_offset = ctx.current_offset;
+        let source_origin = ctx.source_origin;
         let Some(source_origin) = source_origin else {
             self.recover_content_at(
                 format!("source origin is missing; include directive cannot be processed: {line}"),
@@ -1103,7 +1124,6 @@ impl Preprocessor {
             return Ok(None);
         };
         // Secure mode produces a link fallback even when include loading is disabled.
-        static DENIED: DeniedIncludeSourceProvider = DeniedIncludeSourceProvider;
         let source_provider = match options.include_loader.provider() {
             Some(source_provider) => source_provider,
             None if options.safe_mode == crate::SafeMode::Secure => &DENIED,
@@ -1114,6 +1134,7 @@ impl Preprocessor {
             line,
             LocationContext::new(line_number, current_offset, source_origin.as_path()),
             options,
+            attributes,
             include_context,
             &self.warnings,
         ) {
@@ -1430,6 +1451,9 @@ impl Preprocessor {
         options: &mut Options,
     ) -> Result<PreprocessorResult<'input>, Error> {
         let normalized = Preprocessor::normalize(input, options.compatibility_mode);
+        if options.compatibility_mode == CompatibilityMode::Draft {
+            return draft::process(self, normalized, source_origin.cloned(), options);
+        }
         let setext = crate::grammar::setext::is_enabled(options.compatibility_mode);
         let front_matter = options
             .document_attributes
@@ -2239,7 +2263,11 @@ endif::inner[]";
         let result = Preprocessor::process(source, &options, Rc::default())?;
         assert_eq!(
             result.text,
-            "[comment]\n--\ninclude::missing-comment-file.adoc[]\n--\nVisible"
+            if mode == crate::CompatibilityMode::Draft {
+                "[comment]\n--\nlink:missing-comment-file.adoc[role=include]\n--\nVisible"
+            } else {
+                "[comment]\n--\ninclude::missing-comment-file.adoc[]\n--\nVisible"
+            }
         );
         Ok(())
     }
@@ -2281,10 +2309,14 @@ endif::inner[]";
                 .with_attribute("untouched", "caller")
                 .build()?;
             let fast = Preprocessor::process(&source, &options, Rc::default())?;
-            assert_eq!(
-                matches!(fast.text, Cow::Borrowed(_)),
-                mode == crate::CompatibilityMode::Asciidoctor
-            );
+            assert!(matches!(fast.text, Cow::Borrowed(_)));
+            assert_eq!(fast.text, source);
+            if mode == crate::CompatibilityMode::Draft {
+                let triggered = format!("def::x[]\n{source}");
+                let slow = Preprocessor::process(&triggered, &options, Rc::default())?;
+                assert_eq!(slow.text, source);
+                continue;
+            }
             let mut slow_options = options.clone();
             let preprocessor = Preprocessor::new(&options, Rc::default());
             let slow = preprocessor.process_slow_path(
@@ -2294,12 +2326,6 @@ endif::inner[]";
                 Vec::new(),
                 None,
             )?;
-            let expected = if mode == crate::CompatibilityMode::Draft {
-                source.replace("// visible", "")
-            } else {
-                source.to_string()
-            };
-            assert_eq!(fast.text.trim_end(), expected.trim_end());
             assert_eq!(fast.text, slow.text);
             assert_eq!(slow_options.compatibility_mode, mode);
             assert_eq!(
@@ -2325,30 +2351,18 @@ endif::inner[]";
             ] {
                 let source =
                     format!("[source,text]\n{content}\n// comment\n----\nlisting body\n----");
-                let expected = if mode == crate::CompatibilityMode::Draft {
-                    source.replace("// comment\n", "")
-                } else {
-                    source.clone()
-                };
                 let fast = Preprocessor::process(&source, &options, Rc::default())?;
-                let mut slow_options = options.clone();
-                let preprocessor = Preprocessor::new(&options, Rc::default());
-                let slow = preprocessor.process_slow_path(
-                    &Cow::Borrowed(source.as_str()),
-                    None,
-                    &mut slow_options,
-                    Vec::new(),
-                    None,
-                )?;
-                assert_eq!(fast.text, expected, "{mode:?}: {content}");
-                assert_eq!(slow.text, expected, "{mode:?}: {content}");
+                let triggered = format!("ifndef::missing[]\n{source}\nendif::[]");
+                let slow = Preprocessor::process(&triggered, &options, Rc::default())?;
+                assert_eq!(fast.text, source, "{mode:?}: {content}");
+                assert_eq!(slow.text, source, "{mode:?}: {content}");
             }
         }
         Ok(())
     }
 
     #[test]
-    fn adjacent_comments_are_removed_by_the_draft_reader() -> Result<(), Error> {
+    fn adjacent_comments_reach_the_parser_in_both_modes() -> Result<(), Error> {
         let options = Options::default();
         let input = "para line one
 // adjacent comment
@@ -2362,13 +2376,13 @@ para line two";
             .build()?;
         assert_eq!(
             Preprocessor::process(input, &draft, Rc::default())?.text,
-            "para line one\npara line two"
+            input
         );
         Ok(())
     }
 
     #[test]
-    fn trailing_comments_are_removed_by_the_draft_reader() -> Result<(), Error> {
+    fn trailing_comments_reach_the_parser_in_both_modes() -> Result<(), Error> {
         let options = Options::default();
         let input = "Usage-controlled: *NO*. +
 // Trappable: *NO*. +
@@ -2382,7 +2396,7 @@ para line two";
             .build()?;
         assert_eq!(
             Preprocessor::process(input, &draft, Rc::default())?.text,
-            "Usage-controlled: *NO*. +"
+            input
         );
         Ok(())
     }
@@ -2675,9 +2689,7 @@ code line
     }
 
     #[test]
-    fn test_line_comment_after_equals_run_dropped_in_draft() -> Result<(), Error> {
-        // Without Setext, `=====` is ordinary content, so an adjacent comment
-        // after it is dropped like any other mid-paragraph comment.
+    fn draft_passes_comments_after_equals_to_the_parser() -> Result<(), Error> {
         let options = Options::builder()
             .with_compatibility_mode(crate::CompatibilityMode::Draft)
             .build()?;
@@ -2686,7 +2698,7 @@ code line
 // a comment
 body";
         let result = Preprocessor::process(input, &options, Rc::default())?;
-        assert_eq!(result.text, "Title\n=====\nbody");
+        assert_eq!(result.text, input);
         Ok(())
     }
 

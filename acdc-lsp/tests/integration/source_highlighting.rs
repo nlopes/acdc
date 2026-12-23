@@ -326,6 +326,9 @@ fn conditional_overlays_follow_body_changes_and_selected_nested_includes() -> Te
                 let line = u32::try_from(line)?;
                 if text.starts_with("== ") {
                     let inactive = text.contains("excluded")
+                        || (mode == "draft"
+                            && (text.contains("Body selected")
+                                || text.contains("Include selected")))
                         || (text.contains("HTML selected") && backend == "pdf")
                         || (text.contains("PDF selected") && backend == "html5");
                     assert_eq!(
