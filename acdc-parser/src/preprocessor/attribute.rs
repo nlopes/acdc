@@ -65,7 +65,7 @@ impl Header {
             }
             return true;
         }
-        if is_declaration(line, mode) {
+        if is_declaration(line) {
             if *self == Self::Start {
                 *self = Self::Leading;
             }
@@ -165,7 +165,7 @@ fn omit_missing_surnames(authors: &[Author<'_>], attrs: &mut DocumentAttributes<
 
 #[tracing::instrument(level = "trace", skip_all, fields(input_len = line.len()))]
 pub(super) fn parse_line(options: &mut Options, line: &str) -> Result<(), Error> {
-    match attribute_parser::document_attribute(line, options.compatibility_mode) {
+    match attribute_parser::document_attribute(line) {
         Ok(declaration) => apply_declaration(
             &declaration,
             &mut options.document_attributes,
@@ -184,25 +184,23 @@ pub(super) fn apply_declaration(
     attributes: &mut DocumentAttributes<'_>,
     mode: CompatibilityMode,
 ) -> Result<(), Error> {
-    let value = declaration.resolve_value(attributes, mode).0.into_static();
+    let name = declaration.attribute_name();
+    let value = declaration
+        .resolve_value(&name, attributes, mode)
+        .0
+        .into_static();
     let value = if matches!(&value, RawAttributeValue::Resolved(value) if value.text() == Some(""))
     {
         RawAttributeValue::Set
     } else {
         value
     };
-    attributes.assign_document_value(
-        declaration.attribute_name(mode).into_owned().into(),
-        value,
-        true,
-        false,
-        None,
-    )?;
+    attributes.assign_document_value(name.into_owned().into(), value, true, false, None)?;
     Ok(())
 }
 
-pub(super) fn is_declaration(line: &str, mode: CompatibilityMode) -> bool {
-    line.starts_with(':') && attribute_parser::document_attribute(line, mode).is_ok()
+pub(super) fn is_declaration(line: &str) -> bool {
+    line.starts_with(':') && attribute_parser::document_attribute(line).is_ok()
 }
 
 #[cfg(test)]
@@ -252,10 +250,7 @@ mod tests {
             ":!name:value",
             ":name!:value",
         ] {
-            assert!(
-                !is_declaration(line, CompatibilityMode::Asciidoctor),
-                "{line}"
-            );
+            assert!(!is_declaration(line), "{line}");
             parse_line(&mut options, line)?;
         }
         assert!(!options.document_attributes.is_explicit("name"));
@@ -268,10 +263,7 @@ mod tests {
             ":!name: value",
             ":name!:\tvalue",
         ] {
-            assert!(
-                is_declaration(line, CompatibilityMode::Asciidoctor),
-                "{line}"
-            );
+            assert!(is_declaration(line), "{line}");
         }
         Ok(())
     }

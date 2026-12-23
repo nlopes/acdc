@@ -3901,50 +3901,49 @@ fn native_terminal_selection_is_unavailable_without_build_capability() -> Result
 #[cfg(feature = "html")]
 #[test]
 fn caller_user_home_selects_the_value_and_document_write_access() -> Result<(), Box<dyn Error>> {
-    for (flags, expected) in [
-        (&[][..], "."),
-        (&["-a", "user-home!"], "."),
-        (&["-a", "user-home=HOME"], "HOME"),
-        (&["-a", "user-home=HOME@"], "document"),
-        (&["-a", "USER-HOME@=HOME"], "document"),
-        (&["-a", "!user-home=@"], "."),
-        (&["-a", "user-home!=@"], "."),
-        (
-            &["-a", "user-home=HOME@", "--compatibility-mode", "draft"],
-            "HOME",
-        ),
-        (&["-a", "user-home=HOME", "-a", "!user-home=@"], "."),
-        (&["-a", "user-home!", "-a", "user-home=last@"], "document"),
-    ] {
-        let mut args = vec![
-            "convert",
-            "--embedded",
-            "--stdin",
-            "-o",
-            "-",
-            "-S",
-            "server",
-        ];
-        args.extend_from_slice(flags);
-        let output = run_acdc(
-            &args,
-            Some("= Title\n:user-home: document\n\nHome {user-home}\n"),
-        )?;
-        assert!(output.status.success(), "{}", output_text(&output.stderr));
-        assert!(
-            output_text(&output.stdout).contains(&format!("Home {expected}</p>")),
-            "{flags:?}"
-        );
+    for mode in ["asciidoctor", "draft"] {
+        for (flags, expected) in [
+            (&[][..], "."),
+            (&["-a", "user-home!"], "."),
+            (&["-a", "user-home=HOME"], "HOME"),
+            (&["-a", "user-home=HOME@"], "document"),
+            (&["-a", "USER-HOME@=HOME"], "document"),
+            (&["-a", "!user-home=@"], "."),
+            (&["-a", "user-home!=@"], "."),
+            (&["-a", "user-home=HOME", "-a", "!user-home=@"], "."),
+            (&["-a", "user-home!", "-a", "user-home=last@"], "document"),
+        ] {
+            let mut args = vec![
+                "convert",
+                "--embedded",
+                "--stdin",
+                "-o",
+                "-",
+                "-S",
+                "server",
+                "--compatibility-mode",
+                mode,
+            ];
+            args.extend_from_slice(flags);
+            let output = run_acdc(
+                &args,
+                Some("= Title\n:user-home: document\n\nHome {user-home}\n"),
+            )?;
+            assert!(output.status.success(), "{}", output_text(&output.stderr));
+            assert!(
+                output_text(&output.stdout).contains(&format!("Home {expected}</p>")),
+                "{mode} {flags:?}"
+            );
+        }
     }
     Ok(())
 }
 
 #[cfg(feature = "html")]
 #[test]
-fn repeated_cli_keys_keep_their_first_position_in_asciidoctor_mode() -> Result<(), Box<dyn Error>> {
-    let source =
-        "= Title\n:project: header\n\nBefore {project}.\n\n:project: body\n\nAfter {project}.";
-    for (mode, before, after) in [("asciidoctor", "header", "body"), ("draft", "last", "last")] {
+fn repeated_cli_keys_keep_their_first_position() -> Result<(), Box<dyn Error>> {
+    let source = "= Title\n:project: header\n\nBefore {PROJECT} {οσ}.\n\n:project: body\n\nAfter {project} {ΟΣ}.";
+    for mode in ["asciidoctor", "draft"] {
         let output = run_acdc(
             &[
                 "convert",
@@ -3960,13 +3959,15 @@ fn repeated_cli_keys_keep_their_first_position_in_asciidoctor_mode() -> Result<(
                 "project@=soft",
                 "-a",
                 "project=last",
+                "-a",
+                "ΟΣ=caller",
             ],
             Some(source),
         )?;
         assert!(output.status.success(), "{}", output_text(&output.stderr));
         let html = output_text(&output.stdout);
-        assert!(html.contains(&format!("Before {before}.")), "{html}");
-        assert!(html.contains(&format!("After {after}.")), "{html}");
+        assert!(html.contains("Before header caller."), "{html}");
+        assert!(html.contains("After body caller."), "{html}");
     }
     Ok(())
 }

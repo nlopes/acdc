@@ -161,11 +161,6 @@ fn home_and_ordinary_attributes_follow_caller_precedence(
         .get("user-home")
         .and_then(DocumentAttributeValue::text)
         .ok_or("missing home")?;
-    let soft = if mode == CompatibilityMode::Asciidoctor {
-        ["document", "{user-home}", "body"]
-    } else {
-        ["soft"; 3]
-    };
     for (options, [header, unset, body]) in [
         (builder.clone(), [home; 3]),
         (builder.clone().with_attribute("user-home", ()), [home; 3]),
@@ -175,7 +170,7 @@ fn home_and_ordinary_attributes_follow_caller_precedence(
         ),
         (
             builder.clone().with_default_attribute("user-home", "soft"),
-            soft,
+            ["document", "{user-home}", "body"],
         ),
         (
             builder.clone().with_attribute("user-home", "locked"),

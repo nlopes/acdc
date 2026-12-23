@@ -1,7 +1,4 @@
-use crate::{
-    CompatibilityMode,
-    document_attribute::{AttributeDeclaration, RawAttributeValue, starts_like_entry_name},
-};
+use crate::document_attribute::{AttributeDeclaration, RawAttributeValue, starts_like_entry_name};
 
 peg::parser! {
     pub(super) grammar attribute_parser() for str {
@@ -9,18 +6,16 @@ peg::parser! {
         // whitespace, so `:name:text` is not an attribute entry. An unset
         // entry (`:!name:` or `:name!:`) ignores its value. Names follow the
         // document grammar, so both read the same entries.
-        pub(in crate::preprocessor::attribute) rule document_attribute(mode: CompatibilityMode) -> AttributeDeclaration<'input>
+        pub(in crate::preprocessor::attribute) rule document_attribute() -> AttributeDeclaration<'input>
             = ":" entry:(
                 entry:(
                     "!" name:$([^':' | '\n']+) { (name, false) }
                     / name:$([^('!' | ':' | '\n')]+) unset:"!"? { (name, unset.is_none()) }
                     / name:$([^':' | '\n']+) { (name, true) }
                 ) {?
-                    if mode == CompatibilityMode::Asciidoctor && !starts_like_entry_name(entry.0) {
-                        Err("attribute name starting with a word character")
-                    } else {
-                        Ok(entry)
-                    }
+                    starts_like_entry_name(entry.0)
+                        .then_some(entry)
+                        .ok_or("attribute name starting with a word character")
                 }
             ) ":" value:(whitespace() value:value() { value })? {
                 let (name, set) = entry;

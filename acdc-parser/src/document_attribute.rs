@@ -412,7 +412,7 @@ pub(crate) fn starts_like_entry_name(name: &str) -> bool {
 
 /// The name Asciidoctor gives an attribute entry: every character other than a
 /// word character or `-` removed, and the rest lowercased.
-pub(crate) fn normalized_entry_name(name: &str) -> Cow<'_, str> {
+fn normalized_entry_name(name: &str) -> Cow<'_, str> {
     if name.bytes().all(|byte| {
         byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'_' | b'-')
     }) {
@@ -512,16 +512,6 @@ pub(crate) fn append_wrapped_line(value: &mut String, line: &str) {
     }
 }
 
-fn assignment_policy(name: &str, mode: CompatibilityMode) -> AssignmentPolicy {
-    // Asciidoctor locks the fallback home but lets the document replace
-    // an explicit soft value. Draft keeps the intrinsic read-only.
-    if name == "user-home" && mode == CompatibilityMode::Asciidoctor {
-        AssignmentPolicy::SoftSetOnly
-    } else {
-        attribute_spec(name).assignment_policy
-    }
-}
-
 /// Look up a static specification without allocating.
 fn attribute_spec(name: &str) -> AttributeSpec {
     if let Some(spec) = default_spec(name) {
@@ -546,16 +536,16 @@ fn default_spec(name: &str) -> Option<AttributeSpec> {
 fn intrinsic_spec(name: &str) -> Option<AttributeSpec> {
     if matches!(name, "outdir" | "outfile") {
         Some(POST_CONVERSION_READ_ONLY)
+    } else if name == "user-home" {
+        Some(AttributeSpec {
+            assignment_policy: AssignmentPolicy::SoftSetOnly,
+            ..INTRINSIC_READ_ONLY
+        })
     } else if INTRINSIC_HEADER_LISTED_EXACT.contains(&name) {
         Some(INTRINSIC_MODIFIABLE)
     } else if matches!(
         name,
-        "basebackend"
-            | "embedded"
-            | "htmlsyntax"
-            | "safe-mode-level"
-            | "safe-mode-name"
-            | "user-home"
+        "basebackend" | "embedded" | "htmlsyntax" | "safe-mode-level" | "safe-mode-name"
     ) || READ_ONLY_PREFIXES
         .iter()
         .any(|prefix| name.starts_with(prefix))
@@ -624,19 +614,37 @@ fn initialize_convenience_attributes(defaults: &mut RawAttributes<'_>) {
     }
 }
 
-fn input_names(inputs: RawAttributes<'_>, mode: CompatibilityMode) -> RawAttributes<'_> {
-    if mode == CompatibilityMode::Draft
-        || !inputs.keys().any(|key| key.chars().any(char::is_uppercase))
+// Ruby lowercases each character independently. Lowercasing the entire
+// string would turn a final Greek capital sigma into ς instead of σ.
+pub(crate) fn lookup_name(name: &str) -> Cow<'_, str> {
+    if name.is_ascii() {
+        return if name.bytes().any(|byte| byte.is_ascii_uppercase()) {
+            Cow::Owned(name.to_ascii_lowercase())
+        } else {
+            Cow::Borrowed(name)
+        };
+    }
+    let lowercase: String = name.chars().flat_map(char::to_lowercase).collect();
+    if lowercase == name {
+        Cow::Borrowed(name)
+    } else {
+        Cow::Owned(lowercase)
+    }
+}
+
+fn input_names(inputs: RawAttributes<'_>) -> RawAttributes<'_> {
+    if inputs
+        .keys()
+        .all(|key| key.is_ascii() && !key.bytes().any(|b| b.is_ascii_uppercase()))
     {
         return inputs;
     }
     inputs
         .into_iter()
         .map(|(name, value)| {
-            let name = if name.chars().any(char::is_uppercase) {
-                Cow::Owned(name.to_lowercase())
-            } else {
-                name
+            let name = match lookup_name(&name) {
+                Cow::Borrowed(_) => name,
+                Cow::Owned(lowercase) => Cow::Owned(lowercase),
             };
             (name, value)
         })
@@ -647,10 +655,9 @@ fn input_names(inputs: RawAttributes<'_>, mode: CompatibilityMode) -> RawAttribu
 pub(crate) fn initialize_configuration<'a>(
     overrides: RawAttributes<'a>,
     defaults: RawAttributes<'a>,
-    mode: CompatibilityMode,
 ) -> Result<DocumentAttributes<'a>, OptionsError> {
-    let mut overrides = input_names(overrides, mode);
-    let mut defaults = input_names(defaults, mode);
+    let mut overrides = input_names(overrides);
+    let mut defaults = input_names(defaults);
     if defaults.contains_key("backend") {
         overrides.retain(|name, _| !backend_owns_attribute(name));
     }
@@ -660,20 +667,17 @@ pub(crate) fn initialize_configuration<'a>(
         attributes.apply_input(name, value, Some(AssignmentState::CALLER_LOCKED))?;
     }
     for (name, value) in defaults {
-        let state = default_assignment_state(&name, attributes.is_explicit(&name), mode);
+        let state = default_assignment_state(&name, attributes.is_explicit(&name));
         attributes.apply_input(name, value, state)?;
     }
     Ok(attributes)
 }
 
-fn default_assignment_state(
-    name: &str,
-    has_override: bool,
-    mode: CompatibilityMode,
-) -> Option<AssignmentState> {
+fn default_assignment_state(name: &str, has_override: bool) -> Option<AssignmentState> {
     if name == "backend" {
         Some(AssignmentState::PROCESSOR_LOCKED)
-    } else if !has_override || assignment_policy(name, mode) == AssignmentPolicy::ReadOnly {
+    } else if !has_override || attribute_spec(name).assignment_policy == AssignmentPolicy::ReadOnly
+    {
         Some(AssignmentState::PROCESSOR)
     } else {
         None
@@ -690,21 +694,17 @@ pub(crate) struct AttributeDeclaration<'a> {
 }
 
 impl<'a> AttributeDeclaration<'a> {
-    /// The attribute the entry sets. Asciidoctor mode normalizes the name as
-    /// written; Draft mode keeps it.
-    pub(crate) fn attribute_name(&self, mode: CompatibilityMode) -> Cow<'a, str> {
-        match mode {
-            CompatibilityMode::Asciidoctor => normalized_entry_name(self.name),
-            CompatibilityMode::Draft => Cow::Borrowed(self.name),
-        }
+    pub(crate) fn attribute_name(&self) -> Cow<'a, str> {
+        normalized_entry_name(self.name)
     }
 
     pub(crate) fn resolve_value(
         &self,
+        name: &str,
         attributes: &DocumentAttributes<'_>,
         mode: CompatibilityMode,
     ) -> (RawAttributeValue<'a>, Option<String>) {
-        let is_leveloffset = self.attribute_name(mode) == "leveloffset";
+        let is_leveloffset = name == "leveloffset";
         // Asciidoctor resolves literal signed offsets before attribute substitutions.
         // A sign introduced by a reference therefore remains an absolute value.
         if is_leveloffset
@@ -823,7 +823,6 @@ pub(crate) enum AssignmentDecision {
 
 #[derive(Debug)]
 pub(crate) struct AssignmentRequest<'a> {
-    pub(crate) mode: CompatibilityMode,
     pub(crate) raw: RawAttributeValue<'a>,
     pub(crate) state: AssignmentState,
     pub(crate) in_header: bool,
@@ -866,7 +865,7 @@ pub(crate) fn assignment_decision(
         return AssignmentDecision::Reject;
     }
     if request.state.origin == AttributeOrigin::Document {
-        match assignment_policy(name, request.mode) {
+        match attribute_spec(name).assignment_policy {
             AssignmentPolicy::Modifiable => {}
             // Caller unsets have already restored the locked fallback.
             // A document unset must still permit subsequent assignments.
@@ -1295,7 +1294,6 @@ mod tests {
     #[test]
     fn policy_uses_origin_header_state_and_lock_as_separate_inputs() {
         let request = |state, in_header, force_locked| AssignmentRequest {
-            mode: CompatibilityMode::Asciidoctor,
             raw: RawAttributeValue::Text("value".into()),
             state,
             in_header,
@@ -1381,7 +1379,6 @@ mod tests {
     #[test]
     fn max_depth_validation_keeps_numeric_semantics_separate() -> Result<(), String> {
         let request = AssignmentRequest {
-            mode: CompatibilityMode::Asciidoctor,
             raw: RawAttributeValue::Text("064".into()),
             state: AssignmentState::PROCESSOR,
             in_header: true,

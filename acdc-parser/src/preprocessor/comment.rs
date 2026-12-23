@@ -688,7 +688,7 @@ impl CommentScanner {
             self.record_metadata(list, attributes);
         } else if !line.is_empty()
             && !is_line_comment(line)
-            && !super::attribute::is_declaration(line, self.compatibility_mode)
+            && !super::attribute::is_declaration(line)
             && !line
                 .strip_prefix('.')
                 .is_some_and(|title| !title.is_empty() && !title.starts_with([' ', '\t', '.']))

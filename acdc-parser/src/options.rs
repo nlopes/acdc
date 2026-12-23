@@ -285,10 +285,8 @@ impl Options {
     }
 
     pub(crate) fn prepare_for_parse(mut self, input_kind: InputKind<'_>) -> Self {
-        // Asciidoctor lowercases caller attribute names and the names that
-        // references and conditional directives look up.
         self.document_attributes
-            .apply_name_rules(self.compatibility_mode);
+            .set_reference_mode(self.compatibility_mode);
         let conceal_paths = self.conceal_paths() || self.safe_mode >= SafeMode::Server;
         initialize_intrinsics(
             &mut self.document_attributes,
@@ -663,7 +661,8 @@ impl OptionsBuilder {
         self
     }
 
-    /// Inspect a supplied override or default before validation.
+    /// Inspect a supplied override or default by its exact spelling before
+    /// validation. Building the options lowercases the names.
     #[must_use]
     pub fn attribute(&self, name: &str) -> Option<&AttributeValue<'static>> {
         self.overrides.get(name).or_else(|| self.defaults.get(name))
@@ -686,11 +685,7 @@ impl OptionsBuilder {
     ///
     /// Returns [`OptionsError::InvalidAttribute`] for an invalid attribute or default.
     pub fn build(mut self) -> Result<Options, OptionsError> {
-        self.options.document_attributes = initialize_configuration(
-            self.overrides,
-            self.defaults,
-            self.options.compatibility_mode,
-        )?;
+        self.options.document_attributes = initialize_configuration(self.overrides, self.defaults)?;
         Ok(self.options)
     }
 

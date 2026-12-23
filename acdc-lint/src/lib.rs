@@ -409,9 +409,8 @@ pub const LINTS: &[LintInfo] = &[
         summary: "write attribute names in lowercase with letters, digits, `_`, and `-`",
         explanation: "Surfaces parser warnings for attribute entries such as `:TOC:` or \
                       `:First Name:` whose names have uppercase letters or other characters. \
-                      Asciidoctor mode removes those characters and lowercases the rest, as \
-                      Asciidoctor does, while Draft mode keeps the name as written, so the \
-                      same entry sets different attributes in the two modes.",
+                      Both modes lowercase names and remove characters other than letters, \
+                      digits, `_`, and `-`. Two different spellings can set the same attribute.",
         help: Some(
             "write the name in lowercase, starting with a letter, a digit, or `_`, and using only letters, digits, `_`, and `-`",
         ),

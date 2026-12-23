@@ -283,8 +283,10 @@ fn defaults_have_the_same_precedence_in_either_builder_order() -> Result<(), Err
     Ok(())
 }
 
-#[test]
-fn explicit_overrides_and_defaults_resolve_before_document_entries() -> Result<(), Error> {
+#[rstest::rstest]
+fn explicit_overrides_and_defaults_resolve_before_document_entries(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> Result<(), Error> {
     let names = ["project", "figure-caption", "user-home"];
     for hard in [
         None,
@@ -327,7 +329,10 @@ fn explicit_overrides_and_defaults_resolve_before_document_entries() -> Result<(
                     .with_defaults(defaults)
                     .with_attributes(overrides),
             ] {
-                let options = builder.with_safe_mode(SafeMode::Server).build()?;
+                let options = builder
+                    .with_compatibility_mode(mode)
+                    .with_safe_mode(SafeMode::Server)
+                    .build()?;
                 for (input, expected) in [
                     ("= Title\n\nContent.", initial),
                     (
@@ -348,7 +353,7 @@ fn explicit_overrides_and_defaults_resolve_before_document_entries() -> Result<(
 }
 
 #[test]
-fn caller_spelling_order_is_resolved_in_the_selected_mode() -> Result<(), Error> {
+fn caller_spelling_order_is_resolved_before_lookup() -> Result<(), Error> {
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder()
             .with_attribute("project", "first")
@@ -361,11 +366,7 @@ fn caller_spelling_order_is_resolved_in_the_selected_mode() -> Result<(), Error>
         let parsed = parse("{project} {PROJECT} {team} {TEAM}", &options)?;
         let attrs = parsed.document().attributes();
         let actual = attrs.substitute_attributes("{project} {PROJECT} {team} {TEAM}");
-        if mode == CompatibilityMode::Asciidoctor {
-            assert_eq!(actual, "second second second second");
-        } else {
-            assert_eq!(actual, "last second first second");
-        }
+        assert_eq!(actual, "second second second second");
     }
     Ok(())
 }

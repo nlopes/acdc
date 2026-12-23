@@ -13,7 +13,7 @@ use crate::{
     document_attribute::{
         AssignmentDecision, AssignmentRequest, AssignmentState, AttributeLock, AttributeOrigin,
         MAX_INCLUDE_DEPTH_ATTR, RawAttributeValue, assignment_decision, default_value,
-        is_intrinsic, validate_assignment_value,
+        is_intrinsic, lookup_name, validate_assignment_value,
     },
 };
 
@@ -600,12 +600,9 @@ pub struct DocumentAttributes<'a> {
     base: Option<Arc<FxHashMap<Cow<'static, str>, DocumentAttributeValue<'static>>>>,
     entry_filter: EntryFilter,
     max_attribute_value_size: Option<usize>,
-    /// The compatibility mode whose name rules apply, recorded when parsing
-    /// starts. Asciidoctor mode stores every name in lowercase and looks names
-    /// up ignoring case. Draft mode also accepts the join controls U+200C and
-    /// U+200D in reference names. Attributes built outside a parse match names
-    /// exactly and read references as Asciidoctor mode does.
-    name_mode: Option<CompatibilityMode>,
+    /// Parsed names are lowercase in both modes. The mode still determines
+    /// which characters can occur in an attribute reference.
+    name_mode: CompatibilityMode,
 }
 
 impl<'a> DocumentAttributes<'a> {
@@ -708,7 +705,7 @@ impl Default for DocumentAttributes<'_> {
             base: Some(default_document_attribute_values()),
             entry_filter: EntryFilter::default(),
             max_attribute_value_size: None,
-            name_mode: None,
+            name_mode: CompatibilityMode::default(),
         }
     }
 }
@@ -722,7 +719,7 @@ impl<'a> DocumentAttributes<'a> {
             base,
             entry_filter: EntryFilter::default(),
             max_attribute_value_size: None,
-            name_mode: None,
+            name_mode: CompatibilityMode::default(),
         }
         .into_input_map();
         for (name, stored) in entries {
@@ -778,59 +775,16 @@ impl<'a> DocumentAttributes<'a> {
             base: None,
             entry_filter: EntryFilter::default(),
             max_attribute_value_size: None,
-            name_mode: None,
+            name_mode: CompatibilityMode::default(),
         }
     }
 
-    /// Apply the name rules of `mode`. Asciidoctor mode looks names up
-    /// ignoring case, as Asciidoctor does for attribute references and
-    /// conditional directives, and stores them lowercase.
-    pub(crate) fn apply_name_rules(&mut self, mode: CompatibilityMode) {
-        self.name_mode = Some(mode);
-        if mode != CompatibilityMode::Asciidoctor {
-            return;
-        }
-        let renamed: Vec<_> = self
-            .entries
-            .keys()
-            .filter(|name| matches!(self.lookup_name(name), Cow::Owned(_)))
-            .cloned()
-            .collect();
-        if renamed.is_empty() {
-            return;
-        }
-        for name in renamed {
-            if let Some(entry) = self.entries.remove(&name) {
-                let lowercase = name.to_lowercase();
-                // An entry already spelled in lowercase keeps its value.
-                self.entries.entry(Cow::Owned(lowercase)).or_insert(entry);
-            }
-        }
-        self.rebuild_entry_filter();
+    pub(crate) fn set_reference_mode(&mut self, mode: CompatibilityMode) {
+        self.name_mode = mode;
     }
 
-    /// The compatibility mode whose rules decide which names are references.
     pub(crate) fn reference_mode(&self) -> CompatibilityMode {
-        self.name_mode.unwrap_or_default()
-    }
-
-    /// The stored spelling of `name`.
-    pub(super) fn lookup_name<'n>(&self, name: &'n str) -> Cow<'n, str> {
-        if self.name_mode != Some(CompatibilityMode::Asciidoctor) {
-            return Cow::Borrowed(name);
-        }
-        if name.is_ascii() {
-            if name.bytes().any(|byte| byte.is_ascii_uppercase()) {
-                return Cow::Owned(name.to_ascii_lowercase());
-            }
-            return Cow::Borrowed(name);
-        }
-        let lowercase = name.to_lowercase();
-        if lowercase == name {
-            Cow::Borrowed(name)
-        } else {
-            Cow::Owned(lowercase)
-        }
+        self.name_mode
     }
 
     /// Iterate over effective, referenceable attributes.
@@ -980,7 +934,6 @@ impl<'a> DocumentAttributes<'a> {
         self.assign(
             name,
             AssignmentRequest {
-                mode: self.reference_mode(),
                 raw: value,
                 state: AssignmentState::document(),
                 in_header,
@@ -1101,7 +1054,7 @@ impl<'a> DocumentAttributes<'a> {
     /// Whether an explicit assignment exists, including an unset assignment.
     #[must_use]
     pub fn is_explicit(&self, name: &str) -> bool {
-        self.entry(&self.lookup_name(name)).is_some()
+        self.entry(&lookup_name(name)).is_some()
     }
 
     pub(crate) fn locks_nested_attribute(&self, name: &str) -> bool {
@@ -1134,7 +1087,7 @@ impl<'a> DocumentAttributes<'a> {
     /// Borrow the effective value, including referenceable defaults.
     #[must_use]
     pub fn get(&self, name: &str) -> Option<&DocumentAttributeValue<'_>> {
-        let name = &*self.lookup_name(name);
+        let name = &*lookup_name(name);
         if let Some(entry) = self.entry(name) {
             return match &entry.assignment {
                 DocumentAttributeAssignment::Set(value) => Some(value),
@@ -1150,13 +1103,13 @@ impl<'a> DocumentAttributes<'a> {
     /// Borrow an explicit assignment, distinguishing unset from absent.
     #[must_use]
     pub fn assignment(&self, name: &str) -> Option<&DocumentAttributeAssignment<'_>> {
-        self.entry(&self.lookup_name(name))
+        self.entry(&lookup_name(name))
             .map(|entry| &entry.assignment)
     }
 
     /// Borrow an assignment the application supplied, ignoring processor defaults.
     pub(crate) fn caller_assignment(&self, name: &str) -> Option<&DocumentAttributeAssignment<'_>> {
-        self.entry(&self.lookup_name(name))
+        self.entry(&lookup_name(name))
             .filter(|entry| entry.state.origin == AttributeOrigin::Caller)
             .map(|entry| &entry.assignment)
     }
@@ -1169,7 +1122,7 @@ impl<'a> DocumentAttributes<'a> {
     }
 
     pub(crate) fn status(&self, name: &str) -> DocumentAttributeStatus<'_> {
-        let name = &*self.lookup_name(name);
+        let name = &*lookup_name(name);
         if let Some(entry) = self.entry(name) {
             return match &entry.assignment {
                 DocumentAttributeAssignment::Set(value) => DocumentAttributeStatus::Set(value),
@@ -1192,7 +1145,7 @@ impl<'a> DocumentAttributes<'a> {
     }
 
     pub(crate) fn is_document_value(&self, name: &str) -> bool {
-        self.entry(&self.lookup_name(name))
+        self.entry(&lookup_name(name))
             .is_some_and(|entry| entry.state.origin == AttributeOrigin::Document)
     }
 

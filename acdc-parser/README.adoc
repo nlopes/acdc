@@ -1381,34 +1381,29 @@ under its chosen SDR-5 policy; SDR-5 does not prescribe this exact recovery rule
 
 == Attribute names
 
-In Asciidoctor mode, acdc normalizes attribute names as Asciidoctor does. An
-attribute entry's name loses every character other than a letter, a digit, `_`,
-or `-`, and the rest is lowercased: `:TOC:` sets `toc`, `:First Name: Dan` sets
-`firstname`, and `:my.attr:` sets `myattr`. A line such as `:.name: value`,
-whose name doesn't start with a letter, a digit, or `_`, is text, not an entry.
-Attribute references and `ifdef`, `ifndef`, and `ifeval` directives look names
-up in lowercase, so `+{TOC}+` and `ifdef::TOC[]` find `toc`. Names supplied
-through the API or CLI are lowercased but keep their other characters, as in
-Asciidoctor. Lookups through `DocumentAttributes` and `DocumentAttributesRef`
-ignore case in this mode too.
+Both modes normalize attribute entries as Asciidoctor does.
+The parser removes characters other than letters, digits, `_`, and `-` and
+lowercases the rest. For example, `:TOC:` sets `toc`, `:First Name: Dan` sets
+`firstname`, and `:my.attr:` sets `myattr`. A name must start with a letter,
+a digit, or `_`. The parser reads a line such as `:.name: value` as text.
 
-Draft mode keeps names as written, because the AsciiDoc specification hasn't
-decided how to normalize them: `+{TOC}+` finds only `:TOC:`.
+The CLI and API lowercase names and keep other characters. For example,
+`-a 'First Name=Dan'` and `-a firstname=Dan` set different attributes.
+Attribute references and lookups through `DocumentAttributes` and
+`DocumentAttributesRef` ignore case. Both `+{TOC}+` and `+{toc}+` find `toc`.
 
-In both modes, an entry whose name isn't normalized adds a located
-`WarningKind::AttributeNameNotNormalized` warning that names the attribute
-Asciidoctor mode sets. Asciidoctor doesn't warn.
+An entry with an unnormalized name produces a located
+`WarningKind::AttributeNameNotNormalized` warning that shows the normalized
+name. Asciidoctor does not warn.
 
 In both modes, a reference name starts with a letter, a digit, or `_` and
 continues with letters, digits, `_`, and `-`, as in Asciidoctor. Letters and
 digits include non-ASCII ones and combining marks, so `+{café}+` finds `:café:`.
 `+{-x}+` and `+{x²}+` are text, even when `-x` or `x²` is set through the API.
 
-The zero-width non-joiner (U+200C) and zero-width joiner (U+200D) depend on the
-mode. Asciidoctor mode, like Asciidoctor, doesn't count them as word
-characters: an entry drops them from its name, and a reference that contains
-one is text. Draft mode accepts them in reference names, as scripts such as
-Persian need them inside words, and keeps entry names as written.
+Both modes remove the zero-width non-joiner (U+200C) and zero-width joiner
+(U+200D) from entry names. Draft mode accepts those characters in references
+to caller attributes. Asciidoctor mode treats these references as text.
 Use `mode.attribute_references(text)` to scan unescaped references under
 these rules. Each item gives the byte range including braces and the name
 without braces.
@@ -1678,13 +1673,12 @@ In the Rust API, use `with_attribute` for an override and `with_default_attribut
 for a soft value. An override wins in either builder order. The CLI accepts
 `name=value@` and `name@=value` for a soft set and `!name=@` for a soft unset.
 
-In Asciidoctor mode, each distinct spelling of a CLI name keeps its first
+In both modes, each distinct spelling of a CLI name keeps its first
 position and its last value. The CLI then resolves modifiers and lowercases
 names in that order. For example, `-a x=a -a x@=b -a x=c` supplies a soft `b`.
-Draft preserves case and uses the last flag for the same name.
 
 The table shows the result of `:user-home: document` with
-`CompatibilityMode::Asciidoctor` and `SafeMode::Server`.
+`SafeMode::Server` in either compatibility mode.
 
 [cols="2,3,1",options="header"]
 |===
@@ -1697,8 +1691,8 @@ The table shows the result of `:user-home: document` with
 |===
 
 In all safe modes, a caller unset of `user-home` restores the locked safe-mode
-default. In Asciidoctor mode, a soft set lets the document change or unset
-`user-home` in the header or body. Draft keeps `user-home` read-only.
+default. A soft set lets the document change or unset `user-home` in the
+header or body.
 
 For an ordinary attribute, use `assignment()` to distinguish an explicit unset
 from a missing assignment. Use `get()` for the effective value.

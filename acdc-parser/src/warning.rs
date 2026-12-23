@@ -215,7 +215,7 @@ impl Warning {
                 "An unset entry such as `:!name:` or `:name!:` takes no value. Remove the text after it, or use `:name: value` to set the attribute.",
             ),
             WarningKind::AttributeNameNotNormalized { .. } => Some(
-                "Start attribute names with a letter, a digit, or `_`, and write them in lowercase using only letters, digits, `_`, and `-`. Asciidoctor mode removes other characters and lowercases the rest, as Asciidoctor does; Draft mode keeps names as written.",
+                "Start attribute names with a letter, a digit, or `_`, and write them in lowercase using only letters, digits, `_`, and `-`. Both modes remove other characters and lowercase the rest.",
             ),
             WarningKind::UnknownBlockMacro { .. } => Some(
                 "Check the macro name for a typo. acdc's block macros are `image`, `video`, `audio`, and `toc`; any other `name::target[]` line renders as paragraph text.",
@@ -462,21 +462,16 @@ pub enum WarningKind {
         value: String,
     },
 
-    /// An attribute entry's name has uppercase letters, or characters other
-    /// than letters, digits, `_`, and `-`. Asciidoctor mode removes those
-    /// characters and lowercases the rest, as Asciidoctor does, and the entry
-    /// sets the result. Draft mode keeps the name as written, and also warns
-    /// about a name that doesn't start with a letter, a digit, or `_`, which
-    /// Asciidoctor mode doesn't read as an entry. Asciidoctor doesn't warn.
+    /// An attribute entry's name contains uppercase letters or characters
+    /// other than letters, digits, `_`, and `-`. Both modes remove the other
+    /// characters and lowercase the rest.
     #[error("{}", unnormalized_name_message(.name, .normalized.as_deref(), *.applied))]
     AttributeNameNotNormalized {
         /// The name as written.
         name: String,
-        /// The name Asciidoctor mode gives the entry, or `None` when Asciidoctor
-        /// mode reads the line as text because the name doesn't start with a
-        /// letter, a digit, or `_`.
+        /// The normalized name, when the parser recognized an entry.
         normalized: Option<String>,
-        /// Whether the entry sets `normalized`, as in Asciidoctor mode.
+        /// Whether the parser used the normalized name for this entry.
         applied: bool,
     },
 
@@ -572,11 +567,11 @@ fn include_source_message(target: &IncludeSourceTarget, error: &IncludeSourceErr
 fn unnormalized_name_message(name: &str, normalized: Option<&str>, applied: bool) -> String {
     match (normalized, applied) {
         (Some(normalized), true) => format!("attribute entry `{name}` sets `{normalized}`"),
-        (Some(normalized), false) => format!(
-            "attribute name `{name}` isn't normalized: Asciidoctor mode sets `{normalized}`"
-        ),
+        (Some(normalized), false) => {
+            format!("attribute name `{name}` isn't normalized: use `{normalized}`")
+        }
         (None, _) => format!(
-            "attribute name `{name}` doesn't start with a letter, a digit, or `_`: Asciidoctor mode reads the entry as text"
+            "attribute name `{name}` doesn't start with a letter, a digit, or `_`: the entry is text"
         ),
     }
 }

@@ -844,17 +844,17 @@ Groups:: `all`, `document-structure`
 ==== What it does
 
 Reports attribute entries whose names have uppercase letters or characters other than letters, digits, `_`, and `-`, such as `:TOC:`, `:First Name:`, or `:my.attr:`.
-In Draft mode, it also reports names that don't start with a letter, a digit, or `_`.
+A line such as `:.name: value` is ordinary text because the name starts with a period.
 
 ==== Why it is bad
 
-Asciidoctor removes the other characters and lowercases the rest, and so does acdc in Asciidoctor mode: `:TOC:` sets `toc`, and `:First Name:` sets `firstname`.
-Draft mode keeps the name as written, so the same entry sets a different attribute in each mode, and references that use another spelling don't find it.
+Different spellings can set the same attribute.
+In both modes, `:TOC:` sets `toc` and `:First Name:` sets `firstname`.
+A later `:firstname:` entry can replace the value of `:First Name:`.
 
 ==== Drawbacks
 
 None.
-Writing the normalized name gives the same result in Asciidoctor mode and in Asciidoctor.
 
 ==== Example
 

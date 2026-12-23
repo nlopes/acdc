@@ -343,10 +343,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The end of the document header depends on the compatibility mode.
   Asciidoctor mode ignores empty lines before the title, as Asciidoctor does.
   In Draft mode, the first empty line ends the header. This rule may change.
-- Asciidoctor mode normalizes attribute names as Asciidoctor does, so `:TOC:`
-  sets `toc`. References, conditionals and lookups ignore case. Draft mode
-  keeps names as written. In both modes, unnormalized names add a
-  `WarningKind::AttributeNameNotNormalized` warning.
+- Both modes normalize attribute entries as Asciidoctor does. `:TOC:` sets
+  `toc` and `:First Name:` sets `firstname`. References and lookups ignore
+  case. Unnormalized entries produce a `WarningKind::AttributeNameNotNormalized`
+  warning. A line such as `:.name: value` is ordinary text.
 - In Asciidoctor mode, `ifeval` follows Asciidoctor 2.0.26 for quotes,
   missing attributes and numeric conversions. Use matching quotes for strings
   because unquoted words such as `high` and `low` both become zero.
@@ -407,11 +407,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Asciidoctor mode trims trailing carriage returns, vertical tabs, form feeds,
   and NUL characters. Draft preserves them. Both modes treat CRLF as one line ending.
 
-- In Asciidoctor mode, `with_default_attribute("user-home", value)` lets
+- In both modes, `with_default_attribute("user-home", value)` lets
   the document change or unset the value. Use `with_attribute` to lock it.
   A caller unset restores the locked safe-mode default.
-- In Asciidoctor mode, names that differ only in case now resolve in input
-  order within each set of overrides or defaults.
+- In both modes, each spelling of a caller attribute keeps its first
+  position and last value. The parser then lowercases the names within each
+  set of overrides or defaults.
 
 - Extension edits and normalization preserve both source locations in duplicate ID
   warnings, including conflicts with generated discrete heading IDs. Removing a
