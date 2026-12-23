@@ -415,12 +415,7 @@ fn process_passthrough_stages<'a>(
         return nodes;
     }
     let substitutions = resolve_passthrough_substitutions(&passthrough.substitutions);
-    if state
-        .inline_ctx
-        .rules
-        .contains(InlineRules::ATTRIBUTE_REPLAY)
-        && passthrough.kind == PassthroughKind::Macro
-    {
+    if state.attribute_replay.is_some() && passthrough.kind == PassthroughKind::Macro {
         // This body occupies a marker in the enclosing declaration. Its
         // offsets are local even when it has no frozen references.
         return process_attribute_fragment(raw, &substitutions, None, state);
@@ -543,7 +538,11 @@ fn process_attribute_fragment<'a>(
     // The declaration owns the marker indices, including across nested
     // formatting. A fresh scan here would assign the same indices again.
     if macros {
-        child.inline_ctx.rules.insert(InlineRules::ATTRIBUTE_REPLAY);
+        child.attribute_replay = Some(Rc::new(ProcessedContent::new(
+            text.into(),
+            source.map_or_else(Vec::new, |source| source.passthroughs.to_vec()),
+            SourceMap::default(),
+        )));
         child.attribute_passthroughs = Rc::default();
     }
     // The declaration already removed the bracket escapes of nested macros.
@@ -557,15 +556,11 @@ fn process_attribute_fragment<'a>(
         substitutions,
         &child,
     );
-    if let Some(source) = source
-        && !source.passthroughs.is_empty()
+    if macros
+        && let Some(processed) = &child.attribute_replay
+        && !processed.passthroughs.is_empty()
     {
-        let processed = ProcessedContent::new(
-            text.into(),
-            source.passthroughs.to_vec(),
-            SourceMap::default(),
-        );
-        return map_inline_locations(&child, &processed, nodes, &location)
+        return map_inline_locations(&child, processed, nodes, &location)
             .unwrap_or_else(|_| vec![InlineNode::raw(raw)]);
     }
     nodes
@@ -803,10 +798,7 @@ fn process_inline_stages<'a>(
         // text, or in a scalar that will be discarded. Register the surviving
         // notes in order before a later stage can copy an index label.
         let defer_notes = *first == Substitution::Macros
-            && state
-                .inline_ctx
-                .rules
-                .contains(InlineRules::ATTRIBUTE_REPLAY)
+            && state.attribute_replay.is_some()
             && nodes
                 .iter()
                 .any(|node| matches!(node, InlineNode::Formatted(_)));
@@ -855,10 +847,7 @@ fn apply_inline_stage<'a>(
         // A separate quote stage can leave a formatted span between the
         // opening and closing brackets of a macro label.
         let retain_spans = substitution == Substitution::Macros
-            && state
-                .inline_ctx
-                .rules
-                .contains(InlineRules::ATTRIBUTE_REPLAY)
+            && state.attribute_replay.is_some()
             && nodes.iter().any(|node| {
                 matches!(node, InlineNode::Raw(raw)
                 if raw.content.contains('[') || raw.content.contains("<<"))

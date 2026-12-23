@@ -204,6 +204,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Nested emphasis preserves escaped plus signs. Passthroughs in formatted
   spans keep their text, roles and IDs. Large entries with many separately
   formatted passthroughs parse faster.
+- In formatted attribute values, a nested passthrough can supply an anchor
+  ID, an image filename or a mail address. Nested links keep literal labels.
 - Formatted attribute labels keep their enclosing links and other macros.
   Their formatting cannot close an enclosing span. Spaces in their values
   prevent subscript and superscript formatting.

@@ -947,6 +947,92 @@ fn formatted_image_preserves_base64_pluses(
     Ok(())
 }
 
+#[rstest::rstest]
+fn nested_passthroughs_keep_macro_targets_and_labels(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> Result<(), Error> {
+    let source = r":a: pass:normal[anchor:pass:[token][]]
+:i: pass:normal[image:pass:[token].png[dot]]
+:f: pass:normal[image:pass:[token.png][dot]]
+:m: pass:normal[mailto:pass:[user@example.org][Go]]
+:key: Early
+:x: pass:normal[pass:normal[link:https://example.org[+{key}+]]]
+:e: pass:normal[link:pass:[https://example.org/a\]b][Go]]
+:key: Late
+
+{a}{i}{f}{m}{x}{e}";
+    let parsed = parse(
+        source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    assert!(parsed.warnings().is_empty(), "{:?}", parsed.warnings());
+    let nodes = paragraph_content(&parsed)?
+        .inlines()
+        .map(InlineRef::kind)
+        .collect::<Vec<_>>();
+    let [
+        InlineKind::Anchor(anchor),
+        InlineKind::Image(partial),
+        InlineKind::Image(full),
+        InlineKind::Mailto(mail),
+        InlineKind::Link(link),
+        InlineKind::Link(escaped),
+    ] = nodes.as_slice()
+    else {
+        return Err(format!("unexpected macros: {nodes:?}").into());
+    };
+    assert_eq!(anchor.id(), "token");
+    assert!(parsed.document().references().contains("token"));
+    for image in [partial, full] {
+        assert_eq!(image.source().to_string(), "token.png");
+        assert_eq!(inline_text(image.alt().ok_or("missing alt text")?)?, "dot");
+    }
+    assert_eq!(mail.target().to_string(), "mailto:user@example.org");
+    assert_eq!(inline_text(mail.text())?, "Go");
+    assert_eq!(link.target().to_string(), "https://example.org");
+    assert_eq!(inline_text(link.text())?, "{key}");
+    assert_eq!(escaped.target().to_string(), "https://example.org/a]b");
+    assert_eq!(inline_text(escaped.text())?, "Go");
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("1bad")]
+#[case("a b")]
+fn nested_passthroughs_cannot_supply_an_invalid_anchor_id(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[case] id: &str,
+) -> Result<(), Error> {
+    let source = format!(":value: pass:normal[anchor:pass:[{id}][]]\n\n{{value}}");
+    let parsed = parse(
+        &source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    assert_eq!(
+        inline_text(paragraph_content(&parsed)?)?,
+        format!("anchor:{id}[]")
+    );
+    assert!(!parsed.document().references().contains(id));
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("See [a] {key}", "See [a Early]")]
+#[case("stem:[{key}]", "stem:[Early]")]
+fn nested_pass_keeps_the_first_close_without_a_macro_target(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[case] body: &str,
+    #[case] expected: &str,
+) -> Result<(), Error> {
+    let source = format!(":key: Early\n:x: pass:normal[pass:normal[{body}]]\n:key: Late\n\n{{x}}");
+    let parsed = parse(
+        &source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    assert_eq!(inline_text(paragraph_content(&parsed)?)?, expected);
+    Ok(())
+}
+
 #[test]
 fn nested_macro_unescapes_brackets_before_expanding_frozen_references() -> Result<(), Error> {
     let source = ":name: Early\n:label: pass:normal[pass:a[a\\]b {name}]]\n:name: Late\n\n{label}";
