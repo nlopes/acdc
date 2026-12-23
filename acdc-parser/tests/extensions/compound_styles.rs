@@ -97,7 +97,10 @@ fn same_style_reenters_after_return_and_child_macros_keep_their_source() -> Test
             parsed.resolve_location(image.location()).file.as_deref(),
             Some(snippet.as_path())
         );
-        assert!(top.any(|block| matches!(block.kind(), BlockKind::Paragraph(_))));
+        assert_eq!(
+            top.any(|block| matches!(block.kind(), BlockKind::Paragraph(_))),
+            mode == CompatibilityMode::Asciidoctor
+        );
         assert_eq!(parsed.warnings(), []);
     }
     Ok(())

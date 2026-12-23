@@ -333,7 +333,13 @@ fn unset_entry_without_separator_is_text(
 ) -> Result<(), Error> {
     let source = format!("= Title\n:foo: yes\n\n{line}\n\n{CONDITIONALS}");
     let parsed = parse(&source, &options(mode)?)?;
-    assert_eq!(body(parsed.document())?, [line, "foo is set"], "{source:?}");
+    assert!(parsed.document().attributes().contains("foo"));
+    let branch = if mode == CompatibilityMode::Draft {
+        "foo is unset"
+    } else {
+        "foo is set"
+    };
+    assert_eq!(body(parsed.document())?, [line, branch], "{source:?}");
     assert_eq!(unset_value_warnings(&parsed), [], "{source:?}");
     Ok(())
 }

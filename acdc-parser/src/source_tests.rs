@@ -501,14 +501,18 @@ fn source_driver_commits_list_attachment_before_later_directives(
         let mut handler = Configure::default();
         let parsed = crate::parse_with_source_handler(&input, &options, None, Some(&mut handler))?;
         assert_eq!(handler.events, ["attached"]);
-        assert!(
+        assert_eq!(
             parsed
                 .conditionals()
                 .next()
                 .ok_or("missing conditional")?
-                .is_active()
+                .is_active(),
+            mode == CompatibilityMode::Asciidoctor
         );
-        assert!(serde_json::to_string(parsed.document_storage())?.contains("Selected yes."));
+        assert_eq!(
+            serde_json::to_string(parsed.document_storage())?.contains("Selected yes."),
+            mode == CompatibilityMode::Asciidoctor
+        );
     }
     Ok(())
 }
@@ -524,14 +528,18 @@ fn source_driver_preserves_reader_attributes_from_parser_lookahead() -> TestResu
             None,
             Some(&mut handler),
         )?;
-        assert!(
+        assert_eq!(
             parsed
                 .conditionals()
                 .next()
                 .ok_or("missing conditional")?
-                .is_active()
+                .is_active(),
+            mode == CompatibilityMode::Asciidoctor
         );
-        assert!(serde_json::to_string(parsed.document_storage())?.contains("Selected yes."));
+        assert_eq!(
+            serde_json::to_string(parsed.document_storage())?.contains("Selected yes."),
+            mode == CompatibilityMode::Asciidoctor
+        );
     }
     Ok(())
 }
@@ -552,14 +560,16 @@ fn source_driver_preserves_buffered_body_and_cell_attribute_scope(
         let mut handler = Configure::default();
         let parsed = crate::parse_with_source_handler(&input, &options, None, Some(&mut handler))?;
         assert_eq!(handler.events, ["inside"]);
+        let early = mode == CompatibilityMode::Asciidoctor;
+        let propagates = early && propagates;
         assert_eq!(
             parsed
                 .conditionals()
                 .map(crate::ConditionalEvaluation::is_active)
                 .collect::<Vec<_>>(),
-            [true, propagates]
+            [early, propagates]
         );
-        assert!(parsed.preprocessed_source().contains("Early."));
+        assert_eq!(parsed.preprocessed_source().contains("Early."), early);
         assert_eq!(parsed.preprocessed_source().contains("Later."), propagates);
     }
     Ok(())
@@ -661,7 +671,10 @@ fn source_driver_buffered_prose_commits_before_later_include_reads() -> TestResu
             matches!(result, Err(Error(crate::error::Detail::Extension(..)))),
             "{result:?}"
         );
-        assert_eq!(reads.load(Ordering::Relaxed), 1);
+        assert_eq!(
+            reads.load(Ordering::Relaxed),
+            1 + usize::from(mode == CompatibilityMode::Draft)
+        );
     }
     Ok(())
 }
@@ -755,7 +768,10 @@ fn source_driver_handler_failure_prevents_later_include_reads(
             matches!(result, Err(Error(crate::error::Detail::Extension(..)))),
             "{result:?}"
         );
-        assert_eq!(reads.load(Ordering::Relaxed), 0);
+        assert_eq!(
+            reads.load(Ordering::Relaxed),
+            usize::from(mode == CompatibilityMode::Draft)
+        );
     }
     Ok(())
 }
@@ -819,16 +835,24 @@ fn source_driver_commits_macro_before_reading_later_conditionals() -> TestResult
             Some(&mut handler),
         )?;
         assert_eq!(handler.events, ["first"]);
-        assert!(parsed.preprocessed_source().contains("Selected {enabled}."));
-        assert!(
+        assert_eq!(
+            parsed.preprocessed_source().contains("Selected {enabled}."),
+            mode == CompatibilityMode::Asciidoctor
+        );
+        assert_eq!(
             parsed
                 .conditionals()
                 .next()
                 .ok_or("missing conditional")?
-                .is_active()
+                .is_active(),
+            mode == CompatibilityMode::Asciidoctor
         );
         let document = serde_json::to_string(parsed.document_storage())?;
-        assert!(document.contains("Selected yes."), "{document}");
+        assert_eq!(
+            document.contains("Selected yes."),
+            mode == CompatibilityMode::Asciidoctor,
+            "{document}"
+        );
     }
     Ok(())
 }
@@ -860,9 +884,19 @@ fn source_driver_commits_inside_include_before_later_directives() -> TestResult 
         )?;
         assert_eq!(handler.events, ["inside"]);
         let document = serde_json::to_string(parsed.document_storage())?;
-        assert!(document.contains("Selected yes."), "{document}");
-        assert!(document.contains("inner.adoc"));
-        assert!(parsed.preprocessed_source().contains("== Inner"));
+        assert_eq!(
+            document.contains("Selected yes."),
+            mode == CompatibilityMode::Asciidoctor,
+            "{document}"
+        );
+        assert_eq!(
+            document.contains("inner.adoc"),
+            mode == CompatibilityMode::Asciidoctor
+        );
+        assert_eq!(
+            parsed.preprocessed_source().contains("== Inner"),
+            mode == CompatibilityMode::Asciidoctor
+        );
     }
     Ok(())
 }

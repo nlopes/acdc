@@ -147,9 +147,6 @@ fn nested_recovery_retains_original_file_and_line(
 
 #[rstest::rstest]
 #[case(CompatibilityMode::Draft, "ifeval::[1 = 1]")]
-#[case(CompatibilityMode::Draft, "ifeval::[1 == 1")]
-#[case(CompatibilityMode::Draft, "ifdef::a,b+c[]")]
-#[case(CompatibilityMode::Draft, "ifndef::a[")]
 #[case(CompatibilityMode::Asciidoctor, "ifdef::a,b+c[]")]
 #[case(CompatibilityMode::Asciidoctor, "ifndef::a[")]
 fn unevaluable_conditionals_exclude_bodies_and_keep_nesting(
@@ -179,7 +176,30 @@ fn unevaluable_conditionals_exclude_bodies_and_keep_nesting(
 }
 
 #[rstest::rstest]
-fn mismatched_and_malformed_endif_leave_the_frame_open(
+fn draft_malformed_directives_are_text(
+    #[values(
+        "ifeval::[1 == 1",
+        "ifdef::a,b+c[]",
+        "ifndef::a[",
+        "include::[]",
+        "def::bad.name[]",
+        "undef::x[no]"
+    )]
+    line: &str,
+) -> TestResult {
+    let options = Options::builder()
+        .with_compatibility_mode(CompatibilityMode::Draft)
+        .build()?;
+    let source = format!("{line}\nFollowing.");
+    let parsed = parse(&source, &options)?;
+    assert_eq!(parsed.preprocessed_source(), source);
+    assert_recovery(&parsed, "malformed preprocessor directive", 1)?;
+    assert_eq!(parsed.conditionals().len(), 0);
+    Ok(())
+}
+
+#[rstest::rstest]
+fn conditional_end_follows_the_mode(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
     #[values("endif::other[]", "endif::missing[broken]")] terminator: &str,
     #[values(true, false)] active: bool,
@@ -197,19 +217,33 @@ fn mismatched_and_malformed_endif_leave_the_frame_open(
             .with_compatibility_mode(mode)
             .build()?,
     )?;
-    assert_eq!(
-        parsed.preprocessed_source().contains("First.\nSecond."),
-        active
-    );
+    let end = if mode == CompatibilityMode::Asciidoctor {
+        assert_eq!(
+            parsed.preprocessed_source().contains("First.\nSecond."),
+            active
+        );
+        assert_recovery(&parsed, "leaving the current conditional open", 3)?;
+        5
+    } else if terminator == "endif::other[]" {
+        assert!(parsed.preprocessed_source().contains("Second."));
+        assert_recovery(&parsed, "no matching conditional", 5)?;
+        3
+    } else {
+        assert_eq!(parsed.preprocessed_source().contains(terminator), active);
+        assert_eq!(parsed.preprocessed_source().contains("Second."), active);
+        if active {
+            assert_recovery(&parsed, "malformed preprocessor directive", 3)?;
+        }
+        5
+    };
     assert!(parsed.preprocessed_source().ends_with("After."));
-    assert_recovery(&parsed, "leaving the current conditional open", 3)?;
     assert_eq!(
         parsed
             .conditionals()
             .next()
             .ok_or("missing conditional")?
             .end_line(),
-        Some(5)
+        Some(end)
     );
     Ok(())
 }
@@ -340,11 +374,19 @@ fn malformed_inline_and_nested_inactive_conditionals_keep_following_content(
         "Before.\nifdef::a,b+c[Excluded inline.]\nAfter inline.\nifdef::missing[]\nifeval::[1 == \"1\"]\nExcluded nested.\nendif::[]\nendif::missing[]\nAfter block.",
         &options,
     )?;
-    assert_eq!(
-        parsed.preprocessed_source(),
-        "Before.\nAfter inline.\nAfter block."
-    );
-    assert_recovery(&parsed, "invalid conditional", 2)?;
+    if mode == CompatibilityMode::Draft {
+        assert_eq!(
+            parsed.preprocessed_source(),
+            "Before.\nifdef::a,b+c[Excluded inline.]\nAfter inline.\nAfter block."
+        );
+        assert_recovery(&parsed, "malformed preprocessor directive", 2)?;
+    } else {
+        assert_eq!(
+            parsed.preprocessed_source(),
+            "Before.\nAfter inline.\nAfter block."
+        );
+        assert_recovery(&parsed, "invalid conditional", 2)?;
+    }
     assert_eq!(parsed.warnings().len(), 1);
     Ok(())
 }
@@ -375,7 +417,11 @@ fn nonnumeric_include_leveloffset_replaces_the_document_heading_context(
     else {
         return Err("missing included section".into());
     };
-    assert_eq!(section.level(), 1);
-    assert_eq!(parsed.warnings(), []);
+    if mode == CompatibilityMode::Draft {
+        assert_eq!(section.level(), 2);
+    } else {
+        assert_eq!(section.level(), 1);
+        assert_eq!(parsed.warnings(), []);
+    }
     Ok(())
 }

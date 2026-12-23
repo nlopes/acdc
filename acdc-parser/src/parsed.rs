@@ -451,8 +451,8 @@ impl ParseResult {
 
     /// Borrow the preprocessed source the AST was parsed from.
     ///
-    /// This text includes resolved directives. In Asciidoctor mode it also
-    /// retains adjacent `//` lines outside buffered tables. Use
+    /// Draft retains ordinary lines, including comments and document entries.
+    /// Asciidoctor mode retains adjacent `//` lines outside buffered tables. Use
     /// [`ParagraphRef::source_text`](crate::ast::ParagraphRef::source_text)
     /// for the paragraph body before inline substitutions.
     #[must_use]

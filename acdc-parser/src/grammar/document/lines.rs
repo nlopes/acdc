@@ -10,7 +10,7 @@ use crate::{
         inline_preprocessor::{ProcessedKind, SourceMap},
         inline_processing::{process_inlines, process_mapped_inlines},
     },
-    preprocessor::is_line_comment,
+    preprocessor::{is_line_comment, is_tag_directive_line},
 };
 
 /// Paragraph or list text and its extent before removing interior comments.
@@ -32,20 +32,30 @@ impl<'a> Prose<'a> {
     }
 
     pub(super) fn new(state: &mut ParserState<'a>, raw: &'a str, start: usize) -> Self {
-        if state.options.compatibility_mode != CompatibilityMode::Asciidoctor
-            || !raw.contains("\n//")
-        {
+        Self::filter(state, raw, start, true)
+    }
+
+    /// A verse block or table cell owns its trailing comments. They cannot
+    /// become separate blocks after the closing delimiter.
+    pub(super) fn enclosed(state: &mut ParserState<'a>, raw: &'a str, start: usize) -> Self {
+        Self::filter(state, raw, start, false)
+    }
+
+    fn filter(state: &mut ParserState<'a>, raw: &'a str, start: usize, paragraph: bool) -> Self {
+        if !raw.contains("\n//") {
             return Self::unfiltered(raw, start);
         }
 
         // Trailing comments do not extend the block's source location.
+        let draft = state.options.compatibility_mode == CompatibilityMode::Draft;
+        let comment = |line: &str| is_line_comment(line) && !(draft && is_tag_directive_line(line));
         let mut source = raw;
         while let Some((before, last)) = source.rsplit_once('\n')
-            && is_line_comment(last)
+            && comment(last)
         {
             source = before;
         }
-        if source.len() < raw.len() && state.quote_origin.is_none() {
+        if paragraph && source.len() < raw.len() && state.quote_origin.is_none() {
             state.trailing_comments = start + source.len()..start + raw.len();
         }
 
@@ -57,7 +67,7 @@ impl<'a> Prose<'a> {
         let mut pos = 0;
         for line in source.split_inclusive('\n') {
             let next = pos + line.len();
-            if pos > 0 && is_line_comment(line) {
+            if pos > 0 && comment(line) {
                 text.push_str(&source[copied..pos]);
                 copied = next;
                 map.add_replacement(pos, next, 0, ProcessedKind::DroppedLine);

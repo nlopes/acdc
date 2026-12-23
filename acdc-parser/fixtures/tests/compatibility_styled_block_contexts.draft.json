@@ -161,39 +161,6 @@
       ]
     },
     {
-      "name": "listing",
-      "type": "block",
-      "form": "delimited",
-      "delimiter": "----",
-      "inlines": [
-        {
-          "name": "text",
-          "type": "string",
-          "value": "Separate listing body\n// Preserved inside listing",
-          "location": [
-            {
-              "line": 14,
-              "col": 1
-            },
-            {
-              "line": 15,
-              "col": 27
-            }
-          ]
-        }
-      ],
-      "location": [
-        {
-          "line": 13,
-          "col": 1
-        },
-        {
-          "line": 16,
-          "col": 4
-        }
-      ]
-    },
-    {
       "name": "paragraph",
       "type": "block",
       "inlines": [

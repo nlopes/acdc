@@ -290,6 +290,7 @@ fn included_media_and_cell_blocks_keep_source_scope(
         &main,
         &Options::builder()
             .with_compatibility_mode(mode)
+            .with_default_attribute("enabled", true)
             .with_safe_mode(SafeMode::Unsafe)
             .build()?,
     )?;

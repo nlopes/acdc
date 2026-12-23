@@ -66,14 +66,17 @@ Input Document → [Preprocessor] → [Parser] → [Converter] → Output
 
 === Stage 1: preprocessor
 
-The preprocessor (`acdc-parser/src/preprocessor/`) handles text-level transformations that need to happen before parsing. This includes:
+The preprocessor (`acdc-parser/src/preprocessor/`) expands includes and evaluates
+conditionals. Both readers use the same include loader, limits and selections.
 
-* Expanding `include::[]` directives (recursively processing included files)
-* Evaluating conditional directives like `ifdef::[]`, `ifndef::[]`, and `ifeval::[]`
-* Processing document attribute definitions (`:attr:`) and multi-line attribute continuations
+In Draft mode, `draft::process` finishes before the parser reads the first block.
+It starts with caller attributes and processor intrinsics. Only `def` and
+`undef` change those values. The include stack shares definitions and open
+conditionals. Each file has its own source positions and include offset.
+The result contains the text, original source ranges, heading offsets and
+conditional decisions. The parser receives ordinary lines, including comments
+and document entries. Extension callbacks cannot change directive decisions.
 
-The reader expands source lines before the grammar consumes them.
-In Draft mode the reader keeps its own rules for comments and document entries.
 The following rules apply only in Asciidoctor mode.
 
 * A top-level delimited comment bypasses directive processing.
@@ -146,8 +149,9 @@ the ordering and limits of these callbacks.
 
 Block-macro recognition records invocations and their source-position attributes without
 calling extension code during speculative grammar matching. The host runs macros
-once at committed block boundaries in source order, applying requested attribute
-changes before later conditionals and includes, then repairs captions and catalogs.
+once at committed block boundaries in source order. It applies requested attribute
+changes and repairs captions and catalogs. In Asciidoctor mode, those changes
+also affect later conditionals and includes.
 Tree processors run once in registration order through a scoped editor.
 
 Queries return the same typed views as ordinary parser consumers, plus stable

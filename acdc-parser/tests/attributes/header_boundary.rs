@@ -374,7 +374,7 @@ fn conditional_entries_before_title() -> Result<(), Error> {
         ":a: 1\n\nifdef::a[]\n:b: 2\nendif::[]\n\n= Title\n\nPara\n",
         &["a", "b"],
         &expected(Some("Title"), &["a", "b"], &[], Some("paragraph")),
-        &expected(None, &["a"], &["b"], Some("section 0: Title")),
+        &expected(None, &["a"], &[], Some("section 0: Title")),
     )?;
     // An excluded region removes its empty line before the header boundary applies.
     let both = expected(None, &["a", "b"], &[], Some("paragraph"));

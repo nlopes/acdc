@@ -1,0 +1,76 @@
+{
+  "recovery": {
+    "location": {
+      "absolute_end": 0,
+      "absolute_start": 0,
+      "file": "styled_open_blocks.adoc",
+      "location": [
+        {
+          "col": 1,
+          "line": 48
+        },
+        {
+          "col": 1,
+          "line": 48
+        }
+      ]
+    },
+    "message": "include file not found: <fixtures>/missing-comment-file.adoc"
+  },
+  "warnings": [
+    {
+      "location": {
+        "absolute_end": 0,
+        "absolute_start": 0,
+        "file": "styled_open_blocks.adoc",
+        "location": [
+          {
+            "col": 1,
+            "line": 48
+          },
+          {
+            "col": 1,
+            "line": 48
+          }
+        ]
+      },
+      "message": "include file not found: <fixtures>/missing-comment-file.adoc"
+    },
+    {
+      "location": {
+        "absolute_end": 0,
+        "absolute_start": 0,
+        "file": "styled_open_blocks.adoc",
+        "location": [
+          {
+            "col": 0,
+            "line": 49
+          },
+          {
+            "col": 0,
+            "line": 49
+          }
+        ]
+      },
+      "message": "conditional directive has no matching endif"
+    },
+    {
+      "location": {
+        "absolute_end": 483,
+        "absolute_start": 482,
+        "file": "styled_open_blocks.adoc",
+        "location": [
+          {
+            "col": 1,
+            "line": 46
+          },
+          {
+            "col": 2,
+            "line": 46
+          }
+        ]
+      },
+      "message": "unterminated open block (opened by `--`)"
+    }
+  ]
+}

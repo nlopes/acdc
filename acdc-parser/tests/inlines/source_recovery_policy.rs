@@ -100,7 +100,10 @@ fn mismatched_conditional_terminators_report_source_recovery(
         "ifdef::a[]\nBody.\nendif::b[]",
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
-    assert!(parsed.source_recovery().is_some());
+    assert_eq!(
+        parsed.source_recovery().is_some(),
+        mode == CompatibilityMode::Asciidoctor
+    );
     assert!(parsed.document().blocks().next().is_none());
     Ok(())
 }

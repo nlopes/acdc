@@ -662,6 +662,7 @@ pub(super) struct PreparedTableCellParagraph<'a> {
 
 enum PreparedCellContent<'a> {
     Inlines(PreparedInlines<'a>),
+    Filtered(super::lines::Prose<'a>),
     Simple(Vec<InlineNode<'a>>),
 }
 
@@ -674,9 +675,21 @@ impl<'a> PreparedTableCellParagraph<'a> {
         content: &'a str,
     ) -> Result<Self, Error> {
         let metadata = BlockParsingMetadata::new(state.options.compatibility_mode);
-        let inlines = PreparedInlines::new(state, &metadata, start, end, offset, content)?;
+        let prepared = if state.options.compatibility_mode == crate::CompatibilityMode::Draft
+            && content.contains("\n//")
+        {
+            PreparedCellContent::Filtered(super::lines::Prose::enclosed(
+                state,
+                content,
+                start + offset,
+            ))
+        } else {
+            PreparedCellContent::Inlines(PreparedInlines::new(
+                state, &metadata, start, end, offset, content,
+            )?)
+        };
         Ok(Self {
-            content: PreparedCellContent::Inlines(inlines),
+            content: prepared,
             location: state.create_block_location(start, end, offset),
         })
     }
@@ -686,6 +699,7 @@ impl<'a> PreparedTableCellParagraph<'a> {
         let content = match &self.content {
             PreparedCellContent::Inlines(inlines) => inlines.parse(state, &metadata, false)?,
             PreparedCellContent::Simple(content) => content.clone(),
+            PreparedCellContent::Filtered(prose) => prose.inlines(state, &metadata)?,
         };
         Ok(Block::Paragraph(Paragraph::new(
             content,

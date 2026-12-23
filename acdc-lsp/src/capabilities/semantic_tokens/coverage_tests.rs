@@ -734,8 +734,9 @@ fn directive_lines_inside_the_header_do_not_end_it() -> TestResult {
         let source = ":a: 1\nifdef::a[]\n:b: 2\nendif::[]\n:c: 3\n\nPara\n";
         let tokens = decoded_in(source, &options(mode)?)?;
         for (line, name) in [(0, "a"), (2, "b"), (4, "c")] {
-            assert!(
+            assert_eq!(
                 has_token(&tokens, line, name, "property"),
+                line != 2 || mode == CompatibilityMode::Asciidoctor,
                 "{mode:?}: {tokens:?}"
             );
         }

@@ -136,14 +136,14 @@
             {
               "name": "text",
               "type": "string",
-              "value": "I01 parent before include\n// I02 included first comment\nI03 included body",
+              "value": "I01 parent before include\nI03 included body",
               "location": [
                 {
                   "line": 13,
                   "col": 1
                 },
                 {
-                  "line": 2,
+                  "line": 1,
                   "col": 17,
                   "file": [
                     "includes/styled_comment_part.adoc"
@@ -219,18 +219,15 @@
             {
               "name": "text",
               "type": "string",
-              "value": "I08 before boundary include\n// I09 included code comment",
+              "value": "I08 before boundary include",
               "location": [
                 {
                   "line": 23,
                   "col": 1
                 },
                 {
-                  "line": 1,
-                  "col": 28,
-                  "file": [
-                    "includes/styled_comment_boundary.adoc"
-                  ]
+                  "line": 23,
+                  "col": 27
                 }
               ]
             }
@@ -244,11 +241,8 @@
               "col": 1
             },
             {
-              "line": 1,
-              "col": 28,
-              "file": [
-                "includes/styled_comment_boundary.adoc"
-              ]
+              "line": 23,
+              "col": 27
             }
           ]
         },
@@ -458,14 +452,14 @@
             {
               "name": "text",
               "type": "string",
-              "value": "I17 before nested include\n// I02 included first comment\nI03 included body",
+              "value": "I17 before nested include\nI03 included body",
               "location": [
                 {
                   "line": 37,
                   "col": 1
                 },
                 {
-                  "line": 2,
+                  "line": 1,
                   "col": 17,
                   "file": [
                     "includes/styled_comment_nested.adoc",
