@@ -2,7 +2,10 @@
 
 use std::{collections::HashMap, sync::Arc};
 
-use crate::{DocumentAttributes, SourceLocation, Warning, WarningKind, ast::DocumentRef};
+use crate::{
+    DocumentAttributes, SourceLocation, Warning, WarningKind, ast::DocumentRef,
+    document_attribute::lookup_name,
+};
 
 use super::{
     Extension, InlineSpec, ProcessorError,
@@ -53,6 +56,7 @@ impl<'a> InlineConversionContext<'a> {
     /// Only application-supplied attributes override; backend defaults never do.
     #[must_use]
     pub fn attribute(&self, name: &str) -> Option<&'a crate::DocumentAttributeValue<'a>> {
+        let name = &*lookup_name(name);
         if let Some(assignment) = self
             .attributes
             .and_then(|attrs| attrs.caller_assignment(name))

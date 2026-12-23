@@ -1052,7 +1052,7 @@ impl<'a> DocumentAttributes<'a> {
     /// Whether an explicit assignment exists, including an unset assignment.
     #[must_use]
     pub fn is_explicit(&self, name: &str) -> bool {
-        self.entry(&lookup_name(name)).is_some()
+        self.assignment(name).is_some()
     }
 
     pub(crate) fn locks_nested_attribute(&self, name: &str) -> bool {
@@ -1099,10 +1099,15 @@ impl<'a> DocumentAttributes<'a> {
     }
 
     /// Borrow an explicit assignment, distinguishing unset from absent.
+    /// Generated flags retain the spelling of their value. Use the exact key
+    /// from [`Self::assignments`] to read one that contains uppercase letters.
     #[must_use]
     pub fn assignment(&self, name: &str) -> Option<&DocumentAttributeAssignment<'_>> {
-        self.entry(&lookup_name(name))
-            .map(|entry| &entry.assignment)
+        let entry = self.entry(name).or_else(|| match lookup_name(name) {
+            Cow::Borrowed(_) => None,
+            Cow::Owned(key) => self.entry(&key),
+        })?;
+        Some(&entry.assignment)
     }
 
     /// Borrow an assignment the application supplied, ignoring processor defaults.

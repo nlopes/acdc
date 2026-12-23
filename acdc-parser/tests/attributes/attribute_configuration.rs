@@ -124,6 +124,71 @@ fn processor_convenience_flags_use_final_defaults(
 }
 
 #[test]
+fn mixed_case_backend_flags_keep_asciidoctor_conditional_output() -> Result<(), Error> {
+    let input = "ifdef::backend-MyBackend[MIXED]\nifdef::backend-mybackend[LOWER]\n";
+    for (backend, expected) in [("MyBackend", ""), ("mybackend", "MIXED\nLOWER")] {
+        let options = Options::builder()
+            .with_compatibility_mode(CompatibilityMode::Asciidoctor)
+            .with_default_attribute("backend", backend)
+            .build()?;
+        let parsed = parse(input, &options)?;
+        assert_eq!(parsed.preprocessed_source(), expected);
+        let attrs = parsed.document().attributes();
+        assert_eq!(
+            attrs.get("backend").and_then(DocumentAttributeValue::text),
+            Some(backend)
+        );
+        assert_eq!(
+            attrs.substitute_attributes("{backend-MyBackend}|{backend-mybackend}"),
+            if backend == "MyBackend" {
+                "{backend-MyBackend}|{backend-mybackend}"
+            } else {
+                "|"
+            }
+        );
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn generated_assignments_are_readable_by_their_stored_names(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> Result<(), Error> {
+    let options = Options::builder()
+        .with_compatibility_mode(mode)
+        .with_defaults([
+            ("backend", "MyBackend"),
+            ("basebackend", "MyBase"),
+            ("doctype", "MyDoc"),
+            ("filetype", "MyType"),
+        ])
+        .build()?;
+    let configured = options.document_attributes();
+    assert!(
+        configured
+            .assignments()
+            .any(|(name, _)| name == "filetype-MyType")
+    );
+    for (name, value) in configured.assignments() {
+        assert_eq!(configured.assignment(name), Some(value), "{name}");
+        assert!(configured.is_explicit(name), "{name}");
+    }
+    let parsed = parse("Text", &options)?;
+    let header = parsed.document().attributes();
+    for name in [
+        "backend-MyBackend",
+        "basebackend-MyBase",
+        "doctype-MyDoc",
+        "backend-MyBackend-doctype-MyDoc",
+        "basebackend-MyBase-doctype-MyDoc",
+    ] {
+        assert!(header.assignment(name).is_some(), "{name}");
+        assert!(header.is_explicit(name), "{name}");
+    }
+    Ok(())
+}
+
+#[test]
 fn reopening_options_preserves_defaults_overrides_and_parse_settings() -> Result<(), Error> {
     let options = Options::builder()
         .with_safe_mode(acdc_parser::SafeMode::Safe)

@@ -412,6 +412,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A caller unset restores the locked safe-mode default.
 - In both modes, `OptionsBuilder` ignores case in attribute names. The last
   value wins within each set of overrides or defaults.
+- `assignment()` and `is_explicit()` recognize the exact names returned by
+  `assignments()` for mixed-case flags such as `backend-MyBackend`.
+  Use lowercase backend names to make the flags available to `ifdef`.
 
 - Extension edits and normalization preserve both source locations in duplicate ID
   warnings, including conflicts with generated discrete heading IDs. Removing a
