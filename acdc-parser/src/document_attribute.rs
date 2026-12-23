@@ -632,32 +632,19 @@ pub(crate) fn lookup_name(name: &str) -> Cow<'_, str> {
     }
 }
 
-fn input_names(inputs: RawAttributes<'_>) -> RawAttributes<'_> {
-    if inputs
-        .keys()
-        .all(|key| key.is_ascii() && !key.bytes().any(|b| b.is_ascii_uppercase()))
-    {
-        return inputs;
+/// Lowercase a supplied name, keeping its allocation when it is already lowercase.
+pub(crate) fn input_name(name: Cow<'_, str>) -> Cow<'_, str> {
+    match lookup_name(&name) {
+        Cow::Borrowed(_) => name,
+        Cow::Owned(lowercase) => Cow::Owned(lowercase),
     }
-    inputs
-        .into_iter()
-        .map(|(name, value)| {
-            let name = match lookup_name(&name) {
-                Cow::Borrowed(_) => name,
-                Cow::Owned(lowercase) => Cow::Owned(lowercase),
-            };
-            (name, value)
-        })
-        .collect()
 }
 
 /// Resolve caller precedence and processor-derived flags before parsing starts.
 pub(crate) fn initialize_configuration<'a>(
-    overrides: RawAttributes<'a>,
-    defaults: RawAttributes<'a>,
+    mut overrides: RawAttributes<'a>,
+    mut defaults: RawAttributes<'a>,
 ) -> Result<DocumentAttributes<'a>, OptionsError> {
-    let mut overrides = input_names(overrides);
-    let mut defaults = input_names(defaults);
     if defaults.contains_key("backend") {
         overrides.retain(|name, _| !backend_owns_attribute(name));
     }

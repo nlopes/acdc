@@ -353,7 +353,7 @@ fn explicit_overrides_and_defaults_resolve_before_document_entries(
 }
 
 #[test]
-fn caller_spelling_order_is_resolved_before_lookup() -> Result<(), Error> {
+fn last_caller_assignment_wins_regardless_of_case() -> Result<(), Error> {
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder()
             .with_attribute("project", "first")
@@ -361,12 +361,20 @@ fn caller_spelling_order_is_resolved_before_lookup() -> Result<(), Error> {
             .with_attribute("project", "last")
             .with_default_attribute("team", "first")
             .with_default_attribute("TEAM", "second")
-            .with_compatibility_mode(mode)
-            .build()?;
+            .with_compatibility_mode(mode);
+        for (name, expected) in [
+            ("project", "last"),
+            ("PROJECT", "last"),
+            ("team", "second"),
+            ("TEAM", "second"),
+        ] {
+            assert_eq!(options.attribute(name), Some(&expected.into()));
+        }
+        let options = options.build()?;
         let parsed = parse("{project} {PROJECT} {team} {TEAM}", &options)?;
         let attrs = parsed.document().attributes();
         let actual = attrs.substitute_attributes("{project} {PROJECT} {team} {TEAM}");
-        assert_eq!(actual, "second second second second");
+        assert_eq!(actual, "last last second second");
     }
     Ok(())
 }

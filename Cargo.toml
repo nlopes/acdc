@@ -66,7 +66,6 @@ crossterm = "0.29"
 giallo = { version = "0.6.0", features = ["dump"] }
 html-escape = "0.3.0"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "tiff"] }
-indexmap = "2"
 # Pin the macOS 27 SDK fix until it is available in a crates.io release.
 libghostty-vt = { git = "https://github.com/Uzaaft/libghostty-rs", rev = "5988a0b78b4aa804d1c12e66bbfe662bd97d81c0" }
 lopdf = "0.48"

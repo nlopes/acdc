@@ -31,7 +31,6 @@ bumpalo = { version = "3", features = ["collections"] }
 chrono.workspace = true
 csv = "1.4"
 encoding_rs = "0.8"
-indexmap.workspace = true
 jsonschema = { version = "0.66", optional = true, default-features = false, features = ["macros"] }
 memchr = "2.7"
 peg = "0.8.6"

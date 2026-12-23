@@ -1,6 +1,5 @@
 use std::{borrow::Cow, collections::hash_map, fmt, ops::Range, sync::Arc};
 
-use indexmap::IndexMap;
 use rustc_hash::{FxBuildHasher, FxHashMap};
 use serde::{
     Serialize,
@@ -25,9 +24,8 @@ pub(crate) fn canonical_attribute_name(name: &str) -> &str {
     }
 }
 
-// Preserve the first position of each spelling until the compatibility
-// mode is known. Different spellings can resolve to the same name.
-pub(crate) type RawAttributes<'a> = IndexMap<Cow<'a, str>, AttributeValue<'a>, FxBuildHasher>;
+/// Caller-supplied attributes, keyed by lowercase name.
+pub(crate) type RawAttributes<'a> = FxHashMap<Cow<'a, str>, AttributeValue<'a>>;
 
 pub const MAX_TOC_LEVELS: u8 = 5;
 pub const MAX_SECTION_LEVELS: u8 = 5;

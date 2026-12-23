@@ -11,7 +11,9 @@ pub use crate::safe_mode::SafeMode;
 
 use crate::{
     AttributeValue, DocumentAttributes, IncludeLoader, OptionsError,
-    document_attribute::{InputKind, initialize_configuration, initialize_intrinsics},
+    document_attribute::{
+        InputKind, initialize_configuration, initialize_intrinsics, input_name, lookup_name,
+    },
     model::RawAttributes,
 };
 
@@ -328,7 +330,7 @@ fn owned_attribute<'a>(
     (name, value): (impl Into<Cow<'a, str>>, impl Into<AttributeValue<'a>>),
 ) -> (Cow<'static, str>, AttributeValue<'static>) {
     (
-        Cow::Owned(name.into().into_owned()),
+        Cow::Owned(input_name(name.into()).into_owned()),
         value.into().into_static(),
     )
 }
@@ -661,10 +663,10 @@ impl OptionsBuilder {
         self
     }
 
-    /// Inspect a supplied override or default by its exact spelling before
-    /// validation. Building the options lowercases the names.
+    /// Inspect a supplied override or default before validation. Names ignore case.
     #[must_use]
     pub fn attribute(&self, name: &str) -> Option<&AttributeValue<'static>> {
+        let name = &*lookup_name(name);
         self.overrides.get(name).or_else(|| self.defaults.get(name))
     }
 

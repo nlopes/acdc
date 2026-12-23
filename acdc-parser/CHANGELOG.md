@@ -410,9 +410,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In both modes, `with_default_attribute("user-home", value)` lets
   the document change or unset the value. Use `with_attribute` to lock it.
   A caller unset restores the locked safe-mode default.
-- In both modes, each spelling of a caller attribute keeps its first
-  position and last value. The parser then lowercases the names within each
-  set of overrides or defaults.
+- In both modes, `OptionsBuilder` ignores case in attribute names. The last
+  value wins within each set of overrides or defaults.
 
 - Extension edits and normalization preserve both source locations in duplicate ID
   warnings, including conflicts with generated discrete heading IDs. Removing a

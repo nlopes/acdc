@@ -37,7 +37,6 @@ use acdc_parser::{
 };
 
 use clap::{ArgAction, Args as ClapArgs, ValueEnum};
-use indexmap::IndexMap;
 use rayon::prelude::*;
 
 use super::{DiagnosticSummary, FailureLevel};
@@ -2148,14 +2147,18 @@ impl BackendArg {
 fn cli_attributes(values: &[String]) -> OptionsBuilder {
     // Repeating a raw key changes its value in place. Only after that
     // does Asciidoctor resolve modifiers and case in first-seen order.
-    let mut flags = IndexMap::with_capacity(values.len());
+    let mut flags: Vec<(&str, Option<&str>)> = Vec::with_capacity(values.len());
     for raw in values {
         let raw = raw.trim_end_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c', '\0']);
         if !matches!(raw, "" | "=") {
             let (name, value) = raw
                 .split_once('=')
                 .map_or((raw, None), |(n, v)| (n, Some(v)));
-            flags.insert(name, value);
+            if let Some(flag) = flags.iter_mut().find(|(key, _)| *key == name) {
+                flag.1 = value;
+            } else {
+                flags.push((name, value));
+            }
         }
     }
     let mut assignments = HashMap::with_capacity(flags.len());

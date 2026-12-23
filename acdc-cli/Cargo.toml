@@ -30,7 +30,6 @@ acdc-converters-pdf = { workspace = true, optional = true }
 chrono = { workspace = true, optional = true }
 clap.workspace = true
 crossterm.workspace = true
-indexmap.workspace = true
 miette = { version = "7", features = ["derive", "fancy"] }
 open = "5"
 rayon.workspace = true
