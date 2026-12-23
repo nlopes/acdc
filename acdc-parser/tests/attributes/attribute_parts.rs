@@ -1,7 +1,7 @@
 use acdc_parser::{
     CompatibilityMode, DocumentAttributeValue, DocumentAttributes, Options, ParseResult,
     Substitution,
-    ast::{BlockKind, InlineKind, TextPartRef},
+    ast::{BlockKind, ContentRef, InlineKind, InlineRef, TextPartRef},
     parse,
 };
 
@@ -26,7 +26,7 @@ fn spans<'a>(value: &'a DocumentAttributeValue<'_>) -> Vec<(&'a str, usize)> {
         .collect()
 }
 
-fn paragraph_text(parsed: &ParseResult) -> Result<String, Error> {
+fn paragraph_content(parsed: &ParseResult) -> Result<ContentRef<'_>, Error> {
     let BlockKind::Paragraph(p) = parsed
         .document()
         .blocks()
@@ -36,7 +36,11 @@ fn paragraph_text(parsed: &ParseResult) -> Result<String, Error> {
     else {
         return Err("expected paragraph".into());
     };
-    p.content()
+    Ok(p.content())
+}
+
+fn paragraph_text(parsed: &ParseResult) -> Result<String, Error> {
+    paragraph_content(parsed)?
         .inlines()
         .map(|node| {
             if let InlineKind::Raw(text) = node.kind() {
@@ -48,6 +52,62 @@ fn paragraph_text(parsed: &ParseResult) -> Result<String, Error> {
             }
         })
         .collect()
+}
+
+fn check_hard_break(
+    parsed: &ParseResult,
+    first: &str,
+    last: &str,
+    escape: bool,
+) -> Result<(), Error> {
+    let nodes = paragraph_content(parsed)?
+        .inlines()
+        .map(InlineRef::kind)
+        .collect::<Vec<_>>();
+    let [
+        InlineKind::Raw(before),
+        InlineKind::LineBreak(_),
+        InlineKind::Raw(after),
+    ] = nodes.as_slice()
+    else {
+        return Err(format!("expected two lines: {nodes:?}").into());
+    };
+    for (line, expected) in [(before, first), (after, last)] {
+        assert_eq!(line.text(), expected);
+        assert!(
+            line.substitutions()
+                .eq(escape.then_some(Substitution::SpecialChars))
+        );
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case(
+    ":label: pass:q,a[First + \\\nSecond]\n\n{label}",
+    "First",
+    "Second",
+    false
+)]
+#[case(
+    ":attribute-missing: drop-line\n:input: *Bold* & <B>\n:label: pass:q,a[{input} + \\\n{missing} + \\\n{input}]\n\n{label}",
+    "*Bold* & <B>",
+    "*Bold* & <B>",
+    true
+)]
+fn formatted_attribute_hard_continuation(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[case] source: &str,
+    #[case] first: &str,
+    #[case] last: &str,
+    #[case] escape: bool,
+) -> Result<(), Error> {
+    let parsed = parse(
+        source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    assert!(parsed.warnings().is_empty(), "{:?}", parsed.warnings());
+    check_hard_break(&parsed, first, last, escape)
 }
 
 #[rstest::rstest]
@@ -70,9 +130,7 @@ fn repeated_references_keep_the_join_after_line_selection(
         .get("y")
         .and_then(|v| v.text());
     assert_eq!(text, Some("A + \\\nB"));
-    let displayed = paragraph_text(&parsed)?;
-    assert_eq!(Some(displayed.as_str()), text);
-    Ok(())
+    check_hard_break(&parsed, "A", "B", false)
 }
 
 #[rstest::rstest]
