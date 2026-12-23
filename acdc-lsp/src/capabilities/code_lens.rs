@@ -1,12 +1,15 @@
 //! `CodeLens`: show reference counts above headings, anchors, and attribute definitions
 
-use std::ops::ControlFlow;
+use std::{collections::HashMap, ops::ControlFlow};
 
 use acdc_parser::ast::{DocumentRef, InlineKind, SectionRef};
 
-use super::body_occurrences::{BodyOccurrence, visit_body};
 use tower_lsp_server::ls_types::{CodeLens, Command, Uri};
 
+use super::{
+    attribute_key,
+    body_occurrences::{BodyOccurrence, visit_body},
+};
 use crate::{
     convert::{is_primary_location, location_to_utf16_range},
     state::{DocumentState, Workspace},
@@ -107,8 +110,20 @@ fn collect_attribute_def_lenses(
     workspace: &Workspace,
     lenses: &mut Vec<CodeLens>,
 ) {
+    if doc.attribute_defs.is_empty() {
+        return;
+    }
+    let mut counts = HashMap::<String, usize>::new();
+    workspace.for_each_document(|_, open| {
+        for (name, _) in &open.attribute_refs {
+            *counts.entry(attribute_key(name)).or_default() += 1;
+        }
+    });
     for (name, loc) in &doc.attribute_defs {
-        let count = count_attribute_refs(name, workspace);
+        let count = counts
+            .get(&attribute_key(name))
+            .copied()
+            .unwrap_or_default();
         let Some(range) = location_to_utf16_range(doc.text(), loc) else {
             continue;
         };
@@ -128,19 +143,6 @@ fn collect_attribute_def_lenses(
 /// Count xrefs to a given anchor ID across all open documents.
 fn count_xrefs_to_anchor(anchor_id: &str, workspace: &Workspace) -> usize {
     super::references::collect_xref_locations(workspace, anchor_id).len()
-}
-
-/// Count attribute references to a given attribute name across all open documents.
-fn count_attribute_refs(attr_name: &str, workspace: &Workspace) -> usize {
-    let mut count = 0usize;
-    workspace.for_each_document(|_uri, doc| {
-        count += doc
-            .attribute_refs
-            .iter()
-            .filter(|(name, _)| name == attr_name)
-            .count();
-    });
-    count
 }
 
 /// Build a Command for a `CodeLens` showing reference count.

@@ -51,6 +51,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Attribute completions and reference counts ignore case in both modes.
+  For example, typing `{projectN` suggests `projectname` for `:projectName:`.
+
 - Previews keep a line containing only a no-break space in its paragraph,
   even in CRLF files and `lines=` includes.
 
