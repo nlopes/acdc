@@ -46,6 +46,7 @@ use crate::{
                 menu_entity_separator_enabled, parse_keyboard_keys, parse_menu_items,
             },
         },
+        replace_passthrough_placeholders,
         state::{InlineRules, InlineUrlBoundary},
     },
 };
@@ -1027,7 +1028,7 @@ peg::parser! {
         /// This is similar to link macros but the `mailto:` is directly specified rather
         /// than using the `link:` prefix.
         rule mailto_macro() -> InlineNode<'input>
-        = target:$("mailto:" email_address() ("?" url_path_char()*)?)
+        = target:$(mailto_target())
         "["
         content_start:position!() content:link_macro_content() "]"
         {?
@@ -1054,10 +1055,11 @@ peg::parser! {
             })))
         }
 
-        /// Match mailto macro without consuming - for use in negative lookaheads.
-        /// Inlines the url/email_address patterns to avoid action-block processing.
+        rule mailto_target()
+        = "mailto:" (email_address() / passthrough_placeholder()) ("?" url_path_char()*)?
+
         rule mailto_macro_match()
-        = "mailto:" email_address() ("?" url_path_char()*)? "[" ("\\]" / !"]" [_])* "]"
+        = mailto_target() "[" ("\\]" / !"]" [_])* "]"
 
         rule check_autolinks() -> ()
         = {? if state.inline_ctx.rules.contains(InlineRules::AUTOLINKS) { Ok(()) } else { Err("autolinks suppressed") } }
@@ -2158,9 +2160,19 @@ peg::parser! {
         // tables. This is broader than Asciidoctor's word class; ASCII syntax,
         // whitespace, controls, and the first character remain constrained.
         rule anchor_macro_id() -> &'input str
-        = id:$(anchor_id_start_char()
+        = id:$((anchor_id_start_char() / passthrough_placeholder())
           (['a'..='z' | 'A'..='Z' | '0'..='9' | '_' | '-' | ':' | '.']
-          / non_ascii_id_char())*) { id }
+          / non_ascii_id_char())*) {?
+            if !id.contains("���") {
+                return Ok(id);
+            }
+            let entry = state.attribute_replay.as_ref().ok_or("literal anchor target")?;
+            let restored = replace_passthrough_placeholders(id, entry);
+            if bracket_anchor_id(&restored) != Some(restored.as_str()) {
+                return Err("invalid anchor ID");
+            }
+            Ok(state.intern_str(&restored))
+        }
 
         rule anchor_id_start_char()
         = ['_' | ':'] / c:[_] {? c.is_alphabetic().then_some(()).ok_or("anchor ID start") }
@@ -2580,7 +2592,7 @@ peg::parser! {
         rule media_source() -> Source<'input>
             = source:
         (
-            p:passthrough_placeholder() {
+            p:passthrough_placeholder() &"[" {
                 Source::name(p)
             }
             / u:media_url() {?

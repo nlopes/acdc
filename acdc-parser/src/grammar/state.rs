@@ -21,7 +21,7 @@ use crate::{
         normalized_entry_name, starts_like_entry_name,
     },
     grammar::{
-        LineMap,
+        LineMap, ProcessedContent,
         document::lists::{DescriptionListScope, OrdinaryListScope},
         source::{self, QuoteOrigin, SourceView, WindowOrigin},
         utf8_utils::{self, RoundDirection},
@@ -192,6 +192,8 @@ pub(crate) struct ParserState<'a> {
     /// Profiled attribute placeholders available to this inline grammar. Consume
     /// them in source order so their notes precede later literal references.
     pub(super) attribute_passthroughs: Rc<[InlinePassthrough<'a>]>,
+    // Nested spans and labels share the declaration's scalar targets and marker indices.
+    pub(super) attribute_replay: Option<Rc<ProcessedContent<'a>>>,
     // Resolved references cannot contribute syntax to a later stage.
     pub(super) resolved_reference_ranges: Vec<ResolvedReference>,
     /// When parsing content extracted from a constrained formatting rule, holds
@@ -267,8 +269,6 @@ bitflags! {
         const PRESERVE_BLANK_LINES = 1 << 10;
         /// Treat the outer text edges as boundaries for replacement characters.
         const ISOLATED_TEXT = 1 << 11;
-        /// Nested spans and labels reuse the declaration's passthrough markers.
-        const ATTRIBUTE_REPLAY = 1 << 12;
         /// Raw angle brackets in a passthrough cannot start a shorthand xref.
         const LITERAL_ANGLES = 1 << 13;
         /// Register notes once the macro stage has selected its label nodes.
@@ -981,6 +981,7 @@ impl<'a> ParserState<'a> {
             warnings_start: 0,
             quotes_only: false,
             attribute_passthroughs: Rc::default(),
+            attribute_replay: None,
             resolved_reference_ranges: Vec::new(),
             outer_constrained_delimiter: None,
             scope: ParserScope::Document,
@@ -1057,6 +1058,7 @@ impl<'a> ParserState<'a> {
             warnings_start: 0,
             quotes_only: true,
             attribute_passthroughs: Rc::default(),
+            attribute_replay: None,
             resolved_reference_ranges: Vec::new(),
             outer_constrained_delimiter: None,
             scope: ParserScope::Document,
@@ -1156,6 +1158,7 @@ impl<'a> ParserState<'a> {
             warnings_start: parent.warnings.borrow().len(),
             quotes_only: parent.quotes_only,
             attribute_passthroughs: Rc::clone(&parent.attribute_passthroughs),
+            attribute_replay: parent.attribute_replay.clone(),
             resolved_reference_ranges: (input.as_ptr() as usize)
                 .checked_sub(parent.input.as_ptr() as usize)
                 .filter(|start| {

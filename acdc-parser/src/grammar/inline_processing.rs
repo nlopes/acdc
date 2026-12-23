@@ -217,12 +217,7 @@ fn preprocess_inline_content<'a>(
             && (content.contains("pass:")
                 || super::inline_preprocessor::has_stem_substitution_list(content)));
 
-    if !needs_preprocessing
-        || state
-            .inline_ctx
-            .rules
-            .contains(InlineRules::ATTRIBUTE_REPLAY)
-    {
+    if !needs_preprocessing || state.attribute_replay.is_some() {
         // Nested spans in attribute values share the original scan. A second
         // scan would change the meaning of escapes and renumber markers.
         return Ok((

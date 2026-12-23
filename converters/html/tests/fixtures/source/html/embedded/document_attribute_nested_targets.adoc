@@ -1,0 +1,24 @@
+:a: pass:normal[anchor:pass:[token][]]
+:i: pass:normal[image:pass:[token].png[dot]]
+:f: pass:normal[image:pass:[token.png][dot]]
+:m: pass:normal[mailto:pass:[user@example.org][Go]]
+:key: Early
+:x: pass:normal[pass:normal[link:https://example.org[+{key}+]]]
+:e: pass:normal[link:pass:[https://example.org/a\]b][Go]]
+:key: Late
+:label: pass:q[*Site*]
+:link: pass:a,m[link:https://example.org[{label}]]
+
+{a}
+
+{i}
+
+{f}
+
+{m}
+
+{x}
+
+{e}
+
+{link}

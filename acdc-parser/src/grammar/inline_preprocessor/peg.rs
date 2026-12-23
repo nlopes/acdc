@@ -10,6 +10,7 @@ use crate::{
         brackets::escaped_bracket_end, helpers::image_data_uri,
         inline_boundaries::check_constrained_opening_boundary,
     },
+    model::substitution::parse_passthrough_substitutions,
 };
 
 use super::{
@@ -90,6 +91,7 @@ peg::parser! {
                 }
                 / text:$("\\+" !"+") { state.advance(text); Cow::Borrowed(text) }
                 / text:escaped_passthrough() { Cow::Owned(text) }
+                / text:attribute_macro_pass(context) { Cow::Owned(text) }
                 / text:passthrough() { Cow::Owned(text) }
                 / source:passthrough_text(context) { Cow::Borrowed(source) }
             )+ {
@@ -426,6 +428,22 @@ peg::parser! {
                 state.pass_found_count.set(state.pass_found_count.get() + 1);
                 new_content
             }
+
+        // A macro with a target and a complete label owns its closing
+        // bracket. Literal brackets and targetless macros keep the usual
+        // passthrough boundary.
+        rule attribute_macro_pass(context: PassthroughContext) -> String
+            = &"pass:" ({? (context == PassthroughContext::Attribute).then_some(()).ok_or("outside an attribute") })
+              start:position() full:$("pass:" names:$((substitution_value() ** ",")) "["
+                ("link:" / "mailto:" / "image:" / "anchor:") [^'[' | ']' | ' ' | '\t' | '\r' | '\n']+
+                "[" check_macro_profile(names) balanced_bracket_content() "]" "]") {
+                state.extract_pass_macro(full, start)
+            }
+
+        rule check_macro_profile(names: &str)
+            = {? parse_passthrough_substitutions(names, "inline passthrough")
+                .is_ok_and(|stages| stages.contains(&Substitution::Macros))
+                .then_some(()).ok_or("macros disabled") }
 
         rule pass_macro() -> String
         = start:position() full:$(pass_macro_pattern()) {
