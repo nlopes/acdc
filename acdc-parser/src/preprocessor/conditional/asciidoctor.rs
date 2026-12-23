@@ -99,9 +99,7 @@ fn resolve<'a>(operand: &'a str, attributes: &DocumentAttributes) -> Value<'a> {
         || (operand.starts_with('\'') && operand.ends_with('\''));
     let text = if quoted { &operand[1..] } else { operand };
     let empty = DocumentAttributeValue::presence();
-    let value = substitute_attributes(text, attributes.reference_mode(), |name| {
-        Some(attributes.get(name).unwrap_or(&empty))
-    });
+    let value = substitute_attributes(text, |name| Some(attributes.get(name).unwrap_or(&empty)));
     if quoted {
         return Value::Text(value);
     }

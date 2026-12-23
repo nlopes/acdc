@@ -1339,11 +1339,14 @@ These diagnostics can contain source text and paths.
 
 ## Attribute names
 
-Both modes normalize attribute entries as Asciidoctor does.
-The parser removes characters other than letters, digits, `_`, and `-` and
-lowercases the rest. For example, `:TOC:` sets `toc`, `:First Name: Dan` sets
-`firstname`, and `:my.attr:` sets `myattr`. A name must start with a letter,
-a digit, or `_`. The parser reads a line such as `:.name: value` as text.
+In both modes, attribute entries and references start with a Unicode word
+character. These include letters, decimal digits, combining marks, connector
+punctuation such as `_`, the zero-width non-joiner (U+200C) and the zero-width
+joiner (U+200D). A hyphen is also valid after the first character.
+
+The parser lowercases entry names and removes other characters. For example,
+`:TOC:` sets `toc`, `:First Name: Dan` sets `firstname`, and `:my.attr:` sets
+`myattr`. The parser reads a line such as `:.name: value` as text.
 
 The CLI and API lowercase names and keep other characters. For example,
 `-a 'First Name=Dan'` and `-a firstname=Dan` set different attributes.
@@ -1354,14 +1357,13 @@ An entry with an unnormalized name produces a located
 `WarningKind::AttributeNameNotNormalized` warning that shows the normalized
 name. Asciidoctor does not warn.
 
-In both modes, a reference name starts with a letter, a digit, or `_` and
-continues with letters, digits, `_`, and `-`, as in Asciidoctor. Letters and
-digits include non-ASCII ones and combining marks, so `{café}` finds `:café:`.
+For example, `{café}` finds `:café:`.
 `{-x}` and `{x²}` are text, even when `-x` or `x²` is set through the API.
 
-Both modes remove the zero-width non-joiner (U+200C) and zero-width joiner
-(U+200D) from entry names. Draft mode accepts those characters in references
-to caller attributes. Asciidoctor mode treats these references as text.
+Names that differ only by a join control identify separate attributes, as
+in Asciidoctor 2.0.26 on Ruby 4. On Ruby 2.6, the same Asciidoctor version
+removes join controls from entries and leaves references with them as text.
+
 Use `mode.attribute_references(text)` to scan unescaped references under
 these rules. Each item gives the byte range including braces and the name
 without braces.

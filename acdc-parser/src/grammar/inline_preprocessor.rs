@@ -489,8 +489,7 @@ impl<'a> InlinePreprocessorParserState<'a> {
             if start < copied_until {
                 continue;
             }
-            let name_len =
-                reference_name_len(&source[start + 1..], document_attributes.reference_mode());
+            let name_len = reference_name_len(&source[start + 1..]);
             let end = start + name_len + 2;
             if name_len == 0 || source.as_bytes().get(end - 1) != Some(&b'}') {
                 continue;

@@ -801,6 +801,8 @@ mod tests {
     }
 
     mod attribute_substitution {
+        use acdc_parser::CompatibilityMode;
+
         use super::*;
 
         fn command(id: &str, subs: &str, body: &str) -> String {
@@ -911,15 +913,9 @@ mod tests {
         }
 
         #[test]
-        fn join_controls_follow_the_compatibility_mode() {
+        fn script_attributes_preserve_join_controls() {
             let source = command("run", "attributes", "{a\u{200C}b}\n");
-            for (mode, expected) in [
-                (
-                    acdc_parser::CompatibilityMode::Asciidoctor,
-                    "{a\u{200C}b}\n",
-                ),
-                (acdc_parser::CompatibilityMode::Draft, "v\n"),
-            ] {
+            for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
                 let options = Options::builder()
                     .with_compatibility_mode(mode)
                     .with_attribute("a\u{200C}b", "v")
@@ -928,7 +924,7 @@ mod tests {
                 let parsed = acdc_parser::parse(&source, &options).unwrap();
                 assert_eq!(
                     find(&CommandGraph::try_from(&parsed).unwrap(), "run").script,
-                    expected,
+                    "v\n",
                     "{mode:?}"
                 );
             }

@@ -252,11 +252,9 @@ impl<'a> ConversionSession<'a> {
         };
         let substitute = |text| {
             if args.substitute_attributes {
-                crate::model::substitution::substitute_attributes(
-                    text,
-                    args.attributes.reference_mode(),
-                    |name| context.attribute(name),
-                )
+                crate::model::substitution::substitute_attributes(text, |name| {
+                    context.attribute(name)
+                })
             } else {
                 std::borrow::Cow::Borrowed(text)
             }

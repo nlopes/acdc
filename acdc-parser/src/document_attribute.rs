@@ -404,10 +404,8 @@ pub(crate) fn is_header_only(name: &str) -> bool {
     HEADER_ONLY_EXACT.binary_search(&name).is_ok()
 }
 
-/// Whether Asciidoctor reads `:name:` as an attribute entry: after any leading
-/// `!`, the name must start with a letter, a digit, or `_`.
 pub(crate) fn starts_like_entry_name(name: &str) -> bool {
-    name.chars().next().is_some_and(is_name_word_char)
+    name.chars().next().is_some_and(starts_reference_name)
 }
 
 /// The name Asciidoctor gives an attribute entry: every character other than a
@@ -420,7 +418,7 @@ fn normalized_entry_name(name: &str) -> Cow<'_, str> {
     }
     let normalized: String = name
         .chars()
-        .filter(|&character| character == '-' || is_name_word_char(character))
+        .filter(|&character| continues_reference_name(character))
         .flat_map(char::to_lowercase)
         .collect();
     if normalized == name {
@@ -430,58 +428,44 @@ fn normalized_entry_name(name: &str) -> Cow<'_, str> {
     }
 }
 
-/// A word character in an attribute name, as Ruby's `\p{Word}` reads it in
-/// Asciidoctor: a letter, a mark, a decimal digit, or a connector such as `_`.
+/// IDs and block macro names exclude join controls.
 pub(crate) fn is_name_word_char(character: char) -> bool {
+    !matches!(character, '\u{200C}' | '\u{200D}') && starts_reference_name(character)
+}
+
+/// Attribute entries and references use Unicode word characters, including
+/// the join controls U+200C and U+200D, as in Asciidoctor on Ruby 4.
+pub(crate) fn starts_reference_name(character: char) -> bool {
     if character.is_ascii() {
         character.is_ascii_alphanumeric() || character == '_'
     } else {
-        // Unlike Ruby's `\p{Word}`, the Unicode `\w` that `regex_syntax`
-        // implements includes the join controls.
-        !is_join_control(character) && regex_syntax::is_word_character(character)
+        regex_syntax::is_word_character(character)
     }
 }
 
-/// The zero-width non-joiner (U+200C) and zero-width joiner (U+200D).
-const fn is_join_control(character: char) -> bool {
-    matches!(character, '\u{200C}' | '\u{200D}')
-}
-
-/// A word character in an attribute reference name: Draft mode also accepts the
-/// join controls, which Asciidoctor mode, like Asciidoctor, doesn't.
-fn is_reference_word_char(character: char, mode: CompatibilityMode) -> bool {
-    is_name_word_char(character) || (mode == CompatibilityMode::Draft && is_join_control(character))
-}
-
-/// Whether `character` can continue an attribute reference name.
-pub(crate) fn continues_reference_name(character: char, mode: CompatibilityMode) -> bool {
-    character == '-' || is_reference_word_char(character, mode)
-}
-
-/// Whether `character` can start an attribute reference name.
-pub(crate) fn starts_reference_name(character: char, mode: CompatibilityMode) -> bool {
-    is_reference_word_char(character, mode)
+pub(crate) fn continues_reference_name(character: char) -> bool {
+    character == '-' || starts_reference_name(character)
 }
 
 /// The byte length of the attribute reference name that starts `text`, or 0.
 /// As in Asciidoctor, the name starts with a word character and continues with
 /// word characters and `-`.
-pub(crate) fn reference_name_len(text: &str, mode: CompatibilityMode) -> usize {
+pub(crate) fn reference_name_len(text: &str) -> usize {
     let mut characters = text.char_indices();
     if !characters
         .next()
-        .is_some_and(|(_, character)| starts_reference_name(character, mode))
+        .is_some_and(|(_, character)| starts_reference_name(character))
     {
         return 0;
     }
     characters
-        .find(|&(_, character)| !continues_reference_name(character, mode))
+        .find(|&(_, character)| !continues_reference_name(character))
         .map_or(text.len(), |(end, _)| end)
 }
 
-/// Whether `{name}` is an attribute reference in `mode`.
-pub(crate) fn is_reference_name(name: &str, mode: CompatibilityMode) -> bool {
-    !name.is_empty() && reference_name_len(name, mode) == name.len()
+/// Whether `{name}` is an attribute reference.
+pub(crate) fn is_reference_name(name: &str) -> bool {
+    !name.is_empty() && reference_name_len(name) == name.len()
 }
 
 /// Join the lines of a wrapped attribute value. Every line but the last ends

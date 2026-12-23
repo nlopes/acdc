@@ -202,9 +202,8 @@ impl<'doc> From<&'doc Author<'doc>> for AuthorRef<'doc> {
 }
 
 impl<'doc> DocumentAttributesRef<'doc> {
-    /// The compatibility mode that parsed the document, which decides how
-    /// attribute names are read. Attributes built outside a parse report the
-    /// default mode.
+    /// The compatibility mode that parsed the document. Attributes built
+    /// outside a parse report the default mode.
     #[must_use]
     pub fn compatibility_mode(self) -> CompatibilityMode {
         self.attributes.reference_mode()
@@ -213,9 +212,9 @@ impl<'doc> DocumentAttributesRef<'doc> {
     /// Expand known attribute references in `text` once, leaving unresolved
     /// references unchanged.
     ///
-    /// Names follow the document's compatibility mode. A backslash before a
-    /// valid reference is removed and protects it from expansion. Inserted values
-    /// are never rescanned. No other substitutions or shell quoting apply.
+    /// A backslash before a valid reference is removed and protects it from
+    /// expansion. Inserted values are never rescanned. No other substitutions
+    /// or shell quoting apply.
     /// For position-dependent values and errors on missing names, use
     /// [`CompatibilityMode::try_substitute_attributes`].
     ///
