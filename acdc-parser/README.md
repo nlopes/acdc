@@ -1483,6 +1483,11 @@ comments, block anchors, and block attribute lists above the title in any order.
 To group header attributes in either mode, separate them with comment lines
 instead of empty lines.
 
+In Draft mode, put the author line directly below the document title and the
+revision line directly below the author line. An attribute entry, a comment
+line, or a comment block between them makes the following text part of the
+body. Asciidoctor mode accepts entries and comments between these lines.
+
 `DocumentRef::header_location()` returns the source span of the header, with or
 without a title. With a title it equals `HeaderRef::location()`;
 `DocumentRef::header()` remains `None` without one. Without a title, the span

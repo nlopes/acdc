@@ -345,7 +345,7 @@ peg::parser! {
             metadata:header_metadata()
             titled:(
                 title_authors:title_authors()
-                (eol() (document_attribute() / header_comment()))*
+                header_entries()
                 end:position!()
                 { (title_authors, end) }
             )?
@@ -511,12 +511,15 @@ peg::parser! {
             / comment_block_match() (eol() / ![_])
             / attribute_or_anchor_line_match()
 
+        // Only Asciidoctor mode reads entries between the title, author and
+        // revision lines. Keep them outside the optional matches so backtracking
+        // cannot apply an entry twice.
+        rule header_entries()
+        = (eol() (document_attribute() / header_comment()))*
+
         rule title_authors() -> (DocumentTitle<'input>, Vec<Author<'input>>)
-        // Attribute entries and comments keep each metadata slot open. Consume
-        // them outside optional metadata parsing so backtracking cannot assign
-        // an entry twice; a blank line still ends the header.
         = title:document_title()
-          (eol() (document_attribute() / header_comment()))*
+          (asciidoctor_mode() header_entries())?
           authors:(eol() authors:authors_and_revision() { authors })?
           &(eol() / ![_])
         {
@@ -589,12 +592,15 @@ peg::parser! {
 
         rule authors_and_revision() -> Vec<Author<'input>>
         = authors:author_line()
-          (eol() (document_attribute() / header_comment()))*
-          (eol() revision_pre_substitution())?
+          (asciidoctor_mode() header_entries())?
+          (eol() byline_candidate() revision_pre_substitution())?
           { authors }
 
+        rule byline_candidate()
+        = !document_attribute_match() !metadata_comment_match()
+
         pub(crate) rule author_line() -> Vec<Author<'input>>
-            = !document_attribute_match() !comment()
+            = byline_candidate()
               start:position!() author_line:$([^'\n']+) end:position!() {?
                 let substituted_cow = state.document_attributes.substitute_attributes(author_line.trim());
                 // Intern any owned substitution result so the downstream

@@ -694,8 +694,63 @@ fn whitespace_only_lines_end_only_draft_pretitle_headers(
     Ok(())
 }
 
+#[test]
+fn author_after_title_and_attribute_depends_on_mode() -> Result<(), Error> {
+    let source = "= Document Title\n:toc:\nfirst paragraph\n";
+    let parsed = parse(source, &options(DRAFT)?)?;
+    let doc = parsed.document();
+    let header = doc.header().ok_or("header")?;
+    assert!(doc.attributes().contains("toc"));
+    assert!(!doc.attributes().contains("author"));
+    assert_eq!(header.authors().count(), 0);
+    let span = header.location();
+    assert_eq!((span.start().line(), span.start().column()), (1, 1));
+    assert_eq!((span.end().line(), span.end().column()), (2, 5));
+    let mut blocks = doc.blocks();
+    let BlockKind::Paragraph(paragraph) = blocks.next().ok_or("paragraph")?.kind() else {
+        return Err("expected a paragraph".into());
+    };
+    assert_eq!(paragraph.location().start().line(), 3);
+    assert_eq!(text(paragraph.content())?, "first paragraph");
+    assert!(blocks.next().is_none());
+
+    let parsed = parse(source, &options(ASCIIDOCTOR)?)?;
+    let doc = parsed.document();
+    assert!(doc.attributes().contains("toc"));
+    assert_eq!(
+        doc.attributes()
+            .get("author")
+            .and_then(DocumentAttributeValue::text),
+        Some("first paragraph")
+    );
+    assert_eq!(doc.header().ok_or("header")?.authors().count(), 1);
+    assert!(doc.blocks().next().is_none());
+    Ok(())
+}
+
 #[rstest::rstest]
-fn header_termination_preserves_author_and_revision_slots(
+fn revision_after_header_entries_requires_asciidoctor_mode(
+    #[values(ASCIIDOCTOR, DRAFT)] mode: CompatibilityMode,
+    #[values(":note: 2, draft", "// v2, draft", "////\ncomment\n////")] gap: &str,
+) -> Result<(), Error> {
+    let source = format!("= Title\nAda Lovelace\n{gap}\nv1.2, 2026-11-14\n");
+    let parsed = parse(&source, &options(mode)?)?;
+    let doc = parsed.document();
+    assert_eq!(doc.header().ok_or("header")?.authors().count(), 1);
+    assert_eq!(doc.attributes().contains("revnumber"), mode == ASCIIDOCTOR);
+    if mode == DRAFT {
+        let BlockKind::Paragraph(paragraph) = doc.blocks().next().ok_or("paragraph")?.kind() else {
+            return Err("expected a paragraph".into());
+        };
+        assert_eq!(text(paragraph.content())?, "v1.2, 2026-11-14");
+    } else {
+        assert!(doc.blocks().next().is_none());
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn header_entries_around_the_title_follow_the_mode(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
 ) -> Result<(), Error> {
     for prefix in [":a: 1\n", ":a: 1\n\n"] {
@@ -704,7 +759,7 @@ fn header_termination_preserves_author_and_revision_slots(
         );
         let parsed = parse(&source, &options(mode)?)?;
         let doc = parsed.document();
-        if mode == CompatibilityMode::Asciidoctor || !prefix.ends_with("\n\n") {
+        if mode == ASCIIDOCTOR {
             assert_eq!(
                 doc.header()
                     .ok_or("header")?
@@ -723,8 +778,13 @@ fn header_termination_preserves_author_and_revision_slots(
                 assert!(doc.attributes().contains(name), "{name}");
             }
             assert!(!doc.attributes().contains("body"));
-        } else {
+        } else if prefix.ends_with("\n\n") {
             assert!(doc.header().is_none());
+            assert!(!doc.attributes().contains("revnumber"));
+        } else {
+            assert_eq!(doc.header().ok_or("header")?.authors().count(), 0);
+            assert!(doc.attributes().contains("before-author"));
+            assert!(!doc.attributes().contains("before-revision"));
             assert!(!doc.attributes().contains("revnumber"));
         }
     }
