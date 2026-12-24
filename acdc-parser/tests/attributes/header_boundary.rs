@@ -729,14 +729,14 @@ fn author_after_title_and_attribute_depends_on_mode() -> Result<(), Error> {
 }
 
 #[rstest::rstest]
-fn revision_after_header_entries_requires_asciidoctor_mode(
+fn revision_after_an_attribute_requires_asciidoctor_mode(
     #[values(ASCIIDOCTOR, DRAFT)] mode: CompatibilityMode,
-    #[values(":note: 2, draft", "// v2, draft", "////\ncomment\n////")] gap: &str,
 ) -> Result<(), Error> {
-    let source = format!("= Title\nAda Lovelace\n{gap}\nv1.2, 2026-11-14\n");
-    let parsed = parse(&source, &options(mode)?)?;
+    let source = "= Title\nAda Lovelace\n:note: 2, draft\nv1.2, 2026-11-14\n";
+    let parsed = parse(source, &options(mode)?)?;
     let doc = parsed.document();
     assert_eq!(doc.header().ok_or("header")?.authors().count(), 1);
+    assert!(doc.attributes().contains("note"));
     assert_eq!(doc.attributes().contains("revnumber"), mode == ASCIIDOCTOR);
     if mode == DRAFT {
         let BlockKind::Paragraph(paragraph) = doc.blocks().next().ok_or("paragraph")?.kind() else {
@@ -746,6 +746,108 @@ fn revision_after_header_entries_requires_asciidoctor_mode(
     } else {
         assert!(doc.blocks().next().is_none());
     }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn comments_between_implicit_header_lines_preserve_the_byline(
+    #[values(ASCIIDOCTOR, DRAFT)] mode: CompatibilityMode,
+    #[values("// v2, draft", "////\n:author: Hidden\n\n////")] comment: &str,
+) -> Result<(), Error> {
+    let source = format!("= Title\n{comment}\nAda Lovelace\n{comment}\nv1.2, 2026-11-14\n");
+    let parsed = parse(&source, &options(mode)?)?;
+    let doc = parsed.document();
+    let attrs = doc.attributes();
+    assert_eq!(
+        attrs.get("author").and_then(DocumentAttributeValue::text),
+        Some("Ada Lovelace")
+    );
+    assert_eq!(
+        attrs
+            .get("revnumber")
+            .and_then(DocumentAttributeValue::text),
+        Some("1.2")
+    );
+    assert!(doc.blocks().next().is_none());
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case::anchor("[[intro]]", Some("intro"), None)]
+#[case::id("[#intro]", Some("intro"), None)]
+#[case::title(".Caption", None, Some("Caption"))]
+#[case::empty_list("[]", None, None)]
+fn draft_block_metadata_starts_the_body(
+    #[values("", "Ada Lovelace\n")] author: &str,
+    #[case] metadata: &str,
+    #[case] id: Option<&str>,
+    #[case] title: Option<&str>,
+) -> Result<(), Error> {
+    let source = format!("= Title\n{author}{metadata}\nBody.\n");
+    let parsed = parse(&source, &options(DRAFT)?)?;
+    let doc = parsed.document();
+    assert_eq!(doc.attributes().contains("author"), !author.is_empty());
+    assert!(!doc.attributes().contains("revnumber"));
+    let BlockKind::Paragraph(p) = doc.blocks().next().ok_or("body")?.kind() else {
+        return Err("expected a paragraph".into());
+    };
+    assert_eq!(p.metadata().id().map(ElementIdRef::as_str), id);
+    assert_eq!(
+        p.metadata().title().map(text).transpose()?.as_deref(),
+        title
+    );
+    assert_eq!(text(p.content())?, "Body.");
+    Ok(())
+}
+
+#[rstest::rstest]
+fn draft_styled_comments_start_the_body(
+    #[values("", "Ada Lovelace\n")] author: &str,
+    #[values("Hidden", "--\nHidden\n--")] content: &str,
+) -> Result<(), Error> {
+    let source = format!("= Title\n{author}[comment]\n{content}\n\nBody.\n");
+    let parsed = parse(&source, &options(DRAFT)?)?;
+    let doc = parsed.document();
+    assert_eq!(doc.attributes().contains("author"), !author.is_empty());
+    assert!(!doc.attributes().contains("revnumber"));
+    assert!(matches!(
+        doc.blocks().next().ok_or("comment")?.kind(),
+        BlockKind::Comment(_) | BlockKind::DelimitedComment(_)
+    ));
+    Ok(())
+}
+
+#[rstest::rstest]
+fn author_recognition_distinguishes_block_metadata_from_text(
+    #[values(ASCIIDOCTOR, DRAFT)] mode: CompatibilityMode,
+    #[values("[Draft] Guide", "[#intro]", ".Caption", "[]")] line: &str,
+) -> Result<(), Error> {
+    let source = format!("= Title\n{line}\n\nBody.\n");
+    let parsed = parse(&source, &options(mode)?)?;
+    let author = parsed
+        .document()
+        .attributes()
+        .get("author")
+        .and_then(DocumentAttributeValue::text);
+    assert_eq!(
+        author,
+        (mode == ASCIIDOCTOR || line == "[Draft] Guide").then_some(line)
+    );
+    Ok(())
+}
+
+#[rstest::rstest]
+fn draft_empty_attribute_list_keeps_the_next_entry_in_the_body(
+    #[values("", "Ada Lovelace\n")] author: &str,
+) -> Result<(), Error> {
+    let source = format!("= Title\n{author}[]\n:custom: value\n\nBody.\n");
+    let parsed = parse(&source, &options(DRAFT)?)?;
+    let doc = parsed.document();
+    assert!(!doc.attributes().contains("custom"));
+    assert!(matches!(
+        doc.blocks().next().ok_or("body entry")?.kind(),
+        BlockKind::DocumentAttribute(entry) if entry.name() == "custom"
+    ));
     Ok(())
 }
 

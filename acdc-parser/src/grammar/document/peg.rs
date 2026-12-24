@@ -345,7 +345,7 @@ peg::parser! {
             metadata:header_metadata()
             titled:(
                 title_authors:title_authors()
-                header_entries()
+                (eol() (document_attribute() / header_comment()))*
                 end:position!()
                 { (title_authors, end) }
             )?
@@ -511,16 +511,21 @@ peg::parser! {
             / comment_block_match() (eol() / ![_])
             / attribute_or_anchor_line_match()
 
-        // Only Asciidoctor mode reads entries between the title, author and
-        // revision lines. Keep them outside the optional matches so backtracking
-        // cannot apply an entry twice.
-        rule header_entries()
-        = (eol() (document_attribute() / header_comment()))*
+        // SDR-12 permits only comments between implicit header lines.
+        // Consume them and any Asciidoctor entries outside the optional
+        // matches so backtracking cannot apply an entry twice.
+        rule byline_gap()
+        = (eol() (asciidoctor_mode() document_attribute() / header_comment()))*
+
+        // In Draft, leave metadata for the first body block, including []
+        // followed by a blank line, which the list grammar treats separately.
+        rule byline_start()
+        = eol() (asciidoctor_mode() / !block_metadata_line_match() !empty_list_separator())
 
         rule title_authors() -> (DocumentTitle<'input>, Vec<Author<'input>>)
         = title:document_title()
-          (asciidoctor_mode() header_entries())?
-          authors:(eol() authors:authors_and_revision() { authors })?
+          byline_gap()
+          authors:(byline_start() authors:authors_and_revision() { authors })?
           &(eol() / ![_])
         {
             tracing::debug!("Found title and authors in the document header.");
@@ -592,15 +597,12 @@ peg::parser! {
 
         rule authors_and_revision() -> Vec<Author<'input>>
         = authors:author_line()
-          (asciidoctor_mode() header_entries())?
-          (eol() byline_candidate() revision_pre_substitution())?
+          byline_gap()
+          (byline_start() revision_pre_substitution())?
           { authors }
 
-        rule byline_candidate()
-        = !document_attribute_match() !metadata_comment_match()
-
         pub(crate) rule author_line() -> Vec<Author<'input>>
-            = byline_candidate()
+            = !document_attribute_match() !comment()
               start:position!() author_line:$([^'\n']+) end:position!() {?
                 let substituted_cow = state.document_attributes.substitute_attributes(author_line.trim());
                 // Intern any owned substitution result so the downstream

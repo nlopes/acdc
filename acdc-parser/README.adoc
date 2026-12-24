@@ -1807,19 +1807,25 @@ between attribute entries, comments, block anchors, and block attribute lists, a
 Asciidoctor does. In a document without a title, the leading attribute entries
 stay in the header however many empty lines separate them, and so do the
 entries among the first block's anchors, attribute lists, and block titles. That
-metadata still belongs to the first block. Draft mode follows the language
-documentation: the first empty line ends the header, with or without a title,
-and a title after that line is a level-0 section. The specification
-hasn't decided yet whether the header can contain empty lines, so this Draft
-mode rule may change. Without empty lines, both modes accept attribute entries,
-comments, block anchors, and block attribute lists above the title in any order.
+metadata still belongs to the first block. In Draft mode, the first empty
+line ends the header, with or without a title. A title after that line is a
+level-0 section. acdc does not yet support the empty lines between groups of
+header entries that SDR-12 allows. Without empty lines, both modes accept
+attribute entries, comments, block anchors, and block attribute lists above
+the title in any order.
 To group header attributes in either mode, separate them with comment lines
 instead of empty lines.
 
-In Draft mode, put the author line directly below the document title and the
-revision line directly below the author line. An attribute entry, a comment
-line, or a comment block between them makes the following text part of the
-body. Asciidoctor mode accepts entries and comments between these lines.
+In Draft mode, only `//` comment lines and `////` comment blocks can separate
+the document title, author line, and revision line. An attribute entry stays
+in the header but ends the search for these implicit lines. Put any entries
+the byline needs above the title. Asciidoctor mode also accepts attribute
+entries between these lines.
+
+In Draft mode, an anchor, a block attribute list, or a block title after the
+document title or author starts the body. This includes `[comment]` on a
+paragraph or open block. An attribute list must occupy the whole line, so
+`[Draft] Guide` can still be an author.
 
 `DocumentRef::header_location()` returns the source span of the header, with or
 without a title. With a title it equals `HeaderRef::location()`;
