@@ -35,23 +35,25 @@ fn conditional_decisions_keep_source_order_and_recovery(
                 )
             })
             .collect::<Vec<_>>();
-        assert_eq!(
-            decisions,
-            [
-                (5, Some(7), true, false),
-                (9, Some(11), false, false),
-                (12, Some(16), false, false),
-                (13, Some(15), false, false),
-                (17, None, true, true),
-                (22, None, true, false),
-            ]
-        );
-        assert!(parsed.preprocessed_source().contains("selected"));
+        let selected = mode == CompatibilityMode::Asciidoctor;
+        let mut expected = vec![
+            (5, Some(7), selected, false),
+            (9, Some(11), false, false),
+            (12, Some(16), false, false),
+            (13, Some(15), false, false),
+            (17, None, selected, true),
+        ];
+        if mode == CompatibilityMode::Draft {
+            expected.push((20, None, false, false));
+        }
+        expected.push((22, None, selected, false));
+        assert_eq!(decisions, expected);
+        assert_eq!(parsed.preprocessed_source().contains("selected"), selected);
         assert!(!parsed.preprocessed_source().contains("omitted"));
         assert!(!parsed.preprocessed_source().contains("nested"));
         assert!(parsed.source_recovery().is_some());
-        assert_eq!(parsed.take_warnings().len(), 1);
-        assert_eq!(parsed.conditionals().len(), 6);
+        assert_eq!(parsed.take_warnings().len(), if selected { 1 } else { 3 });
+        assert_eq!(parsed.conditionals().len(), expected.len());
     }
     Ok(())
 }
@@ -74,7 +76,11 @@ fn conditional_decisions_use_selected_include_attributes_and_original_lines(
     )?;
     fs::write(
         &nested,
-        ":omitted:\r\n:included:\r\nifeval::[1 == 1]\r\nifdef::included[]\r\né😀 selected.\r\nendif::[]\r\nendif::[]\r\n",
+        if mode == CompatibilityMode::Draft {
+            "def::omitted[]\r\ndef::included[]\r\nifeval::[1 == 1]\r\nifdef::included[]\r\né😀 selected.\r\nendif::[]\r\nendif::[]\r\n"
+        } else {
+            ":omitted:\r\n:included:\r\nifeval::[1 == 1]\r\nifdef::included[]\r\né😀 selected.\r\nendif::[]\r\nendif::[]\r\n"
+        },
     )?;
     let options = Options::builder()
         .with_compatibility_mode(mode)
@@ -122,7 +128,11 @@ fn single_line_conditional_content_can_hold_brackets(
     for (line, expected) in [
         (
             "ifndef::absent[include::part.adoc[]]",
-            "Before.\n\nIncluded *text*.\n\nAfter.",
+            if mode == CompatibilityMode::Draft {
+                "Before.\n\ninclude::part.adoc[]\n\nAfter."
+            } else {
+                "Before.\n\nIncluded *text*.\n\nAfter."
+            },
         ),
         ("ifdef::absent[include::part.adoc[]]", "Before.\n\n\nAfter."),
         (
@@ -164,7 +174,10 @@ fn unreadable_include_in_a_single_line_conditional_recovers(
                 .contains("include::missing.adoc[]")
         );
         assert!(!parsed.preprocessed_source().contains("ifndef"));
-        assert_eq!(parsed.warnings().len(), 1);
+        assert_eq!(
+            parsed.warnings().len(),
+            usize::from(mode == CompatibilityMode::Asciidoctor)
+        );
         let last = parsed.document().blocks().last().ok_or("missing block")?;
         assert_eq!(last.location().start().line(), 5);
     }

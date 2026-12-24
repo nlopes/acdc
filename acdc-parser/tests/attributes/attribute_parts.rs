@@ -170,6 +170,11 @@ fn nested_bracket_escapes_have_one_scalar_value(
     let source = format!(
         ":site: docs\n:dest: pass:normal[pass:{profile}[{path}/a\\]b]]\n:site: later\n\nifeval::[\"{{dest}}\" == \"docs/a]b\"]\nlink:{{dest}}[Go]\nendif::[]"
     );
+    let source = if mode == CompatibilityMode::Draft {
+        format!("def::dest[docs/a]b]\n{source}")
+    } else {
+        source
+    };
     let parsed = parse(
         &source,
         &Options::builder().with_compatibility_mode(mode).build()?,
@@ -247,7 +252,10 @@ fn drop_line_preserves_expanded_parts(
         .get("label")
         .ok_or("missing label")?;
     assert_eq!(spans(label), [("Guía &", escapes)]);
-    assert!(parsed.preprocessed_source().contains("Visible."));
+    assert_eq!(
+        parsed.preprocessed_source().contains("Visible."),
+        mode == CompatibilityMode::Asciidoctor
+    );
     Ok(())
 }
 

@@ -32,7 +32,7 @@ pub(crate) struct SourceChunk<'a> {
 
 pub(crate) struct SourceReader<'a> {
     cursor: Option<InputCursor<'a>>,
-    unchanged: Option<&'a str>,
+    prepared: Option<&'a str>,
     result: Option<PreprocessorResult<'a>>,
     pending: VecDeque<Emission<'a>>,
     /// The include byte budget, shared with block macros that read local targets.
@@ -56,7 +56,9 @@ impl<'a> SourceReader<'a> {
             std::borrow::Cow::Borrowed(text) => text,
             std::borrow::Cow::Owned(text) => arena.alloc_str(&text),
         };
-        Self::from_normalized(normalized, file, options.clone(), warnings, arena)
+        Self::from_normalized(normalized, file, options.clone(), warnings, arena, |text| {
+            arena.alloc_str(&text)
+        })
     }
 
     /// The caller owns normalization so its retained source can be borrowed
@@ -67,6 +69,7 @@ impl<'a> SourceReader<'a> {
         options: Options,
         warnings: Rc<RefCell<WarningCollection>>,
         arena: &'a Bump,
+        retain: impl FnOnce(Cow<'a, str>) -> &'a str,
     ) -> Result<Self, Error> {
         let stream_compounds = options.extensions.is_some();
         let mut options = Rc::new(options);
@@ -77,6 +80,25 @@ impl<'a> SourceReader<'a> {
         let preprocessor = Preprocessor::new(&options, warnings);
         let remaining_include_bytes =
             Rc::clone(&preprocessor.include_context.remaining_include_bytes);
+        if options.compatibility_mode == crate::CompatibilityMode::Draft {
+            let mut result = super::draft::process(
+                &preprocessor,
+                Cow::Borrowed(normalized),
+                Some(origin),
+                &options,
+            )?;
+            let prepared = retain(result.text);
+            result.text = Cow::Borrowed(prepared);
+            return Ok(Self {
+                remaining_include_bytes,
+                cursor: None,
+                prepared: Some(prepared),
+                result: Some(result),
+                pending: VecDeque::new(),
+                options,
+                stream_compounds,
+            });
+        }
         let front_matter = options
             .document_attributes
             .contains_key("skip-front-matter")
@@ -99,7 +121,7 @@ impl<'a> SourceReader<'a> {
             return Ok(Self {
                 remaining_include_bytes,
                 cursor: None,
-                unchanged: Some(normalized),
+                prepared: Some(normalized),
                 result: Some(PreprocessorResult {
                     text: Cow::Borrowed(normalized),
                     leveloffset_ranges: initial_leveloffset_ranges,
@@ -127,7 +149,7 @@ impl<'a> SourceReader<'a> {
         Ok(Self {
             remaining_include_bytes,
             cursor: Some(cursor),
-            unchanged: None,
+            prepared: None,
             result: None,
             pending: VecDeque::new(),
             options,
@@ -147,7 +169,7 @@ impl<'a> SourceReader<'a> {
                 return cursor.read_all(Rc::make_mut(&mut self.options)).map(Some);
             }
         }
-        Ok(self.take_pass_through())
+        Ok(self.take_prepared())
     }
 
     pub(crate) fn begin_table(&mut self, delimiter: &str) {
@@ -166,23 +188,27 @@ impl<'a> SourceReader<'a> {
         Rc::make_mut(&mut self.options)
     }
 
-    /// The preprocessor has proved that this complete source needs no edits.
+    /// The complete input has already been preprocessed.
     /// No reader advancement is needed while its committed blocks execute.
-    pub(crate) fn pass_through_input(&self) -> Option<&'a str> {
-        self.unchanged
+    pub(crate) fn prepared_input(&self) -> Option<&'a str> {
+        self.prepared
     }
 
-    pub(crate) fn take_pass_through(&mut self) -> Option<PreprocessorResult<'a>> {
-        self.unchanged.take()?;
+    pub(crate) fn take_prepared(&mut self) -> Option<PreprocessorResult<'a>> {
+        self.prepared.take()?;
         self.result.take()
     }
 
     pub(crate) fn next(&mut self) -> Result<Option<SourceChunk<'a>>, Error> {
-        if let Some(text) = self.unchanged.take() {
+        if let Some(text) = self.prepared.take() {
             return Ok((!text.is_empty()).then_some(SourceChunk {
                 start: 0,
                 text,
-                source_ranges: Vec::new(),
+                source_ranges: self
+                    .result
+                    .as_ref()
+                    .map(|result| result.source_ranges.clone())
+                    .unwrap_or_default(),
                 leveloffset_ranges: self
                     .result
                     .as_ref()

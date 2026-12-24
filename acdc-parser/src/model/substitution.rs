@@ -1510,7 +1510,7 @@ mod tests {
 
 impl DocumentAttributes<'_> {
     pub(crate) fn substitute_attributes<'text>(&self, text: &'text str) -> Cow<'text, str> {
-        substitute_attributes(text, self.reference_mode(), |name| self.get(name))
+        substitute_attributes(text, |name| self.get(name))
     }
 }
 
@@ -1518,8 +1518,8 @@ impl CompatibilityMode {
     /// Find unescaped attribute references in source order without expanding them.
     ///
     /// Each pair gives the half-open byte range including the braces and the
-    /// borrowed name inside them. Names follow this mode's rules, even if the
-    /// attribute is unset. This scans plain text without parsing inline markup.
+    /// borrowed name inside them. Both modes recognize Unicode word characters,
+    /// including join controls. This scans plain text without parsing inline markup.
     ///
     /// ```
     /// use acdc_parser::CompatibilityMode;
@@ -1533,7 +1533,7 @@ impl CompatibilityMode {
         self,
         text: &str,
     ) -> impl Iterator<Item = (Range<usize>, &str)> + Send + Sync {
-        reference_spans(text, self)
+        reference_spans(text)
             .filter_map(|(range, name, escaped)| (!escaped).then_some((range, name)))
     }
 
@@ -1552,23 +1552,21 @@ impl CompatibilityMode {
         text: &'text str,
         mut lookup: impl FnMut(&'text str) -> Result<&'value super::DocumentAttributeValue<'value>, E>,
     ) -> Result<Cow<'text, str>, E> {
-        substitute_attributes_with_ranges(text, self, |name, _| lookup(name).map(Some), |_, _| {})
+        substitute_attributes_with_ranges(text, |name, _| lookup(name).map(Some), |_, _| {})
     }
 }
 
-/// Expand known attribute references once, reading names as `mode` does and
-/// leaving unresolved references unchanged. A backslash before a valid reference
+/// Expand known attribute references once and keep unresolved references
+/// unchanged. A backslash before a valid reference
 /// is removed and protects that reference from lookup. Only valid, unescaped
 /// references call `lookup`; inserted values are not scanned again. The result
 /// borrows the input when no reference is replaced or escape removed.
 pub(crate) fn substitute_attributes<'text, 'value>(
     text: &'text str,
-    mode: CompatibilityMode,
     mut lookup: impl FnMut(&str) -> Option<&'value super::DocumentAttributeValue<'value>>,
 ) -> Cow<'text, str> {
     let Ok(result) = substitute_attributes_with_ranges(
         text,
-        mode,
         |name, _| Ok::<_, Infallible>(lookup(name)),
         |_, _| {},
     );
@@ -1896,18 +1894,12 @@ pub(super) fn truncate_fragments(
 
 // The byte budget counts expanded text. Only count escape characters that
 // survive replay. A partial escaped reference no longer needs its backslash.
-fn clipping_spans(
-    text: &str,
-    mode: CompatibilityMode,
-    expand: bool,
-) -> Vec<(Range<usize>, Option<Expansion<'_>>)> {
+fn clipping_spans(text: &str, expand: bool) -> Vec<(Range<usize>, Option<Expansion<'_>>)> {
     let mut spans = Vec::new();
     if expand {
-        spans.extend(
-            entry_reference_spans(text, mode).map(|(range, name, escaped)| {
-                (range, (!escaped).then_some(Expansion::Reference(name)))
-            }),
-        );
+        spans.extend(entry_reference_spans(text).map(|(range, name, escaped)| {
+            (range, (!escaped).then_some(Expansion::Reference(name)))
+        }));
     }
     spans.extend(
         passthrough_markers(text)
@@ -1924,7 +1916,7 @@ fn truncate_source(
     expand: bool,
 ) {
     let mut cursor = 0;
-    for (range, expansion) in clipping_spans(&source.text, attributes.reference_mode(), expand) {
+    for (range, expansion) in clipping_spans(&source.text, expand) {
         if range.start < cursor {
             continue;
         }
@@ -2248,7 +2240,6 @@ fn resolve_attribute_references<'text>(
     let mut missing = Vec::new();
     let Ok(mut text) = substitute_attributes_with_ranges(
         text,
-        attributes.reference_mode(),
         |name, offset| {
             Ok::<_, Infallible>(entry_reference(attributes, name, || missing.push(offset)))
         },
@@ -2437,13 +2428,10 @@ fn append_attribute_slice(
 
 // Attribute entries allow the author to escape either brace. Include both
 // escapes in the source range so expansion and byte limits use the same span.
-fn entry_reference_spans(
-    text: &str,
-    mode: CompatibilityMode,
-) -> impl Iterator<Item = (Range<usize>, &str, bool)> {
+fn entry_reference_spans(text: &str) -> impl Iterator<Item = (Range<usize>, &str, bool)> {
     text.match_indices('{').filter_map(move |(start, _)| {
         let candidate = &text[start + 1..];
-        let (name, rest) = candidate.split_at(reference_name_len(candidate, mode));
+        let (name, rest) = candidate.split_at(reference_name_len(candidate));
         if name.is_empty() || !(rest.starts_with('}') || rest.starts_with(r"\}")) {
             return None;
         }
@@ -2464,9 +2452,7 @@ fn expand_attribute_entry_references(
     let mut prepared = Vec::new();
     let mut missing = Vec::new();
     let mut cursor = 0;
-    for (Range { start, end }, name, escaped) in
-        entry_reference_spans(text, attributes.reference_mode())
-    {
+    for (Range { start, end }, name, escaped) in entry_reference_spans(text) {
         if escaped {
             append_attribute_slice(
                 &mut output,
@@ -2538,13 +2524,10 @@ fn expand_attribute_entry_references(
     (output, prepared, keep)
 }
 
-fn reference_spans(
-    text: &str,
-    mode: CompatibilityMode,
-) -> impl Iterator<Item = (Range<usize>, &str, bool)> {
+fn reference_spans(text: &str) -> impl Iterator<Item = (Range<usize>, &str, bool)> {
     text.match_indices('{').filter_map(move |(start, _)| {
         let candidate = &text[start + 1..];
-        let (name, rest) = candidate.split_at(reference_name_len(candidate, mode));
+        let (name, rest) = candidate.split_at(reference_name_len(candidate));
         if name.is_empty() || !rest.starts_with('}') {
             return None;
         }
@@ -2555,7 +2538,6 @@ fn reference_spans(
 
 fn substitute_attributes_with_ranges<'text, 'value, E>(
     text: &'text str,
-    mode: CompatibilityMode,
     mut lookup: impl FnMut(
         &'text str,
         usize,
@@ -2564,7 +2546,7 @@ fn substitute_attributes_with_ranges<'text, 'value, E>(
 ) -> Result<Cow<'text, str>, E> {
     let mut cursor = 0;
     let mut output: Option<String> = None;
-    for (range, name, escaped) in reference_spans(text, mode) {
+    for (range, name, escaped) in reference_spans(text) {
         if escaped {
             let output = output.get_or_insert_with(|| String::with_capacity(text.len()));
             output.push_str(&text[cursor..range.start - 1]);
@@ -2595,15 +2577,8 @@ fn substitute_attributes_with_ranges<'text, 'value, E>(
 mod attribute_substitution_tests {
     use std::borrow::Cow;
 
-    use crate::{CompatibilityMode, DocumentAttributeValue, Options};
-
-    /// Expand references as Asciidoctor mode does.
-    fn substitute_attributes<'text, 'value>(
-        text: &'text str,
-        lookup: impl FnMut(&str) -> Option<&'value DocumentAttributeValue<'value>>,
-    ) -> Cow<'text, str> {
-        super::substitute_attributes(text, CompatibilityMode::Asciidoctor, lookup)
-    }
+    use super::substitute_attributes;
+    use crate::{DocumentAttributeValue, Options};
 
     #[rstest::rstest]
     #[case(r"\{shell}", "{shell}")]
@@ -2673,19 +2648,14 @@ mod attribute_substitution_tests {
         assert_eq!(names, vec!["shell"; calls]);
     }
 
-    #[rstest::rstest]
-    #[case::asciidoctor(CompatibilityMode::Asciidoctor, &["ab"])]
-    #[case::draft(CompatibilityMode::Draft, &["a\u{200C}b", "\u{200D}", "ab"])]
-    fn join_controls_are_name_characters_only_in_draft_mode(
-        #[case] mode: CompatibilityMode,
-        #[case] expected: &[&str],
-    ) {
+    #[test]
+    fn join_controls_are_word_characters() {
         let mut names = Vec::new();
-        let _ = super::substitute_attributes("{a\u{200C}b}{\u{200D}}{ab}", mode, |name| {
+        let _ = substitute_attributes("{a\u{200C}b}{\u{200D}}{ab}", |name| {
             names.push(name.to_owned());
             None
         });
-        assert_eq!(names, expected);
+        assert_eq!(names, ["a\u{200C}b", "\u{200D}", "ab"]);
     }
 
     #[test]

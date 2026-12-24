@@ -133,7 +133,11 @@ fn ifeval_worked_examples(
         builder = builder.with_attributes(attributes);
     } else {
         for (name, value) in attributes {
-            writeln!(header, ":{name}: {value}")?;
+            if mode == CompatibilityMode::Draft {
+                writeln!(header, "def::{name}[{value}]")?;
+            } else {
+                writeln!(header, ":{name}: {value}")?;
+            }
         }
         header.push('\n');
     }

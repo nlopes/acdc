@@ -668,21 +668,10 @@ fn entries_with_names_that_are_not_normalized_are_highlighted() -> TestResult {
     Ok(())
 }
 
-/// References follow the parser's name rule: names may contain any letter,
-/// mark, or decimal digit, and start with a word character. Draft mode also
-/// accepts the join controls U+200C and U+200D.
 #[test]
 fn references_with_unicode_names_are_highlighted() -> TestResult {
-    for (mode, expected) in [
-        (
-            CompatibilityMode::Asciidoctor,
-            &["{café}", "{CAFÉ}", "{b}"][..],
-        ),
-        (
-            CompatibilityMode::Draft,
-            &["{café}", "{CAFÉ}", "{b}", "{a\u{200C}b}"][..],
-        ),
-    ] {
+    let expected = ["{café}", "{CAFÉ}", "{b}", "{a\u{200C}b}"];
+    for mode in MODES {
         let tokens = decoded_in(
             "{café} {CAFÉ} {-x} {x²} {a {b} {a\u{200C}b}\n",
             &options(mode)?,
@@ -734,8 +723,9 @@ fn directive_lines_inside_the_header_do_not_end_it() -> TestResult {
         let source = ":a: 1\nifdef::a[]\n:b: 2\nendif::[]\n:c: 3\n\nPara\n";
         let tokens = decoded_in(source, &options(mode)?)?;
         for (line, name) in [(0, "a"), (2, "b"), (4, "c")] {
-            assert!(
+            assert_eq!(
                 has_token(&tokens, line, name, "property"),
+                line != 2 || mode == CompatibilityMode::Asciidoctor,
                 "{mode:?}: {tokens:?}"
             );
         }

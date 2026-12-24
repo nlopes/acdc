@@ -1,6 +1,7 @@
 use std::{
     error::Error,
     fs,
+    io::Cursor,
     path::{Path, PathBuf},
     sync::atomic::{AtomicU64, Ordering},
 };
@@ -9,7 +10,7 @@ use acdc_parser::{
     AttributeValue, CompatibilityMode, Options, SafeMode,
     ast::{BlockKind, BlockRef, InlineKind},
     extensions::Registry,
-    parse, parse_file,
+    parse, parse_file, parse_from_reader,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -184,7 +185,12 @@ fn plain_includes_apply_offsets_at_the_declaration(
         &format!("= T\n\ninclude::child.inc[{scope}]\n\n== Chapter"),
     )?;
 
-    check_reader_levels(&main, mode, expected)
+    let levels = if mode == CompatibilityMode::Draft && !scope.is_empty() {
+        &[2, 3, 2]
+    } else {
+        expected
+    };
+    check_reader_levels(&main, mode, levels)
 }
 
 #[rstest::rstest]
@@ -198,6 +204,12 @@ fn continued_entries_consume_the_include_offset(
 ) -> TestResult {
     let directory = TempDirectory::new()?;
     directory.write(&format!("part.{ext}"), "== Section")?;
+    // In Draft the continued entry consumes the heading itself.
+    let expected = if mode == CompatibilityMode::Draft {
+        expected.get(1..).ok_or("missing following heading")?
+    } else {
+        expected
+    };
     for entry in [
         ":note: test \\",
         ":note: test + \\",
@@ -246,7 +258,12 @@ fn plain_include_scopes_restore_a_nonzero_parent(
         "= T\n\ninclude::outer.adoc[leveloffset=+1]\n\n== End",
     )?;
 
-    check_reader_levels(&main, mode, &[1, 3, 2, 1])
+    let levels = if mode == CompatibilityMode::Draft {
+        [1, 3, 4, 3]
+    } else {
+        [1, 3, 2, 1]
+    };
+    check_reader_levels(&main, mode, &levels)
 }
 
 #[test]
@@ -382,9 +399,14 @@ fn referenced_leveloffset_controls_include_targets_in_the_selected_mode(
     let directory = TempDirectory::new()?;
     directory.write("1.adoc", "== One")?;
     directory.write("2.adoc", "== Two")?;
+    let declaration = if mode == CompatibilityMode::Draft {
+        "def::leveloffset[2]\n"
+    } else {
+        ""
+    };
     let main = directory.write(
         "main.adoc",
-        ":number: 1\n:leveloffset: 1\n\n:leveloffset: +{number}\n\ninclude::{leveloffset}.adoc[]\n\n== After",
+        &format!("{declaration}:number: 1\n:leveloffset: 1\n\n:leveloffset: +{{number}}\n\ninclude::{{leveloffset}}.adoc[]\n\n== After"),
     )?;
     let options = Options::builder()
         .with_safe_mode(SafeMode::Unsafe)
@@ -466,7 +488,11 @@ fn caller_include_leveloffset_honors_shared_policy(
     let mut sections = Vec::new();
     collect_sections(result.document().blocks(), &mut sections)?;
     let parent = 1 + u8::from(present);
-    let child = if locked { parent } else { parent + 1 };
+    let child = if locked && mode == CompatibilityMode::Asciidoctor {
+        parent
+    } else {
+        parent + 1
+    };
     assert_eq!(
         sections,
         [
@@ -498,6 +524,11 @@ fn include_leveloffset_preserves_text_until_assignment(
         "child.adoc",
         "== Offset {leveloffset}.\n\ninclude::selected-{leveloffset}.adoc[]",
     )?;
+    let (expected, level) = if mode == CompatibilityMode::Draft {
+        ("{leveloffset}", if offset == "+10" { 5 } else { 2 })
+    } else {
+        (expected, level)
+    };
     directory.write(&format!("selected-{expected}.adoc"), "== Selected")?;
     let main = directory.write(
         "main.adoc",
@@ -564,11 +595,12 @@ fn include_scope_entries_retain_public_text_in_literal_contexts(
             .with_compatibility_mode(mode)
             .build()?,
     )?;
-    assert!(
-        result.preprocessed_source().contains(
-            ":leveloffset: +1\n\n:flag: Green \\\nlight\n\nChild text.\n\n:leveloffset: 1"
-        )
-    );
+    let expected = if mode == CompatibilityMode::Draft {
+        ":flag: Green \\\nlight\n\nChild text."
+    } else {
+        ":leveloffset: +1\n\n:flag: Green \\\nlight\n\nChild text.\n\n:leveloffset: 1"
+    };
+    assert!(result.preprocessed_source().contains(expected));
     assert!(
         !result
             .preprocessed_source()
@@ -635,6 +667,17 @@ fn include_scope_entries_follow_boundaries_across_sources(
     )?;
     let mut sections = Vec::new();
     collect_sections(result.document().blocks(), &mut sections)?;
+    if mode == CompatibilityMode::Draft {
+        if matches!(before, "Start\n" | "Text ::[]\n") {
+            assert_eq!(sections, [("After".to_owned(), 2)]);
+        } else {
+            assert_eq!(
+                sections,
+                [("Included".to_owned(), 3), ("After".to_owned(), 2)]
+            );
+        }
+        return Ok(());
+    }
     assert_eq!(
         sections,
         [
@@ -668,7 +711,11 @@ fn nested_include_scope_entries_stay_inactive_inside_listings(
             .preprocessed_source()
             .matches(":leveloffset: 1")
             .count(),
-        3
+        if mode == CompatibilityMode::Draft {
+            1
+        } else {
+            3
+        }
     );
     assert!(!result.preprocessed_source().contains(":leveloffset: 2"));
     Ok(())
@@ -738,6 +785,105 @@ fn document_boundaries_skip_generated_include_scope_controls(
                 .collect::<Vec<_>>(),
             chain
         );
+    }
+    Ok(())
+}
+
+#[test]
+fn draft_offsets_follow_selected_headings_across_all_readers() -> TestResult {
+    let dir = TempDirectory::new()?;
+    let source = concat!(
+        "def::file[outer]\n:prose: document\n\n",
+        "before\ninclude::word.adoc[leveloffset=+1]\nafter\n\n",
+        "include::{file}.adoc[tag=chosen,leveloffset=+1]\n\n",
+        "ifdef::nested[== Last]\n\n{nested} {prose}",
+    );
+    let main = dir.write("main.adoc", source)?;
+    dir.write("word.adoc", "middle")?;
+    let outer = dir.write(
+        "outer.adoc",
+        concat!(
+            "def::ignored[]\n// tag::chosen[]\n== First\n\n",
+            "include::child.adoc[lines=2..3,leveloffset=+1]\n\n",
+            "include::other.adoc[leveloffset=1]\n// end::chosen[]",
+        ),
+    )?;
+    let child = dir.write("child.adoc", "== Omitted\ndef::nested[]\n== Nested")?;
+    dir.write("other.adoc", "== Absolute")?;
+    let options = Options::builder()
+        .with_safe_mode(SafeMode::Safe)
+        .with_base_dir(dir.0.clone())
+        .with_compatibility_mode(CompatibilityMode::Draft)
+        .build()?;
+    let mut registry = Registry::builder();
+    registry.always_read_in_source_order();
+    let ordered = options
+        .clone()
+        .into_builder()
+        .with_extension_registry(registry.build())
+        .build()?;
+    for options in [&options, &ordered] {
+        for parsed in [
+            parse(source, options)?,
+            parse_from_reader(Cursor::new(source), options)?,
+            parse_file(&main, options)?,
+        ] {
+            assert_eq!(
+                parsed.preprocessed_source(),
+                concat!(
+                    ":prose: document\n\nbefore\nmiddle\nafter\n\n",
+                    "== First\n\n== Nested\n\n== Absolute\n\n== Last\n\n{nested} {prose}",
+                )
+            );
+            let doc = parsed.document();
+            assert_eq!(
+                doc.attributes().substitute_attributes("{nested} {prose}"),
+                "{nested} document"
+            );
+            let mut blocks = doc.blocks();
+            let Some(BlockKind::Paragraph(paragraph)) = blocks.next().map(BlockRef::kind) else {
+                return Err("expected one paragraph around the include".into());
+            };
+            assert_eq!(paragraph.source_text(), Some("before\nmiddle\nafter"));
+            let first = blocks.next().ok_or("missing outer section")?;
+            let first_origin = parsed.resolve_location(first.location());
+            assert_eq!(first_origin.file.as_ref(), Some(&outer));
+            assert_eq!(first_origin.location.start.line, 3);
+            let BlockKind::Section(first) = first.kind() else {
+                return Err("expected outer section".into());
+            };
+            let nested = first.blocks().next().ok_or("missing nested section")?;
+            let nested_origin = parsed.resolve_location(nested.location());
+            assert_eq!(nested_origin.file.as_ref(), Some(&child));
+            assert_eq!(nested_origin.location.start.line, 3);
+            assert_eq!(
+                nested
+                    .location()
+                    .start()
+                    .include_chain()
+                    .ok_or("missing include chain")?
+                    .count(),
+                2
+            );
+            let mut sections = Vec::new();
+            collect_sections(doc.blocks(), &mut sections)?;
+            assert_eq!(
+                sections,
+                [
+                    ("First".into(), 2),
+                    ("Nested".into(), 3),
+                    ("Absolute".into(), 2),
+                    ("Last".into(), 1),
+                ]
+            );
+            assert_eq!(
+                parsed
+                    .conditionals()
+                    .map(|c| (c.start_line(), c.is_active()))
+                    .collect::<Vec<_>>(),
+                [(10, true)]
+            );
+        }
     }
     Ok(())
 }

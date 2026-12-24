@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes
 
+- In Draft mode, use `def::name[value]` and `undef::name[]` for conditionals
+  and includes. Use `:name: value` for prose. Directives run before parsing,
+  even inside comment blocks. Escape a directive with a backslash to keep it
+  as text. Include `leveloffset` changes heading levels without adding lines
+  to `ParseResult::preprocessed_source()`.
+
 - Match `Error::kind()` against `ErrorKind` and use `Error::location()` in
   place of `source_location()`.
 - An `Error` message no longer repeats its cause, such as the I/O error text.
@@ -233,8 +239,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   heading directly after a block. A heading inside a list continuation
   remains part of the list item. Entries can continue across an include or
   conditional.
-- After a compound block, conditionals see the attributes set or unset by
-  plain files included in the block.
+- In Asciidoctor mode, conditionals after a compound block see attributes
+  set or unset by plain files included in the block.
 - A section heading before an example block stays a section heading,
   even if the opening fence is the right length for a Setext title.
 - `OptionsBuilder::with_unknown_block_macro_warnings(true)` adds a
@@ -266,9 +272,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Use `BlockBuilder::with_attribute` to set a single attribute without quoting
   commas in its value. Use `with_attributes` for AsciiDoc
   attribute lists.
-- Block macros run as their blocks commit, so attribute changes they make
-  apply to later conditionals, includes and substitutions. They follow
-  Asciidoctor's line rules. In unsafe mode, they can read relative local
+- Block macros run as their blocks commit. Their attribute changes apply
+  to later substitutions. In Asciidoctor mode, they also apply to later
+  conditionals and includes. In unsafe mode, they can read relative local
   targets through the include loader, within the include byte limit.
   Asciidoctor 2.0.26 buffers compound bodies before it runs their macros.
 - Register a closure or a `TreeProcessor` with `Extension::tree_processor`.
@@ -347,6 +353,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `toc` and `:First Name:` sets `firstname`. References and lookups ignore
   case. Unnormalized entries produce a `WarningKind::AttributeNameNotNormalized`
   warning. A line such as `:.name: value` is ordinary text.
+- Both modes preserve the zero-width non-joiner (U+200C) and zero-width
+  joiner (U+200D) in attribute entries and references. Names that differ
+  only by a join control now identify separate attributes.
 - In Asciidoctor mode, `ifeval` follows Asciidoctor 2.0.26 for quotes,
   missing attributes and numeric conversions. Use matching quotes for strings
   because unquoted words such as `high` and `low` both become zero.

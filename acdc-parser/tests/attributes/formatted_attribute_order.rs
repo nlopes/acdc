@@ -281,6 +281,11 @@ fn missing_final_line_ends_the_continuation(
     let source = format!(
         ":attribute-missing: {policy}\n:label: Guide + \\\n{tail}\n\nifeval::[\"{{label}}\" == \"Guide +\"]\nTest {{label}} end.\nendif::[]"
     );
+    let source = if mode == CompatibilityMode::Draft {
+        format!("def::label[Guide +]\n{source}")
+    } else {
+        source
+    };
     let parsed = parse(
         &source,
         &Options::builder().with_compatibility_mode(mode).build()?,
@@ -407,6 +412,11 @@ fn formatted_references_freeze_the_normalized_name(
     let source = format!(
         ":attribute-missing: drop\n{initial}:label: pass:q,a[{{OPTIONAL}}]\n:optional: Late\n\nifeval::[\"{{label}}\" == \"{expected}\"]\nValue: {{label}}.\nendif::[]"
     );
+    let source = if mode == CompatibilityMode::Draft {
+        format!("def::label[{expected}]\n{source}")
+    } else {
+        source
+    };
     let parsed = parse(
         &source,
         &Options::builder().with_compatibility_mode(mode).build()?,

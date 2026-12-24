@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- In Draft mode, highlighting, symbols and inactive branch diagnostics use
+  `def::name[value]` and `undef::name[]` to evaluate conditionals.
+
 - In Draft mode, the editor marks ignored `ifeval` targets as information.
 
 - In Asciidoctor mode, rejected `ifeval` and unmatched `endif` directives
@@ -60,6 +63,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Images embedded as `data:` URLs no longer produce a “File not found”
   warning containing the entire image. This saves memory and reduces
   the amount of data sent to the editor on each edit.
+
+- In both modes, the editor recognizes attribute definitions and references
+  that contain a zero-width non-joiner (U+200C) or joiner (U+200D).
 
 ## [0.4.4] - 2026-12-12
 

@@ -2167,6 +2167,21 @@
           ]
         },
         {
+          "name": "comment",
+          "type": "block",
+          "content": " Apparent comment",
+          "location": [
+            {
+              "line": 94,
+              "col": 1
+            },
+            {
+              "line": 94,
+              "col": 20
+            }
+          ]
+        },
+        {
           "name": "paragraph",
           "type": "block",
           "inlines": [

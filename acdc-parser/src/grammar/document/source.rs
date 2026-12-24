@@ -1277,8 +1277,14 @@ pub(crate) fn document_from_source<'a>(
     finish_source: impl FnOnce(Cow<'a, str>) -> &'a str,
 ) -> Result<Document<'a>, Error> {
     let include_bytes = Rc::clone(&reader.remaining_include_bytes);
-    if let Some(mut result) = reader.take_pass_through() {
+    if let Some(mut result) = reader.take_prepared() {
         state.leveloffset_ranges = std::mem::take(&mut result.leveloffset_ranges);
+        state.source_ranges = result.source_ranges;
+        state.included_files = result.included_files;
+        if let Some(value) = result.front_matter {
+            Rc::make_mut(&mut state.document_attributes)
+                .set_text("front-matter".into(), value.into());
+        }
         let source = finish_source(result.text);
         if !std::ptr::eq(state.input, source) {
             state.set_source_view(SourceView {

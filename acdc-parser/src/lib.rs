@@ -638,6 +638,7 @@ fn parse_ordered_source(
                 options,
                 Rc::clone(&reader_warnings),
                 arena,
+                |text| owner.finish_source(text),
             );
             let prepared = prepared.and_then(|mut reader| {
                 let initial = Rc::clone(&reader.options);
@@ -681,7 +682,7 @@ fn parse_ordered_source(
                     );
                 }
                 let mut state = grammar::ParserState::new(
-                    reader.pass_through_input().unwrap_or(""),
+                    reader.prepared_input().unwrap_or(""),
                     arena,
                     initial,
                 );

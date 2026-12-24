@@ -277,6 +277,7 @@ impl<'a> LocationContext<'a> {
 struct IncludeParserInputs<'b> {
     source_origin: &'b SourceOrigin,
     options: &'b Options,
+    attributes: &'b DocumentAttributes<'b>,
     context: IncludeContext,
     location: LocationContext<'b>,
     warnings: &'b Rc<RefCell<WarningCollection>>,
@@ -531,14 +532,13 @@ impl Include {
         }
     }
 
-    fn parse_attributes(&mut self, attributes: &str) -> Result<(), Error> {
-        let missing_policy =
-            AttributeMissingPolicy::from_attributes(&self.options.document_attributes);
-        let substitution = substitute_include_attributes(
-            attributes,
-            &self.options.document_attributes,
-            missing_policy,
-        );
+    fn parse_attributes(
+        &mut self,
+        attributes: &str,
+        values: &DocumentAttributes<'_>,
+    ) -> Result<(), Error> {
+        let missing_policy = self.target_missing_policy;
+        let substitution = substitute_include_attributes(attributes, values, missing_policy);
         match missing_policy {
             AttributeMissingPolicy::DropLine if !substitution.missing.is_empty() => {
                 for name in &substitution.missing {
@@ -619,12 +619,14 @@ impl Include {
         line: &str,
         location: LocationContext<'_>,
         options: &Options,
+        attributes: &DocumentAttributes<'_>,
         include_context: IncludeContext,
         warnings: &Rc<RefCell<WarningCollection>>,
     ) -> Result<Self, Error> {
         let inputs = IncludeParserInputs {
             source_origin,
             options,
+            attributes,
             context: include_context,
             location,
             warnings,
@@ -928,33 +930,44 @@ impl Include {
         process_directives: bool,
     ) -> Result<IncludeInput, Error> {
         let mut context = self.context;
-        let (attributes, scope) = if let Some(offset) = self.level_offset {
-            let prefix = format!(":leveloffset: {offset}\n\n");
-            let mode = self.options.compatibility_mode;
-            let mut scanner = CommentScanner::new(
-                crate::grammar::setext::is_enabled(mode),
-                std::mem::take(&mut context.block_context),
-                mode,
-            );
-            // The prefix can complete a pending entry. Only a standalone
-            // declaration changes the offset for the included lines.
-            let mut options = Box::new(self.options.clone());
-            scanner.record_expansion(&prefix, &mut options, |_, _| {})?;
-            context.block_context = scanner.block_context();
-            let scope = IncludeScope {
-                current: Self::leveloffset_assignment(&options.document_attributes),
-                previous: Self::leveloffset_assignment(&self.options.document_attributes),
-                mode,
-                prefix,
-                suffix: format!(
-                    "\n\n{}",
-                    Self::leveloffset_control(&self.options.document_attributes)
-                ),
+        let (attributes, scope) =
+            if self.options.compatibility_mode == crate::CompatibilityMode::Draft {
+                if let Some(offset) = self.level_offset {
+                    let value = crate::document_attribute::ruby_to_isize(&offset);
+                    context.draft_leveloffset = if offset.starts_with(['+', '-']) {
+                        context.draft_leveloffset.saturating_add(value)
+                    } else {
+                        value
+                    };
+                }
+                (None, None)
+            } else if let Some(offset) = self.level_offset {
+                let prefix = format!(":leveloffset: {offset}\n\n");
+                let mode = self.options.compatibility_mode;
+                let mut scanner = CommentScanner::new(
+                    crate::grammar::setext::is_enabled(mode),
+                    std::mem::take(&mut context.block_context),
+                    mode,
+                );
+                // The prefix can complete a pending entry. Only a standalone
+                // declaration changes the offset for the included lines.
+                let mut options = Box::new(self.options.clone());
+                scanner.record_expansion(&prefix, &mut options, |_, _| {})?;
+                context.block_context = scanner.block_context();
+                let scope = IncludeScope {
+                    current: Self::leveloffset_assignment(&options.document_attributes),
+                    previous: Self::leveloffset_assignment(&self.options.document_attributes),
+                    mode,
+                    prefix,
+                    suffix: format!(
+                        "\n\n{}",
+                        Self::leveloffset_control(&self.options.document_attributes)
+                    ),
+                };
+                (Some(options.document_attributes), Some(scope))
+            } else {
+                (None, None)
             };
-            (Some(options.document_attributes), Some(scope))
-        } else {
-            (None, None)
-        };
         if let Some(depth) = self.depth {
             let limit = context.depth.saturating_add(1).saturating_add(depth);
             if limit < context.max_depth {
@@ -1511,6 +1524,7 @@ mod tests {
             line,
             LocationContext::new(1, 0, None),
             options,
+            &options.document_attributes,
             IncludeContext::root(options),
             &Rc::default(),
         )

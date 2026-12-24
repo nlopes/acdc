@@ -45,21 +45,6 @@
   },
   "blocks": [
     {
-      "name": "header-result",
-      "type": "attribute",
-      "value": "accepted",
-      "location": [
-        {
-          "line": 10,
-          "col": 1
-        },
-        {
-          "line": 10,
-          "col": 24
-        }
-      ]
-    },
-    {
       "name": "section",
       "type": "block",
       "title": [
@@ -153,7 +138,7 @@
             {
               "name": "text",
               "type": "string",
-              "value": "C01 Header assignment: accepted.",
+              "value": "C01 Header assignment: {header-result}.",
               "location": [
                 {
                   "line": 19,
@@ -178,37 +163,6 @@
           ]
         },
         {
-          "name": "paragraph",
-          "type": "block",
-          "inlines": [
-            {
-              "name": "text",
-              "type": "string",
-              "value": "C02 The initial value matches.",
-              "location": [
-                {
-                  "line": 22,
-                  "col": 1
-                },
-                {
-                  "line": 22,
-                  "col": 30
-                }
-              ]
-            }
-          ],
-          "location": [
-            {
-              "line": 22,
-              "col": 1
-            },
-            {
-              "line": 22,
-              "col": 30
-            }
-          ]
-        },
-        {
           "name": "state",
           "type": "attribute",
           "value": ">late<",
@@ -224,59 +178,13 @@
           ]
         },
         {
-          "name": "body-result",
-          "type": "attribute",
-          "value": "accepted",
-          "location": [
-            {
-              "line": 28,
-              "col": 1
-            },
-            {
-              "line": 28,
-              "col": 22
-            }
-          ]
-        },
-        {
           "name": "paragraph",
           "type": "block",
           "inlines": [
             {
               "name": "text",
               "type": "string",
-              "value": "C03 The body assignment takes effect.",
-              "location": [
-                {
-                  "line": 29,
-                  "col": 1
-                },
-                {
-                  "line": 29,
-                  "col": 37
-                }
-              ]
-            }
-          ],
-          "location": [
-            {
-              "line": 29,
-              "col": 1
-            },
-            {
-              "line": 29,
-              "col": 37
-            }
-          ]
-        },
-        {
-          "name": "paragraph",
-          "type": "block",
-          "inlines": [
-            {
-              "name": "text",
-              "type": "string",
-              "value": "C04 Body assignment: accepted.",
+              "value": "C04 Body assignment: {body-result}.",
               "location": [
                 {
                   "line": 36,
@@ -297,37 +205,6 @@
             {
               "line": 36,
               "col": 35
-            }
-          ]
-        },
-        {
-          "name": "paragraph",
-          "type": "block",
-          "inlines": [
-            {
-              "name": "text",
-              "type": "string",
-              "value": "C05 A quoted comparison nests inside ifdef.",
-              "location": [
-                {
-                  "line": 40,
-                  "col": 1
-                },
-                {
-                  "line": 40,
-                  "col": 43
-                }
-              ]
-            }
-          ],
-          "location": [
-            {
-              "line": 40,
-              "col": 1
-            },
-            {
-              "line": 40,
-              "col": 43
             }
           ]
         },

@@ -217,7 +217,10 @@ When `--out-file` is combined with several inputs, only the first input is proce
 `--open` opens converter-reported output files with the system's default application and is ignored for stdout.
 
 `convert`, `inspect`, `lint`, and `execute` accept `--compatibility-mode asciidoctor|draft`.
-Asciidoctor is the default; Draft selects the parser's supported draft rules.
+Asciidoctor is the default. Draft selects the parser's supported draft rules.
+In Draft mode, use `def::name[value]` for directives and `:name: value` for prose.
+The `-a name=value` option supplies a locked value to both.
+Use `undef::name[]` to clear an unlocked value for subsequent directives.
 The choice applies to the whole input, including includes and table cells.
 For example:
 

@@ -165,12 +165,15 @@ fn body_entries_set_their_normalized_names(
 }
 
 #[rstest::rstest]
-fn conditional_directives_ignore_case(
-    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+#[case::asciidoctor(CompatibilityMode::Asciidoctor, &["upper", "lower", "either", "eval"])]
+#[case::draft(CompatibilityMode::Draft, &["not"])]
+fn only_asciidoctor_directives_read_document_entries(
+    #[case] mode: CompatibilityMode,
+    #[case] expected: &[&str],
 ) -> Result<(), Error> {
     let source = "= Title\n:Lower-Me: yes\n\nifdef::LOWER-ME[]\nupper\nendif::[]\n\nifdef::lower-me[]\nlower\nendif::[]\n\nifndef::LOWER-ME[]\nnot\nendif::[]\n\nifdef::MISSING,LOWER-ME[]\neither\nendif::[]\n\nifeval::[\"{LOWER-ME}\" == \"yes\"]\neval\nendif::[]\n";
     let parsed = parse(source, &options(mode)?)?;
-    assert_eq!(paragraphs(&parsed), ["upper", "lower", "either", "eval"]);
+    assert_eq!(paragraphs(&parsed), expected);
     Ok(())
 }
 
@@ -181,6 +184,29 @@ fn unset_entries_unset_their_normalized_names(
     let source = "= Title\n:Some-Attr: x\n:Other-Attr: y\n\n{some-attr}\n\n:!SOME-ATTR:\n{some-attr}\n\n:OTHER-ATTR!:\n{other-attr}\n";
     let parsed = parse(source, &options(mode)?)?;
     assert_eq!(paragraphs(&parsed), ["x", "{some-attr}", "{other-attr}"]);
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case::soft(false, "reader", "document")]
+#[case::locked(true, "caller", "caller")]
+fn draft_directives_and_prose_share_caller_rules_but_keep_separate_values(
+    #[case] locked: bool,
+    #[case] directive: &str,
+    #[case] document: &str,
+) -> Result<(), Error> {
+    let builder = Options::builder().with_compatibility_mode(CompatibilityMode::Draft);
+    let options = if locked {
+        builder.with_attribute("Flag", "caller")
+    } else {
+        builder.with_default_attribute("Flag", "caller")
+    }
+    .build()?;
+    let source = format!(
+        "= Title\n:FLAG: document\n\ndef::flag[reader]\nifeval::[\"{{FLAG}}\" == \"{directive}\"]\nValue {{fLag}}.\nendif::[]\n"
+    );
+    let parsed = parse(&source, &options)?;
+    assert_eq!(paragraphs(&parsed), [format!("Value {document}.")]);
     Ok(())
 }
 
@@ -221,15 +247,15 @@ fn names_must_start_with_a_word_character(
 }
 
 #[rstest::rstest]
-fn conditional_directives_see_normalized_entries(
-    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+#[case::asciidoctor(CompatibilityMode::Asciidoctor, &["normalized-dotted", "normalized-spaced"])]
+#[case::draft(CompatibilityMode::Draft, &["ifdef::my.attr[]\nexact-dotted"])]
+fn only_asciidoctor_directives_read_normalized_entries(
+    #[case] mode: CompatibilityMode,
+    #[case] expected: &[&str],
 ) -> Result<(), Error> {
     let source = ":my.attr: x\n:First Name: Dan\n\nifdef::my.attr[]\nexact-dotted\nendif::[]\n\nifdef::myattr[]\nnormalized-dotted\nendif::[]\n\nifdef::firstname[]\nnormalized-spaced\nendif::[]\n";
     let parsed = parse(source, &options(mode)?)?;
-    assert_eq!(
-        paragraphs(&parsed),
-        ["normalized-dotted", "normalized-spaced"]
-    );
+    assert_eq!(paragraphs(&parsed), expected);
     Ok(())
 }
 
@@ -335,12 +361,30 @@ fn every_reference_context_reads_the_same_names(
     Ok(())
 }
 
-/// Entries drop join controls in both modes. Draft recognizes them in
-/// references to names supplied by a caller.
 #[rstest::rstest]
-#[case::asciidoctor(CompatibilityMode::Asciidoctor, &["{a\u{200C}b}|plain|{\u{200D}x}"])]
-#[case::draft(CompatibilityMode::Draft, &["{a\u{200C}b}|plain|joiner"])]
-fn join_controls_are_word_characters_only_in_draft_mode(
+fn entries_preserve_join_controls(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[values('\u{200C}', '\u{200D}')] join: char,
+) -> Result<(), Error> {
+    let source = format!(
+        ":نا{join}م: joined\n:نام: plain\n:{join}x: leading\n\n{{نا{join}م}}|{{نام}}|{{{join}x}}\n\n:!نا{join}م:\n\n{{نا{join}م}}|{{نام}}\n"
+    );
+    let parsed = parse(&source, &options(mode)?)?;
+    assert_eq!(
+        paragraphs(&parsed),
+        [
+            "joined|plain|leading".to_owned(),
+            format!("{{نا{join}م}}|plain")
+        ]
+    );
+    assert_eq!(name_warnings(&parsed), []);
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case::asciidoctor(CompatibilityMode::Asciidoctor, &["nonjoiner|plain|joiner", "defined"])]
+#[case::draft(CompatibilityMode::Draft, &["nonjoiner|plain|joiner", "ifdef::a\u{200C}b[]\ndefined"])]
+fn join_controls_in_document_names_do_not_change_draft_directive_syntax(
     #[case] mode: CompatibilityMode,
     #[case] expected: &[&str],
 ) -> Result<(), Error> {
@@ -353,27 +397,17 @@ fn join_controls_are_word_characters_only_in_draft_mode(
         &options,
     )?;
     assert_eq!(paragraphs(&parsed), expected);
-    assert_eq!(
-        name_warnings(&parsed),
-        [(
-            "a\u{200C}b".to_owned(),
-            Some("ab".to_owned()),
-            true,
-            Some(1)
-        )]
-    );
+    assert_eq!(name_warnings(&parsed), []);
     assert_eq!(parsed.document().attributes().compatibility_mode(), mode);
     Ok(())
 }
 
 /// Every reference context reads join controls by the same rule.
 #[rstest::rstest]
-#[case::asciidoctor(CompatibilityMode::Asciidoctor, "{a\u{200C}b}")]
-#[case::draft(CompatibilityMode::Draft, "v")]
-fn every_reference_context_reads_join_controls_by_mode(
-    #[case] mode: CompatibilityMode,
-    #[case] value: &str,
+fn every_reference_context_reads_join_controls(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
 ) -> Result<(), Error> {
+    let value = "v";
     let options = Options::builder()
         .with_compatibility_mode(mode)
         .with_attribute("a\u{200C}b", "v")
@@ -406,22 +440,22 @@ fn every_reference_context_reads_join_controls_by_mode(
 
 /// Snapshot and fallible expansion recognize the same names.
 #[rstest::rstest]
-#[case::asciidoctor(CompatibilityMode::Asciidoctor, "{a\u{200C}b}|v|{-x}|{missing}")]
-#[case::draft(CompatibilityMode::Draft, "v|v|{-x}|{missing}")]
-fn documents_expand_references_by_their_mode(
-    #[case] mode: CompatibilityMode,
-    #[case] expected: &str,
+fn documents_expand_join_controls_in_references(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
 ) -> Result<(), Error> {
     let options = Options::builder()
         .with_compatibility_mode(mode)
         .with_attribute("a\u{200C}b", "v")
-        .with_attribute("ab", "v")
+        .with_attribute("ab", "plain")
         .with_attribute("-x", "dash")
         .build()?;
     let parsed = parse("Text.\n", &options)?;
     let attributes = parsed.document().attributes();
     let input = "{a\u{200C}b}|{ab}|{-x}|{missing}";
-    assert_eq!(attributes.substitute_attributes(input), expected);
+    assert_eq!(
+        attributes.substitute_attributes(input),
+        "v|plain|{-x}|{missing}"
+    );
     let mut names = Vec::new();
     let strict = format!("{input}|{{later}}");
     let result = mode.try_substitute_attributes(&strict, |name| {
@@ -429,10 +463,7 @@ fn documents_expand_references_by_their_mode(
         attributes.get(name).ok_or(name)
     });
     assert_eq!(result, Err("missing"));
-    let mut expected_names = vec!["ab", "missing"];
-    if mode == CompatibilityMode::Draft {
-        expected_names.insert(0, "a\u{200C}b");
-    }
+    let expected_names = ["a\u{200C}b", "ab", "missing"];
     assert_eq!(names, expected_names);
     let source = format!(r"π \{{literal}} {input}");
     let references: Vec<_> = mode

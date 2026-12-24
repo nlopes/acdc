@@ -141,7 +141,10 @@ fn untitled_header_span_covers_preprocessor_directives(
         &options(mode)?,
     )?;
     let document = parsed.document();
-    assert!(document.attributes().is_explicit("b"));
+    assert_eq!(
+        document.attributes().is_explicit("b"),
+        mode == CompatibilityMode::Asciidoctor
+    );
     assert!(!document.attributes().is_explicit("c"));
     assert_eq!(document.header_location().map(lines), Some((1, 1, 8, 5)));
     Ok(())
@@ -248,6 +251,9 @@ fn header_span_uses_original_conditional_coordinates(
     assert_eq!(span.absolute_start(), 0);
     assert_eq!(span.absolute_end(), source.find("2\n").ok_or("last entry")?);
     assert_eq!(span.end().line(), if title.is_empty() { 5 } else { 6 });
-    assert!(parsed.document().attributes().contains("a"));
+    assert_eq!(
+        parsed.document().attributes().contains("a"),
+        mode == CompatibilityMode::Asciidoctor
+    );
     Ok(())
 }

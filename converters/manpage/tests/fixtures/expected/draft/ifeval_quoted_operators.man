@@ -49,8 +49,6 @@ Q08 Greater\-than\-or\-equal includes equality.
 .sp
 Q09 Brackets remain inside quoted operands.
 .sp
-Q10 Attribute references compare with literal markup.
-.sp
 Q11 Attribute references preserve operator text.
 .sp
 Q12 Both quote styles represent the empty string.

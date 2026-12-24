@@ -105,7 +105,7 @@ pub(super) fn extract_tag_directive(line: &str) -> Option<(&'static str, &str)> 
     None
 }
 
-pub(super) fn is_tag_directive_line(line: &str) -> bool {
+pub(crate) fn is_tag_directive_line(line: &str) -> bool {
     extract_tag_directive(line).is_some()
 }
 

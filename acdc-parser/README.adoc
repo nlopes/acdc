@@ -1,8 +1,8 @@
 = `acdc-parser`
 
 AsciiDoc parser written in Rust. It parses source into an abstract syntax tree
-(AST), collects warnings, and serializes the native AST as JSON. Includes,
-conditionals, and document attributes are processed before block and inline parsing.
+(AST), collects warnings, and serializes the native AST as JSON. The compatibility
+mode determines when the parser evaluates includes and conditionals.
 
 The implementation here follows from:
 
@@ -539,7 +539,39 @@ this text.
 
 == Migrating from 0.11
 
-The public tree is now read-only: typed views in `acdc_parser::ast` replace
+=== Draft preprocessing
+
+In Draft mode, define a value for directives with `def::name[value]`.
+To use the same value in prose, also set a document attribute.
+
+[source,asciidoc,indent=0]
+----
+  def::audience[expert]
+  :audience: expert
+
+  ifeval::["{audience}" == "expert"]
+  For {audience} readers.
+  endif::[]
+  undef::audience[]
+----
+
+The preprocessor starts with caller attributes and processor intrinsics.
+Attribute names in directives are case insensitive. A locked assignment or
+unset takes precedence. A soft default can change. `def` expands references
+when it runs. `undef` clears the name for later directives. Changes apply
+across includes. Excluded lines have no effect. An unknown reference stays
+literal in a directive, regardless of `attribute-missing`.
+
+The preprocessor runs before the parser and extension callbacks. Document
+entries and header values cannot select a branch or an include target.
+A directive at the start of a line runs even in a listing, table or comment
+block. Prefix it with a backslash to show the directive as text. Use
+`// include::notes.adoc[]` to comment out an include. Omitted lines leave
+no blank lines. Asciidoctor mode keeps its existing behavior.
+
+=== Parser API
+
+The public tree is now read-only. Typed views in `acdc_parser::ast` replace
 public fields, and extensions build and change blocks. This migration describes
 the last released API, 0.11.0.
 
@@ -1381,11 +1413,14 @@ under its chosen SDR-5 policy; SDR-5 does not prescribe this exact recovery rule
 
 == Attribute names
 
-Both modes normalize attribute entries as Asciidoctor does.
-The parser removes characters other than letters, digits, `_`, and `-` and
-lowercases the rest. For example, `:TOC:` sets `toc`, `:First Name: Dan` sets
-`firstname`, and `:my.attr:` sets `myattr`. A name must start with a letter,
-a digit, or `_`. The parser reads a line such as `:.name: value` as text.
+In both modes, attribute entries and references start with a Unicode word
+character. These include letters, decimal digits, combining marks, connector
+punctuation such as `_`, the zero-width non-joiner (U+200C) and the zero-width
+joiner (U+200D). A hyphen is also valid after the first character.
+
+The parser lowercases entry names and removes other characters. For example,
+`:TOC:` sets `toc`, `:First Name: Dan` sets `firstname`, and `:my.attr:` sets
+`myattr`. The parser reads a line such as `:.name: value` as text.
 
 The CLI and API lowercase names and keep other characters. For example,
 `-a 'First Name=Dan'` and `-a firstname=Dan` set different attributes.
@@ -1396,14 +1431,13 @@ An entry with an unnormalized name produces a located
 `WarningKind::AttributeNameNotNormalized` warning that shows the normalized
 name. Asciidoctor does not warn.
 
-In both modes, a reference name starts with a letter, a digit, or `_` and
-continues with letters, digits, `_`, and `-`, as in Asciidoctor. Letters and
-digits include non-ASCII ones and combining marks, so `+{café}+` finds `:café:`.
+For example, `+{café}+` finds `:café:`.
 `+{-x}+` and `+{x²}+` are text, even when `-x` or `x²` is set through the API.
 
-Both modes remove the zero-width non-joiner (U+200C) and zero-width joiner
-(U+200D) from entry names. Draft mode accepts those characters in references
-to caller attributes. Asciidoctor mode treats these references as text.
+Names that differ only by a join control identify separate attributes, as
+in Asciidoctor 2.0.26 on Ruby 4. On Ruby 2.6, the same Asciidoctor version
+removes join controls from entries and leaves references with them as text.
+
 Use `mode.attribute_references(text)` to scan unescaped references under
 these rules. Each item gives the byte range including braces and the name
 without braces.
@@ -1573,7 +1607,8 @@ vertical tabs, form feeds, and NUL characters. Draft preserves these characters.
 Both modes preserve Unicode spaces such as the no-break space (U+00A0).
 These rules apply to the main document and to all include selections.
 
-In Asciidoctor mode, `ParseResult::preprocessed_source()` retains adjacent
+In Draft mode, `ParseResult::preprocessed_source()` keeps comment lines and
+document entries for the block parser. In Asciidoctor mode it retains adjacent
 `//` lines outside buffered tables. Ordinary paragraphs and list items omit
 these comments before inline substitutions. Verse and literal text keep them.
 Use `ParagraphRef::source_text()` to read the paragraph body.
@@ -1889,13 +1924,17 @@ differs from Asciidoctor's leading-decimal conversion.
 
 An include's unsigned `leveloffset` replaces the active offset. A signed value
 adjusts it. Include attribute references are expanded before interpreting the
-offset in both compatibility modes. Both modes honor caller-locked offsets and
+offset in both compatibility modes. In Draft, the offset applies to headings
+in the included lines. It combines with the document offset and adds no
+attribute entries or blank lines to the text.
+
+In Asciidoctor mode, include offsets honor caller-locked values and
 `max-attribute-value-size` when an include requests an override. Unsigned values
 retain their text until the limit applies: `leveloffset=01` with a one-byte cap
 sets offset `0`.
 
-When an include expands inside a listing or an existing paragraph, its
-`:leveloffset:` entries can remain visible as literal text, as in Asciidoctor.
+In Asciidoctor mode, an include inside a listing or an existing paragraph
+can show its `:leveloffset:` entries as literal text.
 Those literal entries do not change the active offset.
 
 For document entries, Asciidoctor mode interprets literal signed offsets before
@@ -1907,9 +1946,8 @@ Both entries therefore set offset `2`.
 
 After an explicit include offset, Asciidoctor mode reapplies the previous value
 as a document entry. A signed value introduced through a reference can therefore
-adjust the offset again on return, matching Asciidoctor. Draft restores the
-previous effective offset. Changes inside an include without an explicit offset
-affect following content in both modes.
+adjust the offset again on return. Draft restores the enclosing include offset.
+A document entry inside a Draft include still affects following content.
 
 == Attribute value limits
 
@@ -1917,7 +1955,7 @@ The caller attribute `max-attribute-value-size` caps document-defined text value
 in UTF-8 bytes. Values are truncated at a complete character. Secure mode defaults
 to 4096 bytes; other modes have no default cap. The cap is fixed when parsing
 starts. Document content cannot change this caller-only control.
-Truncated values also affect subsequent include targets.
+In Asciidoctor mode, truncated values also affect subsequent include targets.
 Setting the caller attribute without a value applies a zero-byte cap; explicitly
 unsetting it disables the cap, including in Secure mode. Decimal digit separators
 are accepted, so `max-attribute-value-size=4_096` sets a 4096-byte cap. Relative
@@ -1926,9 +1964,9 @@ are accepted, so `max-attribute-value-size=4_096` sets a 4096-byte cap. Relative
 [#include-targets]
 == Include targets
 
-Include targets may contain internal spaces. Leading or trailing ASCII whitespace
-still makes the line invalid as an include directive, so we leave it for ordinary
-document parsing.
+Include targets may contain internal spaces. Asciidoctor mode rejects leading
+or trailing ASCII whitespace. In Draft, a leading space or tab makes the
+directive malformed. A trailing space or tab is part of the target.
 
 Local targets with spaces resolve normally below Secure mode. Targets beginning with
 an ASCII URI scheme are classified before local paths, so unsupported schemes never
@@ -2296,8 +2334,8 @@ The parser or preparation error retains the original `ProcessorError` in
 its error chain.
 
 Block macro callbacks run once when their block commits. `MacroExecutionContext::set_attribute`
-and `unset_attribute` request changes before subsequent conditionals and includes,
-under normal document assignment policy. The invocation retains the original
+and `unset_attribute` follow normal document assignment policy. In Asciidoctor
+mode, these changes also affect subsequent conditionals and includes. The invocation retains the original
 source location and a read-only attribute snapshot. Both compatibility modes
 support registrations. Completed callback effects remain if later parsing fails.
 In unsafe mode a block macro can read its relative local target with
@@ -2348,7 +2386,7 @@ Pass a `CompoundBlockProcessor` to `Extension::compound_block` to choose how to
 handle a listing or literal body. Returning `BlockStyleOutput::ParseChildren` creates an open
 block with the invocation's title and metadata. Once the handler returns,
 the parser reads the preprocessed body as AsciiDoc blocks and invokes nested
-handlers in source order. Preprocessing runs once. A child macro can affect
+handlers in source order. Preprocessing runs once. In Asciidoctor mode, a child macro can affect
 directives the reader encounters after the enclosing body. Returning
 `BlockStyleOutput::Block(builder)` or `BlockStyleOutput::None` skips child parsing.
 Up to eight requested child parses can be active at once (`MAX_STYLE_NESTING`).
@@ -2363,7 +2401,7 @@ duplicate registrations within each family before changing the builder.
 
 Nested source ordering supports compound bodies and pipe/exclamation-delimited
 AsciiDoc cells. CSV, TSV, DSV, and custom table separators retain buffered
-preprocessing. Unlike Asciidoctor 2.0.26, callbacks in supported nested bodies can
+preprocessing. In Asciidoctor mode, callbacks in supported nested bodies can
 affect later directives in the same body. Cell attributes follow the normal
 inheritance policy and stay local. Table-cell duplication repeats handlers over
 the selected source and gives each deferred request a distinct identity.

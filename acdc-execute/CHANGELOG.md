@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- With `subs=attributes`, scripts now expand attribute names that contain
+  a zero-width non-joiner (U+200C) or joiner (U+200D) in both modes.
+
 ## [0.2.0] - 2026-11-28
 
 ### Changed

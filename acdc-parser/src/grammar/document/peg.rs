@@ -838,13 +838,15 @@ peg::parser! {
             {
                 // Block-looking lines are text in normal cells. Keep inline
                 // substitutions without invoking document block recognition.
-                if let Some(prepared) = prepared.as_mut() {
+                if prepared.is_some() || (state.options.compatibility_mode == CompatibilityMode::Draft && content.contains("\n//")) {
                     let mut paragraph = PreparedTableCellParagraph::new(state, start, end, offset, content)?;
                     let parsed = paragraph.parse(state);
-                    if let Ok(block) = &parsed {
-                        paragraph.retain_simple_content(block);
+                    if let Some(prepared) = prepared {
+                        if let Ok(block) = &parsed {
+                            paragraph.retain_simple_content(block);
+                        }
+                        prepared.push(paragraph);
                     }
-                    prepared.push(paragraph);
                     parsed
                 } else {
                     let content = process_inlines(
@@ -3805,7 +3807,7 @@ peg::parser! {
 
         // Keep adjacent comments within the paragraph or list principal.
         // Its text and locations are resolved together after block selection.
-        rule adjacent_comment_start() = &comment_line_prefix() asciidoctor_mode()
+        rule adjacent_comment_start() = &comment_line_prefix()
         rule adjacent_comments() = adjacent_comment_start() comment_line()+
         rule comment_line() = quiet!{ comment() (eol() / ![_]) }
         rule comment() = quiet!{ "//" !"/" [^'\n']* (&eol() / ![_]) }
