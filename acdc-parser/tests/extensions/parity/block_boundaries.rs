@@ -6,6 +6,89 @@ use acdc_parser::{
 use super::{TestResult, assert_streamed_parity};
 
 #[rstest::rstest]
+#[case("Term::\n// ignored\n\ndefinition\nOther:: next", 4)]
+#[case("Term::\n\n// ignored\n\ndefinition\nOther:: next", 5)]
+fn a_blank_after_a_line_comment_leaves_the_term_undefined(
+    #[case] source: &str,
+    #[case] line: u32,
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let parsed = assert_streamed_parity(source, mode)?;
+    let mut blocks = parsed.document().blocks().map(BlockRef::kind);
+    let (Some(BlockKind::DescriptionList(list)), Some(BlockKind::Paragraph(body))) =
+        (blocks.next(), blocks.next())
+    else {
+        return Err("expected a description list and a paragraph".into());
+    };
+    assert_eq!(list.location().end().line(), 1);
+    assert!(list.items().next().ok_or("term")?.definition().is_none());
+    assert_eq!(body.location().start().line(), line);
+    assert_eq!(body.source_text(), Some("definition\nOther:: next"));
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("\n  ")]
+#[case("\n\n\t")]
+fn indented_definitions_survive_a_gap_after_a_comment(
+    #[case] gap: &str,
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = format!("Term::\n// note\n{gap}definition\nOther:: next");
+    let parsed = assert_streamed_parity(&source, mode)?;
+    let Some(BlockKind::DescriptionList(list)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("expected description list".into());
+    };
+    let mut items = list.items();
+    for expected in ["definition", "next"] {
+        let span = items
+            .next()
+            .ok_or("missing item")?
+            .definition()
+            .ok_or("missing definition")?
+            .location();
+        assert_eq!(
+            source.get(span.absolute_start()..=span.absolute_end()),
+            Some(expected)
+        );
+    }
+    assert!(items.next().is_none());
+    assert_eq!(parsed.document().blocks().count(), 1);
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("\n// ignored\n")]
+#[case("\n\n// ignored\n")]
+#[case("\n\n// ignored\n// second\n")]
+fn a_definition_can_immediately_follow_a_comment(
+    #[case] gap: &str,
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = format!("Term::{gap}definition");
+    let parsed = assert_streamed_parity(&source, mode)?;
+    let Some(BlockKind::DescriptionList(list)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("expected a description list".into());
+    };
+    let definition = list
+        .items()
+        .next()
+        .ok_or("term")?
+        .definition()
+        .ok_or("definition")?;
+    let span = definition.location();
+    assert_eq!(
+        source.get(span.absolute_start()..=span.absolute_end()),
+        Some("definition")
+    );
+    Ok(())
+}
+
+#[rstest::rstest]
 #[case::compact("v1.0, 2025-01-01 1000", "2025-01-01 1000", None)]
 #[case::stamp("v1.0, {stamp}", "2025-01-01 10:00", None)]
 #[case::prefix("Version 1.0, {stamp}", "2025-01-01 10:00", None)]

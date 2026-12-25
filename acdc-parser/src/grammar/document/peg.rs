@@ -3117,13 +3117,20 @@ peg::parser! {
           delim_start:position!() delimiter:description_list_marker() delim_end:position!()
         { DescriptionTermSource { raw: term, start: term_start, end: term_end, delimiter_start: delim_start, delimiter_end: delim_end, delimiter } }
 
+        // After a comment and a blank line only indented text can
+        // supply a missing definition. The usual list boundaries still apply.
+        rule definition_gap(comments: &str)
+        = eol() !eol()
+        / eol()+ &whitespace()
+        / eol()+ {? comments.is_empty().then_some(()).ok_or("indented definition") }
+
         rule description_list_head(offset: usize, block_metadata: &BlockParsingMetadata<'input>) -> DescriptionItemHead<'input>
         = term:description_list_term_source() select_description_marker(term.delimiter)
         whitespace()*
         principal_start:position!()
-        comments:$((eol() adjacent_comment_start() comment())*)
+        comments:$((eol()+ comment() (eol() comment())*)?)
         principal_content:$(
-            (eol()+ &description_list_principal_line(offset))?
+            (definition_gap(comments) &description_list_principal_line(offset))?
             (!eol() [_])*
             // Implicit text continuation: consume subsequent non-blank lines that
             // aren't new dlist entries, list items, continuation markers, or block
@@ -3136,7 +3143,6 @@ peg::parser! {
         content:({
             let start = principal_start + offset;
             if principal_content.is_empty() {
-                // With no definition text, these comments trail the term.
                 Prose::new(state, comments, start)
             } else {
                 let leading = principal_content.len() - principal_content.trim_start().len();

@@ -386,6 +386,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A blank line after a line comment separates a pending description term
+  from the next unindented paragraph.
 - Without a comma, a numeric revision such as `2026:Published` sets
   `revdate`. Write `v2026:Published` to set `revnumber` instead.
 - The first colon in a revision date starts the remark, even inside

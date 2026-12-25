@@ -55,6 +55,10 @@ impl<'a> Prose<'a> {
         {
             source = before;
         }
+        // A bare description term can have blank lines before the comments.
+        if paragraph && source.starts_with('\n') && source.trim().is_empty() {
+            source = "";
+        }
         if paragraph && source.len() < raw.len() && state.quote_origin.is_none() {
             state.trailing_comments = start + source.len()..start + raw.len();
         }

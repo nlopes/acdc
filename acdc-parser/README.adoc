@@ -436,8 +436,11 @@ Consecutive description terms share one optional definition. Read all terms with
 `item.terms()` and read their definition with `item.definition()`. Each term owns
 its content, anchors, delimiter, and source span. The definition owns optional
 `principal()` content and attached `blocks()`. An absent principal differs from
-one that was authored but expands to empty. Blank lines and line comments keep a
-pending term group; a delimited comment block ends the list.
+one that was authored but expands to empty. Blank lines and line comments can
+separate terms in a group. A delimited comment block ends the list.
+In both modes, a blank line after a line comment separates a pending
+term from the next unindented paragraph. Indent the definition or omit
+the blank line to keep the definition with the term.
 
 Structural traversal visits the group, its terms in order, then the definition
 and its blocks once.
