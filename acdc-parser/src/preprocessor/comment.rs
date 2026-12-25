@@ -545,9 +545,8 @@ impl CommentScanner {
         Ok(needs_body_parse)
     }
 
-    /// Whether `line` is an adjacent line comment the reader drops. Pure
-    /// (`&self`): the drop path must not mutate state, so a run of adjacent
-    /// comments is dropped together.
+    /// Asciidoctor removes line comments while buffering the table, before
+    /// a cell can interpret a standalone comment as a list separator.
     pub(super) fn drops(&self, line: &str) -> bool {
         if self.compatibility_mode == CompatibilityMode::Asciidoctor {
             return (self.blocks.table.is_some()
@@ -555,7 +554,6 @@ impl CommentScanner {
                     .blocks
                     .scope
                     .is_some_and(|scope| scope.body == Body::Table))
-                && self.prev_attaches
                 && is_line_comment(line);
         }
         self.blocks.verbatim.is_none()

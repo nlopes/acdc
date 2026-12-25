@@ -849,7 +849,7 @@ peg::parser! {
             {
                 // Block-looking lines are text in normal cells. Keep inline
                 // substitutions without invoking document block recognition.
-                if prepared.is_some() || (state.options.compatibility_mode == CompatibilityMode::Draft && content.contains("\n//")) {
+                if prepared.is_some() {
                     let mut paragraph = PreparedTableCellParagraph::new(state, start, end, offset, content)?;
                     let parsed = paragraph.parse(state);
                     if let Some(prepared) = prepared {

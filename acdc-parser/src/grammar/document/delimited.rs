@@ -6,11 +6,14 @@ use crate::{
     StemNotation, Substitution, Verse, Warning, WarningKind,
     grammar::{
         ParserState,
-        document::{lines::Prose, verbatim::build_delimited_verbatim},
+        document::{
+            lines::{Prose, parse_mapped_blocks},
+            verbatim::build_delimited_verbatim,
+        },
         document_parser,
         helpers::BlockParsingMetadata,
         inline_processing::adjust_and_log_parse_error,
-        source::QuoteLines,
+        source::MappedLines,
         state::BlockContext,
     },
     model::{Delimited, SectionLevel, StemContent},
@@ -42,7 +45,7 @@ pub(super) fn block_content<'a>(input: &'a str, delimiter: &str) -> &'a str {
 pub(super) enum ContentKind<'a> {
     Compound,
     Blocks,
-    Markdown(QuoteLines<'a>),
+    Markdown(MappedLines<'a>),
 }
 
 /// A child parse requested by a committed block's existing builder.
@@ -169,7 +172,9 @@ pub(super) fn parse_content<'a>(
         state.source_scope_offset = request.offset;
     }
     let result = if let ContentKind::Markdown(lines) = request.kind {
-        super::quotes::parse_markdown_content(state, request, lines, parser)
+        parse_mapped_blocks(state, request.source, lines, |state| {
+            parser.parse(state, request)
+        })
     } else {
         parser.parse(state, request)
     };

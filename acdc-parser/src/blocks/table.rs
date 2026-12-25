@@ -566,6 +566,24 @@ pub(crate) struct ParsedCell<'a> {
     pub(crate) spec: CellSpecifier,
 }
 
+impl ParsedCell<'_> {
+    /// Only quoted CSV and TSV fields span lines. Each literal quote in
+    /// such a field consumed a doubled quote in the source.
+    pub(crate) fn escaped_positions(&self, separator: &str) -> impl Iterator<Item = usize> + '_ {
+        let marker = if csv_style_delimiter(separator).is_some() {
+            Some('"')
+        } else {
+            separator
+                .chars()
+                .next()
+                .filter(|_| matches!(self.content, Cow::Owned(_)) && separator.len() == 1)
+        };
+        marker
+            .into_iter()
+            .flat_map(|ch| self.content.match_indices(ch).map(|(pos, _)| pos))
+    }
+}
+
 #[derive(Debug)]
 pub(crate) struct TableLimitViolation {
     pub(crate) resource: &'static str,
@@ -1076,7 +1094,7 @@ impl TableContent<'_> {
             let mut cells = Vec::new();
             for part in csv_row {
                 let content = part.content.trim();
-                let start = part.start;
+                let start = part.start + (part.content.len() - part.content.trim_start().len());
                 let end = if content.is_empty() {
                     start
                 } else {

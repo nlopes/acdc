@@ -1,7 +1,7 @@
 use acdc_parser::{
     CompatibilityMode::{self, Asciidoctor, Draft},
-    WarningKind,
-    ast::{BlockKind, BlockRef, InlineKind},
+    ParseResult, WarningKind,
+    ast::{BlockKind, BlockRef, InlineKind, TableCellRef, TableRowRef},
 };
 
 use super::{TestResult, assert_streamed_parity};
@@ -437,6 +437,184 @@ fn the_first_colon_in_a_revision_date_starts_the_remark(
     Ok(())
 }
 
+fn first_cell(parsed: &ParseResult) -> Result<TableCellRef<'_>, Box<dyn std::error::Error>> {
+    let Some(BlockKind::DelimitedTable(table)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("expected table".into());
+    };
+    table
+        .rows()
+        .next()
+        .ok_or("row")?
+        .cells()
+        .next()
+        .ok_or_else(|| "cell".into())
+}
+
+#[rstest::rstest]
+#[case("//-")]
+#[case("// ignored")]
+#[case("ifndef::missing[//-]")]
+#[case("// ignored | not a cell")]
+fn a_standalone_cell_comment_does_not_separate_lists(
+    #[case] comment: &str,
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = format!("[cols=\"a\"]\n|===\n|* One\n* Two\n\n{comment}\n\n. Three\n|===");
+    let parsed = assert_streamed_parity(&source, mode)?;
+    let cell = first_cell(&parsed)?;
+    let Some(BlockKind::UnorderedList(list)) = cell.blocks().next().map(BlockRef::kind) else {
+        return Err("missing unordered list".into());
+    };
+    let parent = list.items().nth(1).ok_or("second item")?;
+    let Some(BlockKind::OrderedList(child)) = parent.blocks().next().map(BlockRef::kind) else {
+        return Err("missing nested ordered list".into());
+    };
+    assert_eq!(cell.blocks().count(), 1);
+    assert_eq!(parent.location().start().line(), 4);
+    assert_eq!(parent.location().end().line(), 8);
+    assert_eq!(child.location().start().line(), 8);
+    assert_eq!(
+        source.get(child.location().absolute_start()..=child.location().absolute_end()),
+        Some(". Three")
+    );
+    let expanded = source.replace("ifndef::missing[//-]", "//-");
+    if mode == Draft {
+        assert_eq!(parsed.preprocessed_source(), expanded);
+    } else {
+        assert!(!parsed.preprocessed_source().contains("//"));
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn table_comments_exposed_by_removing_quote_markers_are_filtered(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = "> |===\n|content\n> // bogus | wrong\n> |===";
+    let parsed = assert_streamed_parity(source, mode)?;
+    let Some(BlockKind::DelimitedQuote(quote)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("missing quote".into());
+    };
+    let Some(BlockKind::DelimitedTable(table)) = quote.blocks().next().map(BlockRef::kind) else {
+        return Err("missing quoted table".into());
+    };
+    let mut cells = table.rows().flat_map(TableRowRef::cells);
+    let cell = cells.next().ok_or("missing cell")?;
+    assert!(cells.next().is_none());
+    let span = cell.blocks().next().ok_or("missing paragraph")?.location();
+    assert_eq!(
+        source.get(span.absolute_start()..=span.absolute_end()),
+        Some("content")
+    );
+    assert_eq!(parsed.warnings(), []);
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("|===\n|a\\|b\n// skip\nÄ\n|===", 4, 1)]
+#[case("|===\n|a\\|b\\|c\n// first\n// second\nÄ\n|===", 5, 1)]
+#[case("> |===\n|a\\|b\n> // skip\n> Ä\n> |===", 4, 3)]
+#[case("|===\n|a\\|b\n// skip\nx\\|y\n// skip\nÄ\n|===", 6, 1)]
+#[case("|===\n|a\\|b\n// skip\n\\|Ä\n|===", 4, 3)]
+fn table_cell_offsets_include_escapes_and_omitted_comments(
+    #[case] source: &str,
+    #[case] end_line: u32,
+    #[case] end_column: u32,
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let parsed = assert_streamed_parity(source, mode)?;
+    let cell = if let Some(BlockKind::DelimitedQuote(quote)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    {
+        let Some(BlockKind::DelimitedTable(table)) = quote.blocks().next().map(BlockRef::kind)
+        else {
+            return Err("missing quoted table".into());
+        };
+        table
+            .rows()
+            .next()
+            .ok_or("row")?
+            .cells()
+            .next()
+            .ok_or("cell")?
+    } else {
+        first_cell(&parsed)?
+    };
+    let Some(BlockKind::Paragraph(body)) = cell.blocks().next().map(BlockRef::kind) else {
+        return Err("missing paragraph".into());
+    };
+    let inline = body.content().inlines().last().ok_or("text")?;
+    for span in [body.location(), inline.location()] {
+        assert_eq!(span.end().line(), end_line);
+        assert_eq!(span.end().column(), end_column);
+        assert_eq!(span.absolute_end(), source.find('Ä').ok_or("end")?);
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn table_comments_preserve_later_cell_and_paragraph_spans(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = "[cols=\"1,1\"]\n|===\n// ignored |\n|First\n\n// one\n// two\nLast\n|Other\n|===";
+    let parsed = assert_streamed_parity(source, mode)?;
+    let Some(BlockKind::DelimitedTable(table)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("expected table".into());
+    };
+    assert_eq!(table.rows().count(), 1);
+    let mut cells = table.rows().next().ok_or("missing row")?.cells();
+    let first = cells.next().ok_or("first cell")?;
+    let second = cells.next().ok_or("second cell")?;
+    assert_eq!(first.blocks().count(), 2);
+    for (block, text, line) in [
+        (first.blocks().next(), "First", 4),
+        (first.blocks().nth(1), "Last", 8),
+        (second.blocks().next(), "Other", 9),
+    ] {
+        let Some(BlockKind::Paragraph(body)) = block.map(BlockRef::kind) else {
+            return Err("expected cell paragraph".into());
+        };
+        let span = body.location();
+        assert_eq!(span.start().line(), line);
+        assert_eq!(
+            source.get(span.absolute_start()..=span.absolute_end()),
+            Some(text)
+        );
+        let inline = body.content().inlines().next().ok_or("missing text")?;
+        assert!(matches!(inline.kind(), InlineKind::Plain(t) if t.text() == text));
+    }
+    assert_eq!(parsed.warnings(), []);
+    Ok(())
+}
+
+#[rstest::rstest]
+fn a_table_fence_inside_verse_keeps_the_comment(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = "[verse]\n____\n|===\nFirst\n// Visible\n|===\n____";
+    let parsed = assert_streamed_parity(source, mode)?;
+    let Some(BlockKind::DelimitedVerse(verse)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("expected verse".into());
+    };
+    let body = "|===\nFirst\n// Visible\n|===\n";
+    assert_eq!(verse.source_text(), Some(body));
+    let text = verse
+        .content()
+        .inlines()
+        .next()
+        .ok_or("missing verse text")?;
+    assert!(matches!(text.kind(), InlineKind::Plain(t) if t.text().trim_end() == body.trim_end()));
+    Ok(())
+}
+
 #[rstest::rstest]
 #[case("2026:Published", None, Some("2026"))]
 #[case("2026 : Published", None, Some("2026"))]
@@ -499,5 +677,23 @@ fn trimmed_quote_credits_keep_their_source_positions(
             );
         }
     }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn multiline_csv_positions_include_doubled_quotes_and_comments(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = include_str!("../../../fixtures/tests/table_quoted_field_comments.adoc");
+    let parsed = assert_streamed_parity(source, mode)?;
+    let cell = first_cell(&parsed)?;
+    let Some(BlockKind::Paragraph(body)) = cell.blocks().next().map(BlockRef::kind) else {
+        return Err("missing cell".into());
+    };
+    let span = body.content().inlines().last().ok_or("text")?.location();
+    assert_eq!(
+        source.get(span.absolute_start()..=span.absolute_end()),
+        Some("*End*")
+    );
     Ok(())
 }

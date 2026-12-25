@@ -973,10 +973,14 @@ normal substitutions; verse can contain inline formatting.
 After the first content line, `//` lines and `////` lines remain part of the
 paragraph. Callouts in code comments work normally, and include and conditional
 directives still run. Comments before the content starts are discarded.
-These Asciidoctor-mode rules also apply across includes. In Draft mode, styles
-do not change structural boundaries or protect adjacent line comments. Table buffering
-removes adjacent line comments before interpreting cell styles, as in
-Asciidoctor; a styled paragraph in an AsciiDoc table cell does not preserve them.
+These Asciidoctor-mode rules also apply across includes. In Draft mode, a
+paragraph style does not change structural boundaries or protect adjacent
+line comments. Both modes keep `//` lines in delimited verse.
+
+Both modes omit line comments before splitting a table into cells. In an
+AsciiDoc cell, `//-` between two lists cannot separate them. Draft retains
+these lines in `ParseResult::preprocessed_source()` until the parser
+recognizes the table.
 
 == Conditional expressions
 
