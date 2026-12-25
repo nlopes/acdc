@@ -550,7 +550,7 @@ fn test_unicode_author_name() -> Result<(), Error> {
 fn test_revision_full() -> Result<(), Error> {
     let input = "v2.9, 01-09-2024: Fall incarnation";
     let mut state = ParserState::new_for_test(input);
-    document_parser::revision(input, &mut state)?;
+    document_parser::revision(input, &mut state, 0)?;
     assert_eq!(state.document_attributes.text("revnumber"), Some("2.9"));
     assert_eq!(
         state.document_attributes.text("revdate"),
@@ -568,7 +568,7 @@ fn test_revision_full() -> Result<(), Error> {
 fn test_revision_with_date_no_remark() -> Result<(), Error> {
     let input = "v2.9, 01-09-2024";
     let mut state = ParserState::new_for_test(input);
-    document_parser::revision(input, &mut state)?;
+    document_parser::revision(input, &mut state, 0)?;
     assert_eq!(state.document_attributes.text("revnumber"), Some("2.9"));
     assert_eq!(
         state.document_attributes.text("revdate"),
@@ -583,7 +583,7 @@ fn test_revision_with_date_no_remark() -> Result<(), Error> {
 fn test_revision_no_date_with_remark() -> Result<(), Error> {
     let input = "v2.9: Fall incarnation";
     let mut state = ParserState::new_for_test(input);
-    document_parser::revision(input, &mut state)?;
+    document_parser::revision(input, &mut state, 0)?;
     assert_eq!(state.document_attributes.text("revnumber"), Some("2.9"));
     assert_eq!(state.document_attributes.get("revdate"), None);
     assert_eq!(
@@ -598,7 +598,7 @@ fn test_revision_no_date_with_remark() -> Result<(), Error> {
 fn test_revision_no_date_no_remark() -> Result<(), Error> {
     let input = "v2.9";
     let mut state = ParserState::new_for_test(input);
-    document_parser::revision(input, &mut state)?;
+    document_parser::revision(input, &mut state, 0)?;
     assert_eq!(state.document_attributes.text("revnumber"), Some("2.9"));
     assert_eq!(state.document_attributes.get("revdate"), None);
     assert_eq!(state.document_attributes.get("revremark"), None);

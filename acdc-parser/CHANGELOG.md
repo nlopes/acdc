@@ -386,6 +386,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Without a comma, a numeric revision such as `2026:Published` sets
+  `revdate`. Write `v2026:Published` to set `revnumber` instead.
+- The first colon in a revision date starts the remark, even inside
+  quotes. To keep the time in the date, define `:stamp: 2025-01-01 10:00`
+  before the author and write `v1.0, {stamp}` on the revision line.
+  Attribute references in the revision line expand only once.
+
 - A line such as `:.x: value \` stays ordinary text. The next block
   delimiter still takes effect, so entries inside a listing cannot
   change later conditionals.

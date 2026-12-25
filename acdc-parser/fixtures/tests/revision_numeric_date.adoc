@@ -1,0 +1,6 @@
+= Document
+Jane Doe
+2026:Published
+
+ifdef::revnumber[Version {revnumber}]
+{revdate} {revremark}
