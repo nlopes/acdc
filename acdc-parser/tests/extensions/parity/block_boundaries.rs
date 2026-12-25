@@ -1,5 +1,6 @@
 use acdc_parser::{
     CompatibilityMode::{self, Asciidoctor, Draft},
+    WarningKind,
     ast::{BlockKind, BlockRef, InlineKind},
 };
 
@@ -84,6 +85,260 @@ fn a_definition_can_immediately_follow_a_comment(
     assert_eq!(
         source.get(span.absolute_start()..=span.absolute_end()),
         Some("definition")
+    );
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case::markdown("> Hello", "Hello\n:kind: source")]
+#[case::continued("> Hello\n// Hidden\nNext", "Hello\nNext\n:kind: source")]
+#[case::middle_attribution("> Hello\n> -- Author", "Hello\n-- Author\n:kind: source")]
+#[case::shorthand("\"Hello\"\n-- Author", "\"Hello\"\n-- Author\n:kind: source")]
+fn an_entry_in_a_quote_paragraph_stays_text(
+    #[case] prefix: &str,
+    #[case] expected: &str,
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = format!(
+        "{prefix}\n:kind: source\n\n[{{kind}}]\n--\nA.\n// Hidden\nB.\n--\n\nifdef::kind[Unexpected]"
+    );
+    let parsed = assert_streamed_parity(&source, mode)?;
+    let mut blocks = parsed.document().blocks().map(BlockRef::kind);
+    let paragraph = match blocks.next() {
+        Some(BlockKind::DelimitedQuote(quote)) if prefix.starts_with('>') => {
+            let Some(BlockKind::Paragraph(p)) = quote.blocks().next().map(BlockRef::kind) else {
+                return Err("missing quoted paragraph".into());
+            };
+            assert!(quote.attribution().is_none());
+            p
+        }
+        Some(BlockKind::Paragraph(p)) if prefix.starts_with('"') => p,
+        _ => return Err("wrong quote form".into()),
+    };
+    assert_eq!(paragraph.source_text(), Some(expected));
+    let end = paragraph.location().absolute_end();
+    assert_eq!(
+        source.get(..=end),
+        Some(format!("{prefix}\n:kind: source").as_str())
+    );
+    let (Some(BlockKind::DelimitedOpen(open)), None) = (blocks.next(), blocks.next()) else {
+        return Err("expected only an ordinary open block after the paragraph".into());
+    };
+    assert_eq!(open.metadata().style(), Some("{kind}"));
+    let Some(BlockKind::Paragraph(body)) = open.blocks().next().map(BlockRef::kind) else {
+        return Err("missing open block paragraph".into());
+    };
+    assert_eq!(body.source_text(), Some("A.\nB."));
+    assert!(!parsed.preprocessed_source().contains("Unexpected"));
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("> Hello\nlazy text\n>\n> -- Bob", &["Hello\nlazy text"], Some("Bob"))]
+#[case("> Hello\n> lazy text\n> \n> -- Éva", &["Hello\nlazy text"], Some("Éva"))]
+#[case("> Hello\n>\n> Next\n>\n>\n> -- Bob", &["Hello", "Next"], Some("Bob"))]
+#[case("> Hello\n>", &["Hello"], None)]
+#[case("> Hello\n> -- Bob\n>", &["Hello\n-- Bob"], None)]
+fn trailing_blank_quote_lines_preserve_the_body(
+    #[case] source: &str,
+    #[case] expected: &[&str],
+    #[case] attribution: Option<&str>,
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let parsed = assert_streamed_parity(source, mode)?;
+    assert_eq!(parsed.warnings(), []);
+    let mut blocks = parsed.document().blocks().map(BlockRef::kind);
+    let (Some(BlockKind::DelimitedQuote(quote)), None) = (blocks.next(), blocks.next()) else {
+        return Err("expected one quote".into());
+    };
+    let mut body = quote.blocks().map(BlockRef::kind);
+    for &text in expected {
+        let Some(BlockKind::Paragraph(p)) = body.next() else {
+            return Err("missing quoted paragraph".into());
+        };
+        assert_eq!(p.source_text(), Some(text));
+    }
+    assert!(body.next().is_none());
+    if let Some(expected) = attribution {
+        let author = quote.attribution().ok_or("missing attribution")?;
+        let name = author.inlines().next().ok_or("missing author")?;
+        assert!(matches!(name.kind(), InlineKind::Plain(t) if t.text() == expected));
+        let span = name.location();
+        assert_eq!(
+            parsed
+                .preprocessed_source()
+                .get(span.absolute_start()..=span.absolute_end()),
+            Some(expected)
+        );
+    } else {
+        assert!(quote.attribution().is_none());
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("> quote", "quote")]
+#[case("> quote\n> -- Bob", "quote")]
+#[case("> quote\n// ignored", "quote")]
+#[case("\"quote\"\n-- Bob\n// ignored", "quote")]
+#[case("> quote\n* Two", "quote\n* Two")]
+fn a_quote_leaves_the_next_continuation_in_the_list(
+    #[case] source: &str,
+    #[case] draft_body: &str,
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = format!("* One\n+\n{source}\n+\nMore");
+    let parsed = assert_streamed_parity(&source, mode)?;
+    assert_eq!(parsed.warnings(), []);
+    let mut blocks = parsed.document().blocks().map(BlockRef::kind);
+    let (Some(BlockKind::UnorderedList(list)), None) = (blocks.next(), blocks.next()) else {
+        return Err("expected one list".into());
+    };
+    let first = list.items().next().ok_or("missing first item")?;
+    let Some(BlockKind::DelimitedQuote(quote)) = first.blocks().next().map(BlockRef::kind) else {
+        return Err("missing attached quote".into());
+    };
+    let Some(BlockKind::Paragraph(body)) = quote.blocks().next().map(BlockRef::kind) else {
+        return Err("missing quote body".into());
+    };
+    let expected = if mode == Draft { draft_body } else { "quote" };
+    assert_eq!(body.source_text(), Some(expected));
+    let has_sibling = mode == Asciidoctor && source.contains("* Two");
+    assert_eq!(list.items().count(), if has_sibling { 2 } else { 1 });
+    let last = list.items().last().ok_or("missing last item")?;
+    let Some(BlockKind::Paragraph(more)) = last.blocks().last().map(BlockRef::kind) else {
+        return Err("missing second attachment".into());
+    };
+    assert_eq!(more.source_text(), Some("More"));
+    Ok(())
+}
+
+#[rstest::rstest]
+fn a_blank_after_an_attached_quote_returns_to_the_parent_item(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = "* First\n** Child\n+\n> quote\n\n+\nMore";
+    let parsed = assert_streamed_parity(source, mode)?;
+    let Some(BlockKind::UnorderedList(list)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("missing list".into());
+    };
+    let first = list.items().next().ok_or("missing parent")?;
+    let Some(BlockKind::Paragraph(more)) = first.blocks().nth(1).map(BlockRef::kind) else {
+        return Err("missing parent attachment".into());
+    };
+    assert_eq!(more.source_text(), Some("More"));
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("\"Hello\"\n-- Alice")]
+#[case("> Hello\n> -- Alice")]
+fn a_quote_ends_before_final_metadata_or_an_open_block(
+    #[case] quote: &str,
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    for tail in ["[.note]", "--"] {
+        let source = format!("{quote}\n{tail}");
+        let parsed = assert_streamed_parity(&source, mode)?;
+        let mut blocks = parsed.document().blocks().map(BlockRef::kind);
+        let Some(BlockKind::DelimitedQuote(quoted)) = blocks.next() else {
+            return Err("missing quote".into());
+        };
+        assert!(quoted.attribution().is_some());
+        if tail == "--" {
+            assert!(matches!(blocks.next(), Some(BlockKind::DelimitedOpen(_))));
+            assert!(parsed.warnings().iter().any(|w| matches!(
+                &w.kind,
+                WarningKind::UnterminatedDelimitedBlock { kind: "open", delimiter } if delimiter == "--"
+            )));
+        } else {
+            assert_eq!(parsed.warnings(), []);
+        }
+        assert!(blocks.next().is_none());
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn shorthand_credits_still_close_a_multi_paragraph_quote(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = "\"First.\n\nSecond.\"\n-- Author\n\n:kind: source\n\n[{kind}]\n--\nBody\n--";
+    let parsed = assert_streamed_parity(source, mode)?;
+    let mut blocks = parsed.document().blocks().map(BlockRef::kind);
+    let Some(BlockKind::DelimitedQuote(quote)) = blocks.next() else {
+        return Err("missing quoted paragraphs".into());
+    };
+    assert!(quote.attribution().is_some());
+    assert_eq!(quote.blocks().count(), 2);
+    assert!(matches!(
+        blocks.last(),
+        Some(BlockKind::DelimitedListing(_))
+    ));
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("> Hello\n:kind: source")]
+#[case("\"Hello\"\n-- Author")]
+fn an_attached_quote_follows_the_modes_list_interruption_rule(
+    #[case] quote: &str,
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = format!("* First\n+\n{quote}\n* Second");
+    let parsed = assert_streamed_parity(&source, mode)?;
+    let Some(BlockKind::UnorderedList(list)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("missing list".into());
+    };
+    let first = list.items().next().ok_or("first item")?;
+    let attached = first.blocks().next().ok_or("missing attachment")?;
+    if mode == Draft {
+        assert_eq!(list.items().count(), 1);
+        let paragraph = if let BlockKind::DelimitedQuote(quoted) = attached.kind() {
+            quoted.blocks().next().ok_or("quote body")?
+        } else {
+            attached
+        };
+        let BlockKind::Paragraph(p) = paragraph.kind() else {
+            return Err("expected attached paragraph".into());
+        };
+        assert_eq!(
+            p.source_text(),
+            Some(format!("{}\n* Second", quote.trim_start_matches("> ")).as_str())
+        );
+    } else {
+        assert!(matches!(attached.kind(), BlockKind::DelimitedQuote(_)));
+        assert_eq!(list.items().count(), 2);
+    }
+    Ok(())
+}
+
+#[test]
+fn tilde_blocks_end_unfinished_verse_but_do_not_override_setext() -> TestResult {
+    let source = "~~~~\n[verse]\n____\nA.\n~~~~\n\nAfter\n// Hidden\nEnd";
+    for mode in [Asciidoctor, Draft] {
+        let parsed = assert_streamed_parity(source, mode)?;
+        let mut blocks = parsed.document().blocks().map(BlockRef::kind);
+        let (Some(BlockKind::DelimitedOpen(open)), Some(BlockKind::Paragraph(after))) =
+            (blocks.next(), blocks.next())
+        else {
+            return Err("expected an open block and a paragraph".into());
+        };
+        assert_eq!(open.location().end().line(), 5);
+        let Some(BlockKind::DelimitedVerse(verse)) = open.blocks().next().map(BlockRef::kind)
+        else {
+            return Err("missing verse".into());
+        };
+        assert_eq!(verse.location().end().line(), 4);
+        assert_eq!(after.source_text(), Some("After\nEnd"));
+    }
+    let heading = assert_streamed_parity("Title\n~~~~~\n\nBody.", Asciidoctor)?;
+    assert!(
+        matches!(heading.document().blocks().next().map(BlockRef::kind), Some(BlockKind::Section(section)) if section.level() == 2)
     );
     Ok(())
 }
@@ -212,6 +467,37 @@ fn revision_number_requires_a_prefix_or_date(
             parsed.preprocessed_source().contains("Version"),
             number.is_some()
         );
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn trimmed_quote_credits_keep_their_source_positions(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    for prefix in ["> Hello\n", "> Hello\n> ", "\"Hello\"\n"] {
+        let source = format!("{prefix}--   *Ánna*,   _Book_");
+        let parsed = assert_streamed_parity(&source, mode)?;
+        let Some(BlockKind::DelimitedQuote(quote)) =
+            parsed.document().blocks().next().map(BlockRef::kind)
+        else {
+            return Err("missing quote".into());
+        };
+        for (content, text) in [
+            (quote.attribution(), "*Ánna*"),
+            (quote.citetitle(), "_Book_"),
+        ] {
+            let span = content
+                .ok_or("credit")?
+                .inlines()
+                .next()
+                .ok_or("span")?
+                .location();
+            assert_eq!(
+                source.get(span.absolute_start()..=span.absolute_end()),
+                Some(text)
+            );
+        }
     }
     Ok(())
 }

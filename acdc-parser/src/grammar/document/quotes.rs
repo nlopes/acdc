@@ -23,18 +23,19 @@ pub(super) struct QuoteAttribution<'a> {
 }
 
 impl<'a> QuoteAttribution<'a> {
-    pub(super) fn from_line(source: &'a str, start: usize) -> Self {
+    pub(super) fn from_line(source: &'a str, start: usize, separator: &str) -> Self {
+        let author_start = start + source.len() - source.trim_start().len();
         let (author, citation) =
             source
-                .split_once(',')
+                .split_once(separator)
                 .map_or((source.trim(), None), |(author, tail)| {
-                    let citation_start =
-                        start + author.len() + 1 + tail.len() - tail.trim_start().len();
+                    let citation_start = start + author.len() + separator.len() + tail.len()
+                        - tail.trim_start().len();
                     (author.trim(), Some((tail.trim(), citation_start)))
                 });
         Self {
             author,
-            author_start: start,
+            author_start,
             citation,
         }
     }
@@ -54,6 +55,34 @@ pub(super) struct QuoteParams<'a> {
     pub(super) offset: usize,
     pub(super) source: QuoteSource<'a>,
     pub(super) attribution: Option<QuoteAttribution<'a>>,
+}
+
+impl<'a> QuoteParams<'a> {
+    pub(super) fn markdown(
+        start: usize,
+        end: usize,
+        offset: usize,
+        mut lines: Vec<(usize, &'a str)>,
+    ) -> Self {
+        let attribution = lines.last().and_then(|&(pos, line)| {
+            let credit = line.strip_prefix("-- ")?;
+            Some(QuoteAttribution::from_line(credit, pos + "-- ".len(), ", "))
+        });
+        if attribution.is_some() {
+            lines.pop();
+        }
+        // A blank separator before the credit is outside the nested body.
+        while lines.last().is_some_and(|(_, line)| line.trim().is_empty()) {
+            lines.pop();
+        }
+        Self {
+            start,
+            end,
+            offset,
+            source: QuoteSource::Markdown(lines),
+            attribution,
+        }
+    }
 }
 
 pub(super) fn build_quote<'a>(

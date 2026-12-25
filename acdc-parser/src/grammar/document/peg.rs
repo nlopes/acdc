@@ -174,7 +174,7 @@ peg::parser! {
         / whitespace()* marker:ordered_list_marker() whitespace() text:$([^'\n']*) (eol() / ![_]) { SourceLine::List { kind: ordinary_kind(true), marker, empty: text.trim().is_empty() } }
         / marker:callout_list_marker() whitespace() text:$([^'\n']*) (eol() / ![_]) { SourceLine::List { kind: ListKind::Callout, marker, empty: text.trim().is_empty() } }
         / term:description_list_term_source() &(whitespace() / eol() / ![_]) text:$([^'\n']*) (eol() / ![_]) { SourceLine::List { kind: ListKind::Description, marker: term.delimiter, empty: text.trim().is_empty() } }
-        / "+" whitespace()* (eol() / ![_]) { SourceLine::Continuation }
+        / list_continuation_line() { SourceLine::Continuation }
         / ">" &(whitespace() / eol() / ![_]) source_line_tail() { SourceLine::Markdown }
         / "\"" source_line_tail() { SourceLine::Quoted }
         / source_line_tail() { SourceLine::Text }
@@ -219,7 +219,7 @@ peg::parser! {
         = &atx_heading_prefix() document_title_token() whitespace() source_line_tail()
 
         pub(in crate::grammar::document) rule source_quoted_paragraph()
-        = quoted_paragraph_params(0, 0) (eol() / ![_])
+        = quoted_paragraph_params(0, 0, None) (eol() / ![_])
 
         rule ordered_construction(mode: ConstructionMode)
         = #{|_, position| if matches!(mode, ConstructionMode::Ordered) {
@@ -955,8 +955,7 @@ peg::parser! {
                     / thematic_break:thematic_break(start, offset, &block_metadata) { thematic_break.map(BlockStepKind::Block) }
                     / page_break:page_break(start, offset, &block_metadata) { page_break.map(BlockStepKind::Block) }
                     / ordered_construction(mode) body_offset:position!() kind:committed_list_kind(offset, &block_metadata, true) { Ok(BlockStepKind::List(ListEntry { start, body_offset, metadata: None, kind })) }
-                    / ordered_construction(mode) params:quoted_paragraph_params(start, offset) { Ok(BlockStepKind::Quote(QuoteConstruction { metadata: BlockParsingMetadata::default(), params })) }
-                    / ordered_construction(mode) params:markdown_blockquote_params(start, offset) { Ok(BlockStepKind::Quote(QuoteConstruction { metadata: BlockParsingMetadata::default(), params })) }
+                    / ordered_construction(mode) params:standalone_quote_params(start, offset) { Ok(BlockStepKind::Quote(QuoteConstruction { metadata: BlockParsingMetadata::default(), params })) }
                     / paragraph:paragraph(start, offset, &block_metadata) { paragraph.map(BlockStepKind::Block) }
                 ) {
                     block.map(|content| commit_content(state, block_metadata, content))
@@ -1575,8 +1574,7 @@ peg::parser! {
                 / thematic_break(start, offset, &block_metadata)
                 / page_break(start, offset, &block_metadata)
                 / list(start, offset, &block_metadata, direct)
-                / quoted_paragraph(start, offset, &block_metadata)
-                / markdown_blockquote(start, offset, &block_metadata)
+                / params:standalone_quote_params(start, offset) { build_quote(state, &block_metadata, &params) }
                 / paragraph_with_list_boundary(start, offset, &block_metadata, None, direct)
             ) { AcceptedBlock::Ready(block) }
           ) {
@@ -1645,10 +1643,8 @@ peg::parser! {
             // Lists in continuation context cannot consume further continuations
             / ordered_construction(mode) body_offset:position!() kind:committed_list_kind(offset, &block_metadata, false) { Ok(BlockStepKind::List(ListEntry { start, body_offset, metadata: None, kind })) }
             / recursive_construction(mode) list:list_with_continuation(start, offset, &block_metadata, false, None) { list.map(BlockStepKind::Block) }
-            / ordered_construction(mode) params:quoted_paragraph_params(start, offset) { Ok(BlockStepKind::Quote(QuoteConstruction { metadata: BlockParsingMetadata::default(), params })) }
-            / recursive_construction(mode) quoted_paragraph:quoted_paragraph(start, offset, &block_metadata) { quoted_paragraph.map(BlockStepKind::Block) }
-            / ordered_construction(mode) params:markdown_blockquote_params(start, offset) { Ok(BlockStepKind::Quote(QuoteConstruction { metadata: BlockParsingMetadata::default(), params })) }
-            / recursive_construction(mode) markdown_blockquote:markdown_blockquote(start, offset, &block_metadata) { markdown_blockquote.map(BlockStepKind::Block) }
+            / ordered_construction(mode) params:attached_quote_params(start, offset, parent_marker) { Ok(BlockStepKind::Quote(QuoteConstruction { metadata: BlockParsingMetadata::default(), params })) }
+            / recursive_construction(mode) params:attached_quote_params(start, offset, parent_marker) { build_quote(state, &block_metadata, &params).map(BlockStepKind::Block) }
             / !(eol()+ attached_list_marker())
               // An indented attachment keeps apparent sibling items in its text.
               boundary:(&whitespace() asciidoctor_mode() { None } / { parent_marker })
@@ -3097,7 +3093,7 @@ peg::parser! {
         !at_callout_list_item()
         !check_line_is_description_list(offset)
         !(whitespace()* (unordered_list_marker() / ordered_list_marker()) whitespace())
-        !("+" whitespace()* (eol() / ![_]))
+        !list_continuation_line()
         !(example_delimiter() (eol() / ![_]))
         !listing_delimiter()
         !literal_delimiter()
@@ -3279,6 +3275,9 @@ peg::parser! {
             block
         }
 
+        rule list_continuation_line()
+        = "+" whitespace()* (eol() / ![_])
+
         rule list_continuation_immediate_prefix(offset: usize)
         = eol() !eol() "+" eol() !at_open_list_item_after_metadata(offset)
         / eol() indented_setext_in_list(offset)
@@ -3320,6 +3319,21 @@ peg::parser! {
             tracing::debug!("Dropped dangling list continuation marker");
         }
 
+        rule standalone_quote_params(start: usize, offset: usize) -> QuoteParams<'input>
+        = quoted_paragraph_params(start, offset, None)
+        / lines:markdown_blockquote_lines(offset, None) eol()?
+          { QuoteParams::markdown(start, span_end, offset, lines) }
+
+        // The list needs the newline before a continuation to select its owner.
+        // Adjacent line comments do not count as blank lines.
+        rule attached_quote_params(start: usize, offset: usize, parent_marker: Option<ListMarker<'input>>) -> QuoteParams<'input>
+        = params:(
+            quoted_paragraph_params(start, offset, parent_marker)
+            / lines:markdown_blockquote_lines(offset, parent_marker)
+              { QuoteParams::markdown(start, span_end, offset, lines) }
+          ) ((eol() comment())+ &(eol() list_continuation_line()))?
+          { params }
+
         // Parse a quoted paragraph: "content" followed by `-- attribution[, citation]`
         //
         // This matches the AsciiDoc shorthand syntax for blockquotes:
@@ -3327,47 +3341,43 @@ peg::parser! {
         // "I hold it that a little rebellion now and then is a good thing."
         // -- Thomas Jefferson, Papers of Thomas Jefferson
         // ```
-        rule quoted_paragraph(start: usize, offset: usize, block_metadata: &BlockParsingMetadata<'input>) -> Result<Block<'input>, Error>
-        = params:quoted_paragraph_params(start, offset) { build_quote(state, block_metadata, &params) }
-
-        rule quoted_paragraph_params(start: usize, offset: usize) -> QuoteParams<'input>
+        rule quoted_paragraph_params(start: usize, offset: usize, parent_marker: Option<ListMarker<'input>>) -> QuoteParams<'input>
         = content_start:position!()
           "\"" content:$((!"\"" [_])+) "\"" eol()
           "-- " attr_start:position!() attribution_line:$([^'\n']+)
+          !(eol() quote_continuation(offset, parent_marker))
         {
             QuoteParams {
                 start, end: span_end, offset,
                 source: QuoteSource::Shorthand { content, content_start },
-                attribution: Some(QuoteAttribution::from_line(attribution_line, attr_start)),
+                attribution: Some(QuoteAttribution::from_line(attribution_line, attr_start, ",")),
             }
         }
 
-        rule markdown_blockquote(start: usize, offset: usize, block_metadata: &BlockParsingMetadata<'input>) -> Result<Block<'input>, Error>
-        = params:markdown_blockquote_params(start, offset) { build_quote(state, block_metadata, &params) }
+        rule markdown_blockquote_lines(offset: usize, parent_marker: Option<ListMarker<'input>>) -> Vec<(usize, &'input str)>
+        = &("> " / ">" &(eol() / ![_]))
+          lines:(
+            comment_line()*
+            line:(
+                "> " pos:position!() content:$([^'\n']*) { (pos, content) }
+                / ">" pos:position!() &(eol() / ![_]) { (pos, "") }
+                / !quote_line_boundary(offset, parent_marker)
+                  pos:position!() content:$([^'\n']+) {
+                    (pos, content)
+                  }
+            ) { line }
+          ) ++ eol()
+        { lines }
 
-        rule markdown_blockquote_params(start: usize, offset: usize) -> QuoteParams<'input>
-        = lines:markdown_blockquote_content_line()+ attribution:markdown_blockquote_attribution()?
-        { QuoteParams { start, end: span_end, offset, source: QuoteSource::Markdown(lines), attribution } }
+        // Test for an attribution after dropping line comments.
+        rule quote_continuation(offset: usize, parent_marker: Option<ListMarker<'input>>)
+        = comment_line()* !quote_line_boundary(offset, parent_marker) [^'\n']
 
-        /// Match a content line of a markdown-style blockquote
-        /// A line is content if:
-        /// 1. It's followed by another `>` line (so `> -- ...` mid-blockquote is content)
-        /// 2. OR it doesn't start with `-- ` (so it can't be attribution)
-        rule markdown_blockquote_content_line() -> (usize, &'input str)
-        = "> " start:position!() content:$([^'\n']*) eol() &">" { (start, content) }
-        / "> " !("-- ") start:position!() content:$([^'\n']*) (eol() / ![_]) { (start, content) }
-        / ">" start:position!() (eol() / ![_]) { (start, "") }
-
-        /// Match an attribution line: `> -- Author[, Citation]`
-        /// Only matches at the END of a blockquote (not followed by more `>` lines)
-        /// Returns (author, author_start, Option<(citation, cite_start)>)
-        rule markdown_blockquote_attribution() -> QuoteAttribution<'input>
-        = "> -- " author_start:position!() author:$([^(',' | '\n')]+) ", " cite_start:position!() citation:$([^'\n']+) ((eol() !">") / ![_]) {
-            QuoteAttribution { author: author.trim(), author_start, citation: Some((citation.trim(), cite_start)) }
-        }
-        / "> -- " author_start:position!() author:$([^'\n']+) ((eol() !">") / ![_]) {
-            QuoteAttribution { author: author.trim(), author_start, citation: None }
-        }
+        // A final attribute or open delimiter ends a quote. Ordinary paragraphs
+        // can retain an attribute line at the end of a delimited block's body.
+        rule quote_line_boundary(offset: usize, parent_marker: Option<ListMarker<'input>>)
+        = paragraph_line_boundary(offset, parent_marker)
+        / (attributes_line_match() / open_delimiter() whitespace()*) ![_]
 
         // Asciidoctor lets verbatim styles override list and macro syntax.
         // Draft matches those forms before interpreting the style.
@@ -3380,7 +3390,7 @@ peg::parser! {
         = content:$((!(
             eol()*<2,>
             / eol()* ![_]
-            / eol() "+" whitespace()* (eol() / ![_])
+            / eol() list_continuation_line()
         ) [_])+) { content }
 
         rule paragraph(start: usize, offset: usize, block_metadata: &BlockParsingMetadata<'input>) -> Result<Block<'input>, Error>
@@ -3436,7 +3446,7 @@ peg::parser! {
         / open_delimiter() &(whitespace()* eol())
         / at_callout_parent_item(offset)
         / attached_list_boundary(offset, parent_marker)
-        / &("+" whitespace()* (eol() / ![_]))  // Only a standalone plus continues a list.
+        / &list_continuation_line()
 
         rule paragraph_with_list_boundary(start: usize, offset: usize, block_metadata: &BlockParsingMetadata<'input>, parent_marker: Option<ListMarker<'input>>, direct:Option<&Direct<'input>>) -> Result<Block<'input>, Error>
         = admonition:(structural_block_boundaries(block_metadata) value:admonition() { value })?

@@ -392,8 +392,13 @@ Both modes support Markdown-style hash headings, `>` blockquotes, and fenced
 code blocks. acdc accepts fences of three or more backticks with a matching
 closing length; Asciidoctor recognizes three-backtick fences. Both modes also
 support nestable open blocks with four or more tildes, as proposed by [SDR-1](https://gitlab.eclipse.org/eclipse/asciidoc-lang/asciidoc-lang/-/blob/main/spec/sdrs/sdr-001-open-block-delimiter.adoc).
-These shared extensions do not require Draft mode. The legacy `--` open-block
-form stays available in both modes without a deprecation warning.
+A matching Setext underline takes precedence over a tilde fence in
+Asciidoctor mode. The legacy `--` open-block form stays available in both modes
+without a deprecation warning.
+
+In both modes, a `>` quote continues to the end of the paragraph.
+A line that starts with `-- ` must end the paragraph to supply an attribution.
+Leave a blank line before a document attribute entry to keep it outside the quote.
 
 `[float]` remains an alias for `[discrete]` in both modes and reports
 `WarningKind::LegacyFloatDiscreteHeading`; use `[discrete]` for new documents.

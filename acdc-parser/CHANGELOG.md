@@ -388,6 +388,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A blank line after a line comment separates a pending description term
   from the next unindented paragraph.
+- A document attribute entry directly after a `>` quote or a quoted
+  paragraph with an attribution stays in the text. Leave a blank line
+  before the entry to set the attribute.
+- A blank `>` line before an attribution no longer erases the quote.
+  A `+` after a quote attaches the next block to the list item.
+  A final block attribute line or `--` ends the quote even without a
+  final newline. Attribution locations start at the first character of
+  the author name after any extra spaces.
 - Without a comma, a numeric revision such as `2026:Published` sets
   `revdate`. Write `v2026:Published` to set `revnumber` instead.
 - The first colon in a revision date starts the remark, even inside
