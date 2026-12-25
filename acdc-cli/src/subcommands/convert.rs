@@ -1,12 +1,10 @@
 use miette::Result as MietteResult;
 use std::{
     collections::HashMap,
-    error::Error,
     fmt::Display,
-    io::BufReader,
     path::{Path, PathBuf},
     process::ExitCode,
-    time::{Duration, Instant},
+    time::Instant,
 };
 
 // `Converter::new` on these backends' converters, and in tests, needs the trait in scope; HTML
@@ -20,8 +18,8 @@ use std::{
 ))]
 use acdc_converters_core::Converter as _;
 use acdc_converters_core::{
-    ConversionResult, Doctype, GeneratorMetadata, Options, OutputDestination, TimingFormat,
-    pipeline::{ExtensionCatalog, Extensions, Pipeline, PipelineTimings},
+    ConversionResult, Doctype, GeneratorMetadata, Options, OutputDestination,
+    pipeline::{ExtensionCatalog, Extensions, Pipeline},
 };
 #[cfg(feature = "html")]
 use acdc_converters_html::HtmlVariant;
@@ -37,15 +35,14 @@ use acdc_parser::{
 };
 
 use clap::{ArgAction, Args as ClapArgs, ValueEnum};
-use rayon::prelude::*;
 
 use super::{DiagnosticSummary, FailureLevel};
 use crate::{
-    error::{self, WarningReport, WarningReportContext},
-    timing::{
-        convert::{TimingEntry, render_extension_timings, render_summary},
-        parser_report, report_timings, timing_format,
+    error::{
+        self,
+        warning::{WarningReport, WarningReportContext},
     },
+    timing::{convert::render_extension_timings, report_timings, timing_format},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
@@ -54,9 +51,18 @@ enum TimingMode {
     Detailed,
 }
 
+#[cfg(any(
+    feature = "html",
+    feature = "manpage",
+    feature = "markdown",
+    feature = "pdf"
+))]
+mod batch;
+
 #[cfg(test)]
-#[path = "convert/pipeline_tests.rs"]
 mod pipeline_tests;
+#[cfg(test)]
+mod tests;
 
 /// Convert `AsciiDoc` documents to various output formats
 #[derive(ClapArgs, Debug)]
@@ -423,7 +429,7 @@ fn run_with_extensions(args: &Args, available: &ExtensionCatalog) -> MietteResul
     let document_attributes = build_parser_options(args, &options);
     let summary = match backend {
         #[cfg(feature = "html")]
-        Backend::Html(variant) => run_converter::<acdc_converters_html::Converter, _>(
+        Backend::Html(variant) => batch::run_converter::<acdc_converters_html::Converter, _>(
             args,
             &options,
             document_attributes,
@@ -441,7 +447,7 @@ fn run_with_extensions(args: &Args, available: &ExtensionCatalog) -> MietteResul
         }
 
         #[cfg(feature = "manpage")]
-        Backend::Manpage => run_converter::<acdc_converters_manpage::Converter, _>(
+        Backend::Manpage => batch::run_converter::<acdc_converters_manpage::Converter, _>(
             args,
             &options,
             document_attributes,
@@ -450,16 +456,18 @@ fn run_with_extensions(args: &Args, available: &ExtensionCatalog) -> MietteResul
         ),
 
         #[cfg(feature = "markdown")]
-        Backend::Markdown(variant) => run_converter::<acdc_converters_markdown::Converter, _>(
-            args,
-            &options,
-            document_attributes,
-            extensions.as_ref(),
-            move |opts, attrs| {
-                acdc_converters_markdown::Converter::new(opts, attrs)
-                    .map(|converter| converter.with_variant(variant))
-            },
-        ),
+        Backend::Markdown(variant) => {
+            batch::run_converter::<acdc_converters_markdown::Converter, _>(
+                args,
+                &options,
+                document_attributes,
+                extensions.as_ref(),
+                move |opts, attrs| {
+                    acdc_converters_markdown::Converter::new(opts, attrs)
+                        .map(|converter| converter.with_variant(variant))
+                },
+            )
+        }
 
         #[cfg(feature = "pdf")]
         Backend::Pdf => {
@@ -471,7 +479,7 @@ fn run_with_extensions(args: &Args, available: &ExtensionCatalog) -> MietteResul
                 Some(acdc_converters_pdf::ImageBatch::new(concurrent))
             };
             let pdf_options = pdf_options_from_args(args);
-            run_converter::<acdc_converters_pdf::Converter, _>(
+            batch::run_converter::<acdc_converters_pdf::Converter, _>(
                 args,
                 &options,
                 document_attributes,
@@ -678,73 +686,6 @@ fn configure_pipeline<P: acdc_converters_core::Converter<'static>>(
     pipeline
 }
 
-/// Run a converter against the inputs. The factory supplies backend-specific
-/// settings, such as HTML or Markdown variants.
-#[tracing::instrument(skip(base_options, document_attributes, make_converter))]
-fn run_converter<P, F>(
-    args: &Args,
-    base_options: &Options,
-    document_attributes: OptionsBuilder,
-    extensions: Option<&Extensions>,
-    make_converter: F,
-) -> MietteResult<ConversionSummary>
-where
-    P: acdc_converters_core::Converter<'static>,
-    P::Error: Send + 'static,
-    F: Fn(Options, OptionsBuilder) -> Result<P, P::Error> + Send + Sync,
-{
-    // Handle stdin separately (no parallelization)
-    if args.stdin {
-        let converter = configure_pipeline(
-            make_converter(base_options.clone(), document_attributes)
-                .map_err(|e| error::display(&e))?,
-            extensions,
-            base_options.timings(),
-        );
-        let stdin = std::io::stdin();
-        return convert_reader(args, &converter, BufReader::new(stdin.lock()));
-    }
-
-    // When --out-file is specified with multiple files, only process the first file
-    // (matches asciidoctor behavior)
-    let files_to_process = selected_input_files(args);
-
-    // Single-file fast path: skip rayon thread pool overhead entirely
-    if let [file] = files_to_process {
-        let converter = configure_pipeline(
-            make_converter(base_options.clone(), document_attributes)
-                .map_err(|e| error::display(&e))?,
-            extensions,
-            base_options.timings(),
-        );
-        let parse_result = parse_with_report(&converter, file, || converter.parse_file(file));
-        let mut parser_diagnostics = DiagnosticSummary::default();
-        let parse_result = parse_result.map(|mut parsed| {
-            #[cfg(feature = "pdf")]
-            configure_single_pdf_workers(args, &parsed);
-            parser_diagnostics = parsed
-                .take_warnings()
-                .render(WarningRenderContext::new().with_file(file));
-            parsed
-        });
-        let mut summary = vec![convert_parse_result(
-            (file.clone(), parse_result, None),
-            &converter,
-        )]
-        .report(args.timings, base_options.timing_format())?;
-        summary.diagnostics += parser_diagnostics;
-        return Ok(summary);
-    }
-
-    run_multi_file::<P, _>(
-        args,
-        base_options,
-        &document_attributes,
-        extensions,
-        make_converter,
-    )
-}
-
 fn report_extension_timings<P: acdc_converters_core::Converter<'static>>(
     pipeline: &Pipeline<P>,
     mode: Option<TimingMode>,
@@ -800,182 +741,6 @@ fn parse_with_report<P: acdc_converters_core::Converter<'static>>(
     result
 }
 
-fn convert_reader<P>(
-    args: &Args,
-    converter: &Pipeline<P>,
-    reader: impl std::io::Read,
-) -> MietteResult<ConversionSummary>
-where
-    P: acdc_converters_core::Converter<'static>,
-    P::Error: 'static,
-{
-    let result = parse_with_report(converter, Path::new("-"), || {
-        converter.parse_from_reader(reader)
-    })
-    .map_err(|error| error::display(&error))
-    .and_then(|parsed| {
-        #[cfg(feature = "pdf")]
-        configure_single_pdf_workers(args, &parsed);
-        let mut summary = ConversionSummary {
-            diagnostics: parsed.warnings().render(WarningRenderContext::new()),
-            ..ConversionSummary::default()
-        };
-        let result = converter
-            .convert(parsed.document(), None)
-            .map_err(|error| error::display(&error))?;
-        summary.record(result, WarningRenderContext::new());
-        Ok(summary)
-    });
-    report_extension_timings(converter, args.timings);
-    result
-}
-
-// The single-file path above has already handled --out-file.
-fn map_batch<T: Send, E: Send>(
-    args: &Args,
-    convert: impl Fn(&PathBuf) -> Result<T, E> + Sync + Send,
-) -> Result<Vec<T>, E> {
-    #[cfg(feature = "pdf")]
-    if args.backend == BackendArg::Pdf && args.files.len() > rayon::current_num_threads() {
-        // PDF export yields to Rayon while waiting for its own jobs. A split
-        // slice can start another document on that same stack. The bridge
-        // pulls work only from the outermost loop on each worker, so a slow
-        // file doesn't hold up other workers or keep more documents alive.
-        let mut results = args
-            .files
-            .iter()
-            .enumerate()
-            .par_bridge()
-            .map(|(index, file)| convert(file).map(|result| (index, result)))
-            .collect::<Result<Vec<_>, _>>()?;
-        // par_bridge does not preserve input order. Diagnostics, timings and
-        // --open must still follow the command line.
-        results.sort_unstable_by_key(|(index, _)| *index);
-        return Ok(results.into_iter().map(|(_, result)| result).collect());
-    }
-
-    args.files.par_iter().map(convert).collect()
-}
-
-fn run_multi_file<P, F>(
-    args: &Args,
-    base_options: &Options,
-    document_attributes: &OptionsBuilder,
-    extensions: Option<&Extensions>,
-    make_converter: F,
-) -> MietteResult<ConversionSummary>
-where
-    P: acdc_converters_core::Converter<'static>,
-    P::Error: Send + 'static,
-    F: Fn(Options, OptionsBuilder) -> Result<P, P::Error> + Send + Sync,
-{
-    let show_timings = base_options.timings();
-    let multi_file = args.files.len() > 1;
-    let wall_clock_start = show_timings.then(Instant::now);
-
-    // Parse and convert each document in one worker so parsed arenas are bounded
-    // by the active Rayon worker set rather than retained for the whole batch.
-    //
-    // For multi-file + timings: suppress the converter's per-file timing output since
-    // we'll print a summary table instead.
-    let converter_options = if show_timings && multi_file {
-        base_options.clone().into_builder().timings(false).build()
-    } else {
-        base_options.clone()
-    };
-
-    let file_results = map_batch(args, |file| -> Result<_, P::Error> {
-        let converter = configure_pipeline(
-            make_converter(converter_options.clone(), document_attributes.clone())?,
-            extensions,
-            show_timings,
-        );
-        let entry = if show_timings {
-            let now = Instant::now();
-            let result = converter.parse_file(file);
-            (file.clone(), result, Some(now.elapsed()))
-        } else {
-            let result = converter.parse_file(file);
-            (file.clone(), result, None)
-        };
-        Ok(convert_parse_result(entry, &converter))
-    })
-    .map_err(|e| error::display(&e))?;
-
-    if show_timings && multi_file {
-        let wall_clock = wall_clock_start.map(|s| s.elapsed());
-        let timing_entries: Vec<_> = file_results
-            .iter()
-            .filter_map(FileResult::timing_entry)
-            .collect();
-        render_summary(&timing_entries, wall_clock, base_options.timing_format());
-    }
-
-    file_results.report(args.timings, base_options.timing_format())
-}
-
-fn convert_parse_result<P>(
-    (file, parse_result, parse_dur): TimedParseResult,
-    converter: &Pipeline<P>,
-) -> FileResult<P::Error>
-where
-    P: acdc_converters_core::Converter<'static>,
-{
-    // Single-file runs already reported parser timings in parse_with_report.
-    let timed = parse_dur.is_some();
-    let parser_timings = if timed && detailed_parser_timings(converter) {
-        attempt_timings(&parse_result).map(|timings| {
-            parser_report(
-                &file,
-                timings,
-                converter.converter().options().timing_format(),
-            )
-        })
-    } else {
-        None
-    };
-    let now = (timed && parse_result.is_ok()).then(Instant::now);
-    let (result, parser_warnings) = match parse_result {
-        Ok(mut parsed) => {
-            let parser_warnings = parsed.take_warnings();
-            let result = converter.convert(parsed.document(), Some(&file));
-            (result, parser_warnings)
-        }
-        Err(error) => (Err(error.into()), Vec::new()),
-    };
-    let convert_dur = now.map(|start| start.elapsed());
-
-    FileResult {
-        path: file,
-        result,
-        parser_warnings,
-        parser_timings,
-        extension_timings: converter.timings(),
-        parse_dur,
-        convert_dur,
-    }
-}
-
-struct FileResult<E> {
-    path: PathBuf,
-    result: Result<ConversionResult, E>,
-    parser_warnings: Vec<Warning>,
-    parser_timings: Option<String>,
-    extension_timings: Option<PipelineTimings>,
-    parse_dur: Option<Duration>,
-    convert_dur: Option<Duration>,
-}
-
-impl<E> FileResult<E> {
-    fn timing_entry(&self) -> Option<TimingEntry> {
-        Some(TimingEntry {
-            path: self.path.clone(),
-            parse: self.parse_dur?,
-            convert: self.convert_dur,
-        })
-    }
-}
-
 #[derive(Default)]
 struct ConversionSummary {
     output_paths: Vec<PathBuf>,
@@ -1006,74 +771,6 @@ impl ConversionSummary {
         Ok(ExitCode::SUCCESS)
     }
 }
-
-trait FileResultsReporter {
-    fn report(
-        self,
-        mode: Option<TimingMode>,
-        units: TimingFormat,
-    ) -> MietteResult<ConversionSummary>;
-}
-
-impl<E> FileResultsReporter for Vec<FileResult<E>>
-where
-    E: Error + 'static,
-{
-    fn report(
-        self,
-        mode: Option<TimingMode>,
-        units: TimingFormat,
-    ) -> MietteResult<ConversionSummary> {
-        let mut summary = ConversionSummary::default();
-        let mut errors = Vec::new();
-
-        let mut timings = PipelineTimings::default();
-        for file_result in self {
-            if let Some(snapshot) = file_result.extension_timings {
-                timings.merge(snapshot);
-            }
-            if let Some(line) = file_result.parser_timings {
-                eprintln!("{line}");
-            }
-            summary.diagnostics += file_result
-                .parser_warnings
-                .render(WarningRenderContext::new().with_file(&file_result.path));
-            match file_result.result {
-                Ok(result) => {
-                    summary.record(
-                        result,
-                        WarningRenderContext::new().with_file(&file_result.path),
-                    );
-                }
-                Err(error) => errors.push((file_result.path, error)),
-            }
-        }
-
-        render_extension_timings(&timings, mode == Some(TimingMode::Detailed), units);
-        if !errors.is_empty() {
-            eprintln!("\nFailed to process {} file(s):", errors.len());
-            for (idx, (file, err)) in errors.iter().enumerate() {
-                eprintln!("\n{}. File: {}", idx + 1, file.display());
-                let report = error::display(err);
-                eprintln!("{report:?}");
-            }
-            return Err(miette::miette!(
-                "failed to process {} file(s)",
-                errors.len()
-            ));
-        }
-
-        Ok(summary)
-    }
-}
-
-/// A parsed document paired with its source path and optional parse timing.
-/// Used by the timing-aware multi-file path.
-type TimedParseResult = (
-    PathBuf,
-    Result<ParseResult, acdc_parser::Error>,
-    Option<Duration>,
-);
 
 #[derive(Debug, Clone, Copy)]
 struct WarningRenderContext<'a> {
@@ -1116,543 +813,6 @@ impl WarningRenderer for [acdc_converters_core::Warning] {
             diagnostics.record(FailureLevel::Warn);
         }
         diagnostics
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    #[cfg(feature = "pdf")]
-    use crate::Commands;
-    use std::convert::Infallible;
-
-    #[cfg(feature = "pdf")]
-    use clap::{CommandFactory, Parser};
-
-    use super::*;
-
-    #[cfg(feature = "pdf")]
-    fn parse_pdf_args<const N: usize>(raw: [&str; N]) -> MietteResult<Args> {
-        let cli = crate::Cli::try_parse_from(raw).map_err(|error| miette::miette!(error))?;
-        match cli.command {
-            Commands::Parse(_) => Err(miette::miette!("test command selected parse")),
-            Commands::Convert(args) => Ok(args),
-            #[cfg(feature = "execute")]
-            Commands::Execute(_) => Err(miette::miette!("test command selected execute")),
-            #[cfg(feature = "import-markdown")]
-            Commands::Import(_) => Err(miette::miette!("test command selected import")),
-            #[cfg(feature = "inspect")]
-            Commands::Inspect(_) => Err(miette::miette!("test command selected inspect")),
-            #[cfg(feature = "lint")]
-            Commands::Lint(_) => Err(miette::miette!("test command selected lint")),
-            #[cfg(feature = "tck")]
-            Commands::Tck(_) => Err(miette::miette!("test command selected tck")),
-        }
-    }
-
-    #[cfg(feature = "pdf")]
-    #[test]
-    fn single_pdf_worker_limit_allows_parallel_pages_and_images() -> MietteResult<()> {
-        let mut args = parse_pdf_args(["acdc", "convert", "-b", "pdf", "--stdin"])?;
-        assert_eq!(single_pdf_workers(&args, &"a".repeat(1024)), 1);
-        assert_eq!(single_pdf_workers(&args, &"a".repeat(1025)), 2);
-        assert_eq!(single_pdf_workers(&args, &"a".repeat(128 * 1024)), 2);
-        assert_eq!(single_pdf_workers(&args, &"a".repeat(128 * 1024 + 1)), 8);
-        for source in [
-            "image::plot.png[]",
-            "An image:plot.png[].",
-            "video::clip.mp4[]",
-            "icon:edit[]",
-            "First\n\n<<<\n\nSecond",
-        ] {
-            assert_eq!(single_pdf_workers(&args, source), 8, "{source}");
-        }
-        args.doctype = Doctype::Book;
-        assert_eq!(single_pdf_workers(&args, "== Chapter"), 8);
-        args.doctype = Doctype::Article;
-        args.logo = Some("cover.png".into());
-        assert_eq!(single_pdf_workers(&args, "Title"), 8);
-        Ok(())
-    }
-
-    #[cfg(feature = "pdf")]
-    #[test]
-    fn single_pdf_worker_limit_counts_included_content() -> Result<(), Box<dyn std::error::Error>> {
-        let args = parse_pdf_args(["acdc", "convert", "-b", "pdf", "file.adoc"])
-            .map_err(|error| error.to_string())?;
-        let dir = tempfile::tempdir()?;
-        std::fs::write(
-            dir.path().join("chapter.adoc"),
-            "A paragraph.\n\n".repeat(100),
-        )?;
-        let options = ParserOptions::builder()
-            .with_safe_mode(acdc_parser::SafeMode::Safe)
-            .with_base_dir(dir.path())
-            .build()?;
-        let parsed = acdc_parser::parse("include::chapter.adoc[]\n", &options)?;
-        assert_eq!(single_pdf_workers(&args, parsed.preprocessed_source()), 2);
-        Ok(())
-    }
-
-    #[cfg(feature = "pdf")]
-    #[test]
-    fn pdf_batch_bounds_nested_work_and_reports_in_input_order() -> MietteResult<()> {
-        use std::sync::atomic::{AtomicUsize, Ordering};
-
-        let mut args = parse_pdf_args(["acdc", "convert", "-b", "pdf", "file.adoc"])?;
-        args.files = (0..32)
-            .map(|n| PathBuf::from(format!("{n}.adoc")))
-            .collect();
-        for workers in [1, 4] {
-            let pool = rayon::ThreadPoolBuilder::new()
-                .num_threads(workers)
-                .build()
-                .map_err(|error| miette::miette!(error))?;
-            let active = AtomicUsize::new(0);
-            let results = pool.install(|| {
-                map_batch(&args, |path| {
-                    assert!(active.fetch_add(1, Ordering::Relaxed) < workers);
-                    // Model the PDF exporter yielding while the document is live.
-                    rayon::yield_now();
-                    active.fetch_sub(1, Ordering::Relaxed);
-                    Ok::<_, miette::Report>(path.clone())
-                })
-            })?;
-            assert_eq!(results, args.files);
-        }
-        Ok(())
-    }
-
-    #[cfg(feature = "pdf")]
-    #[test]
-    fn pdf_feature_exposes_convert_command() {
-        assert!(
-            crate::Cli::command()
-                .get_subcommands()
-                .any(|command| command.get_name() == "convert")
-        );
-    }
-
-    #[cfg(feature = "pdf")]
-    #[test]
-    fn maps_pdf_command_line_options() -> MietteResult<()> {
-        let args = parse_pdf_args([
-            "acdc",
-            "convert",
-            "--backend",
-            "pdf",
-            "--font-dir",
-            "fonts/primary",
-            "--font-dir",
-            "fonts/secondary",
-            "--logo",
-            "assets/logo.svg",
-            "--title",
-            "Architecture",
-            "--watermark",
-            "Draft",
-            "--watermark-timestamp",
-            "--page",
-            "a3",
-            "--page-layout",
-            "landscape",
-            "--image-concurrency",
-            "4",
-            "--theme",
-            "theme.yml",
-            "--plain",
-            "--toc",
-            "--strict",
-            "--emit-typst",
-            "debug.typ",
-            "document.adoc",
-        ])?;
-        let options = pdf_options_from_args(&args);
-
-        assert_eq!(
-            options.font_dirs,
-            [
-                PathBuf::from("fonts/primary"),
-                PathBuf::from("fonts/secondary")
-            ]
-        );
-        assert_eq!(options.logo, Some(PathBuf::from("assets/logo.svg")));
-        assert_eq!(options.title.as_deref(), Some("Architecture"));
-        assert_eq!(options.watermark.as_deref(), Some("Draft"));
-        assert!(options.watermark_timestamp.is_some());
-        assert_eq!(options.page, Some(PageSize::A3));
-        assert_eq!(options.page_layout, Some(PageOrientation::Landscape));
-        assert_eq!(options.remote_image_concurrency, Some(4));
-        assert_eq!(options.theme, Some(PathBuf::from("theme.yml")));
-        assert!(options.plain);
-        assert!(options.toc);
-        assert!(options.strict_assets);
-        assert_eq!(options.emit_typst, Some(PathBuf::from("debug.typ")));
-        Ok(())
-    }
-
-    #[cfg(feature = "pdf")]
-    #[test]
-    fn pdf_image_concurrency_uses_default_or_sequential_override() -> MietteResult<()> {
-        let args = parse_pdf_args(["acdc", "convert", "--backend", "pdf", "document.adoc"])?;
-        assert_eq!(pdf_options_from_args(&args).remote_image_concurrency, None);
-
-        let args = parse_pdf_args([
-            "acdc",
-            "convert",
-            "--backend",
-            "pdf",
-            "--image-concurrency",
-            "1",
-            "document.adoc",
-        ])?;
-        assert_eq!(
-            pdf_options_from_args(&args).remote_image_concurrency,
-            Some(1)
-        );
-        Ok(())
-    }
-
-    #[cfg(feature = "pdf")]
-    #[test]
-    fn rejects_zero_image_concurrency() {
-        assert!(
-            parse_pdf_args([
-                "acdc",
-                "convert",
-                "--backend",
-                "pdf",
-                "--image-concurrency",
-                "0",
-                "document.adoc"
-            ])
-            .is_err()
-        );
-    }
-
-    #[cfg(all(feature = "pdf", feature = "html"))]
-    #[test]
-    fn image_concurrency_requires_pdf_backend() -> MietteResult<()> {
-        let args = parse_pdf_args([
-            "acdc",
-            "convert",
-            "--backend",
-            "html",
-            "--image-concurrency",
-            "2",
-            "document.adoc",
-        ])?;
-        let backend = args.backend.resolve(args.variant)?;
-        assert!(validate_pdf_options(&args, backend).is_err());
-        Ok(())
-    }
-
-    #[cfg(feature = "pdf")]
-    #[test]
-    fn rejects_emit_typst_for_multiple_inputs() -> MietteResult<()> {
-        let args = parse_pdf_args([
-            "acdc",
-            "convert",
-            "--backend",
-            "pdf",
-            "--emit-typst",
-            "debug.typ",
-            "first.adoc",
-            "second.adoc",
-        ])?;
-        let backend = args.backend.resolve(args.variant)?;
-        let Err(error) = validate_pdf_options(&args, backend) else {
-            return Err(miette::miette!(
-                "--emit-typst unexpectedly accepted multiple inputs"
-            ));
-        };
-
-        assert!(error.to_string().contains("single input file"));
-        Ok(())
-    }
-
-    #[cfg(all(feature = "pdf", feature = "html"))]
-    #[test]
-    fn rejects_pdf_options_for_other_backends() -> MietteResult<()> {
-        let args = parse_pdf_args([
-            "acdc",
-            "convert",
-            "--backend",
-            "html",
-            "--title",
-            "Architecture",
-            "document.adoc",
-        ])?;
-        let backend = args.backend.resolve(args.variant)?;
-        let Err(error) = validate_pdf_options(&args, backend) else {
-            return Err(miette::miette!(
-                "PDF-only option unexpectedly accepted by HTML"
-            ));
-        };
-        let message = error.to_string();
-
-        assert!(message.contains("--title"));
-        assert!(message.contains("--theme"));
-        assert!(message.contains("--backend pdf"));
-        Ok(())
-    }
-
-    #[test]
-    fn opens_reported_paths_for_derived_outputs() {
-        let paths = vec![PathBuf::from("doc.html"), PathBuf::from("other.md")];
-        let mut opened = Vec::new();
-
-        open_output_files(&paths, &OutputDestination::Derived, |path| {
-            opened.push(path.to_path_buf());
-            Ok::<(), Infallible>(())
-        });
-
-        assert_eq!(opened, paths);
-    }
-
-    #[cfg(feature = "terminal-images")]
-    #[test]
-    fn images_option_selects_the_image_mode() -> MietteResult<()> {
-        use clap::Parser as _;
-
-        for (raw, mode) in [
-            (None, ImageMode::Auto),
-            (Some("auto"), ImageMode::Auto),
-            (Some("always"), ImageMode::Always),
-            (Some("never"), ImageMode::Never),
-        ] {
-            let mut command_line = vec!["acdc", "convert", "--backend", "terminal"];
-            command_line.extend(raw.into_iter().flat_map(|value| ["--images", value]));
-            command_line.push("document.adoc");
-            let cli =
-                crate::Cli::try_parse_from(command_line).map_err(|error| miette::miette!(error))?;
-            let crate::Commands::Convert(args) = cli.command else {
-                return Err(miette::miette!("test command selected another subcommand"));
-            };
-            assert_eq!(args.images, mode);
-        }
-        Ok(())
-    }
-
-    /// A terminal detection that records whether it ran.
-    #[cfg(feature = "terminal-images")]
-    fn detection(answer: bool, ran: &std::cell::Cell<bool>) -> impl FnOnce() -> bool + '_ {
-        move || {
-            ran.set(true);
-            answer
-        }
-    }
-
-    #[cfg(feature = "terminal-images")]
-    #[test]
-    fn auto_images_follow_terminal_detection() {
-        let ran = std::cell::Cell::new(false);
-        assert!(shows_images(ImageMode::Auto, false, detection(true, &ran)));
-        assert!(ran.get());
-        assert!(!shows_images(
-            ImageMode::Auto,
-            false,
-            detection(false, &ran)
-        ));
-    }
-
-    #[cfg(feature = "terminal-images")]
-    #[test]
-    fn always_and_never_images_skip_terminal_detection() {
-        let ran = std::cell::Cell::new(false);
-        assert!(shows_images(
-            ImageMode::Always,
-            false,
-            detection(false, &ran)
-        ));
-        assert!(!shows_images(
-            ImageMode::Never,
-            false,
-            detection(true, &ran)
-        ));
-        assert!(!ran.get());
-    }
-
-    #[cfg(feature = "terminal-images")]
-    #[test]
-    fn file_output_never_shows_images() {
-        let ran = std::cell::Cell::new(false);
-        for mode in [ImageMode::Auto, ImageMode::Always, ImageMode::Never] {
-            assert!(!shows_images(mode, true, detection(true, &ran)));
-        }
-        assert!(!ran.get());
-    }
-
-    #[cfg(all(feature = "terminal", unix))]
-    #[test]
-    fn fail_on_warnings_counts_pager_diagnostics_after_all_inputs_finish()
-    -> Result<(), Box<dyn Error>> {
-        use std::process::{Command, Stdio};
-
-        let directory = tempfile::tempdir()?;
-        let warning = directory.path().join("warning.adoc");
-        let clean = directory.path().join("clean.adoc");
-        let captured = directory.path().join("pager.txt");
-        std::fs::write(
-            &warning,
-            "= Warnings\n\n== First\n\n==== Skipped\n\nRetained body.\n\n[source,php,options=mixed]\n----\n<?php echo 1; ?>\n----\n",
-        )?;
-        std::fs::write(&clean, "Clean pager body.\n")?;
-        let options = Options::builder()
-            .safe_mode(SafeMode::Unsafe)
-            .output_destination(OutputDestination::Stdout)
-            .build();
-        let converter = Pipeline::new(acdc_converters_terminal::Converter::new(
-            options,
-            ParserOptions::builder(),
-        )?);
-        let mut pager = Command::new("/bin/sh");
-        pager
-            .args([
-                "-c",
-                r#"while IFS= read -r line; do printf '%s\n' "$line"; done > "$1"; printf 'pager finished\n' >> "$1""#,
-                "pager",
-            ])
-            .arg(&captured)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::null());
-
-        let diagnostics = run_terminal_through_pager(&converter, &[warning, clean], pager)?;
-
-        assert_eq!(diagnostics.warning_count, 2);
-        let rendered = std::fs::read_to_string(captured)?;
-        assert!(rendered.contains("Retained body."));
-        assert!(rendered.contains("Clean pager body."));
-        assert!(rendered.ends_with("pager finished\n"));
-        Ok(())
-    }
-
-    #[test]
-    fn repeated_flags_select_both_value_and_lock() -> Result<(), Box<dyn Error>> {
-        for (values, expected) in [
-            (["probe=first", "probe=last@"], Some("document")),
-            (["probe!", "!probe=@"], Some("document")),
-            (["probe=first", "probe@=last"], Some("document")),
-            (["probe=first@", "probe=last"], Some("last")),
-            (["probe=first@", "probe!"], None),
-            (["probe=first", "probe=last"], Some("last")),
-            (["probe=first", "PROBE=last@"], Some("document")),
-            (["probe=first", "probe!=@"], Some("document")),
-            (["!probe=@", "probe=last"], Some("last")),
-        ] {
-            let options = cli_attributes(&values.map(str::to_string)).build()?;
-            let parsed = acdc_parser::parse(":probe: document\n\n{probe}\n", &options)?;
-            assert_eq!(
-                parsed
-                    .document()
-                    .attributes()
-                    .get("probe")
-                    .and_then(|value| value.text()),
-                expected,
-                "{values:?}"
-            );
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn repeated_flags_match_asciidoctor_before_and_after_a_document_entry()
-    -> Result<(), Box<dyn Error>> {
-        for (flags, initial, assigned) in [
-            (["x=a", "x@=b", "x=c"], Some("b"), Some("document")),
-            (["x=a", "x!", "x=c@"], None, None),
-            (["x=a", "!x=@", "x=c"], None, Some("document")),
-            (["x=a", "x!=@", "x=c"], None, Some("document")),
-            (["x=a", "X=b", "x=c"], Some("b"), Some("b")),
-            (["x=a", "x=b@", "x=c"], Some("c"), Some("c")),
-            (["x=a", "x!", "x@=c@"], Some("c@"), Some("document")),
-        ] {
-            let options = cli_attributes(&flags.map(str::to_string)).build()?;
-            for (input, expected) in [("Text.", initial), (":x: document\n\nText.", assigned)] {
-                let parsed = acdc_parser::parse(input, &options)?;
-                let attrs = parsed.document().attributes();
-                assert_eq!(
-                    attrs.get("x").and_then(|value| value.text()),
-                    expected,
-                    "{flags:?} {input}"
-                );
-            }
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn cli_attribute_input_keeps_text_and_typed_numeric_values() -> Result<(), Box<dyn Error>> {
-        let parsed = parse_attribute("max-include-depth", Some("064"));
-        assert_eq!(parsed.value, AttributeValue::from("064"));
-
-        let attributes = cli_attributes(&["max-include-depth=064".to_string()])
-            .build()?
-            .into_document_attributes();
-        assert_eq!(
-            attributes
-                .get("max-include-depth")
-                .and_then(acdc_parser::DocumentAttributeValue::as_integer),
-            Some(64)
-        );
-        assert_eq!(
-            attributes
-                .get("max-include-depth")
-                .and_then(|value| value.text()),
-            Some("064")
-        );
-        Ok(())
-    }
-
-    #[test]
-    fn opens_reported_path_for_explicit_output_file() {
-        let paths = vec![PathBuf::from("custom.out")];
-        let destination = OutputDestination::File(PathBuf::from("custom.out"));
-        let mut opened = Vec::new();
-
-        open_output_files(&paths, &destination, |path| {
-            opened.push(path.to_path_buf());
-            Ok::<(), Infallible>(())
-        });
-
-        assert_eq!(opened, paths);
-    }
-
-    #[test]
-    fn opens_dynamic_manpage_style_output_path() {
-        let paths = vec![PathBuf::from("cmd.7")];
-        let mut opened = Vec::new();
-
-        open_output_files(&paths, &OutputDestination::Derived, |path| {
-            opened.push(path.to_path_buf());
-            Ok::<(), Infallible>(())
-        });
-
-        assert_eq!(opened, paths);
-    }
-
-    #[test]
-    fn skips_stdout_output() {
-        let paths = vec![PathBuf::from("doc.html")];
-        let mut opened = Vec::new();
-
-        open_output_files(&paths, &OutputDestination::Stdout, |path| {
-            opened.push(path.to_path_buf());
-            Ok::<(), Infallible>(())
-        });
-
-        assert_eq!(opened, [] as [std::path::PathBuf; 0]);
-    }
-
-    #[test]
-    fn skips_when_conversion_produced_no_file() {
-        let mut opened = Vec::new();
-
-        open_output_files(&[], &OutputDestination::Derived, |path| {
-            opened.push(path.to_path_buf());
-            Ok::<(), Infallible>(())
-        });
-
-        assert_eq!(opened, [] as [std::path::PathBuf; 0]);
     }
 }
 
@@ -1931,7 +1091,7 @@ fn run_terminal_with_pager(
         base_options.timings(),
     );
     let result = if args.stdin {
-        run_terminal_reader(&converter, BufReader::new(std::io::stdin().lock()), pager)
+        run_terminal_reader(&converter, std::io::stdin().lock(), pager)
     } else {
         run_terminal_files(&converter, selected_input_files(args), pager)
     };

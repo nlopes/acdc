@@ -1,0 +1,30 @@
+. First
+[.red]
++
+[.blue]
+
+// comment
+. Second
+[.red]
++
+[.blue]
+
+// comment
+[.green]
+  continued
+// inside
+  text
+. Third
+[comment]
++
+[.blue]
+// comment
+
+Outside
+
+* Last
+[.red]
++
+[.blue]
+
+// comment

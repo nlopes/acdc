@@ -154,6 +154,7 @@ mod tests {
             "a\r\r\nb\n\rc\r\nd",
         ] {
             let source = IndexedSource::new(text.into());
+            assert_eq!(source.as_str(), text);
             for offset in 0..=text.len() {
                 for length in 0..=3.min(text.len() - offset) {
                     for before in 0..=3 {

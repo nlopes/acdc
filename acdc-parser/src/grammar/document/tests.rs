@@ -5,6 +5,7 @@ use super::{
     coordinator::{BlockCursor, BlockStepKind},
     document as parse_document, document_parser,
     paragraph::paragraph_text_end,
+    source::ordinary_kind,
 };
 use crate::{
     Anchor, AttributeValue, Block, CommentKind, CompatibilityMode, Content, Document,
@@ -14,6 +15,24 @@ use crate::{
     grammar::ParserState,
     model::{Caption, CaptionKind, SectionKind},
 };
+
+#[test]
+fn list_principal_probe_advances_over_the_attribute_run() -> Result<(), Error> {
+    let run = "[attr]\n// comment\n".repeat(128);
+    let source = format!("{run}[[child]]\n** Nested");
+    for (ordered, marker) in [(true, "."), (false, "*")] {
+        let mut state = ParserState::new_for_test(&source);
+        let consumed = document_parser::source_principal_line(
+            &source,
+            &mut state,
+            0,
+            ordinary_kind(ordered),
+            marker,
+        )?;
+        assert_eq!(consumed, run.len());
+    }
+    Ok(())
+}
 
 #[test]
 fn block_cursor_does_not_apply_later_attributes_before_advancing()
@@ -550,7 +569,7 @@ fn test_unicode_author_name() -> Result<(), Error> {
 fn test_revision_full() -> Result<(), Error> {
     let input = "v2.9, 01-09-2024: Fall incarnation";
     let mut state = ParserState::new_for_test(input);
-    document_parser::revision(input, &mut state)?;
+    document_parser::revision(input, &mut state, 0, None)?;
     assert_eq!(state.document_attributes.text("revnumber"), Some("2.9"));
     assert_eq!(
         state.document_attributes.text("revdate"),
@@ -568,7 +587,7 @@ fn test_revision_full() -> Result<(), Error> {
 fn test_revision_with_date_no_remark() -> Result<(), Error> {
     let input = "v2.9, 01-09-2024";
     let mut state = ParserState::new_for_test(input);
-    document_parser::revision(input, &mut state)?;
+    document_parser::revision(input, &mut state, 0, None)?;
     assert_eq!(state.document_attributes.text("revnumber"), Some("2.9"));
     assert_eq!(
         state.document_attributes.text("revdate"),
@@ -583,7 +602,7 @@ fn test_revision_with_date_no_remark() -> Result<(), Error> {
 fn test_revision_no_date_with_remark() -> Result<(), Error> {
     let input = "v2.9: Fall incarnation";
     let mut state = ParserState::new_for_test(input);
-    document_parser::revision(input, &mut state)?;
+    document_parser::revision(input, &mut state, 0, None)?;
     assert_eq!(state.document_attributes.text("revnumber"), Some("2.9"));
     assert_eq!(state.document_attributes.get("revdate"), None);
     assert_eq!(
@@ -598,7 +617,7 @@ fn test_revision_no_date_with_remark() -> Result<(), Error> {
 fn test_revision_no_date_no_remark() -> Result<(), Error> {
     let input = "v2.9";
     let mut state = ParserState::new_for_test(input);
-    document_parser::revision(input, &mut state)?;
+    document_parser::revision(input, &mut state, 0, None)?;
     assert_eq!(state.document_attributes.text("revnumber"), Some("2.9"));
     assert_eq!(state.document_attributes.get("revdate"), None);
     assert_eq!(state.document_attributes.get("revremark"), None);

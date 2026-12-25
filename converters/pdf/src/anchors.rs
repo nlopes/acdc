@@ -28,7 +28,7 @@ impl<'a> SectionKey<'a> {
     pub(crate) fn of(section: SectionRef<'a>) -> Self {
         section
             .effective_id()
-            .map_or_else(|| Self::Unnamed(section), |id| Self::Id(id.into_owned()))
+            .map_or(Self::Unnamed(section), |id| Self::Id(id.into_owned()))
     }
 }
 

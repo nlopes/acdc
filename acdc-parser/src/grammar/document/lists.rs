@@ -9,12 +9,13 @@ use crate::{
     DescriptionListDefinition, DescriptionListItem, DescriptionListTerm, Error, InlineNode,
     ListItem, ListItemCheckedStatus, Location, OrderedList, TitleSlot, UnorderedList, Warning,
     WarningKind,
-    grammar::{ParserState, helpers::BlockParsingMetadata},
+    grammar::{ParserState, block_attribute_style, helpers::BlockParsingMetadata},
     model::ListLevel,
+    preprocessor::is_line_comment,
 };
-use std::{borrow::Cow, cell::RefCell, collections::VecDeque};
+use std::{borrow::Cow, cell::RefCell, collections::VecDeque, ops::Range};
 
-use super::metadata::order_block_prefix_events;
+use super::{document_parser, metadata::order_block_prefix_events};
 
 #[derive(Clone, Copy)]
 pub(super) enum ListKind<'a> {
@@ -472,6 +473,65 @@ impl<'a> ListItemHead<'a> {
     }
 }
 
+// Only styles that change the paragraph context prevent the first adjacent
+// paragraph from folding into the item. Looking ahead must not register IDs.
+pub(super) fn list_paragraph_style(state: &ParserState<'_>, lines: &str) -> Option<String> {
+    let mode = state.options.compatibility_mode;
+    lines.lines().rev().find_map(|line| {
+        let attr = line.strip_prefix('[')?.strip_suffix(']')?;
+        block_attribute_style(attr, &state.document_attributes, mode)
+    })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::grammar) enum ListBoundary {
+    FirstLine(usize),
+    Folded { next: usize, indented: bool },
+    Returned(usize),
+}
+
+impl ListBoundary {
+    // An indented paragraph collects following fences inside the item.
+    // A comment after the plus uses up that continuation first.
+    pub(super) fn folded(text: &str, gap: &Range<usize>, next: usize) -> Self {
+        let indented = text[gap.end..].starts_with([' ', '\t'])
+            && !text[gap.clone()]
+                .lines()
+                .rev()
+                .take_while(|line| *line != "+")
+                .any(is_line_comment);
+        Self::Folded { next, indented }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Continuation {
+    #[default]
+    Direct,
+    AfterChild,
+    Embedded,
+}
+
+// A marker can stay in an attached paragraph or quote and still return
+// the following metadata to the outer item. Explicitly quoted lines do not.
+pub(super) fn record_embedded_list<'a>(
+    state: &mut ParserState<'a>,
+    offset: usize,
+    parent: Option<ListMarker<'_>>,
+    lines: impl IntoIterator<Item = &'a str>,
+) {
+    if matches!(
+        parent,
+        Some(ListMarker::Ordered(_) | ListMarker::Unordered(_))
+    ) && lines
+        .into_iter()
+        .any(|line| document_parser::embedded_list_marker(line, state, offset).is_ok())
+        && let Some(scope) = &mut state.ordinary_list_scope
+    {
+        scope.continuation = Continuation::Embedded;
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 pub(in crate::grammar) struct OrdinaryListScope<'a> {
     pub(crate) offset: usize,
@@ -479,6 +539,7 @@ pub(in crate::grammar) struct OrdinaryListScope<'a> {
     pub(crate) ordered: Option<&'a str>,
     /// The markers of every ordinary list open at this offset.
     pub(crate) open: OpenListMarkers,
+    pub(super) continuation: Continuation,
 }
 
 /// A set of ordinary list markers. As in Asciidoctor, a list item continues
@@ -495,6 +556,15 @@ pub(in crate::grammar) struct OpenListMarkers {
 }
 
 impl OpenListMarkers {
+    pub(super) fn nested(self, callout: bool) -> bool {
+        self.asterisks.count_ones()
+            + self.dots.count_ones()
+            + u32::from(self.hyphen)
+            + u32::from(self.numbered)
+            + u32::from(callout)
+            > 1
+    }
+
     pub(super) fn insert(&mut self, marker: ListMarker<'_>) {
         match marker {
             ListMarker::Unordered("-") => self.hyphen = true,

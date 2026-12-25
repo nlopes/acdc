@@ -1,0 +1,20 @@
+* One
+[comment]
++
+[.blue]
+
+
+--
+ifdef::missing[Private]
+Visible
+--
+
+. Two
+Term:: Value
+[comment]
++
+
+
+--
+Second
+--

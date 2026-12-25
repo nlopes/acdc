@@ -20,9 +20,9 @@ use super::super::{
     source::{DelimitedLine, SourceInput},
 };
 use super::{
-    CellCache, CellParser, InitialAttributes, TableClosing, TableParseParams, TableSettings,
-    construction::TableConstruction, parse_table_cell_with_parser, parse_table_with_cells,
-    table_settings,
+    CellCache, CellParser, CellSource, InitialAttributes, TableClosing, TableParseParams,
+    TableSettings, construction::TableConstruction, parse_table_cell_with_parser,
+    parse_table_with_cells, table_settings,
 };
 
 struct CellReader<'i, 'h, 'callback, 'a, F> {
@@ -108,14 +108,13 @@ struct CompletedCells<'p, P> {
 impl<'a, P: ContentParser<'a>> CellParser<'a> for CompletedCells<'a, P> {
     fn parse(
         &mut self,
-        source: &'a str,
+        source: CellSource<'a>,
         state: &mut ParserState<'a>,
-        offset: usize,
         spec: &CellSpecifier,
         cache: &mut CellCache<'a>,
     ) -> Result<TableCell<'a>, Error> {
         if spec.style == Some(ColumnStyle::AsciiDoc)
-            && let Some(committed) = self.cells.get_mut(&offset)
+            && let Some(committed) = self.cells.get_mut(&source.offset)
             && !committed.used
         {
             committed.used = true;
@@ -129,7 +128,7 @@ impl<'a, P: ContentParser<'a>> CellParser<'a> for CompletedCells<'a, P> {
             cell.valign = spec.valign;
             return Ok(cell);
         }
-        parse_table_cell_with_parser(source, state, offset, spec, cache, &mut self.parser)
+        parse_table_cell_with_parser(source, state, spec, cache, &mut self.parser)
     }
 }
 
@@ -185,9 +184,18 @@ impl<'a> TableReader<'a> {
                 end: start,
                 separator: self.separator,
             };
-            let result =
-                parse_table_cell_with_parser("", state, start, &spec, &mut self.cache, &mut reader)
-                    .map(|cell| (reader.end, Some(cell)));
+            let result = parse_table_cell_with_parser(
+                CellSource {
+                    text: "",
+                    offset: start,
+                    lines: None,
+                },
+                state,
+                &spec,
+                &mut self.cache,
+                &mut reader,
+            )
+            .map(|cell| (reader.end, Some(cell)));
             warnings = state.warnings.borrow_mut().split_off(0);
             state.warnings = outer_warnings;
             state.warnings_start = outer_warnings_start;

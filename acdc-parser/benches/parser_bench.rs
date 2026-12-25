@@ -47,6 +47,18 @@ fn parse_benchmark(c: &mut Criterion) {
         });
     }
 
+    for pairs in [960, 1920] {
+        let content = format!(
+            "* First\n{}More text.",
+            "[.style]\n// comment\n".repeat(pairs)
+        );
+        group.bench_with_input(
+            BenchmarkId::new("list_attribute_run", pairs),
+            &content,
+            |b, input| b.iter(|| black_box(parse(black_box(input), &Options::default()))),
+        );
+    }
+
     let duplicated_table = format!(
         ":name: World\n\n[cols=\"3*\"]\n|===\n{}|===\n",
         "3*|Hello *{name}* and _text_.\n".repeat(500)

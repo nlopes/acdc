@@ -1,15 +1,12 @@
 //! Shared builders for shorthand and Markdown blockquotes.
 
-use std::rc::Rc;
-
 use crate::{
     Block, Content, Error,
     grammar::{
         ParserState,
         helpers::BlockParsingMetadata,
         inline_processing::process_inlines,
-        location_walk::walk_block_locations_mut,
-        source::{QuoteLine, QuoteLines, QuoteOrigin, SourceView},
+        source::{MappedLine, MappedLines},
     },
     model::{Delimited, Quote},
 };
@@ -23,18 +20,19 @@ pub(super) struct QuoteAttribution<'a> {
 }
 
 impl<'a> QuoteAttribution<'a> {
-    pub(super) fn from_line(source: &'a str, start: usize) -> Self {
+    pub(super) fn from_line(source: &'a str, start: usize, separator: &str) -> Self {
+        let author_start = start + source.len() - source.trim_start().len();
         let (author, citation) =
             source
-                .split_once(',')
+                .split_once(separator)
                 .map_or((source.trim(), None), |(author, tail)| {
-                    let citation_start =
-                        start + author.len() + 1 + tail.len() - tail.trim_start().len();
+                    let citation_start = start + author.len() + separator.len() + tail.len()
+                        - tail.trim_start().len();
                     (author.trim(), Some((tail.trim(), citation_start)))
                 });
         Self {
             author,
-            author_start: start,
+            author_start,
             citation,
         }
     }
@@ -54,6 +52,38 @@ pub(super) struct QuoteParams<'a> {
     pub(super) offset: usize,
     pub(super) source: QuoteSource<'a>,
     pub(super) attribution: Option<QuoteAttribution<'a>>,
+}
+
+impl<'a> QuoteParams<'a> {
+    pub(super) fn markdown(
+        start: usize,
+        end: usize,
+        offset: usize,
+        mut lines: Vec<(usize, &'a str)>,
+    ) -> Self {
+        let attribution = lines.last().and_then(|&(pos, line)| {
+            let credit = line.strip_prefix("-- ")?;
+            Some(QuoteAttribution::from_line(credit, pos + "-- ".len(), ", "))
+        });
+        if attribution.is_some() {
+            lines.pop();
+        }
+        // Blank separators are outside the body, but the open delimiter
+        // needs its terminating newline to interrupt the preceding paragraph.
+        while let [.., (_, previous), (_, last)] = lines.as_slice()
+            && last.trim().is_empty()
+            && *previous != "--"
+        {
+            lines.pop();
+        }
+        Self {
+            start,
+            end,
+            offset,
+            source: QuoteSource::Markdown(lines),
+            attribution,
+        }
+    }
 }
 
 pub(super) fn build_quote<'a>(
@@ -116,7 +146,7 @@ pub(super) fn build_quote_with_parser<'a>(
             let positions = state
                 .arena
                 .alloc_slice_fill_iter(lines.iter().map(|(start, text)| {
-                    let line = QuoteLine {
+                    let line = MappedLine {
                         body: offset,
                         source: start + params.offset,
                     };
@@ -126,7 +156,7 @@ pub(super) fn build_quote_with_parser<'a>(
             (
                 content,
                 0,
-                ContentKind::Markdown(QuoteLines(positions)),
+                ContentKind::Markdown(MappedLines(positions)),
                 ">",
                 true,
                 "Error parsing content as blocks in markdown blockquote",
@@ -156,65 +186,4 @@ pub(super) fn build_quote_with_parser<'a>(
         open_delimiter_location: None,
         close_delimiter_location: None,
     }))))
-}
-
-pub(super) fn parse_markdown_content<'a>(
-    state: &mut ParserState<'a>,
-    request: ContentRequest<'a>,
-    lines: QuoteLines<'a>,
-    parser: &mut impl ContentParser<'a>,
-) -> Result<Vec<Block<'a>>, Error> {
-    let origin = Rc::new(QuoteOrigin {
-        lines,
-        source: state.source_view(),
-        parent: state.quote_origin.take(),
-    });
-    let toc_start = state.toc_entries.len();
-    let footnotes_start = state.footnote_tracker.borrow().footnotes.len();
-    let attributes_start = state.attribute_sources.borrow().len();
-    let references_start = state.reference_text_sources.borrow().len();
-    // List nesting is keyed by offsets within one input. The quote body starts at zero.
-    let outer_ordinary = state.ordinary_list_scope.take();
-    let outer_description = state.description_list_scope.take();
-    let outer_callout = state.callout_list_offset.take();
-    state.set_source_view(SourceView::local(request.source));
-    state.quote_origin = Some(Rc::clone(&origin));
-    let mut result = parser.parse(state, request);
-    state.set_source_view(origin.source.clone());
-    state.quote_origin.clone_from(&origin.parent);
-    state.ordinary_list_scope = outer_ordinary;
-    state.description_list_scope = outer_description;
-    state.callout_list_offset = outer_callout;
-    if let Ok(blocks) = &mut result {
-        walk_block_locations_mut(
-            blocks,
-            state.toc_entries.get_mut(toc_start..).unwrap_or_default(),
-            state
-                .footnote_tracker
-                .borrow_mut()
-                .footnotes
-                .get_mut(footnotes_start..)
-                .unwrap_or_default(),
-            &mut |loc| {
-                lines.location(loc, &origin.source);
-            },
-        );
-    }
-    for value in state
-        .attribute_sources
-        .borrow_mut()
-        .iter_mut()
-        .skip(attributes_start)
-    {
-        lines.map_attribute(value);
-    }
-    for reference in state
-        .reference_text_sources
-        .borrow_mut()
-        .iter_mut()
-        .skip(references_start)
-    {
-        reference.map_quote(lines, &origin.source);
-    }
-    result
 }

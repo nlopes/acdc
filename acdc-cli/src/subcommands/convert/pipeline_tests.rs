@@ -162,7 +162,7 @@ fn pipeline_cli_reader_uses_selected_registrations_and_backend_options() -> Test
         selected.as_ref(),
         false,
     );
-    let summary = convert_reader(
+    let summary = batch::convert_reader(
         &args(["--backend", "html", "--stdin"].map(OsString::from))?,
         &converter,
         "probe::reader[]\n\nifdef::ready[]\nprobe::later[]\nendif::[]".as_bytes(),

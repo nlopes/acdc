@@ -63,6 +63,10 @@ pub(super) fn plain_line<'a>(
     Some((line, tokens))
 }
 
+pub(super) fn paragraph_style(mode: CompatibilityMode, style: Option<&str>) -> bool {
+    matches!(indented_style(mode, style), Some(style) if style != "normal")
+}
+
 fn indented_style(mode: CompatibilityMode, style: Option<&str>) -> Option<&str> {
     match style {
         Some("paragraph") if mode == CompatibilityMode::Draft => Some("normal"),
@@ -109,8 +113,11 @@ fn process_normal_indented<'a>(
 }
 
 pub(super) fn common_indent(content: &str) -> usize {
-    content
-        .lines()
+    line_indent(content.lines())
+}
+
+pub(super) fn line_indent<'a>(lines: impl Iterator<Item = &'a str>) -> usize {
+    lines
         .filter(|line| !line.trim().is_empty())
         .map(|line| {
             line.bytes()

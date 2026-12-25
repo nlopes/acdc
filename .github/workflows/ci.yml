@@ -128,17 +128,19 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
-      - uses: mlugg/setup-zig@v2
+      - &setup-zig
+        name: Install Zig
+        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
-          version: 0.16.0
+          tool_versions: zig 0.16.0
       - uses: Swatinem/rust-cache@v2
         with:
           env-vars: ImageOS
       - name: Check that default builds omit the terminal emulator
         run: |
-          dependents=$(cargo tree --locked -e normal,build -i libghostty-vt-sys)
-          if [[ -n "$dependents" ]]; then
-            echo "$dependents"
+          dependencies=$(cargo tree --locked -e normal,build --prefix none --format '{p}')
+          if grep -q '^libghostty-vt-sys ' <<< "$dependencies"; then
+            cargo tree --locked -e normal,build -i libghostty-vt-sys
             exit 1
           fi
       - name: Run clippy
@@ -235,9 +237,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
-      - uses: mlugg/setup-zig@v2
-        with:
-          version: 0.16.0
+      - *setup-zig
       - uses: Swatinem/rust-cache@v2
         with:
           env-vars: ImageOS
@@ -245,7 +245,7 @@ jobs:
       - name: Install manpage test renderers
         run: |
           sudo apt-get update
-          sudo apt-get install -y groff mandoc
+          sudo apt-get install -y --no-install-recommends groff mandoc
       - name: Run converter and native extension tests
         run: cargo nextest run -p acdc-converters-core -p acdc-converters-html -p acdc-converters-manpage -p acdc-converters-terminal -p acdc-converters-markdown -p acdc-extensions-lists -p acdc-extensions-terminal --all-features --verbose
       - name: Run native lists without optional capabilities
@@ -289,9 +289,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
-      - uses: mlugg/setup-zig@v2
-        with:
-          version: 0.16.0
+      - *setup-zig
       - uses: Swatinem/rust-cache@v2
         with:
           env-vars: ImageOS
@@ -362,9 +360,7 @@ jobs:
           git config --global core.longpaths true
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
-      - uses: mlugg/setup-zig@v2
-        with:
-          version: 0.16.0
+      - *setup-zig
       - uses: Swatinem/rust-cache@v2
         with:
           env-vars: ImageOS
@@ -474,9 +470,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
-      - uses: mlugg/setup-zig@v2
-        with:
-          version: 0.16.0
+      - *setup-zig
       - uses: Swatinem/rust-cache@v2
         with:
           env-vars: ImageOS
@@ -529,9 +523,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
-      - uses: mlugg/setup-zig@v2
-        with:
-          version: 0.16.0
+      - *setup-zig
       - uses: Swatinem/rust-cache@v2
         with:
           env-vars: ImageOS

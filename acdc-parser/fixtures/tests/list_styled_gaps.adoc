@@ -1,0 +1,23 @@
+* First
++
+more
+[comment]
++
+  hidden
+** Child
+* After
+
+Outside
+
+. First
+Term:: Value
+[comment]
++
+// comment
+[comment]
+
+[normal]
+text
+____
+x
+____

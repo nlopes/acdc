@@ -32,12 +32,13 @@ use crate::{
             },
             lines::Prose,
             lists::{
-                CalloutItem, CalloutItemHead, CalloutScope, DescriptionItemHead,
+                CalloutItem, CalloutItemHead, CalloutScope, Continuation, DescriptionItemHead,
                 DescriptionItemSource, DescriptionListScope, DescriptionStep,
-                DescriptionTermSource, ListEntry, ListItemHead, ListItems, ListKind, ListMarker,
-                ListPhase, ListStep, ListStepKind, OrdinaryListKind, OrdinaryListLayout,
-                OrdinaryListScope, build_callout_list, build_description_list, build_ordinary_list,
-                calculate_item_end, find_dlist_marker,
+                DescriptionTermSource, ListBoundary, ListEntry, ListItemHead, ListItems, ListKind,
+                ListMarker, ListPhase, ListStep, ListStepKind, OrdinaryListKind,
+                OrdinaryListLayout, OrdinaryListScope, build_callout_list, build_description_list,
+                build_ordinary_list, calculate_item_end, find_dlist_marker, list_paragraph_style,
+                record_embedded_list,
             },
             manpage::{
                 ManpageNameSection, derive_manpage_header_attrs, derive_name_section_attrs,
@@ -53,11 +54,14 @@ use crate::{
                 route_media_attributes, select_heading_style, thematic_break_anchors,
             },
             paragraph::{
-                ParagraphParams, build_paragraph, paragraph_text_end, plain_line, short_paragraph,
+                ParagraphParams, build_paragraph, paragraph_style, paragraph_text_end, plain_line,
+                short_paragraph,
             },
             quotes::{QuoteAttribution, QuoteParams, QuoteSource, build_quote},
             references::{ParsedSectionHeader, heading_reference_text, register_section_header},
-            revision::{IgnoredRevisionFields, RevisionInfo, process_revision_info},
+            revision::{
+                IgnoredRevisionFields, RevisionInfo, expand_revision_field, process_revision_info,
+            },
             sections::{
                 HeadingTitle, apply_leveloffset, attach_heading_anchor, expected_child_level,
                 parse_heading_title, warn_for_skipped_level,
@@ -172,7 +176,7 @@ peg::parser! {
         / whitespace()* marker:ordered_list_marker() whitespace() text:$([^'\n']*) (eol() / ![_]) { SourceLine::List { kind: ordinary_kind(true), marker, empty: text.trim().is_empty() } }
         / marker:callout_list_marker() whitespace() text:$([^'\n']*) (eol() / ![_]) { SourceLine::List { kind: ListKind::Callout, marker, empty: text.trim().is_empty() } }
         / term:description_list_term_source() &(whitespace() / eol() / ![_]) text:$([^'\n']*) (eol() / ![_]) { SourceLine::List { kind: ListKind::Description, marker: term.delimiter, empty: text.trim().is_empty() } }
-        / "+" whitespace()* (eol() / ![_]) { SourceLine::Continuation }
+        / list_continuation_line() { SourceLine::Continuation }
         / ">" &(whitespace() / eol() / ![_]) source_line_tail() { SourceLine::Markdown }
         / "\"" source_line_tail() { SourceLine::Quoted }
         / source_line_tail() { SourceLine::Text }
@@ -183,8 +187,16 @@ peg::parser! {
         = (media_block_ahead_true() / toc_block_ahead() / thematic_break_marker()
           / page_break_marker()) whitespace()*
 
-        pub(crate) rule reader_list()
-        = (at_list_item_start() / at_callout_list_item()) source_line_tail()
+        pub(crate) rule reader_list() -> (u8, usize)
+        = whitespace()* marker:raw_unordered_list_marker() whitespace() source_line_tail()
+          { (if marker == "-" { b'-' } else { b'*' }, marker.len()) }
+        / whitespace()* marker:raw_ordered_list_marker() whitespace() source_line_tail()
+          { if marker.starts_with('.') { (b'.', marker.len()) } else { (b'1', 1) } }
+        / at_callout_list_item() source_line_tail() { (b'<', 1) }
+
+        #[no_eof]
+        pub(in crate::grammar::document) rule embedded_list_marker(offset: usize)
+        = !at_ordinary_parent_item(offset) attached_list_marker()
 
         pub(crate) rule reader_description_list()
         = description_list_term_source() &(whitespace() / eol() / ![_]) source_line_tail()
@@ -201,11 +213,14 @@ peg::parser! {
         = &(eol() / ![_] / paragraph_line_boundary(offset, parent)) source_line_tail()
 
         #[no_eof]
-        pub(in crate::grammar::document) rule source_principal_line(offset: usize, kind: ListKind<'input>, marker: &str)
-        = kind:unordered_kind(kind) unordered_list_principal_line(offset, marker, kind.parent_other) (eol() / ![_])
-        / kind:ordered_kind(kind) ordered_list_principal_line(offset, marker, kind.parent_other) (eol() / ![_])
-        / callout_kind(kind) callout_list_principal_line(offset) (eol() / ![_])
-        / description_kind(kind) description_list_principal_line(offset) [^'\n']+ (eol() / ![_])
+        pub(in crate::grammar::document) rule source_principal_line(offset: usize, kind: ListKind<'input>, marker: &str) -> usize
+        = (
+            !description_kind(kind) folded_list_prefix(offset) list_line_text()
+            / unordered_kind(kind) ordinary_list_principal_line(offset, ListMarker::Unordered(marker))
+            / ordered_kind(kind) ordinary_list_principal_line(offset, ListMarker::Ordered(marker))
+            / callout_kind(kind) callout_list_principal_line(offset)
+            / description_kind(kind) description_list_principal_line(offset) [^'\n']+
+          ) (eol() / ![_]) { span_end }
 
         pub(in crate::grammar::document) rule source_setext_underline(width: usize)
         = setext_underline(width) (eol() / ![_])
@@ -217,7 +232,7 @@ peg::parser! {
         = &atx_heading_prefix() document_title_token() whitespace() source_line_tail()
 
         pub(in crate::grammar::document) rule source_quoted_paragraph()
-        = quoted_paragraph_params(0, 0) (eol() / ![_])
+        = quoted_paragraph_params(0, 0, None) (eol() / ![_])
 
         rule ordered_construction(mode: ConstructionMode)
         = #{|_, position| if matches!(mode, ConstructionMode::Ordered) {
@@ -671,16 +686,14 @@ peg::parser! {
                 name
             }
 
-        pub(in crate::grammar::document) rule revision() -> ()
-            = "v"? number:$(digits() ++ ".") date:revision_date()? remark:revision_remark()? {
-                let revision_info = RevisionInfo {
-                    number: Cow::Owned(number.to_string()),
-                    date: date.map(|d| Cow::Owned(d.to_string())),
-                    remark: remark.map(|r| Cow::Owned(r.to_string())),
-                };
-                if revision_info.number.is_empty() {
-                    return;
-                }
+        pub(in crate::grammar::document) rule revision(expanded_end: usize, number_start: Option<usize>) -> ()
+            = fields:(
+                number:revision_number(number_start) "," whitespace()* date:revision_date(expanded_end)
+                { (Some(number), Some(date)) }
+                / "v" number:$(digits() ++ ".") { (Some(number), None) }
+                / date:$(digits() ++ ['.' | '-' | '/']) { (None, Some(Cow::Borrowed(date))) }
+              ) whitespace()* remark:revision_remark(expanded_end)? {
+                let revision_info = RevisionInfo { number: fields.0, date: fields.1, remark };
                 let revision_location = state.create_location(span_start, span_end);
                 let ignored: IgnoredRevisionFields = {
                     let document_attributes = Rc::make_mut(&mut state.document_attributes);
@@ -706,20 +719,30 @@ peg::parser! {
                 }
             }
 
-        /// Parse revision line with attribute reference support
+        // A reference can supply the number or the entire revision line.
+        // Leave the date and remark intact until their separator is known.
         pub(crate) rule revision_pre_substitution() -> ()
             = rev_line:$([^'\n']+) {?
-                let substituted_cow = state.document_attributes.substitute_attributes(rev_line.trim());
-                let substituted: &'input str = match substituted_cow {
-                    Cow::Borrowed(s) => s,
-                    Cow::Owned(s) => state.intern_str(&s),
+                let line = rev_line.trim();
+                let (prefix, rest) = line.split_at(line.find([',', ':']).unwrap_or(line.len()));
+                let substituted = match state.document_attributes.substitute_attributes(prefix) {
+                    Cow::Borrowed(_) => line,
+                    Cow::Owned(mut s) => {
+                        s.push_str(rest);
+                        state.intern_str(&s)
+                    }
                 };
                 tracing::debug!("Processing revision line with substitution");
 
                 let mut temp_state =
                     ParserState::for_inline_parsing(substituted, state, state.inline_ctx);
 
-                match document_parser::revision(substituted, &mut temp_state) {
+                let expanded_end = substituted.len() - rest.len();
+                // Skip only an authored prefix. A leading v supplied by a
+                // reference is part of the number when the comma is explicit.
+                let number_start = prefix.find(|c: char| c.is_ascii_digit() || c == '{')
+                    .filter(|&i| rest.starts_with(',') && prefix[i..].starts_with('{'));
+                match document_parser::revision(substituted, &mut temp_state, expanded_end, number_start) {
                     Ok(()) => {
                         for key in ["revnumber", "revdate", "revremark"] {
                             if let Some(value) = temp_state.document_attributes.text(key) {
@@ -735,14 +758,22 @@ peg::parser! {
                 }
             }
 
-        rule revision_date() -> &'input str
-            = ", " date:$([^ (':'|'\n')]+) {
-                date
+        // With a comma, Asciidoctor skips the prefix up to the first digit.
+        // An opening quote there does not protect a colon in the date.
+        rule revision_number(number_start: Option<usize>) -> &'input str
+            = field:$([^'0'..='9' | '{' | '\n']* (digits() ++ ".")) {
+                number_start.and_then(|start| field.get(start..))
+                    .unwrap_or_else(|| field.trim_start_matches(|c: char| !c.is_ascii_digit()))
             }
 
-        rule revision_remark() -> &'input str
-            = ": " remark:$([^'\n']+) {
-                remark
+        rule revision_date(expanded_end: usize) -> Cow<'input, str>
+            = start:position!() date:$([^ (':'|'\n')]+) {
+                expand_revision_field(&state.document_attributes, date.trim_end(), start, expanded_end)
+            }
+
+        rule revision_remark(expanded_end: usize) -> Cow<'input, str>
+            = ":" whitespace()* start:position!() remark:$([^'\n']*) {
+                expand_revision_field(&state.document_attributes, remark, start, expanded_end)
             }
 
         rule document_attribute() -> ()
@@ -838,7 +869,7 @@ peg::parser! {
             {
                 // Block-looking lines are text in normal cells. Keep inline
                 // substitutions without invoking document block recognition.
-                if prepared.is_some() || (state.options.compatibility_mode == CompatibilityMode::Draft && content.contains("\n//")) {
+                if prepared.is_some() {
                     let mut paragraph = PreparedTableCellParagraph::new(state, start, end, offset, content)?;
                     let parsed = paragraph.parse(state);
                     if let Some(prepared) = prepared {
@@ -944,8 +975,7 @@ peg::parser! {
                     / thematic_break:thematic_break(start, offset, &block_metadata) { thematic_break.map(BlockStepKind::Block) }
                     / page_break:page_break(start, offset, &block_metadata) { page_break.map(BlockStepKind::Block) }
                     / ordered_construction(mode) body_offset:position!() kind:committed_list_kind(offset, &block_metadata, true) { Ok(BlockStepKind::List(ListEntry { start, body_offset, metadata: None, kind })) }
-                    / ordered_construction(mode) params:quoted_paragraph_params(start, offset) { Ok(BlockStepKind::Quote(QuoteConstruction { metadata: BlockParsingMetadata::default(), params })) }
-                    / ordered_construction(mode) params:markdown_blockquote_params(start, offset) { Ok(BlockStepKind::Quote(QuoteConstruction { metadata: BlockParsingMetadata::default(), params })) }
+                    / ordered_construction(mode) params:standalone_quote_params(start, offset) { Ok(BlockStepKind::Quote(QuoteConstruction { metadata: BlockParsingMetadata::default(), params })) }
                     / paragraph:paragraph(start, offset, &block_metadata) { paragraph.map(BlockStepKind::Block) }
                 ) {
                     block.map(|content| commit_content(state, block_metadata, content))
@@ -1299,7 +1329,10 @@ peg::parser! {
             Ok(metadata)
         }
         / meta_start:position!() lines:block_metadata_lines(offset)
-          block_start:position!() media_ahead:media_block_ahead() form:attribute_block_form(offset)
+          result:resolve_block_metadata(offset, parent_section_level, parse_title, meta_start, lines) { result }
+
+        rule resolve_block_metadata(offset: usize, parent_section_level: Option<SectionLevel>, parse_title: bool, meta_start: usize, lines: Vec<(BlockMetadataLine<'input>, usize)>) -> Result<BlockParsingMetadata<'input>, Error>
+        = block_start:position!() media_ahead:media_block_ahead() form:attribute_block_form(offset)
         {
             let mut attributes = ParsedAttributeList::default();
             let meta_end = lines.last().map_or(meta_start, |(_, end)| *end);
@@ -1564,8 +1597,7 @@ peg::parser! {
                 / thematic_break(start, offset, &block_metadata)
                 / page_break(start, offset, &block_metadata)
                 / list(start, offset, &block_metadata, direct)
-                / quoted_paragraph(start, offset, &block_metadata)
-                / markdown_blockquote(start, offset, &block_metadata)
+                / params:standalone_quote_params(start, offset) { build_quote(state, &block_metadata, &params) }
                 / paragraph_with_list_boundary(start, offset, &block_metadata, None, direct)
             ) { AcceptedBlock::Ready(block) }
           ) {
@@ -1586,11 +1618,61 @@ peg::parser! {
         { drop(depth); value.and_then(|value| value.into_ready(state)) }
 
         rule recognized_block_in_continuation(offset: usize, parent_section_level: Option<SectionLevel>, parent_marker: Option<ListMarker<'input>>, mode: ConstructionMode) -> Result<BlockStepKind<'input>, Error>
-        = continuation_comments() !eol() !at_list_item_start()
+        = &"[" ({? parent_marker.is_none().then_some(()).ok_or("callout list") })
+          adjacent_list_attributes() title_line_match() eol()* "+" eol() eol()? !eol()
+          block:recognized_continuation_block(offset, parent_section_level, parent_marker, mode) { block }
+        / block:returned_plus(offset, parent_section_level, parent_marker) { block.map(BlockStepKind::Block) }
+        / continuation_comments() !(list_continuation_metadata() eol()* list_continuation_line()) !eol() !at_list_item_start()
           !at_callout_list_item() !check_line_is_description_list(offset)
-          !("+" whitespace()* (eol() / ![_]))
+          !list_continuation_line()
           block:recognized_continuation_block(offset, parent_section_level, parent_marker, mode) { block }
         / block:recognized_continuation_block(offset, parent_section_level, parent_marker, mode) { block }
+
+        // A nested list leaves the plus in the parent item's text. When
+        // metadata gives that plus its own paragraph, retain its anchors.
+        // Leave the marker available to attach a following block.
+        rule returned_plus(offset: usize, level: Option<SectionLevel>, parent: Option<ListMarker<'input>>) -> Result<Block<'input>, Error>
+        = &("[" / "." / "+") ({? matches!(parent, Some(ListMarker::Ordered(_) | ListMarker::Unordered(_)))
+                .then_some(()).ok_or("ordinary list marker") })
+          returned_plus_ahead(offset)
+          start:position!() metadata:block_metadata(offset, level) plus:position!()
+          style:({ metadata.as_ref().ok().and_then(|m| m.metadata.style.as_deref()) })
+          content:(
+              ({? style_overrides_block_form(state.options.compatibility_mode, style)
+                  .then_some(()).ok_or("verbatim style") })
+              text:returned_verbatim(offset, parent) { text }
+              / &("+" eol() comment_line()* !paragraph_line_boundary(offset, parent)
+                   (!attached_list_marker() / {? paragraph_style(state.options.compatibility_mode, style)
+                        .then_some(()).ok_or("paragraph style") }) !eol() [_])
+              text:$("+" (eol() !paragraph_line_boundary(offset, parent) [^'\n']+)+) { text }
+              / "+" eol() comment_line()+ adjacent_list_attributes() &eol() { "+" }
+              / "+" &(eol() trailing_block_metadata_match()) { "+" }
+              / &"+" { "+" }
+          )
+          {
+              state.list_boundary = (content.len() > 1).then_some(ListBoundary::Returned(span_end + offset + 1));
+              build_paragraph(state, &metadata?, ParagraphParams {
+                  start, content_start: plus, end: plus + content.len(), offset, content, admonition: None,
+              })
+          }
+
+        // The returned plus starts a verbatim paragraph. An active
+        // continuation can bring a whole fenced or indented block with it.
+        rule returned_verbatim(offset: usize, parent: Option<ListMarker<'input>>) -> &'input str
+        = &("+" eol() whitespace()) text:verbatim_paragraph_content(offset, None) { text }
+        / &("+" eol() (list_attribute_line() / list_block_delimiter()))
+          text:verbatim_paragraph_content(offset, parent) { text }
+        / text:$("+" (eol() !list_continuation_line() !list_block_delimiter()
+              !attached_list_boundary(offset, parent) !at_callout_parent_item(offset) [^'\n']+)+) { text }
+
+        rule returned_plus_ahead(offset: usize)
+        = &("+" eol() !eol() !parent_list_item(offset) [_]) pos:position!() {?
+              (state.list_boundary == Some(ListBoundary::Returned(pos + offset)))
+                  .then_some(()).ok_or("no returned paragraph")
+          }
+        / &("[" / ".") scope:ordinary_list_scope(offset)
+          ({? (scope.continuation != Continuation::Direct).then_some(()).ok_or("no nested list") })
+          &(continuation_attribute_lines(offset) "+" eol() !(eol() eol()) !(eol() detached_list_block()) !at_ordinary_parent_item(offset))
 
         rule continuation_comments()
         = eol()* (
@@ -1599,9 +1681,30 @@ peg::parser! {
               until_block_close(delimiter) eol()? block_close_delim(delimiter) eol()?
         )
 
+        // Metadata on both sides of the continuation belongs to one block.
+        // Resolve styles and references once, with the block form in view.
+        rule continuation_metadata(offset: usize, parent_section_level: Option<SectionLevel>, leading: bool) -> Result<BlockParsingMetadata<'input>, Error>
+        = ({? leading.then_some(()).ok_or("attributes before plus") }) start:position!()
+          before:block_metadata_lines(offset) "+" eol() gap:position!()
+          attribute_continuation_gap(offset) after:block_metadata_lines(offset)
+          repeated:(pos:position!() eol()* "+" eol() !list_continuation_line()
+              ({? (pos > gap).then_some(()).ok_or("consecutive plus") })
+              attribute_continuation_gap(offset) more:block_metadata_lines(offset) { more })*
+          lines:({ let mut lines = before; lines.extend(after); lines.extend(repeated.into_iter().flatten()); lines })
+          quote:(&(quote_delimiter() (eol() / ![_])))?
+          result:resolve_block_metadata(offset, parent_section_level, true, start, lines) {
+              let mut metadata = result?;
+              if quote.is_some() && metadata.metadata.style.as_deref() == Some("comment") {
+                  metadata.metadata.style = None;
+              }
+              Ok(metadata)
+          }
+        / block_metadata(offset, parent_section_level)
+
         rule recognized_continuation_block(offset: usize, parent_section_level: Option<SectionLevel>, parent_marker: Option<ListMarker<'input>>, mode: ConstructionMode) -> Result<BlockStepKind<'input>, Error>
         = !trailing_block_metadata_match() start:position!()
-        block_metadata:(bm:block_metadata(offset, parent_section_level) {?
+        leading_attributes:(&attributes_before_continuation(offset) { true } / { false })
+        block_metadata:(bm:continuation_metadata(offset, parent_section_level, leading_attributes) {?
             bm.map_err(|_| {
                 tracing::error!("error parsing block metadata in block_in_continuation");
                 "block metadata parse error"
@@ -1622,6 +1725,15 @@ peg::parser! {
             / ordered_construction(mode) params:generic_delimited_params(start, offset) { Ok(BlockStepKind::Delimited(DelimitedConstruction { metadata: BlockParsingMetadata::default(), params })) }
             / ordered_construction(mode) params:table_params(start, offset) { Ok(BlockStepKind::Table(TableConstruction { metadata: BlockParsingMetadata::default(), params })) }
             / recursive_construction(mode) delimited_block:delimited_block(start, offset, &block_metadata) { delimited_block.map(BlockStepKind::Block) }
+            / ({? (leading_attributes && paragraph_style(state.options.compatibility_mode, block_metadata.metadata.style.as_deref()))
+                .then_some(()).ok_or("styled list paragraph") })
+              ( !structural_block_boundaries(&block_metadata)
+                / !attached_list_marker() !at_callout_list_item()
+                  ( !media_block_ahead_true() / {? (state.list_boundary == Some(ListBoundary::FirstLine(start + offset))).then_some(()).ok_or("later media block") } )
+              )
+              boundary:(&whitespace() asciidoctor_mode() { None } / { parent_marker })
+              paragraph:paragraph_body(start, offset, &block_metadata, boundary, None, None)
+              { paragraph.map(BlockStepKind::Block) }
             / verbatim:styled_verbatim_paragraph(start, offset, &block_metadata) { verbatim.map(BlockStepKind::Block) }
             / recovered:excessive_list_item(start, offset, &block_metadata) { recovered.map(BlockStepKind::Block) }
             / extension:extension_macro(start, offset, &block_metadata) { extension.map(BlockStepKind::Block) }
@@ -1634,10 +1746,8 @@ peg::parser! {
             // Lists in continuation context cannot consume further continuations
             / ordered_construction(mode) body_offset:position!() kind:committed_list_kind(offset, &block_metadata, false) { Ok(BlockStepKind::List(ListEntry { start, body_offset, metadata: None, kind })) }
             / recursive_construction(mode) list:list_with_continuation(start, offset, &block_metadata, false, None) { list.map(BlockStepKind::Block) }
-            / ordered_construction(mode) params:quoted_paragraph_params(start, offset) { Ok(BlockStepKind::Quote(QuoteConstruction { metadata: BlockParsingMetadata::default(), params })) }
-            / recursive_construction(mode) quoted_paragraph:quoted_paragraph(start, offset, &block_metadata) { quoted_paragraph.map(BlockStepKind::Block) }
-            / ordered_construction(mode) params:markdown_blockquote_params(start, offset) { Ok(BlockStepKind::Quote(QuoteConstruction { metadata: BlockParsingMetadata::default(), params })) }
-            / recursive_construction(mode) markdown_blockquote:markdown_blockquote(start, offset, &block_metadata) { markdown_blockquote.map(BlockStepKind::Block) }
+            / ordered_construction(mode) params:attached_quote_params(start, offset, parent_marker) { Ok(BlockStepKind::Quote(QuoteConstruction { metadata: BlockParsingMetadata::default(), params })) }
+            / recursive_construction(mode) params:attached_quote_params(start, offset, parent_marker) { build_quote(state, &block_metadata, &params).map(BlockStepKind::Block) }
             / !(eol()+ attached_list_marker())
               // An indented attachment keeps apparent sibling items in its text.
               boundary:(&whitespace() asciidoctor_mode() { None } / { parent_marker })
@@ -2037,8 +2147,9 @@ peg::parser! {
         / &description_list_ahead(offset) { ListKind::Description }
 
         rule unordered_child_entry_with_metadata(offset: usize, metadata: &BlockParsingMetadata<'input>, current_marker: &'input str, parent_ordered_marker: Option<&'input str>) -> ListEntry<'input>
-        = start:position!() own:parsed_nested_list_metadata(offset, metadata.parent_section_level)
-          nested_list_metadata_gap()* kind:unordered_child_kind(offset, current_marker, parent_ordered_marker, true) nested_kind_allowed(kind, &own)
+        = &((attribute_or_anchor_line_match() comment_line()* eol()*)+ nested_child_marker(offset, ListMarker::Unordered(current_marker)))
+          start:position!() own:parsed_nested_list_metadata(offset, metadata.parent_section_level)
+          kind:unordered_child_kind(offset, current_marker, parent_ordered_marker, true) nested_kind_allowed(kind, &own)
         { ListEntry { start, body_offset: span_end, metadata: Some(Box::new(own)), kind } }
 
         rule unordered_child_entry(offset: usize, metadata: &BlockParsingMetadata<'input>, current_marker: &'input str, parent_ordered_marker: Option<&'input str>) -> ListEntry<'input>
@@ -2060,8 +2171,9 @@ peg::parser! {
         / &description_list_ahead(offset) { ListKind::Description }
 
         rule ordered_child_entry_with_metadata(offset: usize, metadata: &BlockParsingMetadata<'input>, current_marker: &'input str, parent_unordered_marker: Option<&'input str>) -> ListEntry<'input>
-        = start:position!() own:parsed_nested_list_metadata(offset, metadata.parent_section_level)
-          nested_list_metadata_gap()* kind:ordered_child_kind(offset, current_marker, parent_unordered_marker, true) nested_kind_allowed(kind, &own)
+        = &((attribute_or_anchor_line_match() comment_line()* eol()*)+ nested_child_marker(offset, ListMarker::Ordered(current_marker)))
+          start:position!() own:parsed_nested_list_metadata(offset, metadata.parent_section_level)
+          kind:ordered_child_kind(offset, current_marker, parent_unordered_marker, true) nested_kind_allowed(kind, &own)
         { ListEntry { start, body_offset: span_end, metadata: Some(Box::new(own)), kind } }
 
         rule ordered_child_entry(offset: usize, metadata: &BlockParsingMetadata<'input>, current_marker: &'input str, parent_unordered_marker: Option<&'input str>) -> ListEntry<'input>
@@ -2087,7 +2199,8 @@ peg::parser! {
 
         #[no_eof]
         pub(in crate::grammar::document) rule next_callout_list_item(offset: usize, base: usize, metadata: &BlockParsingMetadata<'input>) -> (Option<CalloutItemHead<'input>>, usize)
-        = resume_at(offset) head:(eol()* head:callout_list_head(base, metadata) { head })? end:position!()
+        = resume_at(offset) callout_trailing_attributes(base)?
+          head:(eol()* head:callout_list_head(base, metadata) { head })? end:position!()
         { (head, end) }
 
         #[no_eof]
@@ -2097,7 +2210,7 @@ peg::parser! {
 
         #[no_eof]
         pub(in crate::grammar::document) rule next_description_list_item(offset: usize, base: usize, metadata: &BlockParsingMetadata<'input>, parent: Option<DescriptionListScope<'input>>) -> (Option<DescriptionItemHead<'input>>, usize)
-        = resume_at(offset) parent_item_continuation(base)? head:(description_list_additional_prefix(base, parent) head:description_list_head(base, metadata) { head })? end:position!()
+        = resume_at(offset) description_item_end(base) head:(description_list_additional_prefix(base, parent) head:description_list_head(base, metadata) { head })? end:position!()
         { (head, end) }
 
         rule continuing_description(actual: bool)
@@ -2132,10 +2245,10 @@ peg::parser! {
         pub(in crate::grammar::document) rule first_ordinary_list_item(offset: usize, base: usize, kind: ListKind<'input>, metadata: &BlockParsingMetadata<'input>) -> (ListItemHead<'input>, Option<OrdinaryListScope<'input>>, usize)
         = resume_at(offset) result:(
             kind:unordered_kind(kind) prefix:unordered_list_prefix(base) empty_start:position!()
-            head:unordered_list_head(base, metadata, prefix.0, prefix.1, empty_start, kind.parent_other)
+            head:unordered_list_head(base, metadata, prefix.0, prefix.1, empty_start)
             end:position!() { (head, prefix.2, end) }
             / kind:ordered_kind(kind) prefix:ordered_list_prefix(base) empty_start:position!()
-            head:ordered_list_head(base, metadata, prefix.0, prefix.1, empty_start, kind.parent_other)
+            head:ordered_list_head(base, metadata, prefix.0, prefix.1, empty_start)
             end:position!() { (head, prefix.2, end) }
         ) { result }
 
@@ -2148,18 +2261,18 @@ peg::parser! {
                 / kind:ordered_kind(kind) entry:ordered_child_after_principal(base, metadata, marker, kind.parent_other) { entry }
                 / callout_kind(kind) entry:callout_child_after_principal(base, metadata) { entry }
             ) end:position!() { ListStep { kind: ListStepKind::List(entry), end } }
-            / list_phase(phase, ListPhase::Attachments) !at_list_separator()
+            / list_phase(phase, ListPhase::Attachments) !at_list_separator(base)
               value:(
                   parent:(kind:unordered_kind(kind) { (Some(ListMarker::Unordered(marker)), kind.allow_continuation) }
                       / kind:ordered_kind(kind) { (Some(ListMarker::Ordered(marker)), kind.allow_continuation) }
-                      / callout_kind(kind) { (None, true) })
+                      / callout_kind(kind) nested:ordinary_parent(base)? { (None, nested.is_none()) })
                   (list_continuation_immediate_prefix(base)
                     / list_continuation_allowed(parent.1) list_continuation_ancestor_prefix(base))
                   block:recognized_block_in_continuation(base, metadata.parent_section_level, parent.0, ConstructionMode::Ordered)
                   end:position!() { ListStep { kind: ListStepKind::block(block), end } }
-                  / entry:(
-                      kind:unordered_kind(kind) entry:unordered_child_after_attachment(base, metadata, marker, kind.parent_other) { entry }
-                      / kind:ordered_kind(kind) entry:ordered_child_after_attachment(base, metadata, marker, kind.parent_other) { entry }
+                  / !separate_list_metadata() entry:(
+                      kind:unordered_kind(kind) entry:unordered_child_after_principal(base, metadata, marker, kind.parent_other) { entry }
+                      / kind:ordered_kind(kind) entry:ordered_child_after_principal(base, metadata, marker, kind.parent_other) { entry }
                   ) end:position!() { ListStep { kind: ListStepKind::List(entry), end } }
               ) { value }
             / list_phase(phase, ListPhase::Sibling) head:(
@@ -2167,20 +2280,23 @@ peg::parser! {
                 (parent:nested_same(kind) unordered_list_nested_rest_prefix(base, parent, base_marker)
                     / parent_is_none(kind.parent_same) unordered_list_rest_prefix(base, kind.parent_other, base_marker))
                 item_start:position!() whitespace()* marker:unordered_list_marker()
-                head:unordered_list_head(base, metadata, marker, item_start, item_start, kind.parent_other) { head }
+                head:unordered_list_head(base, metadata, marker, item_start, item_start) { head }
                 / kind:ordered_kind(kind)
                 (parent:nested_same(kind) ordered_list_nested_rest_prefix(base, parent, base_marker)
                     / parent_is_none(kind.parent_same) ordered_list_rest_prefix(base, kind.parent_other, base_marker))
                 item_start:position!() whitespace()* marker:ordered_list_marker()
-                head:ordered_list_head(base, metadata, marker, item_start, item_start, kind.parent_other) { head }
+                head:ordered_list_head(base, metadata, marker, item_start, item_start) { head }
             ) end:position!() { ListStep { kind: ListStepKind::Continue(Some(head)), end } }
+            / list_phase(phase, ListPhase::Sibling) !callout_kind(kind)
+              adjacent_list_gap(base) unused_list_attributes(base) end:position!()
+              { ListStep { kind: ListStepKind::Continue(None), end } }
             / { ListStep { kind: ListStepKind::Continue(None), end: offset } }
         ) { value }
 
         #[no_eof]
         pub(in crate::grammar::document) rule list_item_end(offset: usize, base: usize, allow: bool) -> usize
         = resume_at(offset)
-          (list_continuation_allowed(allow) list_dangling_continuation())?
+          (list_continuation_allowed(allow) list_dangling_continuation(base) / dangling_item_attributes(base))?
           parent_item_continuation(base)? end:position!() { end }
 
         rule raw_unordered_list_marker() -> &'input str = $("*"+ / "-")
@@ -2233,7 +2349,7 @@ peg::parser! {
         = meta_start:position!() lines:(line:(
             anchor:anchor(offset) { AttributeOrAnchorLine::Anchor(anchor) }
             / attr:attributes_line_at(offset) { AttributeOrAnchorLine::Attributes(Box::new(attr)) }
-        ) end:position!() eol()* { (line, end) })+
+        ) end:position!() comment_line()* eol()* { (line, end) })+
         {
             let mut attributes = ParsedAttributeList::default();
             let meta_end = lines.last().map_or(meta_start, |(_, end)| *end);
@@ -2288,23 +2404,20 @@ peg::parser! {
         rule attribute_or_anchor_line_match()
         = anchor_line_match() / attributes_line_match()
 
-        rule nested_list_metadata_gap()
-        = eol() / comment_line()
+        // After an attachment, a blank before another metadata line starts a
+        // new block. The principal still accepts gaps between child attributes.
+        rule separate_list_metadata()
+        = eol() comment_line()* adjacent_list_attributes() eol()+ list_attribute_line()
 
-        rule nested_unordered_child_after_metadata(offset: usize, current_marker: &str, parent_ordered_marker: Option<&'input str>)
-        = (attribute_or_anchor_line_match() eol()*)+ nested_list_metadata_gap()* (
-            !at_open_ordered_marker(offset)
-            &(whitespace()* ordered_list_marker() whitespace())
-            / &at_nested_unordered_marker(offset, current_marker)
-            / !at_callout_parent_item(offset) at_callout_list_item()
-            / !at_list_item_start() !at_callout_list_item() check_line_is_description_list(offset)
-        )
+        rule nested_child_after_metadata(offset: usize, current: ListMarker<'_>)
+        = attribute_or_anchor_line_match()+ comment_line()* eol()* nested_child_marker(offset, current)
 
-        rule nested_ordered_child_after_metadata(offset: usize, current_marker: &str, parent_unordered_marker: Option<&'input str>)
-        = (attribute_or_anchor_line_match() eol()*)+ nested_list_metadata_gap()* (
-            !at_open_unordered_marker(offset)
-            &(whitespace()* unordered_list_marker() whitespace())
-            / &at_nested_ordered_marker(offset, current_marker)
+        rule nested_child_marker(offset: usize, current: ListMarker<'_>)
+        = (
+            candidate:ordinary_list_marker() scope:ordinary_list_scope(offset) {?
+                (!scope.open.contains(candidate) && !current.same_ordinary_list(candidate))
+                    .then_some(()).ok_or("nested list item")
+            }
             / !at_callout_parent_item(offset) at_callout_list_item()
             / !at_list_item_start() !at_callout_list_item() check_line_is_description_list(offset)
         )
@@ -2314,7 +2427,10 @@ peg::parser! {
 
         rule enter_ordinary_list(offset: usize, unordered: Option<&'input str>, ordered: Option<&'input str>) -> Option<OrdinaryListScope<'input>>
         = {
-            let parent = state.ordinary_list_scope;
+            let mut parent = state.ordinary_list_scope;
+            if let Some(outer) = &mut parent && outer.offset == state.list_scope_offset(offset) {
+                outer.continuation = Continuation::AfterChild;
+            }
             let mut scope = parent.filter(|scope| scope.offset == state.list_scope_offset(offset))
                 .unwrap_or(OrdinaryListScope { offset: state.list_scope_offset(offset), ..OrdinaryListScope::default() });
             scope.unordered = unordered.or(scope.unordered);
@@ -2390,8 +2506,9 @@ peg::parser! {
         // Matches either a line comment (//) or empty block attributes ([]) on their own line
         // Note: Separator must be preceded by at least one blank line (2+ newlines)
         // Without a blank line before it, a comment is just skipped, not a separator
-        rule at_list_separator()
-        = eol()*<2,> at_list_separator_content()
+        rule at_list_separator(offset: usize)
+        // An inner list may already have consumed the LF after its last attribute.
+        = (eol()*<2,> / at_line_start(offset) eol()) at_list_separator_content()
 
         // Helper rule to check for separator content at current position (no leading newlines)
         // Used by continuation_lines to stop at separators
@@ -2408,31 +2525,84 @@ peg::parser! {
             peg::RuleResult::Matched(start + len, ())
         }}
 
-        rule unordered_list_principal_line(offset: usize, current_marker: &str, parent_ordered_marker: Option<&'input str>)
-        = adjacent_comment_start() list_line_text()
-        / !(
-              &eol()
-              / &at_list_item_start()
-              / &("+" whitespace()* (eol() / ![_]))
-              / &at_list_separator_content()
-              / &nested_unordered_child_after_metadata(offset, current_marker, parent_ordered_marker)
-              / at_callout_list_item()
-              / check_line_is_description_list(offset)
-          )
-          list_line_text()
+        // An ordinary list collects adjacent attributes up to the end of the
+        // item. Without a block in that item they have no target, even when
+        // the last child is a description list. An empty attribute list
+        // remains a list separator in both modes.
+        rule list_attribute_line()
+        = &"[" !at_list_separator_content() attribute_or_anchor_line_match()
 
-        rule ordered_list_principal_line(offset: usize, current_marker: &str, parent_unordered_marker: Option<&'input str>)
+        rule adjacent_list_attributes()
+        = (list_attribute_line() comment_line()*)+
+
+        // An ordinary child can consume metadata for another list item.
+        // Other metadata returns to the enclosing description list.
+        rule description_parent(offset: usize) -> ()
+        = {? state.description_list_scope.is_some_and(|scope| scope.offset == state.list_scope_offset(offset))
+            .then_some(()).ok_or("no description parent") }
+
+        rule ordinary_item_attributes(offset: usize)
+        = !description_parent(offset) adjacent_list_attributes()
+
+        // A child can consume the newline after its last attribute. In
+        // that case another newline separates the next group from the list.
+        rule adjacent_list_gap(offset: usize)
+        = !at_line_start(offset) eol() comment_line()*
+
+        rule unused_list_attributes(offset: usize)
+        = ordinary_item_attributes(offset) (
+            &(eol() / ![_] / list_continuation_line() / list_block_delimiter() / at_ordinary_parent_item(offset))
+            / title_line_match() &(list_block_delimiter() / eol()+ !list_continuation_line())
+          )
+
+        rule list_block_delimiter()
+        = (block_open() / table_delimiter()) (eol() / ![_])
+
+        // A sibling can follow the principal, a nested list or any attachment.
+        // Leave metadata for a child or continuation until its owner is known.
+        rule ordinary_sibling_gap(offset: usize)
+        = adjacent_list_gap(offset) adjacent_list_attributes() eol()* &at_ordinary_parent_item(offset)
+        / !at_list_separator(offset) eol()* comment_line()*
+
+        rule continuation_attribute_lines(offset: usize)
+        = !description_parent(offset) list_continuation_metadata()
+
+        rule list_continuation_metadata()
+        = ((list_attribute_line() / title_line_match()) comment_line()*)+
+
+        // A child list can start across a gap that ends an ordinary attachment.
+        rule attribute_continuation_gap(offset: usize)
+        = eol() &list_continuation_line()
+        / comment_line()* eol()+ !parent_list_item(offset) &attached_list_marker()
+        / eol()? !dropped_attribute_continuation(offset) comment_line()*
+
+        rule attributes_before_continuation(offset: usize)
+        = continuation_attribute_lines(offset) eol()* "+" eol() attribute_continuation_gap(offset)
+          !trailing_block_metadata_match() !eol() &[_]
+
+        // A run followed by prose belongs to the principal. Consume whole
+        // groups so alternating attributes and comments never recheck every
+        // suffix. The final group can still supply metadata to a child list.
+        rule principal_attribute_group(offset: usize)
+        = (&"[" !check_line_is_description_list(offset) &list_attribute_line() list_line_text()) ++ eol()
+
+        rule ordinary_list_principal_line(offset: usize, current: ListMarker<'_>)
         = adjacent_comment_start() list_line_text()
         / !(
               &eol()
               / &at_list_item_start()
-              / &("+" whitespace()* (eol() / ![_]))
+              / &list_continuation_line()
               / &at_list_separator_content()
-              / &nested_ordered_child_after_metadata(offset, current_marker, parent_unordered_marker)
+              / &(description_parent(offset) list_attribute_line())
+              / &unused_list_attributes(offset)
+              / &nested_child_after_metadata(offset, current)
               / at_callout_list_item()
               / check_line_is_description_list(offset)
+          ) (
+              (principal_attribute_group(offset) (eol() comment())+ &(eol() list_attribute_line())) ++ eol()
+              / principal_attribute_group(offset)
+              / list_line_text()
           )
-          list_line_text()
 
         // Block metadata in column one after a blank line starts a new description list.
         // Indented metadata-like text remains part of the current item.
@@ -2459,6 +2629,7 @@ peg::parser! {
         = prefix:unordered_list_prefix(offset)
         batch:(item:unordered_list_item_after_marker(offset, block_metadata, allow_continuation, prefix.0, prefix.1, parent_ordered_marker) { ListItems::first(item, direct) })
         (item:unordered_list_rest_item(offset, block_metadata, parent_ordered_marker, allow_continuation, prefix.0) { batch.borrow_mut().push(item, direct); })*
+        (adjacent_list_gap(offset) unused_list_attributes(offset))?
         {
             tracing::debug!("Found unordered list block");
             state.ordinary_list_scope = prefix.2;
@@ -2484,11 +2655,8 @@ peg::parser! {
         = {? if parent.is_none() { Ok(()) } else { Err("parent_is_some") } }
 
         rule unordered_list_rest_prefix(offset: usize, parent_ordered_marker: Option<&'input str>, base_marker: &str)
-        = parent_is_some(parent_ordered_marker) !at_list_separator() !eol() comment_line()* !at_enclosing_unordered_marker(offset, base_marker) !at_ordered_marker_ahead()
-        / parent_is_some(parent_ordered_marker) !at_list_separator() eol()+ comment_line()* !at_enclosing_unordered_marker(offset, base_marker) !at_ordered_marker_ahead()
-        // Branch: no ordered parent
-        / parent_is_none(parent_ordered_marker) !at_list_separator() !eol() comment_line()* !at_enclosing_unordered_marker(offset, base_marker)
-        / parent_is_none(parent_ordered_marker) !at_list_separator() eol()+ comment_line()* !at_enclosing_unordered_marker(offset, base_marker)
+        = ordinary_sibling_gap(offset) !at_enclosing_unordered_marker(offset, base_marker)
+          (parent_is_none(parent_ordered_marker) / !at_ordered_marker_ahead())
 
         rule unordered_list_rest_item(offset: usize, block_metadata: &BlockParsingMetadata<'input>, parent_ordered_marker: Option<&'input str>, allow_continuation: bool, base_marker: &str) -> Result<(ListItem<'input>, usize), Error>
         = unordered_list_rest_prefix(offset, parent_ordered_marker, base_marker)
@@ -2501,6 +2669,7 @@ peg::parser! {
         = prefix:ordered_list_prefix(offset)
         batch:(item:ordered_list_item_after_marker(offset, block_metadata, allow_continuation, prefix.0, prefix.1, parent_unordered_marker) { ListItems::first(item, direct) })
         (item:ordered_list_rest_item(offset, block_metadata, parent_unordered_marker, allow_continuation, prefix.0) { batch.borrow_mut().push(item, direct); })*
+        (adjacent_list_gap(offset) unused_list_attributes(offset))?
         {
             tracing::debug!("Found ordered list block");
             state.ordinary_list_scope = prefix.2;
@@ -2517,11 +2686,8 @@ peg::parser! {
         / item:ordered_list_item_no_continuation_after_marker(offset, block_metadata, marker, marker_start, parent_unordered_marker) { item }
 
         rule ordered_list_rest_prefix(offset: usize, parent_unordered_marker: Option<&'input str>, base_marker: &str)
-        = parent_is_some(parent_unordered_marker) !at_list_separator() !eol() comment_line()* !at_enclosing_ordered_marker(offset, base_marker) !at_unordered_marker_ahead()
-        / parent_is_some(parent_unordered_marker) !at_list_separator() eol()+ comment_line()* !at_enclosing_ordered_marker(offset, base_marker) !at_unordered_marker_ahead()
-        // Branch: no unordered parent
-        / parent_is_none(parent_unordered_marker) !at_list_separator() !eol() comment_line()* !at_enclosing_ordered_marker(offset, base_marker)
-        / parent_is_none(parent_unordered_marker) !at_list_separator() eol()+ comment_line()* !at_enclosing_ordered_marker(offset, base_marker)
+        = ordinary_sibling_gap(offset) !at_enclosing_ordered_marker(offset, base_marker)
+          (parent_is_none(parent_unordered_marker) / !at_unordered_marker_ahead())
 
         rule ordered_list_rest_item(offset: usize, block_metadata: &BlockParsingMetadata<'input>, parent_unordered_marker: Option<&'input str>, allow_continuation: bool, base_marker: &str) -> Result<(ListItem<'input>, usize), Error>
         = ordered_list_rest_prefix(offset, parent_unordered_marker, base_marker)
@@ -2540,25 +2706,25 @@ peg::parser! {
 
         rule unordered_list_item_with_continuation(offset: usize, block_metadata: &BlockParsingMetadata<'input>, parent_ordered_marker: Option<&'input str>) -> Result<(ListItem<'input>, usize), Error>
         = item_start:position!() whitespace()* marker:unordered_list_marker()
-          head:unordered_list_head(offset, block_metadata, marker, item_start, item_start, parent_ordered_marker)
+          head:unordered_list_head(offset, block_metadata, marker, item_start, item_start)
         // Try to parse nested list (ordered, or unordered with deeper markers)
         // Don't consume newlines if we're at a list separator (comment or [])
         // Nested items cannot consume parent-level continuations (allow_continuation: false)
         // NOTE: nested_content is NOT optional here - if no nested content matches, the entire
         // alternative fails and backtracks, leaving eol() unconsumed for explicit_continuation
-        nested:(!at_list_separator() nested_content:unordered_list_item_nested_after_principal(offset, block_metadata, marker, parent_ordered_marker) { nested_content })?
+        nested:(!at_list_separator(offset) nested_content:unordered_list_item_nested_after_principal(offset, block_metadata, marker, parent_ordered_marker) { nested_content })?
         // Try to parse explicit continuations (+ marker)
         // Don't consume newlines if we're at a list separator (comment or [])
         // Parent items accept both:
         // - Immediate continuations (0 empty lines) for content directly after principal text
         // - Ancestor continuations (1+ empty lines) for content that bubbles up from nested items
         // Use * to match a mixed sequence of immediate and ancestor continuations
-        explicit_continuations:(!at_list_separator() cont:(
+        explicit_continuations:(!at_list_separator(offset) cont:(
             list_explicit_continuation_immediate(offset, block_metadata, Some(ListMarker::Unordered(marker)))
             / list_explicit_continuation_ancestor(offset, block_metadata, Some(ListMarker::Unordered(marker)))
             / unordered_list_nested_after_attachment(offset, block_metadata, marker, parent_ordered_marker)
         ) { cont })*
-        list_dangling_continuation()?
+        list_dangling_continuation(offset)?
         parent_item_continuation(offset)?
         {
             head.finish_attached(state, nested.flatten(), explicit_continuations, span_end, offset)
@@ -2569,14 +2735,15 @@ peg::parser! {
         // Continuations with 1+ empty lines bubble up to ancestor items.
         rule unordered_list_item_no_continuation(offset: usize, block_metadata: &BlockParsingMetadata<'input>, parent_ordered_marker: Option<&'input str>) -> Result<(ListItem<'input>, usize), Error>
         = item_start:position!() whitespace()* marker:unordered_list_marker()
-          head:unordered_list_head(offset, block_metadata, marker, item_start, item_start, parent_ordered_marker)
+          head:unordered_list_head(offset, block_metadata, marker, item_start, item_start)
         // Nested items can still have nested lists, but those also cannot consume parent continuations
         // NOTE: nested_content is NOT optional here - if no nested content matches, the entire
         // alternative fails and backtracks, leaving eol() unconsumed for immediate_continuation
-        nested:(!at_list_separator() nested_content:unordered_list_item_nested_after_principal(offset, block_metadata, marker, parent_ordered_marker) { nested_content })?
+        nested:(!at_list_separator(offset) nested_content:unordered_list_item_nested_after_principal(offset, block_metadata, marker, parent_ordered_marker) { nested_content })?
         // Parse immediate continuations (0 empty lines) - these attach to this item
         // Ancestor continuations (1+ empty lines) bubble up to parent items
-        immediate_continuations:(!at_list_separator() cont:(list_explicit_continuation_immediate(offset, block_metadata, Some(ListMarker::Unordered(marker))) / unordered_list_nested_after_attachment(offset, block_metadata, marker, parent_ordered_marker)) { cont })*
+        immediate_continuations:(!at_list_separator(offset) cont:(list_explicit_continuation_immediate(offset, block_metadata, Some(ListMarker::Unordered(marker))) / unordered_list_nested_after_attachment(offset, block_metadata, marker, parent_ordered_marker)) { cont })*
+        dangling_item_attributes(offset)?
         parent_item_continuation(offset)?
         {
             head.finish_attached(state, nested.flatten(), immediate_continuations, span_end, offset)
@@ -2587,14 +2754,14 @@ peg::parser! {
         // instead of parsing it, and start after the marker position
         rule unordered_list_item_with_continuation_after_marker(offset: usize, block_metadata: &BlockParsingMetadata<'input>, marker: &'input str, marker_start: usize, parent_ordered_marker: Option<&'input str>) -> Result<(ListItem<'input>, usize), Error>
         = empty_start:position!()
-          head:unordered_list_head(offset, block_metadata, marker, marker_start, empty_start, parent_ordered_marker)
-        nested:(!at_list_separator() nested_content:unordered_list_item_nested_after_principal(offset, block_metadata, marker, parent_ordered_marker) { nested_content })?
-        explicit_continuations:(!at_list_separator() cont:(
+          head:unordered_list_head(offset, block_metadata, marker, marker_start, empty_start)
+        nested:(!at_list_separator(offset) nested_content:unordered_list_item_nested_after_principal(offset, block_metadata, marker, parent_ordered_marker) { nested_content })?
+        explicit_continuations:(!at_list_separator(offset) cont:(
             list_explicit_continuation_immediate(offset, block_metadata, Some(ListMarker::Unordered(marker)))
             / list_explicit_continuation_ancestor(offset, block_metadata, Some(ListMarker::Unordered(marker)))
             / unordered_list_nested_after_attachment(offset, block_metadata, marker, parent_ordered_marker)
         ) { cont })*
-        list_dangling_continuation()?
+        list_dangling_continuation(offset)?
         parent_item_continuation(offset)?
         {
             head.finish_attached(state, nested.flatten(), explicit_continuations, span_end, offset)
@@ -2602,9 +2769,10 @@ peg::parser! {
 
         rule unordered_list_item_no_continuation_after_marker(offset: usize, block_metadata: &BlockParsingMetadata<'input>, marker: &'input str, marker_start: usize, parent_ordered_marker: Option<&'input str>) -> Result<(ListItem<'input>, usize), Error>
         = empty_start:position!()
-          head:unordered_list_head(offset, block_metadata, marker, marker_start, empty_start, parent_ordered_marker)
-        nested:(!at_list_separator() nested_content:unordered_list_item_nested_after_principal(offset, block_metadata, marker, parent_ordered_marker) { nested_content })?
-        immediate_continuations:(!at_list_separator() cont:(list_explicit_continuation_immediate(offset, block_metadata, Some(ListMarker::Unordered(marker))) / unordered_list_nested_after_attachment(offset, block_metadata, marker, parent_ordered_marker)) { cont })*
+          head:unordered_list_head(offset, block_metadata, marker, marker_start, empty_start)
+        nested:(!at_list_separator(offset) nested_content:unordered_list_item_nested_after_principal(offset, block_metadata, marker, parent_ordered_marker) { nested_content })?
+        immediate_continuations:(!at_list_separator(offset) cont:(list_explicit_continuation_immediate(offset, block_metadata, Some(ListMarker::Unordered(marker))) / unordered_list_nested_after_attachment(offset, block_metadata, marker, parent_ordered_marker)) { cont })*
+        dangling_item_attributes(offset)?
         parent_item_continuation(offset)?
         {
             head.finish_attached(state, nested.flatten(), immediate_continuations, span_end, offset)
@@ -2620,7 +2788,7 @@ peg::parser! {
           list:native_list_entry(offset, &entry, block_metadata) { Some(list) }
 
         rule unordered_child_after_principal(offset: usize, block_metadata: &BlockParsingMetadata<'input>, current_marker: &'input str, parent_ordered_marker: Option<&'input str>) -> ListEntry<'input>
-        = eol() comment_line()* nested:(
+        = eol() comment_line()* !folded_attachment(offset) nested:(
             unordered_child_entry_with_metadata(offset, block_metadata, current_marker, parent_ordered_marker)
             / unordered_child_entry(offset, block_metadata, current_marker, parent_ordered_marker)
           ) { nested }
@@ -2629,14 +2797,8 @@ peg::parser! {
         // A list after an item's attached blocks nests in the item, as it does
         // directly after the principal text.
         rule unordered_list_nested_after_attachment(offset: usize, block_metadata: &BlockParsingMetadata<'input>, marker: &'input str, parent_ordered_marker: Option<&'input str>) -> Result<Block<'input>, Error>
-        = entry:unordered_child_after_attachment(offset, block_metadata, marker, parent_ordered_marker)
+        = !separate_list_metadata() entry:unordered_child_after_principal(offset, block_metadata, marker, parent_ordered_marker)
           list:native_list_entry(offset, &entry, block_metadata) { list }
-
-        rule unordered_child_after_attachment(offset: usize, block_metadata: &BlockParsingMetadata<'input>, marker: &'input str, parent_ordered_marker: Option<&'input str>) -> ListEntry<'input>
-        = eol() &nested_unordered_child_after_metadata(offset, marker, parent_ordered_marker)
-          entry:unordered_child_entry_with_metadata(offset, block_metadata, marker, parent_ordered_marker) { entry }
-        / entry:unordered_child_after_principal(offset, block_metadata, marker, parent_ordered_marker) { entry }
-
 
         /// Parse a nested unordered list where all items have markers deeper than parent_marker.
         /// This is used to parse same-type nesting (e.g., ** inside *) as hierarchical content
@@ -2649,6 +2811,7 @@ peg::parser! {
         batch:(item:unordered_list_item_after_marker(offset, block_metadata, false, prefix.0, prefix.1, parent_ordered_marker) { ListItems::first(item, None) })
           // Parse rest items - only those at same level as prefix.0 (not deeper, not shallower than parent)
         (item:unordered_list_nested_rest_item(offset, block_metadata, parent_marker, prefix.0, parent_ordered_marker) { batch.borrow_mut().push(item, None); })*
+        (adjacent_list_gap(offset) unused_list_attributes(offset))?
         {
             tracing::debug!("Found nested unordered list block");
             state.ordinary_list_scope = prefix.2;
@@ -2660,15 +2823,8 @@ peg::parser! {
         /// Parse rest items in a nested unordered list.
         /// Matching an enclosing list marker ends this list.
         rule unordered_list_nested_rest_prefix(offset: usize, parent_marker: &str, base_marker: &str)
-        = !at_list_separator() !eol() comment_line()*
-          // An item of an enclosing list ends this list.
-          !at_enclosing_unordered_marker(offset, base_marker)
-        // Case 2: Blank lines present - only accept same-level items (deeper would be its own nesting)
-        / !at_list_separator() eol()+ comment_line()*
-          // An item of an enclosing list ends this list.
-          !at_enclosing_unordered_marker(offset, base_marker)
-          // After blank lines, an unopened marker starts a separate list.
-          !at_nested_unordered_marker(offset, base_marker)
+        = !(eol()+ comment_line()* at_nested_unordered_marker(offset, base_marker))
+          ordinary_sibling_gap(offset) !at_enclosing_unordered_marker(offset, base_marker)
 
         rule unordered_list_nested_rest_item(offset: usize, block_metadata: &BlockParsingMetadata<'input>, parent_marker: &str, base_marker: &str, parent_ordered_marker: Option<&'input str>) -> Result<(ListItem<'input>, usize), Error>
         = unordered_list_nested_rest_prefix(offset, parent_marker, base_marker)
@@ -2684,25 +2840,25 @@ peg::parser! {
 
         rule ordered_list_item_with_continuation(offset: usize, block_metadata: &BlockParsingMetadata<'input>, parent_unordered_marker: Option<&'input str>) -> Result<(ListItem<'input>, usize), Error>
         = item_start:position!() whitespace()* marker:ordered_list_marker()
-          head:ordered_list_head(offset, block_metadata, marker, item_start, item_start, parent_unordered_marker)
+          head:ordered_list_head(offset, block_metadata, marker, item_start, item_start)
         // Try to parse nested list (unordered, or ordered with deeper markers)
         // Don't consume newlines if we're at a list separator (comment or [])
         // Nested items cannot consume parent-level continuations (allow_continuation: false)
         // NOTE: nested_content is NOT optional here - if no nested content matches, the entire
         // alternative fails and backtracks, leaving eol() unconsumed for explicit_continuation
-        nested:(!at_list_separator() nested_content:ordered_list_item_nested_after_principal(offset, block_metadata, marker, parent_unordered_marker) { nested_content })?
+        nested:(!at_list_separator(offset) nested_content:ordered_list_item_nested_after_principal(offset, block_metadata, marker, parent_unordered_marker) { nested_content })?
         // Try to parse explicit continuations (+ marker)
         // Don't consume newlines if we're at a list separator (comment or [])
         // Parent items accept both:
         // - Immediate continuations (0 empty lines) for content directly after principal text
         // - Ancestor continuations (1+ empty lines) for content that bubbles up from nested items
         // Use * to match a mixed sequence of immediate and ancestor continuations
-        explicit_continuations:(!at_list_separator() cont:(
+        explicit_continuations:(!at_list_separator(offset) cont:(
             list_explicit_continuation_immediate(offset, block_metadata, Some(ListMarker::Ordered(marker)))
             / list_explicit_continuation_ancestor(offset, block_metadata, Some(ListMarker::Ordered(marker)))
             / ordered_list_nested_after_attachment(offset, block_metadata, marker, parent_unordered_marker)
         ) { cont })*
-        list_dangling_continuation()?
+        list_dangling_continuation(offset)?
         parent_item_continuation(offset)?
         {
             head.finish_attached(state, nested.flatten(), explicit_continuations, span_end, offset)
@@ -2713,14 +2869,15 @@ peg::parser! {
         // Continuations with 1+ empty lines bubble up to ancestor items.
         rule ordered_list_item_no_continuation(offset: usize, block_metadata: &BlockParsingMetadata<'input>, parent_unordered_marker: Option<&'input str>) -> Result<(ListItem<'input>, usize), Error>
         = item_start:position!() whitespace()* marker:ordered_list_marker()
-          head:ordered_list_head(offset, block_metadata, marker, item_start, item_start, parent_unordered_marker)
+          head:ordered_list_head(offset, block_metadata, marker, item_start, item_start)
         // Nested items can still have nested lists, but those also cannot consume parent continuations
         // NOTE: nested_content is NOT optional here - if no nested content matches, the entire
         // alternative fails and backtracks, leaving eol() unconsumed for immediate_continuation
-        nested:(!at_list_separator() nested_content:ordered_list_item_nested_after_principal(offset, block_metadata, marker, parent_unordered_marker) { nested_content })?
+        nested:(!at_list_separator(offset) nested_content:ordered_list_item_nested_after_principal(offset, block_metadata, marker, parent_unordered_marker) { nested_content })?
         // Parse immediate continuations (0 empty lines) - these attach to this item
         // Ancestor continuations (1+ empty lines) bubble up to parent items
-        immediate_continuations:(!at_list_separator() cont:(list_explicit_continuation_immediate(offset, block_metadata, Some(ListMarker::Ordered(marker))) / ordered_list_nested_after_attachment(offset, block_metadata, marker, parent_unordered_marker)) { cont })*
+        immediate_continuations:(!at_list_separator(offset) cont:(list_explicit_continuation_immediate(offset, block_metadata, Some(ListMarker::Ordered(marker))) / ordered_list_nested_after_attachment(offset, block_metadata, marker, parent_unordered_marker)) { cont })*
+        dangling_item_attributes(offset)?
         parent_item_continuation(offset)?
         {
             head.finish_attached(state, nested.flatten(), immediate_continuations, span_end, offset)
@@ -2729,14 +2886,14 @@ peg::parser! {
         // After-marker variants for ordered lists: used when marker has already been consumed by parent rule
         rule ordered_list_item_with_continuation_after_marker(offset: usize, block_metadata: &BlockParsingMetadata<'input>, marker: &'input str, marker_start: usize, parent_unordered_marker: Option<&'input str>) -> Result<(ListItem<'input>, usize), Error>
         = empty_start:position!()
-          head:ordered_list_head(offset, block_metadata, marker, marker_start, empty_start, parent_unordered_marker)
-        nested:(!at_list_separator() nested_content:ordered_list_item_nested_after_principal(offset, block_metadata, marker, parent_unordered_marker) { nested_content })?
-        explicit_continuations:(!at_list_separator() cont:(
+          head:ordered_list_head(offset, block_metadata, marker, marker_start, empty_start)
+        nested:(!at_list_separator(offset) nested_content:ordered_list_item_nested_after_principal(offset, block_metadata, marker, parent_unordered_marker) { nested_content })?
+        explicit_continuations:(!at_list_separator(offset) cont:(
             list_explicit_continuation_immediate(offset, block_metadata, Some(ListMarker::Ordered(marker)))
             / list_explicit_continuation_ancestor(offset, block_metadata, Some(ListMarker::Ordered(marker)))
             / ordered_list_nested_after_attachment(offset, block_metadata, marker, parent_unordered_marker)
         ) { cont })*
-        list_dangling_continuation()?
+        list_dangling_continuation(offset)?
         parent_item_continuation(offset)?
         {
             head.finish_attached(state, nested.flatten(), explicit_continuations, span_end, offset)
@@ -2744,9 +2901,10 @@ peg::parser! {
 
         rule ordered_list_item_no_continuation_after_marker(offset: usize, block_metadata: &BlockParsingMetadata<'input>, marker: &'input str, marker_start: usize, parent_unordered_marker: Option<&'input str>) -> Result<(ListItem<'input>, usize), Error>
         = empty_start:position!()
-          head:ordered_list_head(offset, block_metadata, marker, marker_start, empty_start, parent_unordered_marker)
-        nested:(!at_list_separator() nested_content:ordered_list_item_nested_after_principal(offset, block_metadata, marker, parent_unordered_marker) { nested_content })?
-        immediate_continuations:(!at_list_separator() cont:(list_explicit_continuation_immediate(offset, block_metadata, Some(ListMarker::Ordered(marker))) / ordered_list_nested_after_attachment(offset, block_metadata, marker, parent_unordered_marker)) { cont })*
+          head:ordered_list_head(offset, block_metadata, marker, marker_start, empty_start)
+        nested:(!at_list_separator(offset) nested_content:ordered_list_item_nested_after_principal(offset, block_metadata, marker, parent_unordered_marker) { nested_content })?
+        immediate_continuations:(!at_list_separator(offset) cont:(list_explicit_continuation_immediate(offset, block_metadata, Some(ListMarker::Ordered(marker))) / ordered_list_nested_after_attachment(offset, block_metadata, marker, parent_unordered_marker)) { cont })*
+        dangling_item_attributes(offset)?
         parent_item_continuation(offset)?
         {
             head.finish_attached(state, nested.flatten(), immediate_continuations, span_end, offset)
@@ -2762,7 +2920,7 @@ peg::parser! {
           list:native_list_entry(offset, &entry, block_metadata) { Some(list) }
 
         rule ordered_child_after_principal(offset: usize, block_metadata: &BlockParsingMetadata<'input>, current_marker: &'input str, parent_unordered_marker: Option<&'input str>) -> ListEntry<'input>
-        = eol() comment_line()* nested:(
+        = eol() comment_line()* !folded_attachment(offset) nested:(
             ordered_child_entry_with_metadata(offset, block_metadata, current_marker, parent_unordered_marker)
             / ordered_child_entry(offset, block_metadata, current_marker, parent_unordered_marker)
           ) { nested }
@@ -2771,14 +2929,8 @@ peg::parser! {
         // A list after an item's attached blocks nests in the item, as it does
         // directly after the principal text.
         rule ordered_list_nested_after_attachment(offset: usize, block_metadata: &BlockParsingMetadata<'input>, marker: &'input str, parent_unordered_marker: Option<&'input str>) -> Result<Block<'input>, Error>
-        = entry:ordered_child_after_attachment(offset, block_metadata, marker, parent_unordered_marker)
+        = !separate_list_metadata() entry:ordered_child_after_principal(offset, block_metadata, marker, parent_unordered_marker)
           list:native_list_entry(offset, &entry, block_metadata) { list }
-
-        rule ordered_child_after_attachment(offset: usize, block_metadata: &BlockParsingMetadata<'input>, marker: &'input str, parent_unordered_marker: Option<&'input str>) -> ListEntry<'input>
-        = eol() &nested_ordered_child_after_metadata(offset, marker, parent_unordered_marker)
-          entry:ordered_child_entry_with_metadata(offset, block_metadata, marker, parent_unordered_marker) { entry }
-        / entry:ordered_child_after_principal(offset, block_metadata, marker, parent_unordered_marker) { entry }
-
 
         /// Parse a nested ordered list where all items have markers deeper than parent_marker.
         /// This is used to parse same-type nesting (e.g., .. inside .) as hierarchical content
@@ -2791,6 +2943,7 @@ peg::parser! {
         batch:(item:ordered_list_item_after_marker(offset, block_metadata, false, prefix.0, prefix.1, parent_unordered_marker) { ListItems::first(item, None) })
           // Parse rest items - only those at same level as prefix.0 (not deeper, not shallower than parent)
         (item:ordered_list_nested_rest_item(offset, block_metadata, parent_marker, prefix.0, parent_unordered_marker) { batch.borrow_mut().push(item, None); })*
+        (adjacent_list_gap(offset) unused_list_attributes(offset))?
         {
             tracing::debug!("Found nested ordered list block");
             state.ordinary_list_scope = prefix.2;
@@ -2802,15 +2955,8 @@ peg::parser! {
         /// Parse rest items in a nested ordered list.
         /// Matching an enclosing list marker ends this list.
         rule ordered_list_nested_rest_prefix(offset: usize, parent_marker: &str, base_marker: &str)
-        = !at_list_separator() !eol() comment_line()*
-          // An item of an enclosing list ends this list.
-          !at_enclosing_ordered_marker(offset, base_marker)
-        // Case 2: Blank lines present - only accept same-level items (deeper would be its own nesting)
-        / !at_list_separator() eol()+ comment_line()*
-          // An item of an enclosing list ends this list.
-          !at_enclosing_ordered_marker(offset, base_marker)
-          // After blank lines, an unopened marker starts a separate list.
-          !at_nested_ordered_marker(offset, base_marker)
+        = !(eol()+ comment_line()* at_nested_ordered_marker(offset, base_marker))
+          ordinary_sibling_gap(offset) !at_enclosing_ordered_marker(offset, base_marker)
 
         rule ordered_list_nested_rest_item(offset: usize, block_metadata: &BlockParsingMetadata<'input>, parent_marker: &str, base_marker: &str, parent_unordered_marker: Option<&'input str>) -> Result<(ListItem<'input>, usize), Error>
         = ordered_list_nested_rest_prefix(offset, parent_marker, base_marker)
@@ -2836,7 +2982,11 @@ peg::parser! {
         // since child listings add their own references to the shared catalog.
         rule enter_callout_list(offset: usize) -> CalloutScope
         = {
-            let parent = state.callout_list_offset.replace(state.list_scope_offset(offset));
+            let list_offset = state.list_scope_offset(offset);
+            if let Some(outer) = &mut state.ordinary_list_scope && outer.offset == list_offset {
+                outer.continuation = Continuation::AfterChild;
+            }
+            let parent = state.callout_list_offset.replace(list_offset);
             (parent, std::mem::take(&mut state.pending_callouts))
         }
 
@@ -2891,7 +3041,7 @@ peg::parser! {
           list:native_list_entry(offset, &entry, block_metadata) { list }
 
         rule callout_child_after_principal(offset: usize, block_metadata: &BlockParsingMetadata<'input>) -> ListEntry<'input>
-        = eol() child:(
+        = eol() !folded_attachment(offset) child:(
             &((attribute_or_anchor_line_match() eol()*)+ callout_child_marker(offset))
             start:position!()
             metadata:parsed_nested_list_metadata(offset, block_metadata.parent_section_level)
@@ -2922,18 +3072,26 @@ peg::parser! {
             }
         }
 
+        // An enclosing ordinary list handles metadata on a returning continuation.
+        rule callout_trailing_attributes(offset: usize)
+        = adjacent_list_gap(offset) (
+            adjacent_list_attributes() eol()* &at_callout_parent_item(offset)
+            / !ordinary_parent(offset) unused_list_attributes(offset)
+          )
+
         rule callout_list_item(offset: usize, block_metadata: &BlockParsingMetadata<'input>) -> Result<CalloutItem<'input>, Error>
         = head:callout_list_head(offset, block_metadata)
-        nested:(!at_list_separator() child:callout_list_nested(offset, block_metadata) { child })?
-        explicit_continuations:(!at_list_separator() cont:(
+        nested:(!at_list_separator(offset) child:callout_list_nested(offset, block_metadata) { child })?
+        explicit_continuations:(!at_list_separator(offset) cont:(
             list_explicit_continuation_immediate(offset, block_metadata, None)
-            / list_explicit_continuation_ancestor(offset, block_metadata, None)
+            / !ordinary_parent(offset) next:list_explicit_continuation_ancestor(offset, block_metadata, None) { next }
         ) { cont })*
-        list_dangling_continuation()?
+        list_dangling_continuation(offset)?
         parent_item_continuation(offset)?
+        end:position!() callout_trailing_attributes(offset)?
         {
             let blocks = nested.into_iter().chain(explicit_continuations).collect();
-            head.finish(state, blocks, span_end, offset)
+            head.finish(state, blocks, end, offset)
         }
 
         rule callout_list_head(offset: usize, block_metadata: &BlockParsingMetadata<'input>) -> CalloutItemHead<'input>
@@ -2941,8 +3099,7 @@ peg::parser! {
         marker:callout_list_marker()
         whitespace()
         first_line_start:position!()
-        text:$(list_line_text() (eol() callout_list_principal_line(offset))*)
-        principal:list_item_principal(offset, block_metadata, first_line_start, text)
+        principal:list_item_principal(offset, block_metadata, first_line_start, None)
         {
             let (principal, end) = principal;
             CalloutItemHead {
@@ -2958,39 +3115,91 @@ peg::parser! {
           !(whitespace()* (unordered_list_marker() / ordered_list_marker() / "[" / "+" whitespace()* eol() / eol()))
           list_line_text()
 
-        rule unordered_list_head(offset: usize, metadata: &BlockParsingMetadata<'input>, marker: &'input str, item_start: usize, empty_start: usize, parent_ordered_marker: Option<&'input str>) -> ListItemHead<'input>
+        rule unordered_list_head(offset: usize, metadata: &BlockParsingMetadata<'input>, marker: &'input str, item_start: usize, empty_start: usize) -> ListItemHead<'input>
         = whitespace()
         checked:checklist_item()?
         first_line_start:position!()
-        text:$(list_line_text() (eol() unordered_list_principal_line(offset, marker, parent_ordered_marker))*)
-        principal:list_item_principal(offset, metadata, first_line_start, text)
+        principal:list_item_principal(offset, metadata, first_line_start, Some(ListMarker::Unordered(marker)))
         {
             let (principal, end) = principal;
+            if let Some(scope) = &mut state.ordinary_list_scope {
+                scope.continuation = Continuation::Direct;
+            }
             ListItemHead {
                 principal, marker, checked, start: item_start,
                 end: calculate_item_end(end == first_line_start, empty_start, end),
             }
         }
 
-        rule ordered_list_head(offset: usize, metadata: &BlockParsingMetadata<'input>, marker: &'input str, item_start: usize, empty_start: usize, parent_unordered_marker: Option<&'input str>) -> ListItemHead<'input>
+        rule ordered_list_head(offset: usize, metadata: &BlockParsingMetadata<'input>, marker: &'input str, item_start: usize, empty_start: usize) -> ListItemHead<'input>
         = whitespace()
         first_line_start:position!()
-        text:$(list_line_text() (eol() ordered_list_principal_line(offset, marker, parent_unordered_marker))*)
-        principal:list_item_principal(offset, metadata, first_line_start, text)
+        principal:list_item_principal(offset, metadata, first_line_start, Some(ListMarker::Ordered(marker)))
         {
             let (principal, end) = principal;
+            if let Some(scope) = &mut state.ordinary_list_scope {
+                scope.continuation = Continuation::Direct;
+            }
             ListItemHead {
                 principal, marker, checked: None, start: item_start,
                 end: calculate_item_end(end == first_line_start, empty_start, end),
             }
         }
 
-        // Run before child parsing to register footnotes in source order;
-        // the item's final action runs after its children are parsed.
-        rule list_item_principal(offset: usize, metadata: &BlockParsingMetadata<'input>, start: usize, text: &'input str) -> (Result<Vec<InlineNode<'input>>, Error>, usize)
-        = {
-            let prose = Prose::new(state, text, start + offset);
+        // A plus after adjacent attributes still leaves the first paragraph
+        // adjacent to the item. A blank before the plus can return it to a parent.
+        rule folded_list_prefix(offset: usize)
+        = &"[" lines:$(ordinary_item_attributes(offset)) &(title_line_match() eol()+ list_attribute_line())
+          {? (!paragraph_style(state.options.compatibility_mode, list_paragraph_style(state, lines).as_deref())).then_some(()).ok_or("styled paragraph") }
+        / &"[" lines:$(ordinary_item_attributes(offset)
+            (eol()+ scope:ordinary_list_scope(offset) {?
+                let callout = state.callout_list_offset == Some(state.list_scope_offset(offset));
+                let nested = scope.open.nested(callout);
+                (!nested).then_some(()).ok_or("parent continuation")
+            })?
+            "+" eol() folded_metadata(offset))
+          !comment_line()
+          !eol() !list_block_delimiter()
+          !at_list_item_start() !at_callout_list_item() !check_line_is_description_list(offset)
+          !block_metadata_line_match() &[_]
+          {? (!paragraph_style(state.options.compatibility_mode, list_paragraph_style(state, lines).as_deref())).then_some(()).ok_or("styled paragraph") }
+
+        // A blank can follow an attribute or a plus. After a comment it
+        // ends the attachment, even when the comment follows another gap.
+        rule folded_metadata(offset: usize)
+        = eol()? (folded_attribute_group() (eol()* "+" eol() eol()?)?)*
+          ("+" eol() &list_continuation_line())*
+          !(list_continuation_line() (parent_list_item(offset) / list_block_delimiter() / eol() / ![_]))
+
+        rule folded_attribute_group()
+        = (list_attribute_line() eol()?)+ (comment_line()+ adjacent_list_attributes()?)?
+        / comment_line()+ adjacent_list_attributes()?
+
+        // Once the first paragraph folds into the item, both paragraph
+        // boundaries and list markers interrupt its remaining text.
+        rule folded_list_line(offset: usize)
+        = adjacent_comment_start() list_line_text()
+        / !eol() !list_block_delimiter() !list_attribute_line()
+          !list_continuation_line() !at_list_item_start()
+          !at_callout_list_item() !check_line_is_description_list(offset)
+          !empty_list_separator() [^'\n']+
+
+        // Run before child parsing to register footnotes in source order.
+        rule list_item_principal(offset: usize, metadata: &BlockParsingMetadata<'input>, start: usize, marker: Option<ListMarker<'input>>) -> (Result<Vec<InlineNode<'input>>, Error>, usize)
+        = list_line_text()
+          gap:(
+              eol() from:position!() comment_line()* folded_list_prefix(offset) to:position!()
+              list_line_text() (eol() folded_list_line(offset))* { Some(from-start..to-start) }
+              / current:({? marker.ok_or("callout") }) (eol() ordinary_list_principal_line(offset, current))* { None }
+              / (eol() callout_list_principal_line(offset))* { None }
+          )
+          text:#{|input, end| peg::RuleResult::Matched(end, &input[start..end])}
+          {
+            let next = span_end + offset + 1;
+            let folded = gap.as_ref().map(|range| ListBoundary::folded(text, range, next));
+            let prose = Prose::filter(state, text, start + offset, gap.unwrap_or_default());
             let end = prose.end() - offset;
+            state.list_boundary = folded.or_else(|| (!prose.source.contains('\n')).then_some(ListBoundary::FirstLine(next)));
             let principal = if prose.text.trim().is_empty() {
                 Ok(Vec::new())
             } else {
@@ -3027,6 +3236,10 @@ peg::parser! {
         rule enter_description_list(offset: usize) -> Option<DescriptionListScope<'input>>
         = {
             let parent = state.description_list_scope;
+            let list_offset = state.list_scope_offset(offset);
+            if let Some(outer) = &mut state.ordinary_list_scope && outer.offset == list_offset {
+                outer.continuation = Continuation::Embedded;
+            }
             state.description_list_scope = Some(parent.filter(|scope| scope.offset == state.list_scope_offset(offset))
                 .unwrap_or_else(|| DescriptionListScope::new(state.list_scope_offset(offset))));
             parent
@@ -3086,7 +3299,7 @@ peg::parser! {
         !at_callout_list_item()
         !check_line_is_description_list(offset)
         !(whitespace()* (unordered_list_marker() / ordered_list_marker()) whitespace())
-        !("+" whitespace()* (eol() / ![_]))
+        !list_continuation_line()
         !(example_delimiter() (eol() / ![_]))
         !listing_delimiter()
         !literal_delimiter()
@@ -3106,13 +3319,20 @@ peg::parser! {
           delim_start:position!() delimiter:description_list_marker() delim_end:position!()
         { DescriptionTermSource { raw: term, start: term_start, end: term_end, delimiter_start: delim_start, delimiter_end: delim_end, delimiter } }
 
+        // After a comment and a blank line only indented text can
+        // supply a missing definition. The usual list boundaries still apply.
+        rule definition_gap(comments: &str)
+        = eol() !eol()
+        / eol()+ &whitespace()
+        / eol()+ {? comments.is_empty().then_some(()).ok_or("indented definition") }
+
         rule description_list_head(offset: usize, block_metadata: &BlockParsingMetadata<'input>) -> DescriptionItemHead<'input>
         = term:description_list_term_source() select_description_marker(term.delimiter)
         whitespace()*
         principal_start:position!()
-        comments:$((eol() adjacent_comment_start() comment())*)
+        comments:$((eol()+ comment() (eol() comment())*)?)
         principal_content:$(
-            (eol()+ &description_list_principal_line(offset))?
+            (definition_gap(comments) &description_list_principal_line(offset))?
             (!eol() [_])*
             // Implicit text continuation: consume subsequent non-blank lines that
             // aren't new dlist entries, list items, continuation markers, or block
@@ -3125,7 +3345,6 @@ peg::parser! {
         content:({
             let start = principal_start + offset;
             if principal_content.is_empty() {
-                // With no definition text, these comments trail the term.
                 Prose::new(state, comments, start)
             } else {
                 let leading = principal_content.len() - principal_content.trim_start().len();
@@ -3141,8 +3360,19 @@ peg::parser! {
         rule description_list_item(offset: usize, block_metadata: &BlockParsingMetadata<'input>) -> Result<DescriptionListItem<'input>, Error>
         = head:description_list_head(offset, block_metadata)
           attached:description_list_attached_content(offset, block_metadata, head.source.term.delimiter)*
-          parent_item_continuation(offset)?
+          description_item_end(offset)
         { head.finish(state, attached, offset) }
+
+        rule ordinary_parent(offset: usize) -> ()
+        = {? state.ordinary_list_scope.is_some_and(|scope| scope.offset == state.list_scope_offset(offset))
+            .then_some(()).ok_or("no ordinary parent") }
+
+        rule description_item_end(offset: usize)
+        // Without an ordinary parent, a leading comment ends the attachment.
+        // Leave the following attributes for the separate delimited block.
+        = eol()+ "+" eol() !ordinary_parent(offset) eol()? &detached_list_block()
+          ((attribute_or_anchor_line_match() / title_line_match()) eol()*)* comment_line()+
+        / (eol()+ "+" whitespace()* eol() dropped_list_continuation(offset))?
 
         // As with list_item_principal, process parent macros before attachments.
         rule description_list_principal(offset: usize, block_metadata: &BlockParsingMetadata<'input>, term: &'input str, term_start: usize, term_end: usize, principal: &Prose<'input>) -> Result<(Vec<InlineNode<'input>>, Vec<InlineNode<'input>>), Error>
@@ -3218,13 +3448,10 @@ peg::parser! {
 
         // A blank line before `+` returns from a nested description to its ordinary parent.
         rule description_continuation_gap(offset: usize)
-        = gap:$(eol()*) {?
-            (gap.is_empty() || state.ordinary_list_scope.is_none_or(|scope| scope.offset != state.list_scope_offset(offset)))
-                .then_some(()).ok_or("continuation belongs to ordinary parent")
-        }
+        = !eol() / !ordinary_parent(offset) eol()+
 
         rule description_continuation_prefix(offset: usize)
-        = description_continuation_gap(offset) "+" eol() !at_open_list_item_after_metadata(offset)
+        = description_continuation_gap(offset) continuation_marker(offset)
         / indented_setext_in_list(offset)
 
         // A nested list cannot consume further continuations of its parent.
@@ -3262,8 +3489,36 @@ peg::parser! {
             block
         }
 
+        rule list_continuation_line()
+        = "+" whitespace()* (eol() / ![_])
+
+        // Metadata after folded text starts an attached block. Test the
+        // style before interpreting its first line as a child list.
+        rule folded_attachment(offset: usize)
+        = pos:position!() ({? matches!(state.list_boundary, Some(ListBoundary::Folded { next, indented: true }) if next == pos + offset)
+              .then_some(()).ok_or("no indented fold") }) list_block_delimiter()
+        / pos:position!() &"[" ({? matches!(state.list_boundary, Some(ListBoundary::Folded { next, .. }) if next == pos + offset)
+            .then_some(()).ok_or("no folded paragraph") })
+          lines:$(adjacent_list_attributes()) !eol() !list_block_delimiter()
+          !parent_list_item(offset) !list_continuation_line() &[_]
+          (!attached_list_marker() !at_callout_list_item() / {?
+              style_overrides_block_form(state.options.compatibility_mode, list_paragraph_style(state, lines).as_deref())
+                  .then_some(()).ok_or("child list")
+          })
+
+        // A single blank can precede metadata. Test for a detached
+        // block at the same position as the block parser.
+        rule continuation_marker(offset: usize)
+        = "+" eol() (eol() &block_metadata_line_match()
+              !(list_continuation_metadata() eol()* list_continuation_line()))?
+          !dropped_list_continuation(offset)
+
         rule list_continuation_immediate_prefix(offset: usize)
-        = eol() !eol() "+" eol() !at_open_list_item_after_metadata(offset)
+        = adjacent_list_gap(offset) returned_plus_ahead(offset)
+        / (eol() / at_line_start(offset)) comment_line()* continuation_marker(offset)
+        / eol() &folded_attachment(offset)
+        / adjacent_list_gap(offset) &(continuation_attribute_lines(offset) "+") &attributes_before_continuation(offset)
+        / adjacent_list_gap(offset) &(adjacent_list_attributes() eol()+ "+" eol() comment_line()* attached_list_marker()) &attributes_before_continuation(offset)
         / eol() indented_setext_in_list(offset)
 
         // Keep an apparent Setext section in the item's literal text.
@@ -3273,21 +3528,45 @@ peg::parser! {
           &setext_section_match(offset, None)
 
         rule list_continuation_ancestor_prefix(offset: usize)
-        = eol() eol()+ "+" eol() !at_open_list_item_after_metadata(offset)
+        = eol() eol()+ continuation_marker(offset)
+        / adjacent_list_gap(offset) &attributes_before_continuation(offset) scope:ordinary_list_scope(offset)
+          (discard_child_attributes(scope.continuation) continuation_attribute_lines(offset) eol()* "+" eol())?
 
-        // Asciidoctor drops a `+` that comes before an item of an open list,
-        // together with any block metadata between them, and the list continues
-        // with that item. Comments without metadata stay attached as comment nodes.
+        // Metadata that belongs to a child cannot style a block attached to
+        // its parent. Leave the metadata after the plus for the block.
+        rule discard_child_attributes(context: Continuation)
+        = {? (context == Continuation::AfterChild).then_some(()).ok_or("metadata belongs to this item") }
+
         rule parent_item_continuation(offset: usize)
-        = eol()+ "+" whitespace()* eol() &at_open_list_item_after_metadata(offset)
-          dropped_continuation_metadata()
+        = adjacent_list_gap(offset) continuation_attribute_lines(offset) eol()*
+          "+" whitespace()* eol() dropped_attribute_continuation(offset)
+        / (eol()+ / at_line_start(offset)) "+" whitespace()* eol() dropped_list_continuation(offset)
 
-        rule at_open_list_item_after_metadata(offset: usize)
-        = dropped_continuation_metadata() (
-            at_description_parent_item(offset)
-            / at_ordinary_parent_item(offset)
-            / at_callout_parent_item(offset)
-        )
+        // Without preceding attributes, the comment itself is an attachment.
+        rule dropped_attribute_continuation(offset: usize)
+        = list_continuation_line()+ &(parent_list_item(offset) / list_block_delimiter() / ![_])
+        / eol()? (list_attribute_line() eol()?)* comment_line()+ adjacent_list_attributes()?
+          !(eol()+ (list_continuation_line() / !parent_list_item(offset) attached_list_marker()))
+          &(parent_list_item(offset) / eol() / ![_])
+        / dropped_list_continuation(offset)
+
+        // Metadata has no target when the next item starts or a line comment
+        // uses up the continuation before a delimited block.
+        rule dropped_list_continuation(offset: usize)
+        = dropped_continuation_metadata() &parent_list_item(offset)
+        / adjacent_list_attributes() &(eol() eol() eol()* !attached_list_marker())
+        / eol()? detached_list_block()
+
+        rule parent_list_item(offset: usize)
+        = at_description_parent_item(offset)
+        / at_ordinary_parent_item(offset)
+        / at_callout_parent_item(offset)
+
+        rule detached_list_block()
+        = &['[' | '.' | '/']
+          ((attribute_or_anchor_line_match() / title_line_match()) eol()*)*
+          comment_line()+ (attribute_or_anchor_line_match() / title_line_match() / comment_line())*
+          &(eol()* list_block_delimiter())
 
         // Block metadata, and comments around it, with no block to apply to.
         rule dropped_continuation_metadata()
@@ -3297,11 +3576,35 @@ peg::parser! {
         // Asciidoctor drops a continuation with no attachable block, including one
         // followed only by unused metadata. Leave that metadata for the block sequence
         // so any document-attribute events are retained.
-        rule list_dangling_continuation()
-        = eol()+ "+" whitespace()* eol()? &(eol() / ![_] / trailing_block_metadata_match())
+        rule dangling_item_attributes(offset: usize)
+        = adjacent_list_gap(offset) continuation_attribute_lines(offset) dangling_plus(offset)
+
+        rule dangling_plus(offset: usize)
+        = "+" whitespace()* eol() eol() adjacent_list_attributes() list_continuation_line()? &parent_list_item(offset)
+        / "+" whitespace()* eol()? !(eol() comment_line()+ parent_list_item(offset))
+          !(eol() detached_list_block())
+          &(eol() / ![_] / trailing_block_metadata_match())
+
+        rule list_dangling_continuation(offset: usize)
+        = (adjacent_list_gap(offset) continuation_attribute_lines(offset) / eol()) eol()* dangling_plus(offset)
         {
             tracing::debug!("Dropped dangling list continuation marker");
         }
+
+        rule standalone_quote_params(start: usize, offset: usize) -> QuoteParams<'input>
+        = quoted_paragraph_params(start, offset, None)
+        / lines:markdown_blockquote_lines(offset, None) eol()?
+          { QuoteParams::markdown(start, span_end, offset, lines) }
+
+        // The list needs the newline before a continuation to select its owner.
+        // Adjacent line comments do not count as blank lines.
+        rule attached_quote_params(start: usize, offset: usize, parent_marker: Option<ListMarker<'input>>) -> QuoteParams<'input>
+        = params:(
+            quoted_paragraph_params(start, offset, parent_marker)
+            / lines:markdown_blockquote_lines(offset, parent_marker)
+              { QuoteParams::markdown(start, span_end, offset, lines) }
+          ) ((eol() comment())+ &(eol() list_continuation_line()))?
+          { params }
 
         // Parse a quoted paragraph: "content" followed by `-- attribution[, citation]`
         //
@@ -3310,47 +3613,44 @@ peg::parser! {
         // "I hold it that a little rebellion now and then is a good thing."
         // -- Thomas Jefferson, Papers of Thomas Jefferson
         // ```
-        rule quoted_paragraph(start: usize, offset: usize, block_metadata: &BlockParsingMetadata<'input>) -> Result<Block<'input>, Error>
-        = params:quoted_paragraph_params(start, offset) { build_quote(state, block_metadata, &params) }
-
-        rule quoted_paragraph_params(start: usize, offset: usize) -> QuoteParams<'input>
+        rule quoted_paragraph_params(start: usize, offset: usize, parent_marker: Option<ListMarker<'input>>) -> QuoteParams<'input>
         = content_start:position!()
           "\"" content:$((!"\"" [_])+) "\"" eol()
           "-- " attr_start:position!() attribution_line:$([^'\n']+)
+          !(eol() quote_continuation(offset, parent_marker))
         {
             QuoteParams {
                 start, end: span_end, offset,
                 source: QuoteSource::Shorthand { content, content_start },
-                attribution: Some(QuoteAttribution::from_line(attribution_line, attr_start)),
+                attribution: Some(QuoteAttribution::from_line(attribution_line, attr_start, ",")),
             }
         }
 
-        rule markdown_blockquote(start: usize, offset: usize, block_metadata: &BlockParsingMetadata<'input>) -> Result<Block<'input>, Error>
-        = params:markdown_blockquote_params(start, offset) { build_quote(state, block_metadata, &params) }
+        rule markdown_blockquote_lines(offset: usize, parent_marker: Option<ListMarker<'input>>) -> Vec<(usize, &'input str)>
+        = &("> " / ">" &(eol() / ![_]))
+          lines:(
+            comment_line()*
+            line:(
+                "> " pos:position!() content:$([^'\n']*) { (pos, content) }
+                / ">" pos:position!() &(eol() / ![_]) { (pos, "") }
+                / !quote_line_boundary(offset, parent_marker)
+                  pos:position!() content:$([^'\n']+) {
+                    record_embedded_list(state, offset, parent_marker, [content]);
+                    (pos, content)
+                  }
+            ) { line }
+          ) ++ eol()
+        { lines }
 
-        rule markdown_blockquote_params(start: usize, offset: usize) -> QuoteParams<'input>
-        = lines:markdown_blockquote_content_line()+ attribution:markdown_blockquote_attribution()?
-        { QuoteParams { start, end: span_end, offset, source: QuoteSource::Markdown(lines), attribution } }
+        // Test for an attribution after dropping line comments.
+        rule quote_continuation(offset: usize, parent_marker: Option<ListMarker<'input>>)
+        = comment_line()* !quote_line_boundary(offset, parent_marker) [^'\n']
 
-        /// Match a content line of a markdown-style blockquote
-        /// A line is content if:
-        /// 1. It's followed by another `>` line (so `> -- ...` mid-blockquote is content)
-        /// 2. OR it doesn't start with `-- ` (so it can't be attribution)
-        rule markdown_blockquote_content_line() -> (usize, &'input str)
-        = "> " start:position!() content:$([^'\n']*) eol() &">" { (start, content) }
-        / "> " !("-- ") start:position!() content:$([^'\n']*) (eol() / ![_]) { (start, content) }
-        / ">" start:position!() (eol() / ![_]) { (start, "") }
-
-        /// Match an attribution line: `> -- Author[, Citation]`
-        /// Only matches at the END of a blockquote (not followed by more `>` lines)
-        /// Returns (author, author_start, Option<(citation, cite_start)>)
-        rule markdown_blockquote_attribution() -> QuoteAttribution<'input>
-        = "> -- " author_start:position!() author:$([^(',' | '\n')]+) ", " cite_start:position!() citation:$([^'\n']+) ((eol() !">") / ![_]) {
-            QuoteAttribution { author: author.trim(), author_start, citation: Some((citation.trim(), cite_start)) }
-        }
-        / "> -- " author_start:position!() author:$([^'\n']+) ((eol() !">") / ![_]) {
-            QuoteAttribution { author: author.trim(), author_start, citation: None }
-        }
+        // A final attribute or open delimiter ends a quote. Ordinary paragraphs
+        // can retain an attribute line at the end of a delimited block's body.
+        rule quote_line_boundary(offset: usize, parent_marker: Option<ListMarker<'input>>)
+        = paragraph_line_boundary(offset, parent_marker)
+        / (attributes_line_match() / open_delimiter() whitespace()*) ![_]
 
         // Asciidoctor lets verbatim styles override list and macro syntax.
         // Draft matches those forms before interpreting the style.
@@ -3359,11 +3659,11 @@ peg::parser! {
 
         // Asciidoctor keeps apparent headings, delimiters, and metadata inside
         // a styled verbatim paragraph until a blank line or list continuation.
-        rule verbatim_paragraph_content() -> &'input str
+        rule verbatim_paragraph_content(offset: usize, parent_marker: Option<ListMarker<'input>>) -> &'input str
         = content:$((!(
             eol()*<2,>
             / eol()* ![_]
-            / eol() "+" whitespace()* (eol() / ![_])
+            / eol() (list_continuation_line() / attached_list_boundary(offset, parent_marker) / at_callout_parent_item(offset))
         ) [_])+) { content }
 
         rule paragraph(start: usize, offset: usize, block_metadata: &BlockParsingMetadata<'input>) -> Result<Block<'input>, Error>
@@ -3416,16 +3716,21 @@ peg::parser! {
         / table_delimiter()
         / markdown_code_delimiter()
         / comment_delimiter()
-        / open_delimiter() &(whitespace()* eol())
+        / open_delimiter() &(whitespace()* (eol() / ![_] {?
+            state.line_origin.is_some().then_some(()).ok_or("end of mapped body")
+        }))
         / at_callout_parent_item(offset)
         / attached_list_boundary(offset, parent_marker)
-        / &("+" whitespace()* (eol() / ![_]))  // Only a standalone plus continues a list.
+        / &list_continuation_line()
 
         rule paragraph_with_list_boundary(start: usize, offset: usize, block_metadata: &BlockParsingMetadata<'input>, parent_marker: Option<ListMarker<'input>>, direct:Option<&Direct<'input>>) -> Result<Block<'input>, Error>
         = admonition:(structural_block_boundaries(block_metadata) value:admonition() { value })?
-        content_start:position!()
+          body:paragraph_body(start, offset, block_metadata, parent_marker, direct, admonition) { body }
+
+        rule paragraph_body(start: usize, offset: usize, block_metadata: &BlockParsingMetadata<'input>, parent_marker: Option<ListMarker<'input>>, direct:Option<&Direct<'input>>, admonition:Option<(&'input str, usize, usize)>) -> Result<Block<'input>, Error>
+        = content_start:position!()
         content:(
-          !structural_block_boundaries(block_metadata) text:verbatim_paragraph_content() { text }
+          !structural_block_boundaries(block_metadata) text:verbatim_paragraph_content(offset, parent_marker) { text }
           / $((
             "[[" (!eol() [_])*
             // Only line starts and newlines need block-boundary lookahead.
@@ -3438,6 +3743,7 @@ peg::parser! {
             ) [_]
         )+))
         {
+            record_embedded_list(state, offset, parent_marker, content.lines().skip(1));
             let params = ParagraphParams {
                 start, content_start, end: span_end, offset, content, admonition,
             };

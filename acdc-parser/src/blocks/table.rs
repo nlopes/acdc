@@ -135,7 +135,12 @@ fn parse_csv_table(text: &str, base_offset: usize, delimiter: u8) -> Vec<Vec<Cel
             .map_or(0, |p| usize::try_from(p.byte()).unwrap_or(0));
 
         let mut cells = Vec::new();
+        // csv reports the position before skipped blank records, including
+        // the blank that separates a table header from the body.
         let mut scan_pos = record_start;
+        while matches!(text_bytes.get(scan_pos), Some(b'\n' | b'\r')) {
+            scan_pos += 1;
+        }
 
         for field in &record {
             // Find actual field position by scanning the original text
@@ -564,6 +569,24 @@ pub(crate) struct ParsedCell<'a> {
     pub(crate) content_start: usize,
     pub(crate) end: usize,
     pub(crate) spec: CellSpecifier,
+}
+
+impl ParsedCell<'_> {
+    /// Only quoted CSV and TSV fields span lines. Each literal quote in
+    /// such a field consumed a doubled quote in the source.
+    pub(crate) fn escaped_positions(&self, separator: &str) -> impl Iterator<Item = usize> + '_ {
+        let marker = if csv_style_delimiter(separator).is_some() {
+            Some('"')
+        } else {
+            separator
+                .chars()
+                .next()
+                .filter(|_| matches!(self.content, Cow::Owned(_)) && separator.len() == 1)
+        };
+        marker
+            .into_iter()
+            .flat_map(|ch| self.content.match_indices(ch).map(|(pos, _)| pos))
+    }
 }
 
 #[derive(Debug)]
@@ -1055,28 +1078,27 @@ impl TableContent<'_> {
         base_offset: usize,
         delimiter: u8,
     ) -> Vec<Vec<ParsedCell<'static>>> {
-        // Check for header indicator: first row followed by blank line
-        // For CSV, we need to detect this before parsing since the csv crate
-        // consumes the text as a stream.
-        let lines: Vec<&str> = text.lines().collect();
-        if lines.len() >= 2 {
-            // Find where first CSV record ends - look for first complete record
-            // A simple heuristic: if line 1 (0-indexed) is empty, we have a header
-            if let Some(&line) = lines.get(1)
-                && line.trim().is_empty()
-            {
-                *has_header = true;
-            }
+        let csv_rows = parse_csv_table(text, base_offset, delimiter);
+        // A blank second line can be inside a quoted field. Only a
+        // complete first record on line one can be an implicit header.
+        if text
+            .lines()
+            .nth(1)
+            .is_some_and(|line| line.trim().is_empty())
+            && csv_rows
+                .first()
+                .is_some_and(|row| row.iter().all(|cell| !cell.content.contains('\n')))
+        {
+            *has_header = true;
         }
 
-        let csv_rows = parse_csv_table(text, base_offset, delimiter);
         let mut rows = Vec::new();
 
         for csv_row in csv_rows {
             let mut cells = Vec::new();
             for part in csv_row {
                 let content = part.content.trim();
-                let start = part.start;
+                let start = part.start + (part.content.len() - part.content.trim_start().len());
                 let end = if content.is_empty() {
                     start
                 } else {

@@ -1,16 +1,19 @@
 //! Delimited block construction and delimiter recovery.
 
 use crate::{
-    Admonition, AdmonitionForm, AdmonitionVariant, Block, CompatibilityMode, DelimitedComment,
-    Error, Example, InlineNode, Location, Open, Passthrough, Plain, Quote, Raw, Sidebar,
-    SourceLocation, StemBlock, StemNotation, Substitution, Verse, Warning, WarningKind,
+    Admonition, AdmonitionForm, AdmonitionVariant, Block, DelimitedComment, Error, Example,
+    InlineNode, Location, Open, Passthrough, Plain, Quote, Raw, Sidebar, SourceLocation, StemBlock,
+    StemNotation, Substitution, Verse, Warning, WarningKind,
     grammar::{
         ParserState,
-        document::{lines::Prose, verbatim::build_delimited_verbatim},
+        document::{
+            lines::{Prose, parse_mapped_blocks},
+            verbatim::build_delimited_verbatim,
+        },
         document_parser,
         helpers::BlockParsingMetadata,
         inline_processing::adjust_and_log_parse_error,
-        source::QuoteLines,
+        source::MappedLines,
         state::BlockContext,
     },
     model::{Delimited, SectionLevel, StemContent},
@@ -42,7 +45,7 @@ pub(super) fn block_content<'a>(input: &'a str, delimiter: &str) -> &'a str {
 pub(super) enum ContentKind<'a> {
     Compound,
     Blocks,
-    Markdown(QuoteLines<'a>),
+    Markdown(MappedLines<'a>),
 }
 
 /// A child parse requested by a committed block's existing builder.
@@ -169,7 +172,9 @@ pub(super) fn parse_content<'a>(
         state.source_scope_offset = request.offset;
     }
     let result = if let ContentKind::Markdown(lines) = request.kind {
-        super::quotes::parse_markdown_content(state, request, lines, parser)
+        parse_mapped_blocks(state, request.source, lines, |state| {
+            parser.parse(state, request)
+        })
     } else {
         parser.parse(state, request)
     };
@@ -603,24 +608,7 @@ fn build_delimited_quote<'input>(
     shell.metadata.move_positional_attributes_to_attributes();
 
     if shell.metadata.style.as_deref() == Some("verse") {
-        let mut body = p.content;
-        let mut start = p.content_start + p.offset;
-        let verse = if state.options.compatibility_mode == CompatibilityMode::Draft
-            && p.open_delim != "--"
-        {
-            // In Draft the opening fence is adjacent to the first line.
-            while let Some(line) = body.split('\n').next()
-                && crate::preprocessor::is_line_comment(line)
-                && !crate::preprocessor::is_tag_directive_line(line)
-            {
-                let consumed = (line.len() + 1).min(body.len());
-                start += consumed;
-                body = &body[consumed..];
-            }
-            Prose::enclosed(state, body, start)
-        } else {
-            Prose::unfiltered(body, start)
-        };
+        let verse = Prose::unfiltered(p.content, p.content_start + p.offset);
         let inlines = verse.inlines(state, block_metadata)?;
         Ok(Block::DelimitedVerse(Verse(
             shell.with_body(inlines.into()),

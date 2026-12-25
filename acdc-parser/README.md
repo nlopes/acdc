@@ -226,6 +226,8 @@ compatibility with Asciidoctor, with documented exceptions for bug fixes and
 deliberate improvements to the user experience. Unintentional differences remain
 compatibility gaps to fix. Select `CompatibilityMode::Draft` with
 `OptionsBuilder::with_compatibility_mode()` to use the supported draft rules.
+Where the draft specification and its specification decision records (SDRs)
+leave a rule open, Draft aims to match Asciidoctor mode.
 Both modes use the same AST and are available in every build. The selected mode
 applies to includes and nested content. Each parse keeps its own mode.
 
@@ -390,8 +392,13 @@ Both modes support Markdown-style hash headings, `>` blockquotes, and fenced
 code blocks. acdc accepts fences of three or more backticks with a matching
 closing length; Asciidoctor recognizes three-backtick fences. Both modes also
 support nestable open blocks with four or more tildes, as proposed by [SDR-1](https://gitlab.eclipse.org/eclipse/asciidoc-lang/asciidoc-lang/-/blob/main/spec/sdrs/sdr-001-open-block-delimiter.adoc).
-These shared extensions do not require Draft mode. The legacy `--` open-block
-form stays available in both modes without a deprecation warning.
+A matching Setext underline takes precedence over a tilde fence in
+Asciidoctor mode. The legacy `--` open-block form stays available in both modes
+without a deprecation warning.
+
+In both modes, a `>` quote continues to the end of the paragraph.
+A line that starts with `-- ` must end the paragraph to supply an attribution.
+Leave a blank line before a document attribute entry to keep it outside the quote.
 
 `[float]` remains an alias for `[discrete]` in both modes and reports
 `WarningKind::LegacyFloatDiscreteHeading`; use `[discrete]` for new documents.
@@ -413,9 +420,19 @@ settings such as doctype and hard breaks still work in both modes.
 Sibling and nested list items interrupt principal text in both modes. In an
 attached paragraph, Asciidoctor lets a sibling or ancestor of the same list
 family and numbering form start the next item. Draft keeps that line as text
-until a blank line or another paragraph boundary. A standalone `+` interrupts ordinary
-paragraphs in both modes. Unordered and ordered markers alone do not.
-Metadata before a nested list keeps it attached to the current item.
+until a blank line or another paragraph boundary, as required by SDR-8.
+A standalone `+` interrupts ordinary paragraphs in both modes.
+Unordered and ordered markers alone do not.
+An ordinary list item can supply attributes and anchors to a nested list
+or to a block attached with `+`. When a blank line returns the continuation
+to the parent, put the parent block's attributes after the `+`.
+If an ID or role directly follows the first line of an item and precedes
+a `+`, ordinary text after the `+` continues the item without the ID or role.
+To attach a separate paragraph with an ID or role, put it after the `+`.
+Unused attributes before a sibling do not restart the list.
+A blank line before a line comment separates the lists.
+In both modes, a line comment between `+` and the opening delimiter
+ends the list. Omit the comment to attach the block to the item.
 Description lists nest under ordinary items with or without a blank line or `+`.
 A term on the same line as the ordinary marker remains principal text.
 A blank line before `+` returns an attachment to the ordinary parent;
@@ -427,8 +444,11 @@ Consecutive description terms share one optional definition. Read all terms with
 `item.terms()` and read their definition with `item.definition()`. Each term owns
 its content, anchors, delimiter, and source span. The definition owns optional
 `principal()` content and attached `blocks()`. An absent principal differs from
-one that was authored but expands to empty. Blank lines and line comments keep a
-pending term group; a delimited comment block ends the list.
+one that was authored but expands to empty. Blank lines and line comments can
+separate terms in a group. A delimited comment block ends the list.
+In both modes, a blank line after a line comment separates a pending
+term from the next unindented paragraph. Indent the definition or omit
+the blank line to keep the definition with the term.
 
 Structural traversal visits the group, its terms in order, then the definition
 and its blocks once.

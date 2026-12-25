@@ -54,6 +54,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The editor highlights unused list attributes, anchors and comments
+  on both sides of a `+`, including one that returns to a parent item.
+  This includes metadata after a blank line in the item's principal text
+  or directly after `+`.
+  An unused anchor has no declaration modifier.
+
 - Attribute completions and reference counts ignore case in both modes.
   For example, typing `{projectN` suggests `projectname` for `:projectName:`.
 

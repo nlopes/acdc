@@ -1,0 +1,40 @@
+{
+  "recovery": {
+    "location": {
+      "absolute_end": 21,
+      "absolute_start": 20,
+      "file": "quote_lazy_open_end.adoc",
+      "location": [
+        {
+          "col": 3,
+          "line": 3
+        },
+        {
+          "col": 4,
+          "line": 3
+        }
+      ]
+    },
+    "message": "unterminated open block (opened by `--`)"
+  },
+  "warnings": [
+    {
+      "location": {
+        "absolute_end": 21,
+        "absolute_start": 20,
+        "file": "quote_lazy_open_end.adoc",
+        "location": [
+          {
+            "col": 3,
+            "line": 3
+          },
+          {
+            "col": 4,
+            "line": 3
+          }
+        ]
+      },
+      "message": "unterminated open block (opened by `--`)"
+    }
+  ]
+}

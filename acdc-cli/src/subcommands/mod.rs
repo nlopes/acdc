@@ -89,7 +89,7 @@ impl AddAssign for DiagnosticSummary {
 
 #[cfg(any(feature = "inspect", feature = "execute"))]
 fn report_parser_diagnostics(warnings: &[Warning]) -> io::Result<DiagnosticSummary> {
-    use crate::error::{WarningReport, WarningReportContext};
+    use crate::error::warning::{WarningReport, WarningReportContext};
 
     let mut context = WarningReportContext::new();
     let mut stderr = io::stderr().lock();

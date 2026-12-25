@@ -386,6 +386,54 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Clippy no longer reports an unfulfilled lint expectation when you
+  build the parser for WebAssembly.
+
+- Unused attributes before the next list item no longer restart numbering
+  or appear in the text. An ordinary item can supply attributes and anchors
+  to a block attached with `+`. When a blank line returns the continuation
+  to the parent, put the parent block's attributes after the `+`.
+  An ID or role between the first line of an item and `+` no longer
+  creates a separate paragraph for ordinary text. Put the ID or role
+  after `+` to attach a separate paragraph. A block delimiter after
+  unindented text ends the list. A comment after the attributes can
+  end the item without any more text.
+  A paragraph style before `+` applies to the first adjacent paragraph
+  even if it starts with quote or image syntax.
+- An anchor after a standalone description list stays with the following
+  paragraph. A blank line before a comment separates lists even after a
+  quote or a nested item.
+- A line comment between `+` and an opening delimiter ends the list.
+  An unused `[comment]` style on a list item, including a callout, no longer
+  hides the next open block or prevents its directives from running.
+  After an attached block, line comments before `[comment]` and `+`
+  no longer expose conditional text from the next comment block.
+  A single blank line after `+` can precede the attached block's metadata.
+- A blank line after a line comment separates a pending description term
+  from the next unindented paragraph.
+- A document attribute entry directly after a `>` quote or a quoted
+  paragraph with an attribution stays in the text. Leave a blank line
+  before the entry to set the attribute.
+- A blank `>` line before an attribution no longer erases the quote.
+  A `+` after a quote attaches the next block to the list item.
+  A final block attribute line or `--` ends the quote even without a
+  final newline. Attribution locations start at the first character of
+  the author name after any extra spaces.
+- Without a comma, a numeric revision such as `2026:Published` sets
+  `revdate`. Write `v2026:Published` to set `revnumber` instead.
+- The first colon in a revision date starts the remark, even inside
+  quotes. To keep the time in the date, define `:stamp: 2025-01-01 10:00`
+  before the author and write `v1.0, {stamp}` on the revision line.
+  Attribute references in the revision line expand only once. In
+  `{version}, {date}`, a leading `v` in the value of `version` stays in
+  `revnumber`.
+- Both modes keep `//` lines in delimited verse.
+- Tables omit line comments even inside Markdown quotes. A `//-` line
+  in an AsciiDoc cell no longer separates lists. Multiline cell locations
+  account for escaped separators, doubled CSV quotes and omitted comments.
+  A blank line inside a quoted CSV or TSV field no longer makes the first
+  row a header. Cell locations skip the blank line after a header.
+
 - A line such as `:.x: value \` stays ordinary text. The next block
   delimiter still takes effect, so entries inside a listing cannot
   change later conditionals.

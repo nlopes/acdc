@@ -378,13 +378,15 @@ impl<'a> SourceInput<'a> {
                     };
                     return self.principal_end(start..offset, (kind, marker, empty), state);
                 }
-                SourceLine::Markdown => return self.markdown_end(offset, state),
                 SourceLine::Quoted => {
                     if let Some(end) = self.quoted_end(start, &unit, state)? {
-                        return Ok(end);
+                        // The grammar needs the remainder of the paragraph
+                        // to decide whether the last line is an attribution.
+                        return self.paragraph_end(end, unit.line, false, request, state);
                     }
                 }
-                SourceLine::Blank
+                SourceLine::Markdown
+                | SourceLine::Blank
                 | SourceLine::Metadata
                 | SourceLine::Continuation
                 | SourceLine::Text
@@ -558,6 +560,7 @@ impl<'a> SourceInput<'a> {
         mut offset: usize,
         state: &mut ParserState<'a>,
     ) -> Result<usize, Error> {
+        let mut continuation = false;
         while let Some(ahead) = self.line(offset, state)? {
             offset += ahead.len();
             match Self::kind(ahead, state) {
@@ -569,6 +572,7 @@ impl<'a> SourceInput<'a> {
                 } => {
                     offset = self.delimited_end(offset, delimiter, table, state)?;
                 }
+                SourceLine::Continuation if !continuation => continuation = true,
                 SourceLine::Metadata | SourceLine::Comment | SourceLine::Blank => {}
                 SourceLine::Attribute => {
                     offset = self.attribute_end(offset - ahead.len(), ahead, state)?;
@@ -620,26 +624,13 @@ impl<'a> SourceInput<'a> {
                     source_error(state, next_start, "missing list metadata lookahead")
                 })?;
             }
-            if document_parser::source_principal_line(probe, state, next_start, kind, marker)
-                .is_err()
-            {
+            let Ok(consumed) =
+                document_parser::source_principal_line(probe, state, next_start, kind, marker)
+            else {
                 offset = offset.max(metadata_end);
                 break;
-            }
-        }
-        Ok(offset.min(self.index.len()))
-    }
-
-    fn markdown_end(
-        &mut self,
-        mut offset: usize,
-        state: &mut ParserState<'a>,
-    ) -> Result<usize, Error> {
-        while let Some(next) = self.line(offset, state)? {
-            offset += next.len();
-            if !matches!(Self::kind(next, state), SourceLine::Markdown) {
-                break;
-            }
+            };
+            offset = next_start + consumed;
         }
         Ok(offset.min(self.index.len()))
     }

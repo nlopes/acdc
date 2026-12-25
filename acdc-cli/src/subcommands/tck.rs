@@ -26,10 +26,7 @@
 //! echo '{"contents":"= Hello","path":"test.adoc","type":"block"}' | acdc tck
 //! ```
 
-use std::{
-    io::{self, BufReader},
-    path::Path,
-};
+use std::{io, path::Path};
 
 use serde::Deserialize;
 
@@ -49,9 +46,7 @@ struct TckInput {
 pub(crate) struct Args;
 
 pub(crate) fn run(_args: &Args) -> Result<(), Error> {
-    let stdin = io::stdin();
-    let reader = BufReader::new(stdin.lock());
-    let tck_input: TckInput = serde_json::from_reader(reader)?;
+    let tck_input: TckInput = serde_json::from_reader(io::stdin().lock())?;
 
     tracing::debug!(
         path = tck_input.path,

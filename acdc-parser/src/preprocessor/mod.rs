@@ -1039,7 +1039,7 @@ impl Preprocessor {
                 continue;
             }
             if scanner.drops(line) {
-                // `process_inner` would drop this adjacent comment, so the text
+                // `process_inner` would drop this comment, so the text
                 // is not byte-identical — force the rebuild.
                 return None;
             }
@@ -1382,6 +1382,11 @@ impl Preprocessor {
             } else if active && let Some(include) = conditional.inline_include() {
                 return Ok(ConditionalLine::Include(include));
             } else if active {
+                if options.compatibility_mode == CompatibilityMode::Asciidoctor
+                    && scanner.drops(&content)
+                {
+                    return Ok(ConditionalLine::Handled);
+                }
                 scanner.record_expansion(&content, options, |_, _| {})?;
                 out.record_leveloffset(options);
                 out.push_chunk(content, ctx.input_line);

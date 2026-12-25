@@ -185,7 +185,7 @@ pub(super) fn allowed(state: &ParserState<'_>, metadata: &BlockParsingMetadata<'
     // boundaries when the outer parse supplied no substitutions or quotes.
     let isolated = state.inline_ctx.rules.contains(InlineRules::BRACKET_LABEL)
         && state.outer_constrained_delimiter.is_none()
-        && state.quote_origin.is_none()
+        && state.line_origin.is_none()
         && state.empty_attribute_offsets.is_empty()
         && state.attribute_value_ranges.is_empty()
         && state.late_attribute_sources.is_empty()

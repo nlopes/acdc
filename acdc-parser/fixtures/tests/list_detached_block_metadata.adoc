@@ -1,0 +1,10 @@
+* A
++
+Text
+[comment]
+
+[[id]]
+--
+ifdef::missing[Private]
+Visible
+--

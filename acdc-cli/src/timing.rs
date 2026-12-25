@@ -7,6 +7,13 @@ use acdc_parser::ParseTimings;
     feature = "html",
     feature = "manpage",
     feature = "markdown",
+    feature = "pdf"
+))]
+pub(crate) mod batch;
+#[cfg(any(
+    feature = "html",
+    feature = "manpage",
+    feature = "markdown",
     feature = "pdf",
     feature = "terminal"
 ))]

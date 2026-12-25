@@ -1365,6 +1365,69 @@ pub(super) fn resolve_block_content_attributes<'a>(
     Ok(alt)
 }
 
+#[derive(Debug)]
+pub(super) enum MetadataComment<'a> {
+    Line(crate::Comment<'a>),
+    Delimited(DelimitedParams<'a>),
+}
+
+pub(super) fn metadata_comment<'a>(
+    state: &mut ParserState<'a>,
+    comment: MetadataComment<'a>,
+) -> Result<Block<'a>, Error> {
+    match comment {
+        MetadataComment::Line(comment) => Ok(Block::Comment(comment)),
+        MetadataComment::Delimited(params) => build_delimited_block(
+            state,
+            BlockParsingMetadata::new(state.options.compatibility_mode),
+            &params,
+        ),
+    }
+}
+
+/// Expand attributes in data URIs and video playlists without interpreting payloads as markup.
+pub(super) fn expand_media_target<'a>(
+    state: &ParserState<'a>,
+    target: &'a str,
+    offset: usize,
+) -> Result<(crate::Source<'a>, bool), Error> {
+    use crate::document_attribute::AttributeMissingPolicy;
+
+    if !target.contains('{') {
+        return Ok((crate::Source::from_str_borrowed(target)?, false));
+    }
+    if AttributeMissingPolicy::from_attributes(&state.document_attributes)
+        == AttributeMissingPolicy::Skip
+    {
+        let target = state.document_attributes.substitute_attributes(target);
+        return Ok((
+            crate::Source::from_str_borrowed(state.intern_str(&target))?,
+            false,
+        ));
+    }
+    let inline_state = crate::grammar::inline_preprocessor::InlinePreprocessorParserState::new(
+        target,
+        state.source_view(),
+        state.arena,
+        false,
+        true,
+    );
+    inline_state.set_initial_position(offset);
+    let processed = crate::grammar::inline_preprocessing::run(
+        target,
+        &state.document_attributes,
+        &inline_state,
+    )
+    .map_err(crate::error::Detail::ParseGrammar)?;
+    for warning in inline_state.drain_warnings() {
+        state.add_inline_preprocessor_warning(warning);
+    }
+    Ok((
+        crate::Source::from_str_borrowed(state.intern_cow(processed.text))?,
+        processed.source_map.dropped_line(),
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1449,67 +1512,4 @@ mod tests {
         }
         Ok(())
     }
-}
-
-#[derive(Debug)]
-pub(super) enum MetadataComment<'a> {
-    Line(crate::Comment<'a>),
-    Delimited(DelimitedParams<'a>),
-}
-
-pub(super) fn metadata_comment<'a>(
-    state: &mut ParserState<'a>,
-    comment: MetadataComment<'a>,
-) -> Result<Block<'a>, Error> {
-    match comment {
-        MetadataComment::Line(comment) => Ok(Block::Comment(comment)),
-        MetadataComment::Delimited(params) => build_delimited_block(
-            state,
-            BlockParsingMetadata::new(state.options.compatibility_mode),
-            &params,
-        ),
-    }
-}
-
-/// Expand attributes in data URIs and video playlists without interpreting payloads as markup.
-pub(super) fn expand_media_target<'a>(
-    state: &ParserState<'a>,
-    target: &'a str,
-    offset: usize,
-) -> Result<(crate::Source<'a>, bool), Error> {
-    use crate::document_attribute::AttributeMissingPolicy;
-
-    if !target.contains('{') {
-        return Ok((crate::Source::from_str_borrowed(target)?, false));
-    }
-    if AttributeMissingPolicy::from_attributes(&state.document_attributes)
-        == AttributeMissingPolicy::Skip
-    {
-        let target = state.document_attributes.substitute_attributes(target);
-        return Ok((
-            crate::Source::from_str_borrowed(state.intern_str(&target))?,
-            false,
-        ));
-    }
-    let inline_state = crate::grammar::inline_preprocessor::InlinePreprocessorParserState::new(
-        target,
-        state.source_view(),
-        state.arena,
-        false,
-        true,
-    );
-    inline_state.set_initial_position(offset);
-    let processed = crate::grammar::inline_preprocessing::run(
-        target,
-        &state.document_attributes,
-        &inline_state,
-    )
-    .map_err(crate::error::Detail::ParseGrammar)?;
-    for warning in inline_state.drain_warnings() {
-        state.add_inline_preprocessor_warning(warning);
-    }
-    Ok((
-        crate::Source::from_str_borrowed(state.intern_cow(processed.text))?,
-        processed.source_map.dropped_line(),
-    ))
 }
