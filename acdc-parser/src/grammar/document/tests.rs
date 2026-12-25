@@ -5,6 +5,7 @@ use super::{
     coordinator::{BlockCursor, BlockStepKind},
     document as parse_document, document_parser,
     paragraph::paragraph_text_end,
+    source::ordinary_kind,
 };
 use crate::{
     Anchor, AttributeValue, Block, CommentKind, CompatibilityMode, Content, Document,
@@ -14,6 +15,24 @@ use crate::{
     grammar::ParserState,
     model::{Caption, CaptionKind, SectionKind},
 };
+
+#[test]
+fn list_principal_probe_advances_over_the_attribute_run() -> Result<(), Error> {
+    let run = "[attr]\n// comment\n".repeat(128);
+    let source = format!("{run}[[child]]\n** Nested");
+    for (ordered, marker) in [(true, "."), (false, "*")] {
+        let mut state = ParserState::new_for_test(&source);
+        let consumed = document_parser::source_principal_line(
+            &source,
+            &mut state,
+            0,
+            ordinary_kind(ordered),
+            marker,
+        )?;
+        assert_eq!(consumed, run.len());
+    }
+    Ok(())
+}
 
 #[test]
 fn block_cursor_does_not_apply_later_attributes_before_advancing()

@@ -622,12 +622,13 @@ impl<'a> SourceInput<'a> {
                     source_error(state, next_start, "missing list metadata lookahead")
                 })?;
             }
-            if document_parser::source_principal_line(probe, state, next_start, kind, marker)
-                .is_err()
-            {
+            let Ok(consumed) =
+                document_parser::source_principal_line(probe, state, next_start, kind, marker)
+            else {
                 offset = offset.max(metadata_end);
                 break;
-            }
+            };
+            offset = next_start + consumed;
         }
         Ok(offset.min(self.index.len()))
     }

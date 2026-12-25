@@ -148,7 +148,13 @@ fn probe_state<'a>(
         ..EMPTY.clone()
     };
     let mut state = ParserState::new(line, arena, Rc::new(options));
-    if line.contains('{') {
+    if line.contains('{')
+        && (line.starts_with("[[")
+            || mode == CompatibilityMode::Draft
+                && ["image::", "audio::", "video::", "toc::"]
+                    .iter()
+                    .any(|prefix| line.starts_with(prefix)))
+    {
         state.document_attributes = Rc::new(attributes.clone());
     }
     state

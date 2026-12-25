@@ -1,7 +1,7 @@
 use acdc_parser::{
     CompatibilityMode::{self, Asciidoctor, Draft},
     ParseResult, WarningKind,
-    ast::{BlockKind, BlockRef, InlineKind, TableCellRef, TableRowRef},
+    ast::{BlockKind, BlockRef, ElementIdRef, InlineKind, InlineRef, TableCellRef, TableRowRef},
 };
 
 use super::{TestResult, assert_streamed_parity};
@@ -57,6 +57,47 @@ fn indented_definitions_survive_a_gap_after_a_comment(
     }
     assert!(items.next().is_none());
     assert_eq!(parsed.document().blocks().count(), 1);
+    Ok(())
+}
+
+#[rstest::rstest]
+fn a_run_of_attributes_and_comments_can_continue_the_principal(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = format!(
+        "* First\n{}More text.",
+        "[.style]\n// comment\n".repeat(128)
+    );
+    let parsed = assert_streamed_parity(&source, mode)?;
+    let Some(BlockKind::UnorderedList(list)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("missing list".into());
+    };
+    let item = list.items().next().ok_or("first item")?;
+    let expected = format!("First\n{}More text.", "[.style]\n".repeat(128));
+    let text = item.principal().inlines().next().map(InlineRef::kind);
+    assert!(matches!(text, Some(InlineKind::Plain(t)) if t.text() == expected));
+    Ok(())
+}
+
+#[rstest::rstest]
+fn principal_attribute_runs_stop_before_nested_list_metadata(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = "* First\n[.style]\n// comment\n[[child]]\n// note\n** Nested";
+    let parsed = assert_streamed_parity(source, mode)?;
+    let Some(BlockKind::UnorderedList(list)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("missing list".into());
+    };
+    let item = list.items().next().ok_or("first item")?;
+    let child = item.blocks().next().ok_or("missing nested list")?;
+    assert_eq!(
+        child.metadata().id().map(ElementIdRef::as_str),
+        Some("child")
+    );
     Ok(())
 }
 

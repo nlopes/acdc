@@ -273,8 +273,32 @@ fn conditional_allocation_work_stays_within_budget() -> Result<(), Box<dyn std::
     conditional_file_paths_have_constant_allocation_overhead()
 }
 
+fn conditional_list_allocations_grow_linearly() -> Result<(), Box<dyn std::error::Error>> {
+    let options = Options::default();
+    let measure_list = |size| {
+        let mut source = String::new();
+        for index in 0..size {
+            let _ = writeln!(source, ":key{index}: value");
+        }
+        source.push_str("\nifdef::key0[]\n");
+        for index in 0..size {
+            let _ = writeln!(source, "* {{key{index}}}");
+        }
+        source.push_str("endif::key0[]\n");
+        measure_steady_state(&source, &options)
+    };
+    let small = measure_list(256)?;
+    let large = measure_list(512)?;
+    // Doubling both dimensions must not copy every attribute into every item.
+    assert!(
+        large.bytes_allocated < 3 * small.bytes_allocated,
+        "{small:?} {large:?}"
+    );
+    Ok(())
+}
+
 pub(super) fn trials() -> Vec<libtest_mimic::Trial> {
     trials! {
-        tests: [conditional_allocation_work_stays_within_budget],
+        tests: [conditional_allocation_work_stays_within_budget, conditional_list_allocations_grow_linearly],
     }
 }
