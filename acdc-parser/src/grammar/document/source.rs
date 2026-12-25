@@ -560,6 +560,7 @@ impl<'a> SourceInput<'a> {
         mut offset: usize,
         state: &mut ParserState<'a>,
     ) -> Result<usize, Error> {
+        let mut continuation = false;
         while let Some(ahead) = self.line(offset, state)? {
             offset += ahead.len();
             match Self::kind(ahead, state) {
@@ -571,6 +572,7 @@ impl<'a> SourceInput<'a> {
                 } => {
                     offset = self.delimited_end(offset, delimiter, table, state)?;
                 }
+                SourceLine::Continuation if !continuation => continuation = true,
                 SourceLine::Metadata | SourceLine::Comment | SourceLine::Blank => {}
                 SourceLine::Attribute => {
                     offset = self.attribute_end(offset - ahead.len(), ahead, state)?;

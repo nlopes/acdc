@@ -144,6 +144,8 @@ pub(crate) struct ParserState<'a> {
     block_depth: Option<&'a Cell<usize>>,
     // Retain the first error across PEG alternatives and local content recovery.
     pub(super) block_nesting_error: Option<Box<Error>>,
+    /// Only metadata immediately below the item marker can introduce text-only content.
+    pub(super) adjacent_list_metadata: Option<usize>,
     /// Base offset of the input containing the active callout list.
     /// Reparsed delimited-block content must not terminate that list.
     pub(super) callout_list_offset: Option<usize>,
@@ -966,6 +968,7 @@ impl<'a> ParserState<'a> {
             block_context: BlockContext::Document,
             block_depth: None,
             block_nesting_error: None,
+            adjacent_list_metadata: None,
             callout_list_offset: None,
             ordinary_list_scope: None,
             description_list_scope: None,
@@ -1043,6 +1046,7 @@ impl<'a> ParserState<'a> {
             block_context: BlockContext::Document,
             block_depth: None,
             block_nesting_error: None,
+            adjacent_list_metadata: None,
             callout_list_offset: None,
             ordinary_list_scope: None,
             description_list_scope: None,
@@ -1140,6 +1144,7 @@ impl<'a> ParserState<'a> {
             block_context: BlockContext::Document,
             block_depth: None,
             block_nesting_error: None,
+            adjacent_list_metadata: None,
             callout_list_offset: None,
             ordinary_list_scope: None,
             description_list_scope: None,

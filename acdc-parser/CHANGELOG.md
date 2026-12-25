@@ -393,6 +393,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or appear in the text. An ordinary item can supply attributes and anchors
   to a block attached with `+`. When a blank line returns the continuation
   to the parent, put the parent block's attributes after the `+`.
+  An ID or role between the first line of an item and `+` no longer
+  creates a separate paragraph for ordinary text. Put the ID or role
+  after `+` to attach a separate paragraph.
+  A paragraph style before `+` applies to the first adjacent paragraph
+  even if it starts with quote or image syntax.
 - An anchor after a standalone description list stays with the following
   paragraph. A blank line before a comment separates lists even after a
   quote or a nested item.
@@ -419,6 +424,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tables omit line comments even inside Markdown quotes. A `//-` line
   in an AsciiDoc cell no longer separates lists. Multiline cell locations
   account for escaped separators, doubled CSV quotes and omitted comments.
+  A blank line inside a quoted CSV or TSV field no longer makes the first
+  row a header.
 
 - A line such as `:.x: value \` stays ordinary text. The next block
   delimiter still takes effect, so entries inside a listing cannot

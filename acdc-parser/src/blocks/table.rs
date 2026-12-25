@@ -1073,21 +1073,20 @@ impl TableContent<'_> {
         base_offset: usize,
         delimiter: u8,
     ) -> Vec<Vec<ParsedCell<'static>>> {
-        // Check for header indicator: first row followed by blank line
-        // For CSV, we need to detect this before parsing since the csv crate
-        // consumes the text as a stream.
-        let lines: Vec<&str> = text.lines().collect();
-        if lines.len() >= 2 {
-            // Find where first CSV record ends - look for first complete record
-            // A simple heuristic: if line 1 (0-indexed) is empty, we have a header
-            if let Some(&line) = lines.get(1)
-                && line.trim().is_empty()
-            {
-                *has_header = true;
-            }
+        let csv_rows = parse_csv_table(text, base_offset, delimiter);
+        // A blank second line can be inside a quoted field. Only a
+        // complete first record on line one can be an implicit header.
+        if text
+            .lines()
+            .nth(1)
+            .is_some_and(|line| line.trim().is_empty())
+            && csv_rows
+                .first()
+                .is_some_and(|row| row.iter().all(|cell| !cell.content.contains('\n')))
+        {
+            *has_header = true;
         }
 
-        let csv_rows = parse_csv_table(text, base_offset, delimiter);
         let mut rows = Vec::new();
 
         for csv_row in csv_rows {

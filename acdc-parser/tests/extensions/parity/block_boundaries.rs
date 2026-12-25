@@ -1538,3 +1538,186 @@ fn callout_lists_discard_only_unattached_attributes(
     assert!(parsed.document().references().contains("attached"));
     Ok(())
 }
+
+#[rstest::rstest]
+fn list_principal_metadata_is_unused_for_adjacent_text(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    for gap in [
+        "[#unused]\n+",
+        "[[unused]]\n+\n// note",
+        "[.red]\n\n+",
+        "[.red]\n+\n[.blue]",
+        "[role=red]\n+",
+        "[.red]\n+\n",
+        "[normal]\n+",
+    ] {
+        for marker in ["*", "."] {
+            let source = format!("{marker} One\n{gap}\ncontinued\nnext\n+\nMore");
+            let parsed = assert_streamed_parity(&source, mode)?;
+            let item = match parsed.document().blocks().next().map(BlockRef::kind) {
+                Some(BlockKind::UnorderedList(list)) => list.items().next(),
+                Some(BlockKind::OrderedList(list)) => list.items().next(),
+                _ => None,
+            }
+            .ok_or("missing item")?;
+            assert!(
+                !parsed.document().references().contains("unused"),
+                "{source}"
+            );
+            assert_eq!(item.blocks().count(), 1, "{source}");
+            let text = item.principal().inlines().next().map(InlineRef::kind);
+            assert!(
+                matches!(text, Some(InlineKind::Plain(t)) if t.text() == "One\ncontinued\nnext"),
+                "{source}"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn list_metadata_fixture_parity(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    for source in [
+        include_str!("../../../fixtures/tests/list_principal_metadata.adoc"),
+        include_str!("../../../fixtures/tests/list_detached_metadata_after_plus.adoc"),
+        include_str!("../../../fixtures/tests/list_styled_continuation_metadata.adoc"),
+        include_str!("../../../fixtures/tests/list_metadata_comment_boundaries.adoc"),
+        "* One\n[.red]\n+\nimage::cat.png[]",
+        "* One\n[.red]\n+\nNOTE: text",
+        "* One\n[.red]\n+\n> text",
+        "* One\n[.red]\n+\n  indented\n  text",
+        "* One\n** Child\n[.red]\n\n+\nParent",
+        "* One\n[.red]\n+\n[source]\ncode",
+        "* One\n+\n> quote\n[.red]\nMore",
+    ] {
+        let _parsed = assert_streamed_parity(source, mode)?;
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("[comment]\n+")]
+#[case("[comment]\n+\n[.blue]")]
+#[case("[.red]\n+\n[comment]")]
+fn list_metadata_stops_at_two_blank_lines(
+    #[case] metadata: &str,
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    for prefix in ["* One", "* One\n+\n> quote", ". First", "<1> First"] {
+        let source = format!("{prefix}\n{metadata}\n\n\n--\nifdef::missing[Private]\nVisible\n--");
+        let parsed = assert_streamed_parity(&source, mode)?;
+        assert!(
+            !parsed.preprocessed_source().contains("Private"),
+            "{source}"
+        );
+        let mut blocks = parsed.document().blocks();
+        assert!(blocks.next().is_some());
+        assert!(
+            matches!(
+                blocks.next().map(BlockRef::kind),
+                Some(BlockKind::DelimitedOpen(_))
+            ),
+            "{source}"
+        );
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn list_metadata_does_not_change_later_media_into_text(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    for prefix in ["* One\n+\nextra", "* One\nsecond"] {
+        let source = format!("{prefix}\n[comment]\n+\nimage::x.png[]");
+        let parsed = assert_streamed_parity(&source, mode)?;
+        let Some(BlockKind::UnorderedList(list)) =
+            parsed.document().blocks().next().map(BlockRef::kind)
+        else {
+            return Err("missing list".into());
+        };
+        let item = list.items().next().ok_or("missing item")?;
+        assert!(
+            matches!(
+                item.blocks().last().map(BlockRef::kind),
+                Some(BlockKind::Image(_))
+            ),
+            "{source}"
+        );
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn list_metadata_before_a_child_survives_a_comment_gap(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    for gap in ["// note\n\n", "\n\n"] {
+        for child in ["** Child", "Term:: Definition"] {
+            let source = format!("* First\n[[child]]\n+\n{gap}{child}");
+            let parsed = assert_streamed_parity(&source, mode)?;
+            let Some(BlockKind::UnorderedList(list)) =
+                parsed.document().blocks().next().map(BlockRef::kind)
+            else {
+                return Err("missing list".into());
+            };
+            let parent = list.items().next().ok_or("missing item")?;
+            let attached = parent.blocks().next().ok_or("missing child")?;
+            assert_eq!(
+                attached.metadata().id().map(ElementIdRef::as_str),
+                Some("child"),
+                "{source}"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn final_blank_quote_line_keeps_the_open_delimiter(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = "> words\n> --\n>";
+    let parsed = assert_streamed_parity(source, mode)?;
+    let Some(BlockKind::DelimitedQuote(quote)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("missing quote".into());
+    };
+    assert!(matches!(
+        quote.blocks().nth(1).map(BlockRef::kind),
+        Some(BlockKind::DelimitedOpen(_))
+    ));
+    Ok(())
+}
+
+#[rstest::rstest]
+fn table_comments_do_not_expose_a_header_inside_a_quoted_field(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = include_str!("../../../fixtures/tests/table_quoted_blank_after_comment.adoc");
+    for format in ["csv", "tsv"] {
+        for (contents, header) in [
+            (source.to_owned(), false),
+            (
+                source
+                    .replace("\"first", "first")
+                    .replace("second\"", "second"),
+                true,
+            ),
+            (source.replace("\"first", "\"a\"\"b"), false),
+        ] {
+            let input = format!("[format={format}]\n{}", contents.replace(",===", "|==="));
+            let parsed = assert_streamed_parity(&input, mode)?;
+            let Some(BlockKind::DelimitedTable(table)) =
+                parsed.document().blocks().next().map(BlockRef::kind)
+            else {
+                return Err("missing table".into());
+            };
+            assert_eq!(table.header().is_some(), header, "{input}");
+        }
+    }
+    Ok(())
+}

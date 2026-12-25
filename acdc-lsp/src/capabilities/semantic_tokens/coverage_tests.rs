@@ -694,6 +694,15 @@ fn discarded_list_metadata_keeps_its_spelling_without_defining_an_anchor() -> Te
         assert!(has_token(&tokens, 4, "// note", "comment"));
         assert!(has_token(&tokens, 6, "// code", "string"));
 
+        let tokens = decoded_in("* First\n[[unused]]\n+\n[.red]\nMore", &options)?;
+        assert!(
+            tokens.iter().any(|(_, _, text, kind, modifiers)| {
+                text == "[[unused]]" && kind == "decorator" && modifiers.is_empty()
+            }),
+            "{tokens:?}"
+        );
+        assert!(has_token(&tokens, 3, "[.red]", "property"), "{tokens:?}");
+
         let tokens = decoded_in("* First\n[[unused]]\n* Second", &options)?;
         assert!(tokens.iter().any(|(_, _, text, kind, modifiers)| {
             text == "[[unused]]" && kind == "decorator" && modifiers.is_empty()

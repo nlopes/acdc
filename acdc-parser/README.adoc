@@ -433,6 +433,9 @@ Unordered and ordered markers alone do not.
 An ordinary list item can supply attributes and anchors to a nested list
 or to a block attached with `+`. When a blank line returns the continuation
 to the parent, put the parent block's attributes after the `+`.
+If an ID or role directly follows the first line of an item and precedes
+a `+`, ordinary text after the `+` continues the item without the ID or role.
+To attach a separate paragraph with an ID or role, put it after the `+`.
 Unused attributes before a sibling do not restart the list.
 A blank line before a line comment separates the lists.
 In both modes, a line comment between `+` and the opening delimiter

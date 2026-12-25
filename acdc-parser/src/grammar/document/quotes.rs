@@ -68,8 +68,12 @@ impl<'a> QuoteParams<'a> {
         if attribution.is_some() {
             lines.pop();
         }
-        // A blank separator before the credit is outside the nested body.
-        while lines.last().is_some_and(|(_, line)| line.trim().is_empty()) {
+        // Blank separators are outside the body, but the open delimiter
+        // needs its terminating newline to interrupt the preceding paragraph.
+        while let [.., (_, previous), (_, last)] = lines.as_slice()
+            && last.trim().is_empty()
+            && *previous != "--"
+        {
             lines.pop();
         }
         Self {

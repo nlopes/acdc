@@ -179,6 +179,7 @@ struct ListOwner {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Attachment {
     Pending,
+    AfterBlank,
     Description,
     Detached,
 }
@@ -413,11 +414,14 @@ impl BlockContext {
             return true;
         }
         if line.is_empty() {
-            if !matches!(
-                self.prose,
-                Prose::Continuation(Attachment::Pending | Attachment::Description)
-            ) || self.pending_style.is_none()
+            if self.pending_style.is_some()
+                && matches!(
+                    self.prose,
+                    Prose::Continuation(Attachment::Pending | Attachment::Description)
+                )
             {
+                self.prose = Prose::Continuation(Attachment::AfterBlank);
+            } else {
                 self.prose = self.prose.after_block();
             }
         } else if self.prose == Prose::AfterItem && is_line_comment(line) {

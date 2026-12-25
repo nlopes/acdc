@@ -31,7 +31,14 @@ pub(super) fn collect(
             StructuralRef::ListItem(item) => {
                 if let Some(range) = primary_range(item.location(), source) {
                     prefix(range.start, item.marker(), 8, source, tokens);
-                    unused_list_metadata(range, item.blocks().last(), conditionals, source, tokens);
+                    unused_list_metadata(
+                        range,
+                        Some(item.principal()),
+                        item.blocks().last(),
+                        conditionals,
+                        source,
+                        tokens,
+                    );
                     if let Some(line) = source.line(range.start.line)
                         && let Some(start) =
                             position_to_offset(line, Position::new(0, range.start.character))
@@ -63,7 +70,14 @@ pub(super) fn collect(
             StructuralRef::CalloutListItem(item) => {
                 add_token_for_location(item.callout().location(), 8, 0, source, tokens);
                 if let Some(range) = primary_range(item.location(), source) {
-                    unused_list_metadata(range, item.blocks().last(), conditionals, source, tokens);
+                    unused_list_metadata(
+                        range,
+                        Some(item.principal()),
+                        item.blocks().last(),
+                        conditionals,
+                        source,
+                        tokens,
+                    );
                 }
                 collect_tokens_from_inlines(item.principal(), source, mode, tokens);
             }
@@ -330,21 +344,44 @@ fn block_metadata(
 /// lines without marking a discarded anchor as a declaration.
 fn unused_list_metadata(
     item: Range,
+    principal: Option<ContentRef<'_>>,
     last: Option<BlockRef<'_>>,
     conditionals: &[ConditionalBlock],
     source: &LineIndex<'_>,
     tokens: &mut Vec<RawToken>,
 ) {
+    // A folded paragraph can leave metadata inside the principal span.
+    if item.start.line + 1 < item.end.line
+        && let Some(last) = principal.and_then(|text| text.inlines().next_back())
+        && let Some(range) = primary_range(last.location(), source)
+    {
+        let lines = item.start.line + 1..range.end.line;
+        if lines
+            .clone()
+            .any(|line| source.line(line).is_some_and(|text| text.trim_end() == "+"))
+        {
+            list_metadata_lines(lines, conditionals, source, tokens);
+        }
+    }
     // An item's span can include a dropped continuation after its last block.
     let first = last
         .and_then(|block| primary_range(block.location(), source))
         .map_or(item.end.line, |child| child.end.line)
         + 1;
+    list_metadata_lines(first.., conditionals, source, tokens);
+}
+
+fn list_metadata_lines(
+    lines: impl Iterator<Item = u32>,
+    conditionals: &[ConditionalBlock],
+    source: &LineIndex<'_>,
+    tokens: &mut Vec<RawToken>,
+) {
     // Blank lines can return a continuation to an ancestor. Without a
     // continuation, metadata beyond the gap belongs to a separate block.
     let mut continuation = false;
     let mut gap = false;
-    for line in first.. {
+    for line in lines {
         let Some(text) = source.line(line) else {
             break;
         };
@@ -511,7 +548,7 @@ fn collect_block(
         }
         BlockKind::DescriptionList(_) => {
             if let Some(range) = primary_range(block.location(), source) {
-                unused_list_metadata(range, None, conditionals, source, tokens);
+                unused_list_metadata(range, None, None, conditionals, source, tokens);
             }
         }
         BlockKind::CalloutList(_)

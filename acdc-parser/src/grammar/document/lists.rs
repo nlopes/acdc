@@ -9,7 +9,7 @@ use crate::{
     DescriptionListDefinition, DescriptionListItem, DescriptionListTerm, Error, InlineNode,
     ListItem, ListItemCheckedStatus, Location, OrderedList, TitleSlot, UnorderedList, Warning,
     WarningKind,
-    grammar::{ParserState, helpers::BlockParsingMetadata},
+    grammar::{ParserState, block_attribute_style, helpers::BlockParsingMetadata},
     model::ListLevel,
 };
 use std::{borrow::Cow, cell::RefCell, collections::VecDeque};
@@ -472,6 +472,17 @@ impl<'a> ListItemHead<'a> {
     }
 }
 
+// Only styles that change the paragraph context prevent the first adjacent
+// paragraph from folding into the item. Looking ahead must not register IDs.
+pub(super) fn styled_list_paragraph(state: &ParserState<'_>, lines: &str) -> bool {
+    let mode = state.options.compatibility_mode;
+    let style = lines.lines().rev().find_map(|line| {
+        let attr = line.strip_prefix('[')?.strip_suffix(']')?;
+        block_attribute_style(attr, &state.document_attributes, mode)
+    });
+    super::paragraph::paragraph_style(mode, style.as_deref())
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) enum Continuation {
     #[default]
@@ -524,6 +535,15 @@ pub(in crate::grammar) struct OpenListMarkers {
 }
 
 impl OpenListMarkers {
+    pub(super) fn nested(self, callout: bool) -> bool {
+        self.asterisks.count_ones()
+            + self.dots.count_ones()
+            + u32::from(self.hyphen)
+            + u32::from(self.numbered)
+            + u32::from(callout)
+            > 1
+    }
+
     pub(super) fn insert(&mut self, marker: ListMarker<'_>) {
         match marker {
             ListMarker::Unordered("-") => self.hyphen = true,

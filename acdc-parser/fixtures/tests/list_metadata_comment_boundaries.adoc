@@ -1,0 +1,26 @@
+. First
+[comment]
++
+> hidden
+
+. Second
++
+extra
+[comment]
++
+> hidden too
+
+. Third
+[comment]
++
+// end
+
+Visible
+
+----
+x <1>
+----
+<1> Item
+[comment]
++
+image::hidden.png[]

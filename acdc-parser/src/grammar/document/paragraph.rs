@@ -63,6 +63,10 @@ pub(super) fn plain_line<'a>(
     Some((line, tokens))
 }
 
+pub(super) fn paragraph_style(mode: CompatibilityMode, style: Option<&str>) -> bool {
+    matches!(indented_style(mode, style), Some(style) if style != "normal")
+}
+
 fn indented_style(mode: CompatibilityMode, style: Option<&str>) -> Option<&str> {
     match style {
         Some("paragraph") if mode == CompatibilityMode::Draft => Some("normal"),

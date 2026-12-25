@@ -1,6 +1,6 @@
 //! Select block content and retain the original locations of the selected lines.
 
-use std::rc::Rc;
+use std::{ops::Range, rc::Rc};
 
 use bumpalo::collections::String as BumpString;
 
@@ -36,7 +36,16 @@ impl<'a> Prose<'a> {
     }
 
     pub(super) fn new(state: &mut ParserState<'a>, raw: &'a str, start: usize) -> Self {
-        if !raw.contains("\n//") {
+        Self::filter(state, raw, start, 0..0)
+    }
+
+    pub(super) fn filter(
+        state: &mut ParserState<'a>,
+        raw: &'a str,
+        start: usize,
+        gap: Range<usize>,
+    ) -> Self {
+        if gap.is_empty() && !raw.contains("\n//") {
             return Self::unfiltered(raw, start);
         }
 
@@ -63,12 +72,24 @@ impl<'a> Prose<'a> {
         let mut text = BumpString::new_in(state.arena);
         let mut copied = 0;
         let mut pos = 0;
+        let indent = if gap.is_empty() {
+            0
+        } else {
+            super::paragraph::common_indent(&source[gap.end..])
+        };
         for line in source.split_inclusive('\n') {
             let next = pos + line.len();
-            if pos > 0 && comment(line) {
+            if gap.contains(&pos) || (pos > 0 && comment(line)) {
                 text.push_str(&source[copied..pos]);
                 copied = next;
                 map.add_replacement(pos, next, 0, ProcessedKind::DroppedLine);
+            } else if indent > 0 && pos >= gap.end {
+                let trim = indent.min(line.len() - line.trim_start_matches([' ', '\t']).len());
+                if trim > 0 {
+                    text.push_str(&source[copied..pos]);
+                    copied = pos + trim;
+                    map.add_replacement(pos, copied, 0, ProcessedKind::Indentation);
+                }
             }
             pos = next;
         }
