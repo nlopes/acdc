@@ -402,7 +402,16 @@ impl BlockContext {
             };
             if discard {
                 self.pending_style = None;
-                self.paragraph = ParagraphContext::None;
+                // A returned plus starts the parent's verbatim paragraph.
+                // Its next attribute-looking line is literal content.
+                self.paragraph = if line == "+"
+                    && matches!(owner.item, Item::Description | Item::Embedded)
+                    && self.paragraph == ParagraphContext::Pending
+                {
+                    ParagraphContext::Active
+                } else {
+                    ParagraphContext::None
+                };
             }
         }
         if line == "+" && self.prose.can_continue() {
@@ -828,6 +837,7 @@ impl CommentScanner {
                 && line.bytes().all(|character| character == byte)
         });
         let byline = matches!(self.blocks.header, Header::Byline { .. });
+        let was_active = self.blocks.paragraph == ParagraphContext::Active;
         let continuation = self.blocks.record_list_boundary(line, byline);
         if compound.is_some() && compound.as_ref() == self.blocks.compound.last() {
             self.blocks.compound.pop();
@@ -837,7 +847,7 @@ impl CommentScanner {
         } else if self.blocks.paragraph == ParagraphContext::Active {
             // Only a real paragraph or enclosing-block boundary ends code;
             // apparent metadata and delimiters within it remain literal.
-            if line.is_empty() || line == "+" {
+            if line.is_empty() || line == "+" && was_active {
                 self.blocks.paragraph = ParagraphContext::None;
             }
         } else if let Some(compound) = compound {

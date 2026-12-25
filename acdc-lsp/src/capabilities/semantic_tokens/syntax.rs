@@ -360,7 +360,16 @@ fn unused_list_metadata(
             .clone()
             .any(|line| source.line(line).is_some_and(|text| text.trim_end() == "+"))
         {
-            list_metadata_lines(lines, conditionals, source, tokens);
+            list_metadata_lines(
+                lines.filter(|&line| {
+                    source
+                        .line(line)
+                        .is_some_and(|text| !text.trim_end().is_empty())
+                }),
+                conditionals,
+                source,
+                tokens,
+            );
         }
     }
     // An item's span can include a dropped continuation after its last block.
@@ -390,7 +399,7 @@ fn list_metadata_lines(
             gap = true;
             continue;
         }
-        if !continuation && text == "+" {
+        if text == "+" {
             continuation = true;
             gap = false;
             continue;

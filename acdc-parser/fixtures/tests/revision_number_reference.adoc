@@ -1,0 +1,7 @@
+= Doc
+:version: v2.5
+:stamp: 2020-01-01 10:00
+Jane Doe
+{version}, {stamp}
+
+Version {revnumber} on {revdate}

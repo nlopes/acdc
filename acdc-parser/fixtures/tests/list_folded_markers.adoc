@@ -1,0 +1,28 @@
+* One
+[.red]
++
++
+text
+// term::
+continued
+* Two
+[source]
++
++
+code
+
+. Three
+[.red]
++
++
+----
+separate
+----
+
+. Four
+[.red]
++
+// comment
+
++
+last

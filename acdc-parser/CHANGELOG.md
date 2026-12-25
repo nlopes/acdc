@@ -395,7 +395,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to the parent, put the parent block's attributes after the `+`.
   An ID or role between the first line of an item and `+` no longer
   creates a separate paragraph for ordinary text. Put the ID or role
-  after `+` to attach a separate paragraph.
+  after `+` to attach a separate paragraph. A block delimiter after
+  unindented text ends the list. A comment after the attributes can
+  end the item without any more text.
   A paragraph style before `+` applies to the first adjacent paragraph
   even if it starts with quote or image syntax.
 - An anchor after a standalone description list stays with the following
@@ -419,7 +421,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The first colon in a revision date starts the remark, even inside
   quotes. To keep the time in the date, define `:stamp: 2025-01-01 10:00`
   before the author and write `v1.0, {stamp}` on the revision line.
-  Attribute references in the revision line expand only once.
+  Attribute references in the revision line expand only once. In
+  `{version}, {date}`, a leading `v` in the value of `version` stays in
+  `revnumber`.
 - Both modes keep `//` lines in delimited verse.
 - Tables omit line comments even inside Markdown quotes. A `//-` line
   in an AsciiDoc cell no longer separates lists. Multiline cell locations

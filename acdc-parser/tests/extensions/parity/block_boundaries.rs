@@ -180,6 +180,8 @@ fn unused_styles_cannot_hide_a_conditional(
 fn retained_comment_styles_still_suppress_directives() -> TestResult {
     for prefix in [
         "* First\n+\n[comment]",
+        "* First\n[source]\n+\ncode\n+\n[comment]",
+        "* First\n+\n[source]\ncode\n+\n[comment]",
         "* First\n+\n[comment]\n",
         "* First\n\n[comment]",
         "* First\n[comment]\n+",
@@ -1676,10 +1678,12 @@ fn list_metadata_before_a_child_survives_a_comment_gap(
 }
 
 #[rstest::rstest]
-fn final_blank_quote_line_keeps_the_open_delimiter(
+#[case("> words\n> --\n>")]
+#[case(include_str!("../../../fixtures/tests/quote_lazy_open_end.adoc"))]
+fn final_quote_line_keeps_the_open_delimiter(
+    #[case] source: &str,
     #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
 ) -> TestResult {
-    let source = "> words\n> --\n>";
     let parsed = assert_streamed_parity(source, mode)?;
     let Some(BlockKind::DelimitedQuote(quote)) =
         parsed.document().blocks().next().map(BlockRef::kind)
@@ -1719,5 +1723,99 @@ fn table_comments_do_not_expose_a_header_inside_a_quoted_field(
             assert_eq!(table.header().is_some(), header, "{input}");
         }
     }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn folded_list_comments_need_content(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    for marker in ["*", ".", "<1>", "* Parent\n**"] {
+        for tail in ["", "\n// more", "\n\nOutside", "\n----\ncode\n----"] {
+            let source = format!("{marker} First\n[.red]\n+\n[.blue]\n\n// comment{tail}");
+            let parsed = assert_streamed_parity(&source, mode)?;
+            let mut visible = parsed
+                .document()
+                .blocks()
+                .filter(|b| !matches!(b.kind(), BlockKind::Comment(_)));
+            assert!(visible.next().is_some(), "{source}");
+            assert_eq!(
+                visible.count(),
+                usize::from(tail.contains("Outside") || tail.contains("code")),
+                "{source}"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn folded_list_paragraph_stops_at_fences(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    for marker in ["*", ".", "<1>", "* Parent\n**"] {
+        for fence in [
+            "----", "|===", "====", "****", "....", "____", "++++", "--", "~~~~", "```",
+        ] {
+            let source =
+                format!("{marker} First\n[.red]\n+\ntext\n// note\nmore\n{fence}\n|body\n{fence}");
+            let parsed = assert_streamed_parity(&source, mode)?;
+            let second = parsed
+                .document()
+                .blocks()
+                .nth(1)
+                .ok_or_else(|| format!("missing block in {source}"))?;
+            assert!(
+                matches!(
+                    (fence, second.kind()),
+                    ("----" | "```", BlockKind::DelimitedListing(_))
+                        | ("|===", BlockKind::DelimitedTable(_))
+                        | ("====", BlockKind::DelimitedExample(_))
+                        | ("****", BlockKind::DelimitedSidebar(_))
+                        | ("....", BlockKind::DelimitedLiteral(_))
+                        | ("____", BlockKind::DelimitedQuote(_))
+                        | ("++++", BlockKind::DelimitedPassthrough(_))
+                        | ("--" | "~~~~", BlockKind::DelimitedOpen(_))
+                ),
+                "{source}"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn folded_list_fixture_parity(#[values(Asciidoctor, Draft)] mode: CompatibilityMode) -> TestResult {
+    for source in [
+        include_str!("../../../fixtures/tests/list_folded_boundaries.adoc"),
+        include_str!("../../../fixtures/tests/list_folded_comments.adoc"),
+        include_str!("../../../fixtures/tests/list_folded_metadata.adoc"),
+        include_str!("../../../fixtures/tests/list_folded_gaps.adoc"),
+        include_str!("../../../fixtures/tests/list_folded_source.adoc"),
+        include_str!("../../../fixtures/tests/list_returned_styled_text.adoc"),
+        include_str!("../../../fixtures/tests/list_styled_gaps.adoc"),
+        include_str!("../../../fixtures/tests/list_folded_markers.adoc"),
+        include_str!("../../../fixtures/tests/list_folded_targets.adoc"),
+        include_str!("../../../fixtures/tests/list_continuation_sequences.adoc"),
+    ] {
+        let _parsed = assert_streamed_parity(source, mode)?;
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn revision_number_from_a_reference_keeps_its_prefix(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = include_str!("../../../fixtures/tests/revision_number_reference.adoc");
+    let parsed = assert_streamed_parity(source, mode)?;
+    assert_eq!(
+        parsed
+            .document()
+            .attributes()
+            .get("revnumber")
+            .and_then(|v| v.text()),
+        Some("v2.5")
+    );
     Ok(())
 }

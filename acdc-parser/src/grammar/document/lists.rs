@@ -11,8 +11,9 @@ use crate::{
     WarningKind,
     grammar::{ParserState, block_attribute_style, helpers::BlockParsingMetadata},
     model::ListLevel,
+    preprocessor::is_line_comment,
 };
-use std::{borrow::Cow, cell::RefCell, collections::VecDeque};
+use std::{borrow::Cow, cell::RefCell, collections::VecDeque, ops::Range};
 
 use super::{document_parser, metadata::order_block_prefix_events};
 
@@ -474,13 +475,33 @@ impl<'a> ListItemHead<'a> {
 
 // Only styles that change the paragraph context prevent the first adjacent
 // paragraph from folding into the item. Looking ahead must not register IDs.
-pub(super) fn styled_list_paragraph(state: &ParserState<'_>, lines: &str) -> bool {
+pub(super) fn list_paragraph_style(state: &ParserState<'_>, lines: &str) -> Option<String> {
     let mode = state.options.compatibility_mode;
-    let style = lines.lines().rev().find_map(|line| {
+    lines.lines().rev().find_map(|line| {
         let attr = line.strip_prefix('[')?.strip_suffix(']')?;
         block_attribute_style(attr, &state.document_attributes, mode)
-    });
-    super::paragraph::paragraph_style(mode, style.as_deref())
+    })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::grammar) enum ListBoundary {
+    FirstLine(usize),
+    Folded { next: usize, indented: bool },
+    Returned(usize),
+}
+
+impl ListBoundary {
+    // An indented paragraph collects following fences inside the item.
+    // A comment after the plus uses up that continuation first.
+    pub(super) fn folded(text: &str, gap: &Range<usize>, next: usize) -> Self {
+        let indented = text[gap.end..].starts_with([' ', '\t'])
+            && !text[gap.clone()]
+                .lines()
+                .rev()
+                .take_while(|line| *line != "+")
+                .any(is_line_comment);
+        Self::Folded { next, indented }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

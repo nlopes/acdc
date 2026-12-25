@@ -75,7 +75,7 @@ impl<'a> Prose<'a> {
         let indent = if gap.is_empty() {
             0
         } else {
-            super::paragraph::common_indent(&source[gap.end..])
+            super::paragraph::line_indent(raw[gap.end..].lines().filter(|line| !comment(line)))
         };
         for line in source.split_inclusive('\n') {
             let next = pos + line.len();
@@ -159,6 +159,7 @@ pub(super) fn parse_mapped_blocks<'a>(
     let outer_ordinary = state.ordinary_list_scope.take();
     let outer_description = state.description_list_scope.take();
     let outer_callout = state.callout_list_offset.take();
+    let outer_boundary = state.list_boundary.take();
     state.set_source_view(SourceView::local(source));
     state.line_origin = Some(Rc::clone(&origin));
     let mut result = parse(state);
@@ -167,6 +168,7 @@ pub(super) fn parse_mapped_blocks<'a>(
     state.ordinary_list_scope = outer_ordinary;
     state.description_list_scope = outer_description;
     state.callout_list_offset = outer_callout;
+    state.list_boundary = outer_boundary;
     if let Ok(blocks) = &mut result {
         walk_block_locations_mut(
             blocks,

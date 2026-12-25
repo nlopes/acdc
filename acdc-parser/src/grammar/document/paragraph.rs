@@ -113,8 +113,11 @@ fn process_normal_indented<'a>(
 }
 
 pub(super) fn common_indent(content: &str) -> usize {
-    content
-        .lines()
+    line_indent(content.lines())
+}
+
+pub(super) fn line_indent<'a>(lines: impl Iterator<Item = &'a str>) -> usize {
+    lines
         .filter(|line| !line.trim().is_empty())
         .map(|line| {
             line.bytes()

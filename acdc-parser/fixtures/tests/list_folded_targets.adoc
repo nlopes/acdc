@@ -1,0 +1,36 @@
+* First
+[.red]
++
++
+* Next
+[.red]
++
+
++
+----
+attached
+----
+
+* Third
+[.red]
++
+  text
+----
+indented
+----
+
+* Fourth
+[.red]
++
+// comment
+  text
+----
+separate
+----
+
+* Fifth
+Term:: Value
+[comment]
++
+** hidden
++
