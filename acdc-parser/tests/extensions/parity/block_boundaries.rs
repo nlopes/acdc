@@ -1,4 +1,7 @@
-use acdc_parser::CompatibilityMode::{self, Asciidoctor, Draft};
+use acdc_parser::{
+    CompatibilityMode::{self, Asciidoctor, Draft},
+    ast::{BlockKind, BlockRef, InlineKind},
+};
 
 use super::{TestResult, assert_streamed_parity};
 
@@ -48,6 +51,51 @@ fn revision_fields_expand_only_authored_references(
         Some("2025-01-01 {name}")
     );
     assert_eq!(attrs.get("revremark").and_then(|v| v.text()), Some(remark));
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case::unquoted("v1.0, 2025-01-01 10:00", "2025-01-01 10", "00")]
+#[case::quoted_line(r#""v1.0, 2025-01-01 10:00""#, "2025-01-01 10", "00\"")]
+#[case::quoted_date(r#"v1.0, "2025-01-01 10:00""#, "\"2025-01-01 10", "00\"")]
+fn the_first_colon_in_a_revision_date_starts_the_remark(
+    #[case] revision: &str,
+    #[case] date: &str,
+    #[case] remark: &str,
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = format!(
+        "= Doc\nJane Doe\n{revision}\n:kind: verse\n\n[{{kind}}]\n____\nA.\n// Hidden\nB.\n____"
+    );
+    let parsed = assert_streamed_parity(&source, mode)?;
+    let attrs = parsed.document().attributes();
+    for (name, value) in [
+        ("revnumber", "1.0"),
+        ("revdate", date),
+        ("revremark", remark),
+        ("kind", "verse"),
+    ] {
+        assert_eq!(
+            attrs.get(name).and_then(|v| v.text()),
+            Some(value),
+            "{name}"
+        );
+    }
+    let Some(BlockKind::DelimitedVerse(verse)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("expected a verse".into());
+    };
+    let body = "A.\n// Hidden\nB.\n";
+    assert_eq!(verse.source_text(), Some(body));
+    let text = verse
+        .content()
+        .inlines()
+        .next()
+        .ok_or("missing verse text")?;
+    assert!(matches!(text.kind(), InlineKind::Plain(t) if t.text().trim_end() == body.trim_end()));
+    assert_eq!(verse.location().start().line(), 6);
+    assert_eq!(verse.location().end().line(), 11);
     Ok(())
 }
 
