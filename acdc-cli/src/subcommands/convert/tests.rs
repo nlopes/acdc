@@ -86,7 +86,7 @@ fn pdf_batch_bounds_nested_work_and_reports_in_input_order() -> MietteResult<()>
             .map_err(|error| miette::miette!(error))?;
         let active = AtomicUsize::new(0);
         let results = pool.install(|| {
-            map_batch(&args, |path| {
+            batch::map_batch(&args, |path| {
                 assert!(active.fetch_add(1, Ordering::Relaxed) < workers);
                 // Model the PDF exporter yielding while the document is live.
                 rayon::yield_now();

@@ -2,6 +2,19 @@ use std::process::ExitCode;
 
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 
+// The lists feature can be built without a converter to check network forwarding.
+#[cfg(all(
+    feature = "lists",
+    not(any(
+        feature = "html",
+        feature = "manpage",
+        feature = "markdown",
+        feature = "pdf",
+        feature = "terminal"
+    ))
+))]
+use acdc_extensions_lists as _;
+
 #[cfg(any(
     feature = "html",
     feature = "manpage",

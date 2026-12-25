@@ -44,6 +44,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- When you build with `--no-default-features`, the CLI enables `open`, `rayon`
+  and `crossterm` only for the commands that use them.
+
 - In both modes, `acdc convert -a user-home=HOME@` lets the document
   change or unset `user-home`. Omit `@` to lock the value in any safe mode.
   Use `-a user-home!` to restore the locked safe-mode default.

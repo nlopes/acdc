@@ -29,10 +29,10 @@ acdc-converters-markdown = { workspace = true, optional = true }
 acdc-converters-pdf = { workspace = true, optional = true }
 chrono = { workspace = true, optional = true }
 clap.workspace = true
-crossterm.workspace = true
+crossterm = { workspace = true, optional = true }
 miette = { version = "7", features = ["derive", "fancy"] }
-open = "5"
-rayon.workspace = true
+open = { version = "5", optional = true }
+rayon = { workspace = true, optional = true }
 regex = { version = "1", optional = true }
 serde.workspace = true
 serde_json.workspace = true
@@ -52,11 +52,11 @@ pty-process = "0.5"
 default = ["html", "lint"]
 
 # Output converters
-html = ["dep:acdc-converters-html"]            # HTML5 converter with Asciidoctor-compatible styling
-manpage = ["dep:acdc-converters-manpage"]      # Manpage (roff/troff) converter for man pages
-markdown = ["dep:acdc-converters-markdown"]    # Markdown converter (CommonMark and GitHub Flavored Markdown)
-pdf = ["dep:acdc-converters-pdf", "dep:chrono"] # PDF converter backed by the Rust Typst engine
-terminal = ["dep:acdc-converters-terminal"]    # Terminal converter with ANSI color support
+html = ["dep:acdc-converters-html", "dep:open", "dep:rayon"] # HTML5 converter with Asciidoctor-compatible styling
+manpage = ["dep:acdc-converters-manpage", "dep:open", "dep:rayon"] # Manpage (roff/troff) converter for man pages
+markdown = ["dep:acdc-converters-markdown", "dep:open", "dep:rayon"] # Markdown converter (CommonMark and GitHub Flavored Markdown)
+pdf = ["dep:acdc-converters-pdf", "dep:chrono", "dep:open", "dep:rayon"] # PDF converter backed by the Rust Typst engine
+terminal = ["dep:acdc-converters-terminal", "dep:open"] # Terminal converter with ANSI color support
 
 # Document tools
 import-markdown = ["dep:acdc-import-markdown"] # Import CommonMark and GFM as AsciiDoc
@@ -82,7 +82,7 @@ terminal-images = ["terminal", "acdc-converters-terminal/images"]
 
 # Development tools
 execute = ["dep:acdc-execute", "dep:regex"]  # Run command blocks from AsciiDoc documents
-inspect = []  # AST inspection tool for debugging parser output
+inspect = ["dep:crossterm"]  # AST inspection tool for debugging parser output
 asg = ["acdc-parser/asg"]                  # Checked upstream and acdc ASG export
 tck = ["asg"]                             # AsciiDoc Test Compatibility Kit adapter
 
