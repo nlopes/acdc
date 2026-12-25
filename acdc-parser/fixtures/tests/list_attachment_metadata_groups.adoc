@@ -1,0 +1,42 @@
+* Parent
+** Child
++
+----
+code
+----
+[[unused]]
+
+[comment]
+--
+ifdef::missing[Private]
+Visible
+--
+
+Outside.
+
+. First
++
+----
+code
+----
+.Title
+// note
+[comment]
++
+--
+ifdef::missing[Private]
+Visible
+--
+. Second
++
+----
+code
+----
+// note
+[comment]
++
+// detached
+--
+ifdef::missing[Private]
+Visible
+--

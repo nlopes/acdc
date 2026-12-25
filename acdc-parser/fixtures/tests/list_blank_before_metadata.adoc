@@ -1,0 +1,29 @@
+* First
++
+
+[[unused]]
+// note
+----
+code
+----
+
+* Second
++
+
+[[attached]]
+[.blue]
+--
+Visible
+--
+
+Standalone definition.
+
+Term:: Value
++
+[[unused-term]]
+// note
+[comment]
+--
+ifdef::missing[Private]
+Visible
+--

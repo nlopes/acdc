@@ -423,14 +423,16 @@ impl BlockContext {
             return true;
         }
         if line.is_empty() {
-            if self.pending_style.is_some()
-                && matches!(
-                    self.prose,
-                    Prose::Continuation(Attachment::Pending | Attachment::Description)
-                )
-            {
+            if matches!(
+                self.prose,
+                Prose::Continuation(Attachment::Pending | Attachment::Description)
+            ) {
                 self.prose = Prose::Continuation(Attachment::AfterBlank);
             } else {
+                if self.prose == Prose::Continuation(Attachment::AfterBlank) {
+                    self.pending_style = None;
+                    self.paragraph = ParagraphContext::None;
+                }
                 self.prose = self.prose.after_block();
             }
         } else if self.prose == Prose::AfterItem && is_line_comment(line) {
@@ -440,7 +442,10 @@ impl BlockContext {
         {
             // A standalone description releases the remaining metadata
             // to the next block when the comment precedes the style.
-            self.prose = if attachment == Attachment::Description && self.pending_style.is_none() {
+            self.prose = if matches!(attachment, Attachment::Description | Attachment::AfterBlank)
+                && self.owner.is_none()
+                && self.pending_style.is_none()
+            {
                 Prose::None
             } else {
                 Prose::Continuation(Attachment::Detached)

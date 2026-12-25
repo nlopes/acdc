@@ -135,7 +135,12 @@ fn parse_csv_table(text: &str, base_offset: usize, delimiter: u8) -> Vec<Vec<Cel
             .map_or(0, |p| usize::try_from(p.byte()).unwrap_or(0));
 
         let mut cells = Vec::new();
+        // csv reports the position before skipped blank records, including
+        // the blank that separates a table header from the body.
         let mut scan_pos = record_start;
+        while matches!(text_bytes.get(scan_pos), Some(b'\n' | b'\r')) {
+            scan_pos += 1;
+        }
 
         for field in &record {
             // Find actual field position by scanning the original text

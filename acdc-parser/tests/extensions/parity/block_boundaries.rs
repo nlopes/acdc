@@ -153,6 +153,9 @@ fn detached_open_blocks_process_directives(
 #[case("* First\n+\n> quote\n[comment]\n\n[.role]")]
 #[case("* First\n+\n----\nCode\n----\n[comment]\n\n// note\n[[id]]")]
 #[case("* First\n** Second\n\n+\n[comment]\n// note")]
+#[case("* First\n+\n\n[[id]]\n// note\n[comment]")]
+#[case("* First\n[.role]\n+\n\n// note\n[comment]")]
+#[case("* First\nTerm:: Value\n[comment]\n+\n\n// note")]
 fn unused_styles_cannot_hide_a_conditional(
     #[case] prefix: &str,
     #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
@@ -1584,6 +1587,9 @@ fn list_metadata_fixture_parity(
 ) -> TestResult {
     for source in [
         include_str!("../../../fixtures/tests/list_principal_metadata.adoc"),
+        include_str!("../../../fixtures/tests/list_attachment_metadata_groups.adoc"),
+        include_str!("../../../fixtures/tests/list_comment_after_attachment.adoc"),
+        include_str!("../../../fixtures/tests/list_blank_before_metadata.adoc"),
         include_str!("../../../fixtures/tests/list_detached_metadata_after_plus.adoc"),
         include_str!("../../../fixtures/tests/list_styled_continuation_metadata.adoc"),
         include_str!("../../../fixtures/tests/list_metadata_comment_boundaries.adoc"),
@@ -1817,5 +1823,131 @@ fn revision_number_from_a_reference_keeps_its_prefix(
             .and_then(|v| v.text()),
         Some("v2.5")
     );
+    Ok(())
+}
+
+fn assert_attached_comment(source: &str, mode: CompatibilityMode) -> TestResult {
+    let parsed = assert_streamed_parity(source, mode)?;
+    assert_eq!(parsed.document().blocks().count(), 1, "{source}");
+    let mut nodes = StructuralRef::Document(parsed.document()).descendants();
+    assert!(nodes.any(|node| {
+        matches!(node, StructuralRef::Block(block) if matches!(block.kind(), BlockKind::DelimitedComment(_)))
+    }), "{source}");
+    assert_eq!(
+        parsed.preprocessed_source().contains("Private"),
+        mode == Asciidoctor,
+        "{source}"
+    );
+    Ok(())
+}
+
+#[rstest::rstest]
+fn list_comment_after_attachment(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    for prefix in ["* A", ". A", "* A\n** Child", "<1> A"] {
+        for attachment in [
+            "----\nx\n----",
+            "|===\n|x\n|===",
+            "> quote",
+            "image::x.png[]",
+        ] {
+            let source = format!(
+                "{prefix}\n+\n{attachment}\n// note\n[comment]\n+\n--\nifdef::missing[Private]\nVisible\n--"
+            );
+            assert_attached_comment(&source, mode)?;
+        }
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn list_blank_before_metadata(#[values(Asciidoctor, Draft)] mode: CompatibilityMode) -> TestResult {
+    for prefix in ["* A", ". A", "* A\n** Child", "<1> A", "* A\nTerm:: B"] {
+        let source = format!("{prefix}\n+\n\n[comment]\n--\nifdef::missing[Private]\nVisible\n--");
+        assert_attached_comment(&source, mode)?;
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn quoted_record_after_header(#[values(Asciidoctor, Draft)] mode: CompatibilityMode) -> TestResult {
+    let source = include_str!("../../../fixtures/tests/table_quoted_record_after_header.adoc");
+    let parsed = assert_streamed_parity(source, mode)?;
+    let Some(BlockKind::DelimitedTable(table)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("missing table".into());
+    };
+    let row = table.rows().last().ok_or("row")?;
+    assert_eq!(row.cells().count(), 2);
+    for (cell, text) in row.cells().zip(["*End*", "B"]) {
+        let Some(BlockKind::Paragraph(body)) = cell.blocks().next().map(BlockRef::kind) else {
+            return Err("missing cell".into());
+        };
+        let span = body.content().inlines().last().ok_or("text")?.location();
+        assert_eq!(
+            source.get(span.absolute_start()..=span.absolute_end()),
+            Some(text)
+        );
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn separate_metadata_after_child_attributes(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    for child in ["** Child", ". Child"] {
+        for tail in ["", "+\n"] {
+            let source = format!(
+                "* Parent\n{child}\n[[unused]]\n\n[comment]\n{tail}--\nifdef::missing[Private]\nVisible\n--"
+            );
+            let parsed = assert_streamed_parity(&source, mode)?;
+            let last = parsed
+                .document()
+                .blocks()
+                .last()
+                .ok_or("missing separate block")?;
+            if tail.is_empty() {
+                assert!(
+                    matches!(last.kind(), BlockKind::DelimitedComment(_)),
+                    "{source}"
+                );
+            } else {
+                assert!(
+                    matches!(last.kind(), BlockKind::DelimitedOpen(_)),
+                    "{source}"
+                );
+                assert!(
+                    !parsed.preprocessed_source().contains("Private"),
+                    "{source}"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn unused_attributes_after_blank_preserve_siblings(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    for prefix in ["* A", "* A\n** B", "* A\nTerm:: Value"] {
+        for marker in ["", "+\n"] {
+            let source = format!("{prefix}\n+\n\n[[unused]]\n// note\n{marker}* Next");
+            let parsed = assert_streamed_parity(&source, mode)?;
+            let Some(BlockKind::UnorderedList(list)) =
+                parsed.document().blocks().next().map(BlockRef::kind)
+            else {
+                return Err("missing list".into());
+            };
+            assert_eq!(list.items().count(), 2, "{source}");
+            assert!(
+                !parsed.document().references().contains("unused"),
+                "{source}"
+            );
+        }
+    }
     Ok(())
 }

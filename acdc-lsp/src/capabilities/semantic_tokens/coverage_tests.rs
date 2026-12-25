@@ -656,6 +656,51 @@ fn discarded_metadata_on_both_sides_of_a_continuation() -> TestResult {
 }
 
 #[test]
+fn discarded_metadata_around_blank_lines() -> TestResult {
+    for mode in MODES {
+        let options = options(mode)?;
+        for prefix in [
+            "* First",
+            ". First",
+            "* First\n** Child\n",
+            "* First\n+\n----\nx\n----",
+            "<1> First",
+        ] {
+            let source = format!("{prefix}\n+\n\n[[unused]]\n// note\n----\ncode\n----");
+            let tokens = decoded_in(&source, &options)?;
+            for (text, kind) in [("[[unused]]", "decorator"), ("// note", "comment")] {
+                assert!(
+                    tokens
+                        .iter()
+                        .any(|(_, _, value, token, modifiers)| value == text
+                            && token == kind
+                            && modifiers.is_empty()),
+                    "{source}\n{tokens:?}"
+                );
+            }
+        }
+        let tokens = decoded_in(
+            "* First\n[[unused]]\n.Title\n\n[comment]\n--\ntext\n--",
+            &options,
+        )?;
+        assert!(
+            tokens.iter().any(|(_, _, text, kind, modifiers)| {
+                text == "[[unused]]" && kind == "decorator" && modifiers.is_empty()
+            }),
+            "{tokens:?}"
+        );
+        let tokens = decoded_in("* First\n+\n\n[[used]]\n----\ncode\n----", &options)?;
+        assert!(
+            tokens.iter().any(|(_, _, text, kind, modifiers)| {
+                text == "[[used]]" && kind == "decorator" && modifiers == &["declaration"]
+            }),
+            "{tokens:?}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn discarded_metadata_after_an_ancestor_continuation() -> TestResult {
     for mode in MODES {
         let options = options(mode)?;

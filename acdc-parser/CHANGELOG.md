@@ -406,6 +406,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A line comment between `+` and an opening delimiter ends the list.
   An unused `[comment]` style on a list item, including a callout, no longer
   hides the next open block or prevents its directives from running.
+  After an attached block, line comments before `[comment]` and `+`
+  no longer expose conditional text from the next comment block.
+  A single blank line after `+` can precede the attached block's metadata.
 - A blank line after a line comment separates a pending description term
   from the next unindented paragraph.
 - A document attribute entry directly after a `>` quote or a quoted
@@ -429,7 +432,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in an AsciiDoc cell no longer separates lists. Multiline cell locations
   account for escaped separators, doubled CSV quotes and omitted comments.
   A blank line inside a quoted CSV or TSV field no longer makes the first
-  row a header.
+  row a header. Cell locations skip the blank line after a header.
 
 - A line such as `:.x: value \` stays ordinary text. The next block
   delimiter still takes effect, so entries inside a listing cannot

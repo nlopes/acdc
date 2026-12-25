@@ -340,6 +340,11 @@ fn block_metadata(
     delimiters(block.kind(), source, tokens);
 }
 
+fn list_title(text: &str) -> bool {
+    text.strip_prefix('.')
+        .is_some_and(|title| !title.is_empty() && !title.starts_with(['.', ' ', '\t']))
+}
+
 /// Unused list metadata has no block span. Highlight the adjacent source
 /// lines without marking a discarded anchor as a declaration.
 fn unused_list_metadata(
@@ -356,9 +361,15 @@ fn unused_list_metadata(
         && let Some(range) = primary_range(last.location(), source)
     {
         let lines = item.start.line + 1..range.end.line;
-        if lines
-            .clone()
-            .any(|line| source.line(line).is_some_and(|text| text.trim_end() == "+"))
+        // A title left in principal text can also follow discarded attributes.
+        let folded_title = source.line(range.end.line).is_some_and(list_title)
+            && source
+                .line(range.end.line + 1)
+                .is_some_and(|line| line.trim().is_empty());
+        if folded_title
+            || lines
+                .clone()
+                .any(|line| source.line(line).is_some_and(|text| text.trim_end() == "+"))
         {
             list_metadata_lines(
                 lines.filter(|&line| {
@@ -395,7 +406,10 @@ fn list_metadata_lines(
             break;
         };
         let text = text.trim_end();
-        if !continuation && text.is_empty() {
+        if text.is_empty() {
+            if continuation && gap {
+                break;
+            }
             gap = true;
             continue;
         }
@@ -404,18 +418,15 @@ fn list_metadata_lines(
             gap = false;
             continue;
         }
-        if gap {
+        if gap && !continuation {
             break;
         }
+        gap = false;
         let kind = if is_line_comment(text) {
             5
         } else if text.starts_with("[[") && text.ends_with("]]") {
             7
-        } else if text.starts_with('[') && text.ends_with(']')
-            || text
-                .strip_prefix('.')
-                .is_some_and(|title| !title.is_empty() && !title.starts_with(['.', ' ', '\t']))
-        {
+        } else if text.starts_with('[') && text.ends_with(']') || list_title(text) {
             2
         } else {
             break;
