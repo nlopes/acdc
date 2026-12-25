@@ -420,9 +420,16 @@ settings such as doctype and hard breaks still work in both modes.
 Sibling and nested list items interrupt principal text in both modes. In an
 attached paragraph, Asciidoctor lets a sibling or ancestor of the same list
 family and numbering form start the next item. Draft keeps that line as text
-until a blank line or another paragraph boundary. A standalone `+` interrupts ordinary
-paragraphs in both modes. Unordered and ordered markers alone do not.
-Metadata before a nested list keeps it attached to the current item.
+until a blank line or another paragraph boundary, as required by SDR-8.
+A standalone `+` interrupts ordinary paragraphs in both modes.
+Unordered and ordered markers alone do not.
+An ordinary list item can supply attributes and anchors to a nested list
+or to a block attached with `+`. When a blank line returns the continuation
+to the parent, put the parent block's attributes after the `+`.
+Unused attributes before a sibling do not restart the list.
+A blank line before a line comment separates the lists.
+In both modes, a line comment between `+` and the opening delimiter
+ends the list. Omit the comment to attach the block to the item.
 Description lists nest under ordinary items with or without a blank line or `+`.
 A term on the same line as the ordinary marker remains principal text.
 A blank line before `+` returns an attachment to the ordinary parent;

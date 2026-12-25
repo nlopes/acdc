@@ -14,7 +14,7 @@ use crate::{
 };
 use std::{borrow::Cow, cell::RefCell, collections::VecDeque};
 
-use super::metadata::order_block_prefix_events;
+use super::{document_parser, metadata::order_block_prefix_events};
 
 #[derive(Clone, Copy)]
 pub(super) enum ListKind<'a> {
@@ -472,6 +472,34 @@ impl<'a> ListItemHead<'a> {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Continuation {
+    #[default]
+    Direct,
+    AfterChild,
+    Embedded,
+}
+
+// A marker can stay in an attached paragraph or quote and still return
+// the following metadata to the outer item. Explicitly quoted lines do not.
+pub(super) fn record_embedded_list<'a>(
+    state: &mut ParserState<'a>,
+    offset: usize,
+    parent: Option<ListMarker<'_>>,
+    lines: impl IntoIterator<Item = &'a str>,
+) {
+    if matches!(
+        parent,
+        Some(ListMarker::Ordered(_) | ListMarker::Unordered(_))
+    ) && lines
+        .into_iter()
+        .any(|line| document_parser::embedded_list_marker(line, state, offset).is_ok())
+        && let Some(scope) = &mut state.ordinary_list_scope
+    {
+        scope.continuation = Continuation::Embedded;
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 pub(in crate::grammar) struct OrdinaryListScope<'a> {
     pub(crate) offset: usize,
@@ -479,6 +507,7 @@ pub(in crate::grammar) struct OrdinaryListScope<'a> {
     pub(crate) ordered: Option<&'a str>,
     /// The markers of every ordinary list open at this offset.
     pub(crate) open: OpenListMarkers,
+    pub(super) continuation: Continuation,
 }
 
 /// A set of ordinary list markers. As in Asciidoctor, a list item continues

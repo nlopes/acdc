@@ -386,6 +386,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Unused attributes before the next list item no longer restart numbering
+  or appear in the text. An ordinary item can supply attributes and anchors
+  to a block attached with `+`. When a blank line returns the continuation
+  to the parent, put the parent block's attributes after the `+`.
+- An anchor after a standalone description list stays with the following
+  paragraph. A blank line before a comment separates lists even after a
+  quote or a nested item.
+- A line comment between `+` and an opening delimiter ends the list.
+  An unused `[comment]` style on a list item, including a callout, no longer
+  hides the next open block or prevents its directives from running.
 - A blank line after a line comment separates a pending description term
   from the next unindented paragraph.
 - A document attribute entry directly after a `>` quote or a quoted

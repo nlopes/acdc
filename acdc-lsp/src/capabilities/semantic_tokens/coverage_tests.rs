@@ -620,6 +620,101 @@ fn comments_among_block_metadata_are_highlighted_as_comments() -> TestResult {
     Ok(())
 }
 
+#[test]
+fn discarded_metadata_on_both_sides_of_a_continuation() -> TestResult {
+    for mode in MODES {
+        let options = options(mode)?;
+        for prefix in [
+            "* One",
+            "* One\n+\nText",
+            ". One\n+\n> quote",
+            "----\nx <1>\n----\n<1> One",
+        ] {
+            for gap in ["\n", "\n\n"] {
+                let source =
+                    format!("{prefix}\n[[before]]{gap}+\n[[after]]\n// note\n----\nText\n----");
+                let tokens = decoded_in(&source, &options)?;
+                for text in ["[[before]]", "[[after]]", "// note"] {
+                    let kind = if text == "// note" {
+                        "comment"
+                    } else {
+                        "decorator"
+                    };
+                    assert!(
+                        tokens
+                            .iter()
+                            .any(|(_, _, value, token, modifiers)| value == text
+                                && token == kind
+                                && modifiers.is_empty()),
+                        "{source}\n{tokens:?}"
+                    );
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn discarded_metadata_after_an_ancestor_continuation() -> TestResult {
+    for mode in MODES {
+        let options = options(mode)?;
+        for gap in ["\n", "\n\n"] {
+            let source =
+                format!("* First\n** Second\n{gap}+\n[[unused]]\n// note\n----\ncode\n----");
+            let tokens = decoded_in(&source, &options)?;
+            let anchor = 3 + u32::try_from(gap.len())?;
+            assert!(tokens.iter().any(|(line, _, text, kind, modifiers)| {
+                *line == anchor
+                    && text == "[[unused]]"
+                    && kind == "decorator"
+                    && modifiers.is_empty()
+            }));
+            assert!(has_token(&tokens, anchor + 1, "// note", "comment"));
+            assert!(has_token(&tokens, anchor + 3, "code", "string"));
+        }
+        let source = "* First\n\n----\n+\n[[literal]]\n// code\n----";
+        let tokens = decoded_in(source, &options)?;
+        assert!(!has_kind_on_line(&tokens, 4, "decorator"));
+        assert!(!has_kind_on_line(&tokens, 5, "comment"));
+    }
+    Ok(())
+}
+
+#[test]
+fn discarded_list_metadata_keeps_its_spelling_without_defining_an_anchor() -> TestResult {
+    for mode in MODES {
+        let options = options(mode)?;
+        let source = "* First\n+\n[[unused]]\n[source]\n// note\n----\n// code\n----\n* Next";
+        let tokens = decoded_in(source, &options)?;
+        assert!(tokens.iter().any(|(line, _, text, kind, modifiers)| {
+            *line == 2 && text == "[[unused]]" && kind == "decorator" && modifiers.is_empty()
+        }));
+        assert!(has_token(&tokens, 3, "[source]", "property"));
+        assert!(has_token(&tokens, 4, "// note", "comment"));
+        assert!(has_token(&tokens, 6, "// code", "string"));
+
+        let tokens = decoded_in("* First\n[[unused]]\n* Second", &options)?;
+        assert!(tokens.iter().any(|(_, _, text, kind, modifiers)| {
+            text == "[[unused]]" && kind == "decorator" && modifiers.is_empty()
+        }));
+
+        let tokens = decoded_in(
+            "Term:: Definition\n[[used]]\n.Title\n--\nText\n--",
+            &options,
+        )?;
+        assert!(has_token(&tokens, 2, ".", "property"));
+        assert!(has_token(&tokens, 2, "Title", "namespace"));
+        assert!(
+            tokens.iter().any(|(_, _, text, kind, modifiers)| {
+                text == "[[used]]" && kind == "decorator" && modifiers == &["declaration"]
+            }),
+            "{tokens:?}"
+        );
+    }
+    Ok(())
+}
+
 /// Lines that only look like comments among block metadata keep their tokens:
 /// a wrapped attribute value, and a comment block delimiter that an inactive
 /// conditional removes.
