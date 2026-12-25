@@ -386,6 +386,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Clippy no longer reports an unfulfilled lint expectation when you
+  build the parser for WebAssembly.
+
 - Unused attributes before the next list item no longer restart numbering
   or appear in the text. An ordinary item can supply attributes and anchors
   to a block attached with `+`. When a blank line returns the continuation

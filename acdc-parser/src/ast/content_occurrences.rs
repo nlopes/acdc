@@ -67,9 +67,12 @@ impl<'doc> ContentOccurrences<'doc> {
     }
 }
 
-#[expect(
-    clippy::large_enum_variant,
-    reason = "boxing fields would allocate for each visited node"
+#[cfg_attr(
+    target_pointer_width = "64",
+    expect(
+        clippy::large_enum_variant,
+        reason = "boxing fields would allocate for each visited node"
+    )
 )]
 #[derive(Debug)]
 enum Work<'doc> {

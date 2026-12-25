@@ -107,6 +107,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- You can check the PDF converter with Clippy on Rust 1.101 with
+  warnings denied.
+
 - Inline and block images accept base64 and percent-encoded `data:` URIs.
 
 - Auxiliary anchors in headings keep their PDF destinations. As in

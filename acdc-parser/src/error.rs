@@ -591,6 +591,69 @@ impl fmt::Display for SourceLocation {
     }
 }
 
+/// Catalog repair after an extension edit cannot proceed without guessing. The
+/// document is unchanged.
+#[derive(Clone, Debug, PartialEq, thiserror::Error)]
+pub(crate) enum RebuildError {
+    /// A footnote reference has no definition in the tree or the retained catalog.
+    #[error("footnote {id:?} (number {number}) has no retained definition")]
+    MissingFootnoteDefinition {
+        /// The footnote's ID, if it is named.
+        id: Option<String>,
+        /// The footnote's number before the rebuild.
+        number: u32,
+        /// The footnote's span.
+        location: Box<Location>,
+    },
+    /// An anonymous footnote reference's number identifies more than one definition.
+    #[error("anonymous footnote number {number} identifies multiple definitions")]
+    AmbiguousFootnoteDefinition {
+        /// The footnote's number before the rebuild.
+        number: u32,
+        /// The footnote's span.
+        location: Box<Location>,
+    },
+    /// A footnote definition contains a reference to itself.
+    #[error("footnote {id:?} (number {number}) has a cyclic definition")]
+    CyclicFootnoteDefinition {
+        /// The footnote's ID, if it is named.
+        id: Option<String>,
+        /// The footnote's number before the rebuild.
+        number: u32,
+        /// The footnote's span.
+        location: Box<Location>,
+    },
+    /// A copied footnote, such as one in a TOC entry or index label, matches notes in
+    /// more than one scope that received different numbers.
+    #[error("footnote {id:?} (number {number}) belongs to multiple retained scopes")]
+    AmbiguousFootnoteOwner {
+        /// The footnote's ID, if it is named.
+        id: Option<String>,
+        /// The footnote's number before the rebuild.
+        number: u32,
+        /// The footnote's span.
+        location: Box<Location>,
+    },
+    /// The document has more footnote definitions than a `u32` can number.
+    #[error("too many footnote definitions")]
+    FootnoteNumberOverflow {
+        /// The span of the footnote that could not be numbered.
+        location: Box<Location>,
+    },
+    /// A new heading needs an explicit ID or a new source parse to assign one.
+    #[error("section has no assigned ID; supply an explicit ID or reparse its source")]
+    UnassignedSectionId {
+        /// The section's span.
+        location: Box<Location>,
+    },
+    /// A document `reftext` attribute has no retained reference-label snapshot.
+    #[error("document reftext has no prepared label; reparse its source")]
+    MissingDocumentReftext {
+        /// The document's span.
+        location: Box<Location>,
+    },
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -843,67 +906,4 @@ mod tests {
             "Parsing error: unexpected token, position: line: 1, column: 6"
         );
     }
-}
-
-/// Catalog repair after an extension edit cannot proceed without guessing. The
-/// document is unchanged.
-#[derive(Clone, Debug, PartialEq, thiserror::Error)]
-pub(crate) enum RebuildError {
-    /// A footnote reference has no definition in the tree or the retained catalog.
-    #[error("footnote {id:?} (number {number}) has no retained definition")]
-    MissingFootnoteDefinition {
-        /// The footnote's ID, if it is named.
-        id: Option<String>,
-        /// The footnote's number before the rebuild.
-        number: u32,
-        /// The footnote's span.
-        location: Box<Location>,
-    },
-    /// An anonymous footnote reference's number identifies more than one definition.
-    #[error("anonymous footnote number {number} identifies multiple definitions")]
-    AmbiguousFootnoteDefinition {
-        /// The footnote's number before the rebuild.
-        number: u32,
-        /// The footnote's span.
-        location: Box<Location>,
-    },
-    /// A footnote definition contains a reference to itself.
-    #[error("footnote {id:?} (number {number}) has a cyclic definition")]
-    CyclicFootnoteDefinition {
-        /// The footnote's ID, if it is named.
-        id: Option<String>,
-        /// The footnote's number before the rebuild.
-        number: u32,
-        /// The footnote's span.
-        location: Box<Location>,
-    },
-    /// A copied footnote, such as one in a TOC entry or index label, matches notes in
-    /// more than one scope that received different numbers.
-    #[error("footnote {id:?} (number {number}) belongs to multiple retained scopes")]
-    AmbiguousFootnoteOwner {
-        /// The footnote's ID, if it is named.
-        id: Option<String>,
-        /// The footnote's number before the rebuild.
-        number: u32,
-        /// The footnote's span.
-        location: Box<Location>,
-    },
-    /// The document has more footnote definitions than a `u32` can number.
-    #[error("too many footnote definitions")]
-    FootnoteNumberOverflow {
-        /// The span of the footnote that could not be numbered.
-        location: Box<Location>,
-    },
-    /// A new heading needs an explicit ID or a new source parse to assign one.
-    #[error("section has no assigned ID; supply an explicit ID or reparse its source")]
-    UnassignedSectionId {
-        /// The section's span.
-        location: Box<Location>,
-    },
-    /// A document `reftext` attribute has no retained reference-label snapshot.
-    #[error("document reftext has no prepared label; reparse its source")]
-    MissingDocumentReftext {
-        /// The document's span.
-        location: Box<Location>,
-    },
 }
