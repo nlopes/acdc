@@ -543,3 +543,52 @@ fn a_fence_ends_an_attached_source_paragraph(
     }
     Ok(())
 }
+
+#[rstest::rstest]
+#[case("[comment]\n+\nhidden", true)]
+#[case("[.red]\n+\n[comment]\nhidden", true)]
+#[case("[comment]\n+\n--\nhidden\n--", true)]
+#[case("// note\n[comment]\n+\nhidden", true)]
+#[case("[comment]\n+\nhidden\n+\n[comment]\nagain", true)]
+#[case("+\n[comment]\nhidden", false)]
+#[case("text\n[comment]\n+\nhidden", false)]
+fn the_first_visible_paragraph_can_fold_after_a_comment(
+    #[case] prefix: &str,
+    #[case] folded: bool,
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = format!("* First\n{prefix}\n+\nVisible");
+    let parsed = assert_streamed_parity(&source, mode)?;
+    let list = first_unordered_list(&parsed)?;
+    let item = list.items().next().ok_or("missing item")?;
+    assert!(
+        matches!(
+            item.blocks().next().map(BlockRef::kind),
+            Some(BlockKind::Comment(_) | BlockKind::DelimitedComment(_))
+        ),
+        "{source}"
+    );
+    let last = item
+        .principal()
+        .inlines()
+        .next_back()
+        .ok_or("missing principal")?;
+    assert_eq!(
+        matches!(last.kind(), InlineKind::Plain(t) if t.text().ends_with("Visible")),
+        folded,
+        "{source}"
+    );
+    assert_eq!(
+        item.blocks()
+            .any(|b| matches!(b.kind(), BlockKind::Paragraph(_))),
+        !folded,
+        "{source}"
+    );
+    if folded {
+        assert_eq!(
+            last.location().end().line(),
+            u32::try_from(source.lines().count())?
+        );
+    }
+    Ok(())
+}

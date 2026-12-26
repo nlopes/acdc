@@ -10,9 +10,8 @@ use super::super::{
     coordinator::{BlockCursor, Execution},
     document_parser,
     input::{BlockInput, ReadRequest},
-    metadata::order_block_prefix_events,
 };
-use super::{CalloutItem, CalloutItemHead, ListKind, build_callout_list};
+use super::{CalloutItem, CalloutItemHead, ListKind, build_callout_list, finish_item_blocks};
 
 impl BlockCursor {
     pub(super) fn construct_callout_list<'a>(
@@ -101,11 +100,14 @@ impl BlockCursor {
             };
             self.offset =
                 document_parser::list_item_end(source, state, self.offset, self.base_offset, true)?;
-            if !item.0.blocks.is_empty() {
-                item.2 = self.base_offset + self.offset.saturating_sub(1);
-                item.0.location = state.create_location(item.0.location.absolute_start, item.2);
-                item.0.blocks = order_block_prefix_events(item.0.blocks);
-            }
+            item.0.blocks = finish_item_blocks(
+                state,
+                &mut item.0.location,
+                self.base_offset + self.offset.saturating_sub(1),
+                &mut item.0.principal,
+                item.0.blocks,
+            );
+            item.2 = item.0.location.absolute_end;
             items.push(item);
             let source = match input.prepare(
                 self,

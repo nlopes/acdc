@@ -10,11 +10,10 @@ use super::super::{
     coordinator::{BlockCursor, Execution},
     document_parser,
     input::{BlockInput, ReadRequest},
-    metadata::order_block_prefix_events,
 };
 use super::{
     ListEntry, ListItemHead, ListKind, ListPhase, ListStepKind, OrdinaryListKind,
-    OrdinaryListLayout, build_ordinary_list,
+    OrdinaryListLayout, build_ordinary_list, finish_item_blocks,
 };
 
 impl BlockCursor {
@@ -140,13 +139,13 @@ impl BlockCursor {
                 self.base_offset,
                 kind.allow_continuation,
             )?;
-            if !item.blocks.is_empty() {
-                item.location = state.create_location(
-                    item.location.absolute_start,
-                    self.base_offset + self.offset.saturating_sub(1),
-                );
-                item.blocks = order_block_prefix_events(item.blocks);
-            }
+            item.blocks = finish_item_blocks(
+                state,
+                &mut item.location,
+                self.base_offset + self.offset.saturating_sub(1),
+                &mut item.principal,
+                item.blocks,
+            );
             let source = match input.prepare(
                 self,
                 state,

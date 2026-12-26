@@ -5,17 +5,20 @@ mod construction;
 mod description;
 
 use crate::{
-    Block, BlockMetadata, CalloutList, CalloutListItem, CalloutMarker, DescriptionList,
+    Block, BlockMetadata, CalloutList, CalloutListItem, CalloutMarker, Content, DescriptionList,
     DescriptionListDefinition, DescriptionListItem, DescriptionListTerm, Error, InlineNode,
-    ListItem, ListItemCheckedStatus, Location, OrderedList, TitleSlot, UnorderedList, Warning,
-    WarningKind,
+    ListItem, ListItemCheckedStatus, Location, OrderedList, Plain, TitleSlot, UnorderedList,
+    Warning, WarningKind,
     grammar::{ParserState, block_attribute_style, helpers::BlockParsingMetadata},
     model::ListLevel,
     preprocessor::is_line_comment,
 };
 use std::{borrow::Cow, cell::RefCell, collections::VecDeque, mem, ops::Range};
 
-use super::{coordinator::BlockStepKind, document_parser, metadata::order_block_prefix_events};
+use super::{
+    coordinator::BlockStepKind, document_parser, metadata::order_block_prefix_events,
+    paragraph::paragraph_style,
+};
 
 #[derive(Clone, Copy)]
 pub(super) enum ListKind<'a> {
@@ -304,7 +307,7 @@ impl<'a> CalloutItemHead<'a> {
         parsed_end: usize,
         offset: usize,
     ) -> Result<CalloutItem<'a>, Error> {
-        let principal = self.principal?;
+        let mut principal = self.principal?.into();
         let blocks = blocks?;
         let marker_start = self.start + offset;
         let location = state.create_location(marker_start, marker_start + self.marker.len() - 1);
@@ -321,8 +324,8 @@ impl<'a> CalloutItemHead<'a> {
         Ok((
             CalloutListItem {
                 callout,
-                principal: principal.into(),
-                blocks: super::metadata::order_block_prefix_events(blocks),
+                blocks: finish_attachments(state, marker_start, &mut principal, blocks),
+                principal,
                 location: state.create_location(self.start + offset, end + offset),
             },
             self.marker.to_string(),
@@ -509,7 +512,7 @@ impl<'a> ListItemHead<'a> {
         let level =
             ListLevel::try_from(ListItem::parse_depth_from_marker(self.marker).unwrap_or(1))
                 .map_err(crate::error::Detail::TryFromIntError)?;
-        let principal = self.principal?;
+        let mut principal = self.principal?.into();
         let end = if blocks.is_empty() {
             self.end
         } else {
@@ -517,8 +520,8 @@ impl<'a> ListItemHead<'a> {
         };
         Ok((
             ListItem {
-                principal: principal.into(),
-                blocks: super::metadata::order_block_prefix_events(blocks),
+                blocks: finish_attachments(state, self.start + offset, &mut principal, blocks),
+                principal,
                 level,
                 marker: self.marker.into(),
                 checked: self.checked,
@@ -527,6 +530,60 @@ impl<'a> ListItemHead<'a> {
             end,
         ))
     }
+}
+
+pub(super) fn finish_item_blocks<'a>(
+    state: &ParserState<'a>,
+    location: &mut Location,
+    end: usize,
+    principal: &mut Content<'a>,
+    blocks: Vec<Block<'a>>,
+) -> Vec<Block<'a>> {
+    if blocks.is_empty() {
+        return blocks;
+    }
+    *location = state.create_location(location.absolute_start, end);
+    finish_attachments(state, location.absolute_start, principal, blocks)
+}
+
+// Comments stay in the tree for tooling. When adjacent metadata starts a
+// comment, the first visible paragraph can still fold into the principal.
+fn finish_attachments<'a>(
+    state: &ParserState<'a>,
+    start: usize,
+    principal: &mut Content<'a>,
+    blocks: Vec<Block<'a>>,
+) -> Vec<Block<'a>> {
+    let mut blocks = order_block_prefix_events(blocks);
+    let comments = blocks
+        .iter()
+        .take_while(|block| matches!(block, Block::Comment(_) | Block::DelimitedComment(_)))
+        .count();
+    if comments != 0
+        && let Some(Block::Paragraph(paragraph)) = blocks.get(comments)
+        && !paragraph_style(
+            state.options.compatibility_mode,
+            paragraph.metadata.style.as_deref(),
+        )
+        && let Some(first) = blocks.first()
+        && state.source_byte(first.location().absolute_start) == Some(b'[')
+        && let Some(prefix) = state.source_slice(start..first.location().absolute_start)
+        && prefix.lines().skip(1).all(is_line_comment)
+        && let Some(newline) = prefix.find('\n')
+        && let Block::Paragraph(visible) = blocks.remove(comments)
+    {
+        let newline = start + newline;
+        if !principal.is_empty() {
+            principal.push(InlineNode::Plain(Plain::new(
+                "\n",
+                state.create_location(newline, newline),
+            )));
+        }
+        principal
+            .inlines_mut()
+            .extend(visible.content.into_inlines());
+    }
+    blocks
 }
 
 // Only styles that change the paragraph context prevent the first adjacent
