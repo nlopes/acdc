@@ -9,6 +9,7 @@ use acdc_parser::{
 
 use super::{TestResult, assert_streamed_parity};
 
+mod quotes;
 mod revision;
 mod tables;
 

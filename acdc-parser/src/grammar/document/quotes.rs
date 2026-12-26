@@ -20,7 +20,8 @@ pub(super) struct QuoteAttribution<'a> {
 }
 
 impl<'a> QuoteAttribution<'a> {
-    pub(super) fn from_line(source: &'a str, start: usize, separator: &str) -> Self {
+    pub(super) fn from_line(source: &'a str, start: usize) -> Self {
+        let separator = ", ";
         let author_start = start + source.len() - source.trim_start().len();
         let (author, citation) =
             source
@@ -63,7 +64,7 @@ impl<'a> QuoteParams<'a> {
     ) -> Self {
         let attribution = lines.last().and_then(|&(pos, line)| {
             let credit = line.strip_prefix("-- ")?;
-            Some(QuoteAttribution::from_line(credit, pos + "-- ".len(), ", "))
+            Some(QuoteAttribution::from_line(credit, pos + "-- ".len()))
         });
         if attribution.is_some() {
             lines.pop();

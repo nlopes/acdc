@@ -650,14 +650,18 @@ impl<'a> SourceInput<'a> {
             offset += next.len();
             closed = next.contains('"');
         }
-        if closed && let Some(next) = self.line(offset, state)? {
+        while closed && let Some(next) = self.line(offset, state)? {
             offset += next.len();
+            if matches!(Self::kind(next, state), SourceLine::Comment) {
+                continue;
+            }
             if let Some(view) = self.index.window(start..offset, state.arena)
                 && let Some(source) = view.get(unit.offset..offset)
                 && document_parser::source_quoted_paragraph(source, state).is_ok()
             {
                 return Ok(Some(offset));
             }
+            break;
         }
         // An invalid shorthand quote remains available as an ordinary paragraph.
         Ok(None)

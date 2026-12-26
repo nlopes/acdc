@@ -3541,7 +3541,8 @@ peg::parser! {
             quoted_paragraph_params(start, offset, parent_marker)
             / lines:markdown_blockquote_lines(offset, parent_marker)
               { QuoteParams::markdown(start, span_end, offset, lines) }
-          ) ((eol() comment())+ &(eol() list_continuation_line()))?
+          ) ((eol() comment())+ &(eol() (list_continuation_line() / list_attribute_line()
+              / eol()+ (at_list_item_start() / at_callout_list_item()))))?
           { params }
 
         // Parse a quoted paragraph: "content" followed by `-- attribution[, citation]`
@@ -3554,13 +3555,13 @@ peg::parser! {
         rule quoted_paragraph_params(start: usize, offset: usize, parent_marker: Option<ListMarker<'input>>) -> QuoteParams<'input>
         = content_start:position!()
           "\"" content:$((!"\"" [_])+) "\"" eol()
-          "-- " attr_start:position!() attribution_line:$([^'\n']+)
+          comment_line()* "-- " attr_start:position!() attribution_line:$([^'\n']+)
           !(eol() quote_continuation(offset, parent_marker))
         {
             QuoteParams {
                 start, end: span_end, offset,
                 source: QuoteSource::Shorthand { content, content_start },
-                attribution: Some(QuoteAttribution::from_line(attribution_line, attr_start, ",")),
+                attribution: Some(QuoteAttribution::from_line(attribution_line, attr_start)),
             }
         }
 
@@ -3644,6 +3645,11 @@ peg::parser! {
         rule paragraph_line_boundary(offset: usize, parent_marker: Option<ListMarker<'input>>)
         = excessive_list_marker()
         / &raw_attributes_line()
+        / &['[' | '-'] (attributes_line_match() / open_delimiter() whitespace()*) ![_] {?
+            (state.block_context == BlockContext::Document && state.line_origin.is_none()
+                && state.nested_parent_attributes.is_none() && span_end + offset == state.source_len())
+                .then_some(()).ok_or("not the document end")
+        }
         / &anchor_line_match()
         / example_delimiter() &(eol() / ![_])
         / listing_delimiter()
