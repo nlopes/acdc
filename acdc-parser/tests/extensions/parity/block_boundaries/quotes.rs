@@ -6,6 +6,29 @@ use acdc_parser::{
 use super::{TestResult, assert_streamed_parity};
 
 #[rstest::rstest]
+fn paragraph_styles_take_precedence_over_quote_shorthand(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = include_str!("../../../../fixtures/tests/list_styled_quote_paragraphs.adoc");
+    let parsed = assert_streamed_parity(source, mode)?;
+    let mut blocks = parsed.document().blocks().map(BlockRef::kind);
+    assert!(matches!(blocks.next(), Some(BlockKind::DescriptionList(_))));
+    assert!(matches!(blocks.next(), Some(BlockKind::Comment(_))));
+    let Some(BlockKind::UnorderedList(list)) = blocks.next() else {
+        return Err("missing second list".into());
+    };
+    let item = list.items().next().ok_or("missing item")?;
+    assert!(matches!(
+        item.blocks().next().map(BlockRef::kind),
+        Some(BlockKind::Comment(_))
+    ));
+    assert!(matches!(blocks.next(), Some(BlockKind::Admonition(_))));
+    assert!(matches!(blocks.next(), Some(BlockKind::DelimitedQuote(_))));
+    assert!(blocks.next().is_none());
+    Ok(())
+}
+
+#[rstest::rstest]
 fn a_quote_credit_requires_a_space_after_the_title_separator(
     #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
 ) -> TestResult {

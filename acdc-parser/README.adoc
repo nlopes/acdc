@@ -406,6 +406,8 @@ without a deprecation warning.
 In both modes, a `>` quote continues to the end of the paragraph.
 A line that starts with `-- ` must end the paragraph to supply an attribution.
 Leave a blank line before a document attribute entry to keep it outside the quote.
+An explicit paragraph style such as `[comment]` or `[NOTE]` takes precedence
+over `>` and quoted paragraph syntax.
 
 `[float]` remains an alias for `[discrete]` in both modes and reports
 `WarningKind::LegacyFloatDiscreteHeading`; use `[discrete]` for new documents.
