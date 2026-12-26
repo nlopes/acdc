@@ -463,6 +463,11 @@ Native JSON stores `terms` records and an optional `definition`, with optional
 `principal` and one `blocks` collection. An empty principal is an empty array;
 a retained empty passthrough still has its raw node.
 
+On a revision line such as `Version 1.0, July 1, 2025,:Published`, the comma
+immediately before the colon is optional. The date in `revdate` is
+`July 1, 2025`. A colon inside an attribute value stays in the date when
+you use the attribute reference in the date field.
+
 Named titles parse the expanded attribute value. For example, with
 `:word: *Bold*`, `[title='{word}']` produces bold text in both modes.
 Asciidoctor mode also parses double-quoted and unquoted titles. Draft keeps

@@ -426,7 +426,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   before the author and write `v1.0, {stamp}` on the revision line.
   Attribute references in the revision line expand only once. In
   `{version}, {date}`, a leading `v` in the value of `version` stays in
-  `revnumber`.
+  `revnumber`. In `Version 1.0, July 1, 2025,:Published`, `revdate`
+  contains `July 1, 2025`. The comma before the colon is optional.
 - Both modes keep `//` lines in delimited verse.
 - Tables omit line comments even inside Markdown quotes. A `//-` line
   in an AsciiDoc cell no longer separates lists. Multiline cell locations

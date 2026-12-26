@@ -9,6 +9,8 @@ use acdc_parser::{
 
 use super::{TestResult, assert_streamed_parity};
 
+mod revision;
+
 #[rstest::rstest]
 fn unused_attributes_after_an_attachment_do_not_style_the_following_block(
     #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
@@ -826,6 +828,12 @@ fn tilde_blocks_end_unfinished_verse_but_do_not_override_setext() -> TestResult 
 }
 
 #[rstest::rstest]
+#[case::separator("Version 1.0, 2025-01-01,:Published", "2025-01-01", Some("Published"))]
+#[case::date_comma("v1.0, July 1, 2025 ,: Published", "July 1, 2025", Some("Published"))]
+#[case::trailing("v1.0, 2025,", "2025,", None)]
+#[case::space("v1.0, 2025, : Published", "2025,", Some("Published"))]
+#[case::doubled("v1.0, 2025,,:Published", "2025,", Some("Published"))]
+#[case::timestamp("v1.0, {stamp},:Published", "2025-01-01 10:00", Some("Published"))]
 #[case::compact("v1.0, 2025-01-01 1000", "2025-01-01 1000", None)]
 #[case::stamp("v1.0, {stamp}", "2025-01-01 10:00", None)]
 #[case::prefix("Version 1.0, {stamp}", "2025-01-01 10:00", None)]
@@ -1172,6 +1180,10 @@ fn a_list_separator_discards_pending_styles(
 }
 
 #[rstest::rstest]
+#[case("v1.2,:Published", Some("1.2"), None)]
+#[case("v1.2, :Published", Some("1.2"), None)]
+#[case("Version 1.2 , 2025,:Published", Some("1.2"), Some("2025"))]
+#[case("2026-01-02,:Published", None, Some("2026-01-02"))]
 #[case("2026:Published", None, Some("2026"))]
 #[case("2026 : Published", None, Some("2026"))]
 #[case("2026-01-02:Published", None, Some("2026-01-02"))]

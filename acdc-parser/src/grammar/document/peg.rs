@@ -59,9 +59,7 @@ use crate::{
             },
             quotes::{QuoteAttribution, QuoteParams, QuoteSource, build_quote},
             references::{ParsedSectionHeader, heading_reference_text, register_section_header},
-            revision::{
-                IgnoredRevisionFields, RevisionInfo, expand_revision_field, process_revision_info,
-            },
+            revision::{IgnoredRevisionFields, RevisionInfo, process_revision_info},
             sections::{
                 HeadingTitle, apply_leveloffset, attach_heading_anchor, expected_child_level,
                 parse_heading_title, warn_for_skipped_level,
@@ -686,14 +684,10 @@ peg::parser! {
                 name
             }
 
-        pub(in crate::grammar::document) rule revision(expanded_end: usize, number_start: Option<usize>) -> ()
-            = fields:(
-                number:revision_number(number_start) "," whitespace()* date:revision_date(expanded_end)
-                { (Some(number), Some(date)) }
-                / "v" number:$(digits() ++ ".") { (Some(number), None) }
-                / date:$(digits() ++ ['.' | '-' | '/']) { (None, Some(Cow::Borrowed(date))) }
-              ) whitespace()* remark:revision_remark(expanded_end)? {
-                let revision_info = RevisionInfo { number: fields.0, date: fields.1, remark };
+        // SDR-12 reserves an anchor or attribute list here for the first body block.
+        pub(crate) rule revision_pre_substitution() -> ()
+            = (asciidoctor_mode() / !attribute_or_anchor_line_match()) line:$([^'\n']+) {?
+                let revision_info = RevisionInfo::parse(state, line.trim()).ok_or("revision line")?;
                 let revision_location = state.create_location(span_start, span_end);
                 let ignored: IgnoredRevisionFields = {
                     let document_attributes = Rc::make_mut(&mut state.document_attributes);
@@ -717,63 +711,7 @@ peg::parser! {
                         revision_location,
                     );
                 }
-            }
-
-        // A reference can supply the number or the entire revision line.
-        // Leave the date and remark intact until their separator is known.
-        pub(crate) rule revision_pre_substitution() -> ()
-            = rev_line:$([^'\n']+) {?
-                let line = rev_line.trim();
-                let (prefix, rest) = line.split_at(line.find([',', ':']).unwrap_or(line.len()));
-                let substituted = match state.document_attributes.substitute_attributes(prefix) {
-                    Cow::Borrowed(_) => line,
-                    Cow::Owned(mut s) => {
-                        s.push_str(rest);
-                        state.intern_str(&s)
-                    }
-                };
-                tracing::debug!("Processing revision line with substitution");
-
-                let mut temp_state =
-                    ParserState::for_inline_parsing(substituted, state, state.inline_ctx);
-
-                let expanded_end = substituted.len() - rest.len();
-                // Skip only an authored prefix. A leading v supplied by a
-                // reference is part of the number when the comma is explicit.
-                let number_start = prefix.find(|c: char| c.is_ascii_digit() || c == '{')
-                    .filter(|&i| rest.starts_with(',') && prefix[i..].starts_with('{'));
-                match document_parser::revision(substituted, &mut temp_state, expanded_end, number_start) {
-                    Ok(()) => {
-                        for key in ["revnumber", "revdate", "revremark"] {
-                            if let Some(value) = temp_state.document_attributes.text(key) {
-                                let value = state.intern_str(value);
-                                Rc::make_mut(&mut state.document_attributes)
-                                    .insert_text(key.into(), value.into());
-                            }
-                        }
-                        tracing::debug!("Parsed revision from line");
-                        Ok(())
-                    }
-                    Err(_) => Err("line did not parse as revision")
-                }
-            }
-
-        // With a comma, Asciidoctor skips the prefix up to the first digit.
-        // An opening quote there does not protect a colon in the date.
-        rule revision_number(number_start: Option<usize>) -> &'input str
-            = field:$([^'0'..='9' | '{' | '\n']* (digits() ++ ".")) {
-                number_start.and_then(|start| field.get(start..))
-                    .unwrap_or_else(|| field.trim_start_matches(|c: char| !c.is_ascii_digit()))
-            }
-
-        rule revision_date(expanded_end: usize) -> Cow<'input, str>
-            = start:position!() date:$([^ (':'|'\n')]+) {
-                expand_revision_field(&state.document_attributes, date.trim_end(), start, expanded_end)
-            }
-
-        rule revision_remark(expanded_end: usize) -> Cow<'input, str>
-            = ":" whitespace()* start:position!() remark:$([^'\n']*) {
-                expand_revision_field(&state.document_attributes, remark, start, expanded_end)
+                Ok(())
             }
 
         rule document_attribute() -> ()

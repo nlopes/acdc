@@ -1,0 +1,6 @@
+= Document
+Jane Doe
+[[r1,Ref]]
+Body.
+
+See <<r1>>.
