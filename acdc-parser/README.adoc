@@ -458,6 +458,9 @@ A blank line before `+` returns an attachment to the ordinary parent.
 Without that blank line, the attachment belongs to the definition.
 If the outermost list is a description list, leave a blank line before
 `+` to return a quote or paragraph from a nested list to the definition.
+If several paragraphs each start with a blank line and `+`, the last
+paragraph goes to the outermost item. Each preceding paragraph goes
+one level deeper until it reaches the innermost item.
 A description-list term and its marker must appear on the same line. A marker
 on a later line does not turn an ordinary paragraph into a description list.
 

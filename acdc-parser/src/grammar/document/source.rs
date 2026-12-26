@@ -22,7 +22,7 @@ use super::{
     delimited::DelimitedKind,
     document_parser,
     input::{BlockInput, ReadRequest},
-    lists::{ListKind, ListMarker, ListPhase, OrdinaryListKind},
+    lists::{ListItemScope, ListKind, ListMarker, ListPhase, OrdinaryListKind},
     paragraph::ParagraphEnd,
 };
 
@@ -1075,6 +1075,47 @@ impl<'a> SourceInput<'a> {
         None
     }
 
+    // The next detached plus can lie beyond the current block's window.
+    // Inspect its position without advancing the preprocessor through a
+    // compound block or a table whose extensions have not executed yet.
+    fn probe_continuation(&self, start: usize, state: &mut ParserState<'a>) {
+        let (Some(reader), Some(mut scope)) = (&self.reader, state.list_item_scope) else {
+            return;
+        };
+        let levels = scope.ancestor_count(state, scope.offset);
+        if levels == 0
+            || !self
+                .index
+                .tail(start)
+                .is_some_and(|tail| tail.starts_with('\n'))
+        {
+            return;
+        }
+        let mut lines = self
+            .index
+            .chunks_in(start..self.available_end())
+            .flat_map(str::lines);
+        let mut marker = start;
+        for line in lines.by_ref() {
+            if line.is_empty() {
+                marker += 1;
+            } else if line == "+" {
+                if ListItemScope::has_later_continuations(
+                    lines.chain(reader.remaining_lines()),
+                    levels,
+                    state,
+                    scope.offset,
+                ) {
+                    scope.earlier_continuation = Some(marker);
+                    state.list_item_scope = Some(scope);
+                }
+                return;
+            } else {
+                return;
+            }
+        }
+    }
+
     fn prepare_window(
         &mut self,
         cursor: &mut BlockCursor,
@@ -1083,6 +1124,12 @@ impl<'a> SourceInput<'a> {
     ) -> Result<&'a str, Error> {
         let start = cursor.base_offset + cursor.offset;
         let end = self.scan(start, request, state)?;
+        if matches!(
+            request,
+            ReadRequest::ListNext(_, _, ListPhase::Attachments | ListPhase::AfterChild)
+        ) {
+            self.probe_continuation(start, state);
+        }
         if let Some(origin) = state.input_origin.as_ref().filter(|origin| {
             !self.stream_open
                 && !self.stream_table

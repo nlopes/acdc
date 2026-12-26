@@ -178,6 +178,19 @@ impl<'a> SourceReader<'a> {
         }
     }
 
+    // A structural probe may inspect pending lines but must not execute a
+    // directive before the preceding block's extensions have run.
+    pub(crate) fn remaining_lines(&self) -> impl Iterator<Item = &'a str> {
+        self.pending
+            .iter()
+            .flat_map(|emission| emission.text.lines())
+            .chain(
+                self.cursor
+                    .iter()
+                    .flat_map(|cursor| cursor.remaining_lines(&self.options)),
+            )
+    }
+
     pub(crate) fn table_header_lookahead(&self) -> Vec<&'a str> {
         self.cursor
             .as_ref()

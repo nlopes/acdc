@@ -1,9 +1,108 @@
 use acdc_parser::{
     CompatibilityMode::{self, Asciidoctor, Draft},
-    ast::{BlockKind, BlockRef, ElementIdRef, StructuralRef},
+    ast::{BlockKind, BlockRef, DescriptionListItemRef, ElementIdRef, StructuralRef},
 };
 
-use super::{TestResult, assert_attached_comment, assert_streamed_parity, first_unordered_list};
+use super::{
+    super::STREAMED_TAIL, TestResult, assert_attached_comment, assert_streamed_parity,
+    first_unordered_list,
+};
+
+#[rstest::rstest]
+fn only_the_last_detached_continuation_returns_to_the_definition(
+    #[values("> Quote", "First", "----\ncode\n----", "|===\n|cell\n|===")] body: &str,
+    #[values("More", "Term:: Two", "[verse]\nTerm:: Two")] next: &str,
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = format!("Term::\n* One\n\n+\n{body}\n\n+\n{next}{STREAMED_TAIL}");
+    let parsed = assert_streamed_parity(&source, mode)?;
+    let Some(BlockKind::DescriptionList(terms)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("missing definition list".into());
+    };
+    let mut items = terms.items();
+    let definition = items
+        .next()
+        .and_then(DescriptionListItemRef::definition)
+        .ok_or("missing definition")?;
+    let mut blocks = definition.blocks();
+    let Some(BlockKind::UnorderedList(list)) = blocks.next().map(BlockRef::kind) else {
+        return Err("missing child list".into());
+    };
+    let item = list.items().next().ok_or("missing child item")?;
+    assert_eq!(item.blocks().count(), 1, "{source}");
+    if next == "More" {
+        assert!(
+            matches!(blocks.next().map(BlockRef::kind),
+            Some(BlockKind::Paragraph(p)) if p.source_text() == Some("More")),
+            "{source}"
+        );
+    } else {
+        assert_eq!(items.count(), 1, "{source}");
+    }
+    assert!(blocks.next().is_none(), "{source}");
+    Ok(())
+}
+
+#[rstest::rstest]
+fn a_conditional_continuation_can_return_a_block_to_the_definition(
+    #[values("ifdef", "ifndef")] directive: &str,
+    #[values("> Quote", "----\ncode\n----", "|===\n|cell\n|===")] body: &str,
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source =
+        format!("Term::\n* One\n\n+\n{body}\n\n{directive}::missing[]\n+\nMore\nendif::[]");
+    let parsed = assert_streamed_parity(&source, mode)?;
+    let Some(BlockKind::DescriptionList(terms)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("missing definition list".into());
+    };
+    let definition = terms
+        .items()
+        .next()
+        .and_then(DescriptionListItemRef::definition)
+        .ok_or("missing definition")?;
+    let Some(BlockKind::UnorderedList(list)) = definition.blocks().next().map(BlockRef::kind)
+    else {
+        return Err("missing child list".into());
+    };
+    let item = list.items().next().ok_or("missing child item")?;
+    assert_eq!(
+        item.blocks().count(),
+        usize::from(directive == "ifndef"),
+        "{source}"
+    );
+    Ok(())
+}
+
+#[rstest::rstest]
+fn detached_continuations_return_one_level_at_a_time(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source =
+        format!("* Parent\n** Child\n*** Leaf\n\n+\nFirst\n\n+\nSecond\n\n+\nThird{STREAMED_TAIL}");
+    let parsed = assert_streamed_parity(&source, mode)?;
+    let mut list = first_unordered_list(&parsed)?;
+    for text in ["Third", "Second", "First"] {
+        let item = list.items().next().ok_or("missing list item")?;
+        let mut blocks = item.blocks();
+        if text != "First" {
+            let Some(BlockKind::UnorderedList(child)) = blocks.next().map(BlockRef::kind) else {
+                return Err("missing nested list".into());
+            };
+            list = child;
+        }
+        assert!(
+            matches!(blocks.next().map(BlockRef::kind),
+            Some(BlockKind::Paragraph(p)) if p.source_text() == Some(text)),
+            "{text}"
+        );
+        assert!(blocks.next().is_none(), "{text}");
+    }
+    Ok(())
+}
 
 #[rstest::rstest]
 fn a_callout_inside_a_definition_preserves_the_outer_continuation(
@@ -21,6 +120,28 @@ fn a_callout_inside_a_definition_preserves_the_outer_continuation(
         Some(BlockKind::Paragraph(p)) if p.source_text().is_some_and(|text| text.starts_with('+') && text.ends_with("More"))),
         "{source}"
     );
+    Ok(())
+}
+
+#[rstest::rstest]
+fn a_returned_verbatim_paragraph_can_begin_with_the_child_marker(
+    #[values(("** Child", "** Next"), ("Term:: Child", "Term:: Next"))] markers: (&str, &str),
+    #[values("verse", "source")] style: &str,
+) -> TestResult {
+    let (child, next) = markers;
+    for middle in ["", "\n\n+\n[comment]\n--\nHidden\n--"] {
+        let source = format!("* Parent\n{child}{middle}\n\n+\n[{style}]\n{next}");
+        let parsed = assert_streamed_parity(&source, Asciidoctor)?;
+        let item = first_unordered_list(&parsed)?
+            .items()
+            .next()
+            .ok_or("missing item")?;
+        assert!(
+            matches!(item.blocks().nth(1).map(BlockRef::kind),
+            Some(BlockKind::Paragraph(p)) if p.source_text() == Some(next)),
+            "{source}"
+        );
+    }
     Ok(())
 }
 
@@ -71,6 +192,34 @@ fn a_detached_plus_can_introduce_a_child_of_a_callout(
         "{source}"
     );
     assert_eq!(item.blocks().count(), 1);
+    Ok(())
+}
+
+#[rstest::rstest]
+fn a_callout_can_take_back_a_continuation_from_an_ordinary_child(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = "Term::\n<1> One\n\n+\n* Two\n\n+\nMid\n\n+\nLast";
+    let parsed = assert_streamed_parity(source, mode)?;
+    let Some(BlockKind::DescriptionList(terms)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("missing definition list".into());
+    };
+    let definition = terms
+        .items()
+        .next()
+        .and_then(DescriptionListItemRef::definition)
+        .ok_or("missing definition")?;
+    let Some(BlockKind::CalloutList(callouts)) = definition.blocks().next().map(BlockRef::kind)
+    else {
+        return Err("missing callout list".into());
+    };
+    let child = callouts.items().next().ok_or("missing callout")?;
+    assert!(matches!(child.blocks().nth(1).map(BlockRef::kind),
+        Some(BlockKind::Paragraph(p)) if p.source_text() == Some("Mid")));
+    assert!(matches!(definition.blocks().nth(1).map(BlockRef::kind),
+        Some(BlockKind::Paragraph(p)) if p.source_text() == Some("Last")));
     Ok(())
 }
 
@@ -745,6 +894,54 @@ fn returned_pluses_keep_both_roles_before_a_line_comment(
         parsed.document().blocks().nth(1).map(BlockRef::kind),
         Some(BlockKind::DelimitedOpen(_))
     ));
+    Ok(())
+}
+
+#[rstest::rstest]
+fn a_verbatim_style_on_a_returned_plus_keeps_the_child_marker_literal(
+    #[values("Term::\n* One", "Term::\n* One\n\n+\n> Quote")] prefix: &str,
+    #[values("[verse]", "[source]\n")] style: &str,
+) -> TestResult {
+    let text = "+\n[.red]\n* Two";
+    let source = format!("{prefix}\n\n+\n{style}\n{text}{STREAMED_TAIL}");
+    let parsed = assert_streamed_parity(&source, Asciidoctor)?;
+    assert!(
+        StructuralRef::Document(parsed.document())
+            .descendants()
+            .any(|entry| matches!(entry,
+        StructuralRef::Block(block) if matches!(block.kind(), BlockKind::Paragraph(p)
+            if p.source_text() == Some(text)))),
+        "{source}"
+    );
+    Ok(())
+}
+
+#[rstest::rstest]
+fn a_verbatim_style_on_a_returned_plus_keeps_the_following_fence_literal(
+    #[values(
+        "Term::\n* One",
+        "Term::\n* One\n\n+\n> Quote",
+        "* Parent\n** One",
+        "<1> Parent\n* One"
+    )]
+    prefix: &str,
+    #[values("[verse]", "[source]\n")] style: &str,
+) -> TestResult {
+    let source =
+        format!("{prefix}\n\n+\n{style}\n+\n[comment]\n--\nifdef::missing[Private]\nVisible\n--");
+    let parsed = assert_streamed_parity(&source, Asciidoctor)?;
+    assert!(
+        !parsed.preprocessed_source().contains("Private"),
+        "{source}"
+    );
+    assert!(
+        StructuralRef::Document(parsed.document())
+            .descendants()
+            .any(|entry| matches!(entry,
+        StructuralRef::Block(block) if matches!(block.kind(), BlockKind::Paragraph(p)
+            if p.source_text() == Some("+\n[comment]\n--\nVisible\n--")))),
+        "{source}"
+    );
     Ok(())
 }
 

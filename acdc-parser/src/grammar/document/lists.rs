@@ -17,7 +17,7 @@ use std::{borrow::Cow, cell::RefCell, collections::VecDeque, mem, ops::Range};
 
 use super::{
     coordinator::BlockStepKind, document_parser, metadata::order_block_prefix_events,
-    paragraph::paragraph_style,
+    paragraph::paragraph_style, source::SourceLine,
 };
 
 #[derive(Clone, Copy)]
@@ -786,6 +786,8 @@ pub(in crate::grammar) struct ListItemScope<'a> {
     pub(crate) open: OpenListMarkers,
     pub(super) continuation: Continuation,
     pub(super) callout: bool,
+    // A streamed input window can end inside the first attached block.
+    pub(super) earlier_continuation: Option<usize>,
     // A child can attach prose to its own items, but a repeated plus in
     // an ancestor still keeps separate blocks outside the whole list.
     pub(super) frozen_ancestor: bool,
@@ -796,6 +798,42 @@ pub(in crate::grammar) struct ListItemScope<'a> {
 }
 
 impl<'a> ListItemScope<'a> {
+    // Each enclosing list claims the last detached continuation left in
+    // its item. Stop looking as soon as every ancestor has one.
+    pub(super) fn has_later_continuations(
+        lines: impl Iterator<Item = &'a str>,
+        levels: usize,
+        state: &mut ParserState<'a>,
+        offset: usize,
+    ) -> bool {
+        let mut lines = lines.peekable();
+        for _ in 0..levels {
+            let mut pending = true;
+            // The second adjacent plus supplies literal paragraph text.
+            while lines.next_if_eq(&"+").is_some() {
+                pending = false;
+            }
+            while let Some(line) = lines.next().filter(|line| !line.is_empty()) {
+                match document_parser::continuation_probe(line, state, offset) {
+                    Ok(SourceLine::Continuation) => pending = true,
+                    Ok(SourceLine::Metadata) => {}
+                    Ok(SourceLine::Delimited { delimiter, .. }) if pending => {
+                        if !lines.any(|body| body == delimiter) {
+                            return false;
+                        }
+                        pending = false;
+                    }
+                    Err(_) | Ok(SourceLine::Delimited { .. }) => return false,
+                    Ok(_) => pending = false,
+                }
+            }
+            if pending || lines.find(|line| !line.is_empty()) != Some("+") {
+                return false;
+            }
+        }
+        true
+    }
+
     pub(super) fn ancestor_count(self, state: &ParserState<'_>, offset: usize) -> usize {
         let definitions = state
             .description_list_scope

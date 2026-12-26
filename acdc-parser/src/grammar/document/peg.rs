@@ -3703,8 +3703,27 @@ peg::parser! {
         rule indented_continuation_gap()
         = eol()+ &("+" whitespace()* eol() eol()? &whitespace() !attached_list_marker() !at_callout_list_item())
 
+        rule earlier_continuation_gap(offset: usize, definition: bool)
+        = eol()+ &"+" pos:position!() scope:list_item_scope(offset) levels:({?
+              let levels = scope.ancestor_count(state, offset);
+              (levels > 0 && (definition || !scope.callout || scope.continuation == Continuation::AfterChild))
+                  .then_some(levels).ok_or("no enclosing list")
+          })
+          &(list_continuation_line() #{|input, start| {
+            if scope.earlier_continuation == Some(pos + offset)
+                || ListItemScope::has_later_continuations(input[start..].lines(), levels, state, offset)
+            {
+                peg::RuleResult::Matched(start, ())
+            } else {
+                peg::RuleResult::Failed
+            }
+          }})
+
+        pub(in crate::grammar::document) rule continuation_probe(offset: usize) -> SourceLine<'input>
+        = (&list_block_delimiter() / !parent_list_item(offset) !at_list_separator_content()) line:source_line() { line }
+
         rule description_continuation_gap(offset: usize)
-        = !eol() / indented_continuation_gap()
+        = !eol() / indented_continuation_gap() / earlier_continuation_gap(offset, true)
         / eol()+ &("+" eol() !parent_list_item(offset) attached_list_marker())
         / !ordinary_parent(offset) !callout_parent(offset) eol()+
 
@@ -3901,7 +3920,7 @@ peg::parser! {
                 _ => Err("no folded paragraph"),
             }
           }
-        / (at_line_start(offset) / eol()) (indented_continuation_gap() / comment_line()*)
+        / (at_line_start(offset) / eol()) (indented_continuation_gap() / earlier_continuation_gap(offset, false) / comment_line()*)
           prefix:continuation_marker(offset) { prefix }
         / eol() pos:position!() ({? (state.list_boundary == Some(ListBoundary::PendingAttachment(pos + offset)))
               .then_some(()).ok_or("no pending attachment") })

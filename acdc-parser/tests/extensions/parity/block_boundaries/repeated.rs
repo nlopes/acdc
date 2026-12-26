@@ -497,6 +497,37 @@ fn a_repeated_plus_releases_the_next_fence_to_the_outermost_list(
 }
 
 #[rstest::rstest]
+fn a_repeated_plus_keeps_unused_metadata_off_the_parent(
+    #[values("[NOTE]", "[.red]")] metadata: &str,
+    #[values("", "// note\n")] comment: &str,
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = format!("* Parent\n** One\n\n+\n+\n{metadata}\n\n+\n{comment}More");
+    let parsed = assert_streamed_parity(&source, mode)?;
+    let parent = first_unordered_list(&parsed)?
+        .items()
+        .next()
+        .ok_or("missing item")?;
+    let mut blocks = parent.blocks();
+    let Some(BlockKind::UnorderedList(list)) = blocks.next().map(BlockRef::kind) else {
+        return Err("missing child list".into());
+    };
+    let item = list.items().next().ok_or("missing child item")?;
+    assert!(
+        matches!(item.blocks().next().map(BlockRef::kind),
+        Some(BlockKind::Paragraph(p)) if p.source_text() == Some("+")),
+        "{source}"
+    );
+    let more = blocks.next().ok_or("missing parent continuation")?;
+    assert!(
+        matches!(more.kind(), BlockKind::Paragraph(p) if p.source_text() == Some("More")),
+        "{source}"
+    );
+    assert!(!more.metadata().roles().contains("red"));
+    Ok(())
+}
+
+#[rstest::rstest]
 fn a_plus_waiting_for_content_does_not_detach_the_next_continuation(
     #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
 ) -> TestResult {

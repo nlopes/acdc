@@ -404,6 +404,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A later `+` no longer attaches a separate delimited block.
   Indented text directly after `+` stays on the child item even when
   a blank line precedes the `+`. This also applies to callout lists.
+- If several paragraphs in a nested list each follow a blank line and
+  `+`, the outermost item gets the last paragraph. Each preceding
+  paragraph goes one level deeper until it reaches the innermost item.
 - A blank line between callouts in a nested list ends that list.
   The next callout starts a separate list and keeps its own attributes.
 - A paragraph style before `+` applies to the first adjacent paragraph
