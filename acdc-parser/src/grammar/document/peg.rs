@@ -196,8 +196,9 @@ peg::parser! {
         pub(in crate::grammar::document) rule embedded_list_marker(offset: usize)
         = !at_ordinary_parent_item(offset) !at_description_parent_item(offset) attached_list_marker()
 
-        pub(crate) rule reader_description_list()
-        = description_list_term_source() &(whitespace() / eol() / ![_]) source_line_tail()
+        pub(crate) rule reader_description_list() -> bool
+        = description_list_term_source() &(whitespace() / eol() / ![_]) text:$(source_line_tail())
+          { text.trim().is_empty() }
 
         rule source_line_tail() = [^'\n']* (eol() / ![_])
 

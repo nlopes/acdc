@@ -1824,6 +1824,7 @@ fn folded_list_fixture_parity(#[values(Asciidoctor, Draft)] mode: CompatibilityM
         include_str!("../../../fixtures/tests/list_indented_fold.adoc"),
         include_str!("../../../fixtures/tests/list_indented_run.adoc"),
         include_str!("../../../fixtures/tests/list_indented_child_context.adoc"),
+        include_str!("../../../fixtures/tests/list_continuation_block_context.adoc"),
         include_str!("../../../fixtures/tests/list_indented_metadata.adoc"),
         include_str!("../../../fixtures/tests/list_nested_metadata_boundaries.adoc"),
         include_str!("../../../fixtures/tests/list_quote_description_return.adoc"),

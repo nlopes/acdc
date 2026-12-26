@@ -256,6 +256,27 @@ fn a_blank_after_list_metadata_releases_the_next_heading(
 }
 
 #[rstest::rstest]
+fn a_title_in_a_verbatim_paragraph_keeps_comment_syntax_literal(
+    #[values("[source]\n+", "[.red]\n+\n[verse]")] prefix: &str,
+) -> TestResult {
+    let source =
+        format!("* First\n{prefix}\n.Title\n[comment]\n--\nifdef::missing[Private]\nVisible\n--");
+    let parsed = assert_streamed_parity(&source, Asciidoctor)?;
+    assert!(
+        !parsed.preprocessed_source().contains("Private"),
+        "{source}"
+    );
+    let list = first_unordered_list(&parsed)?;
+    let item = list.items().next().ok_or("missing item")?;
+    assert!(
+        matches!(item.blocks().next().map(BlockRef::kind),
+        Some(BlockKind::Paragraph(p)) if p.source_text() == Some(".Title\n[comment]\n--\nVisible\n--")),
+        "{source}"
+    );
+    Ok(())
+}
+
+#[rstest::rstest]
 fn a_title_before_indented_text_preserves_the_continuation(
     #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
 ) -> TestResult {

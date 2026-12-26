@@ -1,9 +1,9 @@
 use acdc_parser::{
     CompatibilityMode::{self, Asciidoctor, Draft},
-    ast::{BlockKind, BlockRef, ElementIdRef, InlineKind},
+    ast::{BlockKind, BlockRef, ElementIdRef, InlineKind, StructuralRef},
 };
 
-use super::{TestResult, assert_streamed_parity, first_unordered_list};
+use super::{TestResult, assert_attached_comment, assert_streamed_parity, first_unordered_list};
 
 #[rstest::rstest]
 fn a_blank_after_a_comment_breaks_metadata_groups_before_a_child_marker(
@@ -43,6 +43,47 @@ fn a_blank_after_a_comment_breaks_metadata_groups_before_a_child_marker(
         child.metadata().id().map(ElementIdRef::as_str),
         Some("child")
     );
+    Ok(())
+}
+
+#[rstest::rstest]
+fn a_comment_between_continuations_preserves_the_owners_style(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    for gap in ["", "\n"] {
+        for first in ["* A", ". A", "<1> A", "* A\n+\nMore"] {
+            let source = format!(
+                "{first}\n[comment]\n+\n{gap}// note\n\n+\n--\nifdef::missing[Private]\nHidden\n--"
+            );
+            assert_attached_comment(&source, mode)?;
+        }
+        for child in ["** Child", ". Child"] {
+            let source = format!(
+                "* A\n{child}\n[comment]\n+\n{gap}// note\n\n+\n--\nifdef::missing[Private]\nVisible\n--"
+            );
+            let parsed = assert_streamed_parity(&source, mode)?;
+            assert!(
+                !parsed.preprocessed_source().contains("Private"),
+                "{source}"
+            );
+            let list = first_unordered_list(&parsed)?;
+            let item = list.items().next().ok_or("missing first item")?;
+            assert!(
+                matches!(
+                    item.blocks().last().map(BlockRef::kind),
+                    Some(BlockKind::DelimitedOpen(_))
+                ),
+                "{source}"
+            );
+            let source = format!("* A\n{child}\n[.red]\n+\n{gap}// note\n\n+\n[.blue]\n{child}");
+            let parsed = assert_streamed_parity(&source, mode)?;
+            let list = first_unordered_list(&parsed)?;
+            let item = list.items().next().ok_or("missing first item")?;
+            let second = item.blocks().nth(1).ok_or("missing second child list")?;
+            assert!(second.metadata().roles().contains("blue"), "{source}");
+            assert!(!second.metadata().roles().contains("red"), "{source}");
+        }
+    }
     Ok(())
 }
 
@@ -261,6 +302,62 @@ fn a_comment_without_a_target_does_not_leave_a_lone_plus(
 }
 
 #[rstest::rstest]
+fn a_nested_description_keeps_its_continued_comment(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    for term in [
+        "Term::\n// note\n+\n  definition",
+        "Term::\n// note\n+\n\n  definition",
+        "Term:: Value\n+\n[.green]\n+",
+        "Term:: Value\n+\n[.green]\n\n+",
+    ] {
+        let source = format!("* A\n{term}\n[comment]\n--\nifdef::missing[Private]\nHidden\n--");
+        assert_attached_comment(&source, mode)?;
+    }
+    for prefix in ["", "* A\n"] {
+        for term in [
+            "Term::\n// note\n+\n  hello",
+            "Term:: Value\n// note\n+\n  hello",
+            "Term:: Value\n+\n\n+\n  hello\n[.red]",
+        ] {
+            let source = format!(
+                "{prefix}{term}\n* Text\n[comment]\n--\nifdef::missing[Private]\nVisible\n--"
+            );
+            let parsed = assert_streamed_parity(&source, mode)?;
+            assert!(
+                !parsed.preprocessed_source().contains("Private"),
+                "{source}"
+            );
+            assert!(StructuralRef::Document(parsed.document()).descendants().any(|node| {
+                matches!(node, StructuralRef::Block(block) if matches!(block.kind(), BlockKind::DelimitedOpen(_)))
+            }), "{source}");
+        }
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn a_blank_separates_active_continuations(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    for metadata in ["", "[.red]\n"] {
+        for marker in ["", "+\n"] {
+            let source = format!(
+                "* First\n{metadata}+\n\n+\n[comment]\n{marker}--\nifdef::missing[Private]\nHidden\n--"
+            );
+            assert_attached_comment(&source, mode)?;
+        }
+    }
+    let source = "* First\n[.r]\n+\n\n+\n  hello\n* Second";
+    let parsed = assert_streamed_parity(source, mode)?;
+    let list = first_unordered_list(&parsed)?;
+    assert_eq!(list.items().count(), 1);
+    let first = list.items().next().ok_or("missing item")?;
+    assert_eq!(first.blocks().count(), 1);
+    Ok(())
+}
+
+#[rstest::rstest]
 fn a_definition_drops_a_plus_without_an_attachable_target(
     #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
 ) -> TestResult {
@@ -365,6 +462,37 @@ fn metadata_after_an_attachment_stays_with_its_target(
         assert_eq!(parsed.document().blocks().count(), 1, "{source}");
         assert!(parsed.document().references().contains("child"), "{source}");
     }
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("* First\n+\n// used\n  literal")]
+#[case("* First\n+\n[.blue]\n// used\n  literal")]
+#[case("* First\n+\n> Quote\n[.blue]\nMore")]
+#[case("* First\n+\nText\n[[more]]\n  More")]
+#[case("* First\nTerm::\n\ndefinition")]
+#[case("* First\nTerm::\n\n// note\ndefinition")]
+#[case("* First\n[.r]\n+\n+\n+")]
+#[case("* First\n[normal]\n+\n+\n+\n+")]
+#[case("* First\n[verse]\n+\n+\n+")]
+#[case("* First\n+\n+\n+")]
+fn a_detached_comment_style_does_not_disable_directives(
+    #[case] prefix: &str,
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = format!("{prefix}\n[comment]\n--\nifdef::missing[Private]\nVisible\n--");
+    let parsed = assert_streamed_parity(&source, mode)?;
+    assert!(
+        !parsed.preprocessed_source().contains("Private"),
+        "{source}"
+    );
+    assert!(
+        matches!(
+            parsed.document().blocks().last().map(BlockRef::kind),
+            Some(BlockKind::DelimitedOpen(_))
+        ),
+        "{source}"
+    );
     Ok(())
 }
 

@@ -265,6 +265,53 @@ fn a_quote_attached_to_the_definition_keeps_the_following_verbatim_marker(
 }
 
 #[rstest::rstest]
+fn a_verbatim_definition_leaves_metadata_on_the_following_fence(
+    #[values(
+        "Term:: Value\n",
+        "Term:: Value\n+\n",
+        "Term::\n* One\n+\n",
+        "Term::\n+\n> Quote\n\n"
+    )]
+    prefix: &str,
+    #[values("verse", "source")] style: &str,
+) -> TestResult {
+    let source =
+        format!("{prefix}[{style}]\n* Text\n[comment]\n--\nifdef::missing[Private]\nHidden\n--");
+    let parsed = assert_streamed_parity(&source, Asciidoctor)?;
+    let block = parsed
+        .document()
+        .blocks()
+        .nth(1)
+        .ok_or("missing detached comment")?;
+    assert!(
+        matches!(block.kind(), BlockKind::DelimitedComment(_)),
+        "{source}"
+    );
+    assert!(parsed.preprocessed_source().contains("Private"), "{source}");
+    Ok(())
+}
+
+#[rstest::rstest]
+fn a_blank_after_a_definition_style_still_allows_a_verbatim_marker(
+    #[values("verse", "source")] style: &str,
+    #[values("\n", "\n\n")] gap: &str,
+) -> TestResult {
+    let source = format!(
+        "Term::\n[{style}]\n{gap}* Text\n[comment]\n--\nifdef::missing[Private]\nHidden\n--"
+    );
+    let parsed = assert_streamed_parity(&source, Asciidoctor)?;
+    assert!(
+        matches!(
+            parsed.document().blocks().nth(1).map(BlockRef::kind),
+            Some(BlockKind::DelimitedComment(_))
+        ),
+        "{source}"
+    );
+    assert!(parsed.preprocessed_source().contains("Private"), "{source}");
+    Ok(())
+}
+
+#[rstest::rstest]
 fn a_verbatim_list_paragraph_keeps_comment_attributes_literal(
     #[values("verse", "source")] style: &str,
 ) -> TestResult {

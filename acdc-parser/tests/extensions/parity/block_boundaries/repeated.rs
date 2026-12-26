@@ -151,6 +151,36 @@ fn a_plus_after_repeated_continuations_stays_in_the_next_paragraph(
 }
 
 #[rstest::rstest]
+fn repeated_continuations_leave_the_next_fence_outside_the_list(
+    #[values(
+        "+\n+\nText",
+        "+\n+\n** Child",
+        "[.blue]\n+\n+\n. Child",
+        "+\n> Quote\n+\n+\nText"
+    )]
+    prefix: &str,
+    #[values("", "\n")] gap: &str,
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let style = if gap.is_empty() { "[comment]\n" } else { "" };
+    let source =
+        format!("* One\n{prefix}\n+\n{gap}{style}--\nifdef::missing[Private]\nVisible\n--");
+    let parsed = assert_streamed_parity(&source, mode)?;
+    assert!(
+        !parsed.preprocessed_source().contains("Private"),
+        "{source}"
+    );
+    assert!(
+        matches!(
+            parsed.document().blocks().nth(1).map(BlockRef::kind),
+            Some(BlockKind::DelimitedOpen(_))
+        ),
+        "{source}"
+    );
+    Ok(())
+}
+
+#[rstest::rstest]
 fn attributes_between_consecutive_attachments_require_a_target(
     #[values("[[unused]]", "[NOTE]", "[source]")] metadata: &str,
     #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
@@ -410,6 +440,63 @@ fn metadata_between_pluses_has_no_target_before_the_next_term(
 }
 
 #[rstest::rstest]
+fn a_term_inside_repeated_continuation_text_does_not_open_a_definition(
+    #[values("* One", "<1> One", "* Parent\n** One")] prefix: &str,
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = format!(
+        "{prefix}\n+\n+\nTerm:: Value\n\n+\n[comment]\n--\nifdef::missing[Private]\nVisible\n--"
+    );
+    let parsed = assert_streamed_parity(&source, mode)?;
+    assert!(
+        !parsed.preprocessed_source().contains("Private"),
+        "{source}"
+    );
+    assert!(
+        matches!(
+            parsed.document().blocks().nth(1).map(BlockRef::kind),
+            Some(BlockKind::DelimitedOpen(_))
+        ),
+        "{source}"
+    );
+    Ok(())
+}
+
+#[rstest::rstest]
+fn a_repeated_plus_releases_the_next_fence_to_the_outermost_list(
+    #[values(
+        "Term::\n* One",
+        "Term::\n. One",
+        "Term::\n<1> One",
+        "* Parent\nTerm:: Value",
+        "* Parent\n** One"
+    )]
+    prefix: &str,
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source =
+        format!("{prefix}\n+\n+\nText\n\n+\n[comment]\n--\nifdef::missing[Private]\nVisible\n--");
+    let parsed = assert_streamed_parity(&source, mode)?;
+    let block = parsed
+        .document()
+        .blocks()
+        .nth(1)
+        .ok_or("missing detached block")?;
+    let comment = prefix.starts_with("Term");
+    assert_eq!(
+        matches!(block.kind(), BlockKind::DelimitedComment(_)),
+        comment,
+        "{source}"
+    );
+    assert_eq!(
+        parsed.preprocessed_source().contains("Private"),
+        comment && mode == Asciidoctor,
+        "{source}"
+    );
+    Ok(())
+}
+
+#[rstest::rstest]
 fn a_plus_waiting_for_content_does_not_detach_the_next_continuation(
     #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
 ) -> TestResult {
@@ -454,5 +541,29 @@ fn a_continuation_before_a_blank_preserves_the_child_list(
     };
     assert_eq!(nested.items().count(), 2, "{source}");
     assert_eq!(item.blocks().count(), 1);
+    Ok(())
+}
+
+#[rstest::rstest]
+fn a_repeated_plus_after_a_nested_term_releases_the_next_fence(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    for before in ["", "[.r]\nText\n", "[normal]\n> Quote\n"] {
+        let source = format!(
+            "* A\nTerm:: value\n{before}[verse]\n+\n+\n[comment]\n--\nifdef::missing[Private]\nVisible\n--"
+        );
+        let parsed = assert_streamed_parity(&source, mode)?;
+        assert!(
+            !parsed.preprocessed_source().contains("Private"),
+            "{source}"
+        );
+        assert!(
+            matches!(
+                parsed.document().blocks().last().map(BlockRef::kind),
+                Some(BlockKind::DelimitedOpen(_))
+            ),
+            "{source}"
+        );
+    }
     Ok(())
 }

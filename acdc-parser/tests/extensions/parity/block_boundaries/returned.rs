@@ -219,6 +219,42 @@ fn a_comment_after_a_child_uses_the_outermost_list_context(
 }
 
 #[rstest::rstest]
+fn a_nested_callout_releases_the_next_fence_after_a_blank(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = "* First\n<1> Child\n[comment]\n+\n\n--\nifdef::missing[Private]\nVisible\n--";
+    let parsed = assert_streamed_parity(source, mode)?;
+    assert!(!parsed.preprocessed_source().contains("Private"));
+    let list = first_unordered_list(&parsed)?;
+    let item = list.items().next().ok_or("missing item")?;
+    assert!(matches!(
+        item.blocks().nth(1).map(BlockRef::kind),
+        Some(BlockKind::DelimitedOpen(_))
+    ));
+    for text in ["  indented", ". Child"] {
+        let source = format!("* First\n<1> Child\n+\nText\n[.red]\n+\n\n{text}");
+        let parsed = assert_streamed_parity(&source, mode)?;
+        let list = first_unordered_list(&parsed)?;
+        let item = list.items().next().ok_or("missing item")?;
+        assert_eq!(item.blocks().count(), 1, "{source}");
+        let Some(BlockKind::CalloutList(callouts)) = item.blocks().next().map(BlockRef::kind)
+        else {
+            return Err("missing child".into());
+        };
+        assert_eq!(
+            callouts
+                .items()
+                .next()
+                .ok_or("missing callout")?
+                .blocks()
+                .count(),
+            2
+        );
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
 fn repeated_pluses_do_not_attach_detached_prose_via_metadata(
     #[values("* One", "<1> One")] first: &str,
     #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
@@ -248,6 +284,33 @@ fn metadata_after_a_definition_does_not_add_a_plus_before_the_next_callout(
     assert_eq!(list.items().count(), 2);
     let item = list.items().next().ok_or("missing item")?;
     assert_eq!(item.blocks().count(), 1, "{source}");
+    Ok(())
+}
+
+#[rstest::rstest]
+fn a_nested_term_releases_the_comment_style_of_its_parent_before_a_blank(
+    #[values(". Child", "<1> Child")] child: &str,
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    for term in ["Term::", "Term:: Value"] {
+        let source = format!(
+            "* First\n{child}\n{term}\n[comment]\n\n+\n--\nifdef::missing[Private]\nVisible\n--"
+        );
+        let parsed = assert_streamed_parity(&source, mode)?;
+        assert!(
+            !parsed.preprocessed_source().contains("Private"),
+            "{source}"
+        );
+        let list = first_unordered_list(&parsed)?;
+        let first = list.items().next().ok_or("missing item")?;
+        assert!(
+            matches!(
+                first.blocks().last().map(BlockRef::kind),
+                Some(BlockKind::DelimitedOpen(_))
+            ),
+            "{source}"
+        );
+    }
     Ok(())
 }
 
@@ -796,6 +859,22 @@ fn a_returned_plus_survives_before_a_callout_or_unused_metadata(
 }
 
 #[rstest::rstest]
+fn a_returned_plus_needs_a_target(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    for tail in ["[source]", "[normal]\n// note", "[comment]\n// note"] {
+        let source = format!("* First\nTerm:: Value\n+\n{tail}");
+        let parsed = assert_streamed_parity(&source, mode)?;
+        let list = first_unordered_list(&parsed)?;
+        let item = list.items().next().ok_or("missing first item")?;
+        assert_eq!(item.blocks().count(), 1, "{source}");
+    }
+    let source = "* First\nTerm:: Value\n[.r]\nText\n+\n  raw\n[comment]\n--\nifdef::missing[Private]\nHidden\n--";
+    assert_attached_comment(source, mode)?;
+    Ok(())
+}
+
+#[rstest::rstest]
 fn a_plus_after_returning_to_the_parent_can_be_paragraph_text(
     #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
 ) -> TestResult {
@@ -960,5 +1039,49 @@ fn returned_continuations_discard_earlier_comment_styles(
     assert!(paragraph.metadata().roles().contains("red"));
     assert!(paragraph.metadata().roles().contains("blue"));
     assert!(parsed.document().references().contains("target"));
+    Ok(())
+}
+
+#[rstest::rstest]
+fn a_nested_term_returns_metadata_to_its_ordinary_parent(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let _parsed = assert_streamed_parity(
+        include_str!("../../../../fixtures/tests/list_pending_term_metadata.adoc"),
+        mode,
+    )?;
+    for gap in ["", "\n", "// note\n", "\n// note\n", "\n\n// note\n"] {
+        let source = format!("* First\nTerm::\n{gap}[[target]]\nText");
+        let parsed = assert_streamed_parity(&source, mode)?;
+        let mut blocks = parsed.document().blocks();
+        let Some(BlockKind::UnorderedList(list)) = blocks.next().map(BlockRef::kind) else {
+            return Err("missing list".into());
+        };
+        assert!(blocks.next().is_none(), "{source}");
+        assert_eq!(
+            list.items().next().ok_or("item")?.blocks().count(),
+            2,
+            "{source}"
+        );
+        assert!(
+            parsed.document().references().contains("target"),
+            "{source}"
+        );
+
+        let source =
+            format!("* First\nTerm::\n{gap}[comment]\n--\nifdef::missing[Private]\nVisible\n--");
+        let parsed = assert_streamed_parity(&source, mode)?;
+        assert!(
+            !parsed.preprocessed_source().contains("Private"),
+            "{source}"
+        );
+        assert!(
+            matches!(
+                parsed.document().blocks().last().map(BlockRef::kind),
+                Some(BlockKind::DelimitedOpen(_))
+            ),
+            "{source}"
+        );
+    }
     Ok(())
 }

@@ -3,7 +3,7 @@ use acdc_parser::{
     ast::{BlockKind, BlockRef, ElementIdRef, StructuralRef},
 };
 
-use super::{TestResult, assert_streamed_parity, first_unordered_list};
+use super::{TestResult, assert_attached_comment, assert_streamed_parity, first_unordered_list};
 
 #[rstest::rstest]
 #[case("  hello", true)]
@@ -527,6 +527,19 @@ fn an_indented_child_can_own_metadata_on_a_repeated_marker(
 }
 
 #[rstest::rstest]
+fn an_indented_run_can_include_a_comment_after_a_fence(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    for fence in ["----\ncode\n----", "|===\n|c\n|===", "====\nexample\n===="] {
+        let source = format!(
+            "* First\n+\n  text\n{fence}\n// note\n[comment]\n--\nifdef::missing[Private]\nHidden\n--"
+        );
+        assert_attached_comment(&source, mode)?;
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
 fn an_indented_definition_keeps_its_anchor_and_role_off_its_child(
     #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
 ) -> TestResult {
@@ -585,6 +598,39 @@ fn a_child_of_an_indented_term_or_callout_can_repeat_the_parent_marker(
         assert_eq!(list.items().count(), 2, "{source}");
         let first = list.items().next().ok_or("missing first item")?;
         assert_eq!(first.blocks().count(), 1, "{source}");
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn indented_list_text_retains_comment_metadata(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let titled =
+        "* A\n+\n  text\n[.red]\n.Title\n[comment]\n--\nifdef::missing[Private]\nHidden\n--";
+    assert_attached_comment(titled, mode)?;
+    for literal in ["  text", "\ttext"] {
+        let source = format!(
+            "* First\n+\n\n{literal}\n[normal]\n.Title\n{literal}\n[comment]\n--\nifdef::missing[Private]\nHidden\n--"
+        );
+        assert_attached_comment(&source, mode)?;
+    }
+    assert_attached_comment(
+        "<1> One\n+\n  literal\n<2> Two\n[comment]\n--\nifdef::missing[Private]\nHidden\n--",
+        mode,
+    )?;
+    for prefix in [
+        "* One\n+",
+        ". One\n[.role]\n+",
+        "<1> One\n+",
+        "* One\n+\nattached\n+",
+    ] {
+        for gap in ["", "// note\n"] {
+            let source = format!(
+                "{prefix}\n  literal\n[comment]\n{gap}--\nifdef::missing[Private]\nHidden\n--"
+            );
+            assert_attached_comment(&source, mode)?;
+        }
     }
     Ok(())
 }

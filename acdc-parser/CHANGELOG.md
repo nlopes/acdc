@@ -414,7 +414,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   hides the next open block or prevents its directives from running.
   After an attached block, line comments before `[comment]` and `+`
   no longer expose conditional text from the next comment block.
+  If the outermost list is a description list, `[comment]` after a
+  line comment still hides the separate block that follows.
   A single blank line after `+` can precede the attached block's metadata.
+  A blank line after a comment separates two groups of list attributes.
 - A blank line after a line comment separates a pending description term
   from the next unindented paragraph. An indented continuation stops at
   the next term in the same list in Asciidoctor mode.
