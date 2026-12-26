@@ -1,4 +1,7 @@
-use super::{AttributeQuote, BlockAttributeMode, expand_attribute_list, scan_block_attribute_list};
+use super::{
+    AttributeQuote, BlockAttributeMode, block_attribute_style, block_list_style,
+    expand_attribute_list, scan_block_attribute_list,
+};
 use crate::{AttributeValue, CompatibilityMode, DocumentAttributes};
 
 type Error = Box<dyn std::error::Error>;
@@ -12,6 +15,36 @@ fn attributes(values: &[(&str, &str)]) -> Result<DocumentAttributes<'static>, Er
         )?;
     }
     Ok(attributes)
+}
+
+#[test]
+fn list_style_lookahead_agrees_with_resolved_shorthand() -> Result<(), Error> {
+    let attributes = attributes(&[("roles", "red,style=verse")])?;
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        for source in [
+            ".red",
+            "#id_2",
+            "%hard-breaks",
+            ".red#frame",
+            ".red,style=verse",
+            ".{roles}",
+            "quote.red",
+            "'.red'",
+            ".red blue",
+            ".red.",
+            "..red",
+            ".",
+        ] {
+            let expanded = expand_attribute_list(source, &attributes, mode);
+            let fields = scan_block_attribute_list(&expanded.text, mode, BlockAttributeMode::Block);
+            assert_eq!(
+                block_attribute_style(source, &attributes, mode).as_deref(),
+                block_list_style(&fields, mode),
+                "{mode:?} [{source}]"
+            );
+        }
+    }
+    Ok(())
 }
 
 #[test]
