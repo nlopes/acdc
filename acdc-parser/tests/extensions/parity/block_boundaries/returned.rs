@@ -75,6 +75,58 @@ fn a_detached_plus_can_introduce_a_child_of_a_callout(
 }
 
 #[rstest::rstest]
+fn a_blank_ends_a_callout_list_inside_another_list(
+    #[values("* First", ". First", "Term::")] parent: &str,
+    #[values("", "+\nText\n", "+\n--\nText\n--\n", "[.unused]\n")] previous: &str,
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = format!(
+        "{parent}\n<1> Child\n{previous}\n<2> Next\n[comment]\n+\n\n--\nifdef::missing[Private]\nVisible\n--"
+    );
+    let parsed = assert_streamed_parity(&source, mode)?;
+    let mut blocks = parsed.document().blocks().skip(1);
+    let Some(BlockKind::CalloutList(callouts)) = blocks.next().map(BlockRef::kind) else {
+        return Err(format!("missing separate callout list in {source}").into());
+    };
+    assert!(blocks.next().is_none(), "{source}");
+    let item = callouts.items().next().ok_or("missing callout")?;
+    assert!(
+        matches!(
+            item.blocks().next().map(BlockRef::kind),
+            Some(BlockKind::DelimitedComment(_))
+        ),
+        "{source}"
+    );
+    assert_eq!(
+        parsed.preprocessed_source().contains("Private"),
+        mode == Asciidoctor,
+        "{source}"
+    );
+    Ok(())
+}
+
+#[rstest::rstest]
+fn callout_lists_keep_siblings_across_a_continuation(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    for source in [
+        "<1> First\n\n<2> Next",
+        "* Outer\n<1> First\n<2> Next",
+        "* Outer\n<1> First\n+\n\n<2> Next",
+    ] {
+        let parsed = assert_streamed_parity(source, mode)?;
+        assert_eq!(parsed.document().blocks().count(), 1, "{source}");
+        let mut nodes = StructuralRef::Document(parsed.document()).descendants();
+        assert!(
+            nodes.any(|node| matches!(node, StructuralRef::Block(block)
+            if matches!(block.kind(), BlockKind::CalloutList(list) if list.items().count() == 2))),
+            "{source}"
+        );
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
 fn a_blank_after_a_callout_continuation_can_return_text_to_the_parent(
     #[values("", "+\nText\n", "+\n  indented\n")] previous: &str,
     #[values("", "[comment]\n", "[.red]\n")] metadata: &str,

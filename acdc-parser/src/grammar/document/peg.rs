@@ -3122,10 +3122,15 @@ peg::parser! {
             Ok(build_callout_list(state, block_metadata, state.create_location(start+offset, end+offset), content, &callouts))
         }
 
+        // A blank line ends a callout list inside another list. At the
+        // document level, blank lines can separate callout siblings.
+        rule callout_list_container(offset: usize)
+        = ordinary_parent(offset) / description_parent(offset)
+
         rule callout_item_gap(offset: usize)
         = ({? (!CalloutListScope::at(state, offset).is_some_and(|scope| scope.nested))
               .then_some(()).ok_or("nested callout") })
-          (adjacent_callout_comments(offset) / eol()*)
+          (adjacent_callout_comments(offset) / !(eol() eol() callout_list_container(offset)) eol()*)
         // An indented callout gives its next marker back to the parent
         // after a blank line or another attachment.
         / ({? matches!(state.list_boundary, Some(ListBoundary::IndentedCallout(_)))
@@ -3198,7 +3203,7 @@ peg::parser! {
         // An enclosing ordinary list handles metadata on a returning continuation.
         rule callout_trailing_attributes(offset: usize)
         = adjacent_list_gap(offset) adjacent_list_attributes()
-          eol()* &at_callout_parent_item(offset)
+          !(eol() callout_list_container(offset)) eol()* &at_callout_parent_item(offset)
         / (!ordinary_parent(offset) / description_parent(offset)) list_end_attributes(offset)
 
         rule callout_list_item(offset: usize, block_metadata: &BlockParsingMetadata<'input>) -> Result<CalloutItem<'input>, Error>
