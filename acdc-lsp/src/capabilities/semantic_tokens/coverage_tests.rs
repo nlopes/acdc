@@ -701,6 +701,67 @@ fn discarded_metadata_around_blank_lines() -> TestResult {
 }
 
 #[test]
+fn folded_metadata_without_a_plus_keeps_its_tokens() -> TestResult {
+    for mode in MODES {
+        let options = options(mode)?;
+        for (prefix, body) in [
+            ("* First", "\n  text"),
+            (". First", "\n\n  text"),
+            ("<1> First", "> quote"),
+            ("<1> First", "Text"),
+        ] {
+            let source = format!("{prefix}\n[[unused]]\n[.red]\n{body}");
+            let tokens = decoded_in(&source, &options)?;
+            assert!(
+                tokens.iter().any(|(line, _, text, kind, modifiers)| {
+                    *line == 1
+                        && text == "[[unused]]"
+                        && kind == "decorator"
+                        && modifiers.is_empty()
+                }),
+                "{source}\n{tokens:?}"
+            );
+            assert!(
+                has_token(&tokens, 2, "[.red]", "property"),
+                "{source}\n{tokens:?}"
+            );
+        }
+        let tokens = decoded_in("* First\n[.red]\nMore text.", &options)?;
+        assert!(!has_token(&tokens, 1, "[.red]", "property"), "{tokens:?}");
+    }
+    Ok(())
+}
+
+#[test]
+fn unused_anchor_before_a_folded_title() -> TestResult {
+    for mode in MODES {
+        let options = options(mode)?;
+        for prefix in ["* First", ". First", "<1> First"] {
+            for (separator, title_line) in [("", 2), ("+\n", 3), ("+\n[.red]\n", 4)] {
+                for tail in ["", "\n* Second", "\nmore", "\n\nOutside"] {
+                    let source = format!("{prefix}\n[[unused]]\n{separator}.Title{tail}");
+                    let tokens = decoded_in(&source, &options)?;
+                    assert!(
+                        !has_token(&tokens, title_line, ".Title", "property"),
+                        "{source}\n{tokens:?}"
+                    );
+                    assert!(
+                        tokens.iter().any(|(line, _, text, kind, modifiers)| {
+                            *line == 1
+                                && text == "[[unused]]"
+                                && kind == "decorator"
+                                && modifiers.is_empty()
+                        }),
+                        "{source}\n{tokens:?}"
+                    );
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn discarded_metadata_after_an_ancestor_continuation() -> TestResult {
     for mode in MODES {
         let options = options(mode)?;

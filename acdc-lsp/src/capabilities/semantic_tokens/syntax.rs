@@ -33,8 +33,9 @@ pub(super) fn collect(
                     prefix(range.start, item.marker(), 8, source, tokens);
                     unused_list_metadata(
                         range,
-                        Some(item.principal()),
+                        item.principal(),
                         item.blocks().last(),
+                        false,
                         conditionals,
                         source,
                         tokens,
@@ -72,8 +73,9 @@ pub(super) fn collect(
                 if let Some(range) = primary_range(item.location(), source) {
                     unused_list_metadata(
                         range,
-                        Some(item.principal()),
+                        item.principal(),
                         item.blocks().last(),
+                        true,
                         conditionals,
                         source,
                         tokens,
@@ -349,30 +351,34 @@ fn list_title(text: &str) -> bool {
 /// lines without marking a discarded anchor as a declaration.
 fn unused_list_metadata(
     item: Range,
-    principal: Option<ContentRef<'_>>,
+    principal: ContentRef<'_>,
     last: Option<BlockRef<'_>>,
+    callout: bool,
     conditionals: &[ConditionalBlock],
     source: &LineIndex<'_>,
     tokens: &mut Vec<RawToken>,
 ) {
     // A folded paragraph can leave metadata inside the principal span.
     if item.start.line + 1 < item.end.line
-        && let Some(last) = principal.and_then(|text| text.inlines().next_back())
+        && let Some(last) = principal.inlines().next_back()
         && let Some(range) = primary_range(last.location(), source)
     {
-        let lines = item.start.line + 1..range.end.line;
-        // A title left in principal text can also follow discarded attributes.
-        let folded_title = source.line(range.end.line).is_some_and(list_title)
-            && source
-                .line(range.end.line + 1)
-                .is_some_and(|line| line.trim().is_empty());
-        if folded_title
-            || lines
-                .clone()
-                .any(|line| source.line(line).is_some_and(|text| text.trim_end() == "+"))
-        {
+        let first = item.start.line + 1;
+        // A title folded into the principal is text. Only the attributes
+        // before it were discarded, even when more text follows the title.
+        // Callouts also fold ordinary text directly after the attributes.
+        let mut folded = callout;
+        let title = (first..=range.end.line).find(|&line| {
+            let Some(text) = source.line(line) else {
+                return false;
+            };
+            let text = text.trim_end();
+            folded |= text == "+" || text.is_empty();
+            list_title(text)
+        });
+        if let Some(end) = title.or_else(|| folded.then_some(range.end.line)) {
             list_metadata_lines(
-                lines.filter(|&line| {
+                (first..end).filter(|&line| {
                     source
                         .line(line)
                         .is_some_and(|text| !text.trim_end().is_empty())
@@ -568,7 +574,7 @@ fn collect_block(
         }
         BlockKind::DescriptionList(_) => {
             if let Some(range) = primary_range(block.location(), source) {
-                unused_list_metadata(range, None, None, conditionals, source, tokens);
+                list_metadata_lines(range.end.line + 1.., conditionals, source, tokens);
             }
         }
         BlockKind::CalloutList(_)
