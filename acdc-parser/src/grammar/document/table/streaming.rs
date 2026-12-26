@@ -85,6 +85,16 @@ where
         match result {
             Ok(end) => {
                 self.end = self.input.cell_end().unwrap_or(end);
+                // A block can commit before a blank line reveals the end
+                // of its cell. The table owns the trailing whitespace.
+                if let Some(end) = self.input.cell_content_end()
+                    && let Some(last) = blocks.last_mut()
+                    && last.location().absolute_start < end
+                    && last.location().absolute_end >= end
+                {
+                    *last.location_mut() =
+                        state.create_block_location(last.location().absolute_start, end, 0);
+                }
                 Ok(Ok(blocks))
             }
             Err(error) => Ok(Err(error)),

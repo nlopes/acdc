@@ -10,7 +10,7 @@ use crate::{
         InlineRules, ParserState,
         helpers::BlockParsingMetadata,
         inline_preprocessor::{ProcessedKind, SourceMap},
-        inline_processing::{process_inlines, process_mapped_inlines},
+        inline_processing::{decoded_cell_text, process_inlines, process_mapped_inlines},
         location_walk::walk_block_locations_mut,
         source::{LineOrigin, MappedLines, SourceView},
     },
@@ -40,6 +40,20 @@ impl<'a> Prose<'a> {
     }
 
     pub(super) fn filter(
+        state: &mut ParserState<'a>,
+        raw: &'a str,
+        start: usize,
+        gap: Range<usize>,
+    ) -> Self {
+        let mut prose = Self::select_lines(state, raw, start, gap);
+        if let Some((text, map)) = decoded_cell_text(state, prose.text, 0) {
+            prose.text = text;
+            prose.map = Some(prose.map_to_source(map));
+        }
+        prose
+    }
+
+    fn select_lines(
         state: &mut ParserState<'a>,
         raw: &'a str,
         start: usize,
@@ -109,9 +123,15 @@ impl<'a> Prose<'a> {
         self.start + self.source.len()
     }
 
-    /// Map indentation removal through any skipped lines.
-    pub(super) fn map_indentation(self, map: SourceMap) -> SourceMap {
-        if let Some(lines) = self.map {
+    pub(super) fn retained_start(&self) -> Result<usize, Error> {
+        self.map
+            .as_ref()
+            .map_or(Ok(self.start), |map| map.map_position(0))
+    }
+
+    /// Map a second transformation through any skipped lines.
+    pub(super) fn map_to_source(&mut self, map: SourceMap) -> SourceMap {
+        if let Some(lines) = self.map.take() {
             map.with_origin(lines, 0)
         } else {
             map.with_origin(SourceMap::default(), self.start)

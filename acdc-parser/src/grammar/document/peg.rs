@@ -593,7 +593,7 @@ peg::parser! {
 
         rule document_title_setext() -> (usize, &'input str)
         = start:position!() title:setext_title_text() eol()
-          document_title_underline(setext::title_width(title)) {
+          document_title_underline(setext::source_title_width(title, state.raw_cell_separator)) {
             tracing::debug!("Processing setext document title");
             (start, title)
         }
@@ -1176,7 +1176,7 @@ peg::parser! {
         }
 
         rule setext_section_level(title: &str, start: usize, parent: Option<SectionLevel>) -> SectionLevel
-        = base:setext_underline(setext::title_width(title)) {?
+        = base:setext_underline(setext::source_title_width(title, state.raw_cell_separator)) {?
             let level = apply_leveloffset(state, base, start);
             parent.is_none_or(|expected| level >= expected)
                 .then_some(level).ok_or("section level mismatch with parent")

@@ -10,6 +10,7 @@ use acdc_parser::{
 use super::{TestResult, assert_streamed_parity};
 
 mod revision;
+mod tables;
 
 #[rstest::rstest]
 fn unused_attributes_after_an_attachment_do_not_style_the_following_block(

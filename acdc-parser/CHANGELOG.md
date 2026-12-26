@@ -434,6 +434,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   account for escaped separators, doubled CSV quotes and omitted comments.
   A blank line inside a quoted CSV or TSV field no longer makes the first
   row a header. Cell locations skip the blank line after a header.
+  AsciiDoc cells display escaped separators without the escape character
+  when extensions read the document in source order.
 
 - A line such as `:.x: value \` stays ordinary text. The next block
   delimiter still takes effect, so entries inside a listing cannot
