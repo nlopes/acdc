@@ -1,0 +1,547 @@
+{
+  "name": "document",
+  "type": "block",
+  "blocks": [
+    {
+      "name": "list",
+      "type": "block",
+      "variant": "unordered",
+      "marker": "*",
+      "items": [
+        {
+          "name": "listItem",
+          "type": "block",
+          "marker": "*",
+          "principal": [
+            {
+              "name": "text",
+              "type": "string",
+              "value": "Parent",
+              "location": [
+                {
+                  "line": 1,
+                  "col": 3
+                },
+                {
+                  "line": 1,
+                  "col": 8
+                }
+              ]
+            }
+          ],
+          "blocks": [
+            {
+              "name": "list",
+              "type": "block",
+              "variant": "unordered",
+              "marker": "**",
+              "items": [
+                {
+                  "name": "listItem",
+                  "type": "block",
+                  "marker": "**",
+                  "principal": [
+                    {
+                      "name": "text",
+                      "type": "string",
+                      "value": "Child",
+                      "location": [
+                        {
+                          "line": 2,
+                          "col": 4
+                        },
+                        {
+                          "line": 2,
+                          "col": 8
+                        }
+                      ]
+                    }
+                  ],
+                  "blocks": [
+                    {
+                      "name": "paragraph",
+                      "type": "block",
+                      "inlines": [
+                        {
+                          "name": "text",
+                          "type": "string",
+                          "value": "  First line",
+                          "location": [
+                            {
+                              "line": 6,
+                              "col": 1
+                            },
+                            {
+                              "line": 6,
+                              "col": 12
+                            }
+                          ]
+                        }
+                      ],
+                      "metadata": {
+                        "style": "quote",
+                        "anchors": [
+                          {
+                            "id": "credit",
+                            "location": [
+                              {
+                                "line": 4,
+                                "col": 1
+                              },
+                              {
+                                "line": 4,
+                                "col": 11
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      "location": [
+                        {
+                          "line": 3,
+                          "col": 1
+                        },
+                        {
+                          "line": 6,
+                          "col": 12
+                        }
+                      ]
+                    },
+                    {
+                      "name": "list",
+                      "type": "block",
+                      "variant": "unordered",
+                      "marker": "-",
+                      "items": [
+                        {
+                          "name": "listItem",
+                          "type": "block",
+                          "marker": "-",
+                          "principal": [
+                            {
+                              "name": "text",
+                              "type": "string",
+                              "value": "More",
+                              "location": [
+                                {
+                                  "line": 8,
+                                  "col": 3
+                                },
+                                {
+                                  "line": 8,
+                                  "col": 6
+                                }
+                              ]
+                            }
+                          ],
+                          "location": [
+                            {
+                              "line": 8,
+                              "col": 1
+                            },
+                            {
+                              "line": 8,
+                              "col": 6
+                            }
+                          ]
+                        }
+                      ],
+                      "location": [
+                        {
+                          "line": 8,
+                          "col": 1
+                        },
+                        {
+                          "line": 8,
+                          "col": 6
+                        }
+                      ]
+                    }
+                  ],
+                  "location": [
+                    {
+                      "line": 2,
+                      "col": 1
+                    },
+                    {
+                      "line": 8,
+                      "col": 6
+                    }
+                  ]
+                }
+              ],
+              "location": [
+                {
+                  "line": 2,
+                  "col": 1
+                },
+                {
+                  "line": 8,
+                  "col": 6
+                }
+              ]
+            }
+          ],
+          "location": [
+            {
+              "line": 1,
+              "col": 1
+            },
+            {
+              "line": 8,
+              "col": 6
+            }
+          ]
+        }
+      ],
+      "location": [
+        {
+          "line": 1,
+          "col": 1
+        },
+        {
+          "line": 8,
+          "col": 6
+        }
+      ]
+    },
+    {
+      "name": "comment",
+      "type": "block",
+      "content": "-",
+      "location": [
+        {
+          "line": 10,
+          "col": 1
+        },
+        {
+          "line": 10,
+          "col": 4
+        }
+      ]
+    },
+    {
+      "name": "list",
+      "type": "block",
+      "variant": "unordered",
+      "marker": "*",
+      "items": [
+        {
+          "name": "listItem",
+          "type": "block",
+          "marker": "*",
+          "principal": [
+            {
+              "name": "text",
+              "type": "string",
+              "value": "Outer",
+              "location": [
+                {
+                  "line": 12,
+                  "col": 3
+                },
+                {
+                  "line": 12,
+                  "col": 7
+                }
+              ]
+            }
+          ],
+          "blocks": [
+            {
+              "name": "list",
+              "type": "block",
+              "variant": "callout",
+              "items": [
+                {
+                  "name": "listItem",
+                  "type": "block",
+                  "callout": {
+                    "name": "callout_reference",
+                    "type": "inline",
+                    "variant": "explicit",
+                    "number": 1,
+                    "location": [
+                      {
+                        "line": 13,
+                        "col": 1
+                      },
+                      {
+                        "line": 13,
+                        "col": 3
+                      }
+                    ]
+                  },
+                  "principal": [
+                    {
+                      "name": "text",
+                      "type": "string",
+                      "value": "First",
+                      "location": [
+                        {
+                          "line": 13,
+                          "col": 5
+                        },
+                        {
+                          "line": 13,
+                          "col": 9
+                        }
+                      ]
+                    }
+                  ],
+                  "location": [
+                    {
+                      "line": 13,
+                      "col": 1
+                    },
+                    {
+                      "line": 13,
+                      "col": 9
+                    }
+                  ]
+                },
+                {
+                  "name": "listItem",
+                  "type": "block",
+                  "callout": {
+                    "name": "callout_reference",
+                    "type": "inline",
+                    "variant": "explicit",
+                    "number": 2,
+                    "location": [
+                      {
+                        "line": 14,
+                        "col": 1
+                      },
+                      {
+                        "line": 14,
+                        "col": 3
+                      }
+                    ]
+                  },
+                  "principal": [
+                    {
+                      "name": "text",
+                      "type": "string",
+                      "value": "Second",
+                      "location": [
+                        {
+                          "line": 14,
+                          "col": 5
+                        },
+                        {
+                          "line": 14,
+                          "col": 10
+                        }
+                      ]
+                    }
+                  ],
+                  "blocks": [
+                    {
+                      "name": "paragraph",
+                      "type": "block",
+                      "inlines": [
+                        {
+                          "name": "text",
+                          "type": "string",
+                          "value": "  attached\n* still literal",
+                          "location": [
+                            {
+                              "line": 17,
+                              "col": 1
+                            },
+                            {
+                              "line": 18,
+                              "col": 15
+                            }
+                          ]
+                        }
+                      ],
+                      "metadata": {
+                        "style": "literal"
+                      },
+                      "location": [
+                        {
+                          "line": 17,
+                          "col": 1
+                        },
+                        {
+                          "line": 18,
+                          "col": 15
+                        }
+                      ]
+                    }
+                  ],
+                  "location": [
+                    {
+                      "line": 14,
+                      "col": 1
+                    },
+                    {
+                      "line": 18,
+                      "col": 15
+                    }
+                  ]
+                }
+              ],
+              "location": [
+                {
+                  "line": 13,
+                  "col": 1
+                },
+                {
+                  "line": 18,
+                  "col": 15
+                }
+              ]
+            }
+          ],
+          "location": [
+            {
+              "line": 12,
+              "col": 1
+            },
+            {
+              "line": 18,
+              "col": 15
+            }
+          ]
+        }
+      ],
+      "location": [
+        {
+          "line": 12,
+          "col": 1
+        },
+        {
+          "line": 18,
+          "col": 15
+        }
+      ]
+    },
+    {
+      "name": "comment",
+      "type": "block",
+      "content": "-",
+      "location": [
+        {
+          "line": 20,
+          "col": 1
+        },
+        {
+          "line": 20,
+          "col": 4
+        }
+      ]
+    },
+    {
+      "name": "list",
+      "type": "block",
+      "variant": "unordered",
+      "marker": "*",
+      "items": [
+        {
+          "name": "listItem",
+          "type": "block",
+          "marker": "*",
+          "principal": [
+            {
+              "name": "text",
+              "type": "string",
+              "value": "Last",
+              "location": [
+                {
+                  "line": 22,
+                  "col": 3
+                },
+                {
+                  "line": 22,
+                  "col": 6
+                }
+              ]
+            }
+          ],
+          "blocks": [
+            {
+              "name": "comment",
+              "type": "block",
+              "variant": "paragraph",
+              "content": "  Hidden\n* Hidden too",
+              "location": [
+                {
+                  "line": 23,
+                  "col": 1
+                },
+                {
+                  "line": 26,
+                  "col": 12
+                }
+              ]
+            }
+          ],
+          "location": [
+            {
+              "line": 22,
+              "col": 1
+            },
+            {
+              "line": 26,
+              "col": 12
+            }
+          ]
+        }
+      ],
+      "location": [
+        {
+          "line": 22,
+          "col": 1
+        },
+        {
+          "line": 26,
+          "col": 12
+        }
+      ]
+    },
+    {
+      "name": "paragraph",
+      "type": "block",
+      "inlines": [
+        {
+          "name": "text",
+          "type": "string",
+          "value": "Outside.",
+          "location": [
+            {
+              "line": 28,
+              "col": 1
+            },
+            {
+              "line": 28,
+              "col": 8
+            }
+          ]
+        }
+      ],
+      "location": [
+        {
+          "line": 28,
+          "col": 1
+        },
+        {
+          "line": 28,
+          "col": 8
+        }
+      ]
+    }
+  ],
+  "location": [
+    {
+      "line": 1,
+      "col": 1
+    },
+    {
+      "line": 28,
+      "col": 8
+    }
+  ]
+}

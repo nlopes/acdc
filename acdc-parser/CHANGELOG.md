@@ -394,11 +394,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to a block attached with `+`. When a blank line returns the continuation
   to the parent, put the parent block's attributes after the `+`.
   An ID or role between the first line of an item and `+` no longer
-  creates a separate paragraph for ordinary text. Put the ID or role
-  after `+` to attach a separate paragraph. A block delimiter after
-  unindented text ends the list. A comment after the attributes can
-  end the item without any more text.
-  A paragraph style before `+` applies to the first adjacent paragraph
+  creates a separate paragraph for ordinary text. Put the ID, role
+  and any `.Title` after `+` to attach a separate paragraph.
+  If the text starts with a space or tab, an adjacent list marker can
+  start a nested list. Leave a blank line before the marker to
+  continue the parent list. A delimiter after unindented text ends
+  the list. A comment after the attributes can end the item.
+- Consecutive `+` lines leave one literal `+` before paragraph text.
+  A later `+` no longer attaches a separate delimited block.
+  Indented text directly after `+` stays on the child item even when
+  a blank line precedes the `+`. This also applies to callout lists.
+- A paragraph style before `+` applies to the first adjacent paragraph
   even if it starts with quote or image syntax.
 - An anchor after a standalone description list stays with the following
   paragraph. A blank line before a comment separates lists even after a
@@ -410,7 +416,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   no longer expose conditional text from the next comment block.
   A single blank line after `+` can precede the attached block's metadata.
 - A blank line after a line comment separates a pending description term
-  from the next unindented paragraph.
+  from the next unindented paragraph. An indented continuation stops at
+  the next term in the same list in Asciidoctor mode.
+  A quote returned from a nested list stays with its definition.
 - A document attribute entry directly after a `>` quote or a quoted
   paragraph with an attribution stays in the text. Leave a blank line
   before the entry to set the attribute.

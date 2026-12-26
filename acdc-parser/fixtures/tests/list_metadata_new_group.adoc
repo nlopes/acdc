@@ -1,0 +1,26 @@
+* One
+[[unused]]
+// note
+
+[.separate]
+. Two
+
+Outside.
+
+. First
+[[child]]
+// note
+[.attached]
+* Second
+
+Outside again.
+
+* Third
+[.red]
++
+// note
+
++
+. Child
+
+* Last

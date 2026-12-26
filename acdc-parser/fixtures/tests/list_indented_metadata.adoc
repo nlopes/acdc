@@ -1,0 +1,32 @@
+* First
++
+  literal
+[comment]
+--
+Hidden
+--
+
+* Second
+[.r]
++
+  folded
+[[listing]]
+----
+code
+----
+
+* Third
++
+> Quote
+-- Author
+[.blue]
+Following paragraph
+
+* Fourth
++
+attached
+[comment]
+
+  hidden
+
+Visible.

@@ -68,7 +68,7 @@ impl BlockCursor {
             output,
             accepted,
         );
-        state.ordinary_list_scope = parent_scope;
+        state.list_item_scope = parent_scope;
         result
     }
 
@@ -222,12 +222,18 @@ impl BlockCursor {
             let callbacks = accepted.block_callbacks();
             let child = match step.kind {
                 ListStepKind::List(entry) => {
+                    phase = ListPhase::AfterChild;
                     self.construct_list_into(input, state, &entry, metadata, &mut blocks, accepted)?
                 }
-                ListStepKind::Block(child) => match *child {
-                    Ok(kind) => self.construct_into(input, state, kind, &mut blocks, accepted)?,
-                    Err(error) => Err(error),
-                },
+                ListStepKind::Block(child) => {
+                    phase = ListPhase::Attachments;
+                    match *child {
+                        Ok(kind) => {
+                            self.construct_into(input, state, kind, &mut blocks, accepted)?
+                        }
+                        Err(error) => Err(error),
+                    }
+                }
                 ListStepKind::Continue(None) if phase == ListPhase::AfterPrincipal => {
                     phase = ListPhase::Attachments;
                     continue;
@@ -247,7 +253,6 @@ impl BlockCursor {
                 }
                 Err(error) => return Ok(Err(error)),
             }
-            phase = ListPhase::Attachments;
         }
         Ok(Ok(blocks))
     }

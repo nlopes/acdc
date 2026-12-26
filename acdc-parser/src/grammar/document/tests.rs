@@ -19,7 +19,8 @@ use crate::{
 #[test]
 fn list_principal_probe_advances_over_the_attribute_run() -> Result<(), Error> {
     let run = "[attr]\n// comment\n".repeat(128);
-    let source = format!("{run}[[child]]\n** Nested");
+    let source = format!("{run}[[anchor]]\nMore text.");
+    let child = format!("{run}[[child]]\n** Nested");
     for (ordered, marker) in [(true, "."), (false, "*")] {
         let mut state = ParserState::new_for_test(&source);
         let consumed = document_parser::source_principal_line(
@@ -30,6 +31,17 @@ fn list_principal_probe_advances_over_the_attribute_run() -> Result<(), Error> {
             marker,
         )?;
         assert_eq!(consumed, run.len());
+        let mut state = ParserState::new_for_test(&child);
+        assert!(
+            document_parser::source_principal_line(
+                &child,
+                &mut state,
+                0,
+                ordinary_kind(ordered),
+                marker,
+            )
+            .is_err()
+        );
     }
     Ok(())
 }

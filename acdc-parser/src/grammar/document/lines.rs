@@ -176,18 +176,18 @@ pub(super) fn parse_mapped_blocks<'a>(
     let attributes_start = state.attribute_sources.borrow().len();
     let references_start = state.reference_text_sources.borrow().len();
     // List nesting is keyed by offsets within one input. The local body starts at zero.
-    let outer_ordinary = state.ordinary_list_scope.take();
+    let outer_item = state.list_item_scope.take();
     let outer_description = state.description_list_scope.take();
-    let outer_callout = state.callout_list_offset.take();
+    let outer_callout = state.callout_list_scope.take();
     let outer_boundary = state.list_boundary.take();
     state.set_source_view(SourceView::local(source));
     state.line_origin = Some(Rc::clone(&origin));
     let mut result = parse(state);
     state.set_source_view(origin.source.clone());
     state.line_origin.clone_from(&origin.parent);
-    state.ordinary_list_scope = outer_ordinary;
+    state.list_item_scope = outer_item;
     state.description_list_scope = outer_description;
-    state.callout_list_offset = outer_callout;
+    state.callout_list_scope = outer_callout;
     state.list_boundary = outer_boundary;
     if let Ok(blocks) = &mut result {
         walk_block_locations_mut(

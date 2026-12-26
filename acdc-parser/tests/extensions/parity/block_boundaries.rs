@@ -3,15 +3,29 @@ use acdc_parser::{
     ParseResult, WarningKind,
     ast::{
         BlockKind, BlockRef, ElementIdRef, InlineKind, InlineRef, StructuralRef, TableCellRef,
-        TableRowRef,
+        TableRowRef, UnorderedListRef,
     },
 };
 
 use super::{TestResult, assert_streamed_parity};
 
+mod continuations;
+mod indented;
 mod quotes;
+mod repeated;
+mod returned;
 mod revision;
 mod tables;
+mod titles;
+
+fn first_unordered_list(parsed: &ParseResult) -> Result<UnorderedListRef<'_>, &'static str> {
+    let Some(BlockKind::UnorderedList(list)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("missing outer list");
+    };
+    Ok(list)
+}
 
 #[rstest::rstest]
 fn unused_attributes_after_an_attachment_do_not_style_the_following_block(
@@ -1807,6 +1821,12 @@ fn folded_list_paragraph_stops_at_fences(
 #[rstest::rstest]
 fn folded_list_fixture_parity(#[values(Asciidoctor, Draft)] mode: CompatibilityMode) -> TestResult {
     for source in [
+        include_str!("../../../fixtures/tests/list_indented_fold.adoc"),
+        include_str!("../../../fixtures/tests/list_indented_run.adoc"),
+        include_str!("../../../fixtures/tests/list_indented_child_context.adoc"),
+        include_str!("../../../fixtures/tests/list_indented_metadata.adoc"),
+        include_str!("../../../fixtures/tests/list_nested_metadata_boundaries.adoc"),
+        include_str!("../../../fixtures/tests/list_quote_description_return.adoc"),
         include_str!("../../../fixtures/tests/list_folded_boundaries.adoc"),
         include_str!("../../../fixtures/tests/list_folded_comments.adoc"),
         include_str!("../../../fixtures/tests/list_folded_metadata.adoc"),

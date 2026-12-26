@@ -30,7 +30,7 @@ impl BlockCursor {
             Ok(source) => source,
             Err(error) => return Ok(Err(error)),
         };
-        let (head, (parent_scope, callouts), end) = document_parser::first_callout_list_item(
+        let (head, context, end) = document_parser::first_callout_list_item(
             source,
             state,
             self.offset,
@@ -39,8 +39,7 @@ impl BlockCursor {
         )?;
         self.offset = end;
         let result = self.collect_callout_items(input, state, start, metadata, head, accepted);
-        state.callout_list_offset = parent_scope;
-        state.pending_callouts.clear();
+        let callouts = context.leave(state);
         result.map(|result| {
             result.map(|items| {
                 let end = items

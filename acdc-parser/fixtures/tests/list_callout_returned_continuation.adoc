@@ -1,0 +1,19 @@
+* Outer
+<1> First
++
+Text
++
+[comment]
+--
+ifdef::missing[Private]
+Hidden
+--
+
+* Next
+<1> Second
+Term:: Value
+[.red]
++
+More
+
+Outside.

@@ -435,17 +435,29 @@ Unordered and ordered markers alone do not.
 An ordinary list item can supply attributes and anchors to a nested list
 or to a block attached with `+`. When a blank line returns the continuation
 to the parent, put the parent block's attributes after the `+`.
+If the line immediately after the `+` starts an indented paragraph, it
+stays with the child item even when a blank line precedes the `+`.
 If an ID or role directly follows the first line of an item and precedes
 a `+`, ordinary text after the `+` continues the item without the ID or role.
-To attach a separate paragraph with an ID or role, put it after the `+`.
+If that text starts with a space or tab, an adjacent marker can start a
+nested list even when it matches the parent marker. Insert a blank line
+before the marker to continue the parent list.
+To attach a separate paragraph with an ID or role, put the attributes
+after the `+`. Put `.Title` after those attributes to give the paragraph
+a title. If the attributes precede the `+`, the first paragraph can
+include `.Title` as text.
+After a multiline item paragraph, an ID or role on a line of its own
+applies to the next paragraph, including an indented paragraph.
 Unused attributes before a sibling do not restart the list.
 A blank line before a line comment separates the lists.
 In both modes, a line comment between `+` and the opening delimiter
 ends the list. Omit the comment to attach the block to the item.
 Description lists nest under ordinary items with or without a blank line or `+`.
 A term on the same line as the ordinary marker remains principal text.
-A blank line before `+` returns an attachment to the ordinary parent;
-without that blank line, the attachment belongs to the description definition.
+A blank line before `+` returns an attachment to the ordinary parent.
+Without that blank line, the attachment belongs to the definition.
+If the outermost list is a description list, leave a blank line before
+`+` to return a quote or paragraph from a nested list to the definition.
 A description-list term and its marker must appear on the same line. A marker
 on a later line does not turn an ordinary paragraph into a description list.
 

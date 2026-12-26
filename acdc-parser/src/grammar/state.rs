@@ -21,7 +21,7 @@ use crate::{
     },
     grammar::{
         LineMap, ProcessedContent,
-        document::lists::{DescriptionListScope, ListBoundary, OrdinaryListScope},
+        document::lists::{CalloutListScope, DescriptionListScope, ListBoundary, ListItemScope},
         source::{self, LineOrigin, SourceView, WindowOrigin},
         utf8_utils::{self, RoundDirection},
     },
@@ -146,11 +146,12 @@ pub(crate) struct ParserState<'a> {
     pub(super) block_nesting_error: Option<Box<Error>>,
     /// The next line can introduce text-only content or a new attached block.
     pub(super) list_boundary: Option<ListBoundary>,
-    /// Base offset of the input containing the active callout list.
+    /// Parent and input scope of the active callout list.
     /// Reparsed delimited-block content must not terminate that list.
-    pub(super) callout_list_offset: Option<usize>,
-    // Description-list children must leave sibling markers for these parents.
-    pub(super) ordinary_list_scope: Option<OrdinaryListScope<'a>>,
+    pub(super) callout_list_scope: Option<CalloutListScope>,
+    // Ordinary items and callouts share continuation rules. A definition
+    // within either can return a continuation to its enclosing item.
+    pub(super) list_item_scope: Option<ListItemScope<'a>>,
     pub(super) description_list_scope: Option<DescriptionListScope<'a>>,
     /// Verbatim callout references collected since the previous callout list.
     pub(super) pending_callouts: Vec<CalloutMarker>,
@@ -969,8 +970,8 @@ impl<'a> ParserState<'a> {
             block_depth: None,
             block_nesting_error: None,
             list_boundary: None,
-            callout_list_offset: None,
-            ordinary_list_scope: None,
+            callout_list_scope: None,
+            list_item_scope: None,
             description_list_scope: None,
             pending_callouts: Vec::new(),
             current_file: None,
@@ -1047,8 +1048,8 @@ impl<'a> ParserState<'a> {
             block_depth: None,
             block_nesting_error: None,
             list_boundary: None,
-            callout_list_offset: None,
-            ordinary_list_scope: None,
+            callout_list_scope: None,
+            list_item_scope: None,
             description_list_scope: None,
             pending_callouts: Vec::new(),
             current_file: None,
@@ -1145,8 +1146,8 @@ impl<'a> ParserState<'a> {
             block_depth: None,
             block_nesting_error: None,
             list_boundary: None,
-            callout_list_offset: None,
-            ordinary_list_scope: None,
+            callout_list_scope: None,
+            list_item_scope: None,
             description_list_scope: None,
             pending_callouts: Vec::new(),
             // Inherit the file so inline sub-parse nodes are stamped with the correct

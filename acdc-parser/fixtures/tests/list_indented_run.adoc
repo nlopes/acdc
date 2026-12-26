@@ -1,0 +1,39 @@
+* One
+[.red]
++
+  folded
+[[children]]
+* First
+* Second
+[.unused]
+----
+listing
+----
+* Third
+* Fourth
+
+* Returned
+
+Outside.
+
+. One
+[.red]
++
+  folded
+|===
+|cell
+|===
+. First
+. Second
+
+. Returned
+
+Outside.
+
+<1> First
+[source]
++
+text
+----
+code
+----

@@ -22,7 +22,8 @@ use super::{
     delimited::DelimitedKind,
     document_parser,
     input::{BlockInput, ReadRequest},
-    lists::{ListKind, ListPhase, OrdinaryListKind},
+    lists::{ListKind, ListMarker, ListPhase, OrdinaryListKind},
+    paragraph::ParagraphEnd,
 };
 
 pub(crate) type Assignments<'a> = Vec<(Cow<'a, str>, DocumentAttributeAssignment<'a>)>;
@@ -408,8 +409,11 @@ impl<'a> SourceInput<'a> {
         let mut attached = false;
         let control = matches!(
             request,
-            ReadRequest::ListNext(_, _, ListPhase::Attachments | ListPhase::Sibling)
-                | ReadRequest::ListEnd
+            ReadRequest::ListNext(
+                _,
+                _,
+                ListPhase::Attachments | ListPhase::AfterChild | ListPhase::Sibling
+            ) | ReadRequest::ListEnd
         );
         loop {
             let Some(line) = self.line(offset, state)? else {
@@ -572,7 +576,16 @@ impl<'a> SourceInput<'a> {
                 } => {
                     offset = self.delimited_end(offset, delimiter, table, state)?;
                 }
-                SourceLine::Continuation if !continuation => continuation = true,
+                SourceLine::Continuation if !continuation => {
+                    continuation = true;
+                    // The last plus can fold into the principal. Its target
+                    // determines whether to keep it or drop the entire run.
+                    while let Some(line) = self.line(offset, state)?
+                        && (line.trim_end() == "+" || line == "\n")
+                    {
+                        offset += line.len();
+                    }
+                }
                 SourceLine::Metadata | SourceLine::Comment | SourceLine::Blank => {}
                 SourceLine::Attribute => {
                     offset = self.attribute_end(offset - ahead.len(), ahead, state)?;
@@ -600,14 +613,27 @@ impl<'a> SourceInput<'a> {
         let (kind, marker, empty) = principal;
         let mut offset = range.end;
         let mut missing_principal = empty && matches!(kind, ListKind::Description);
+        let mut after_comment = false;
         let mut metadata_end = 0;
         while let Some(next) = self.line(offset, state)? {
             let next_start = offset;
             let next_form = Self::kind(next, state);
             offset += next.len();
+            // A comment and a continuation can introduce indented
+            // definition text. Look through the marker before committing.
+            if matches!(kind, ListKind::Description) && matches!(next_form, SourceLine::Comment) {
+                after_comment = true;
+                continue;
+            }
+            if after_comment && matches!(next_form, SourceLine::Continuation) {
+                missing_principal = true;
+                after_comment = false;
+                continue;
+            }
             if missing_principal && matches!(next_form, SourceLine::Blank) {
                 continue;
             }
+            after_comment = false;
             missing_principal = false;
             let mut probe = next;
             if matches!(next_form, SourceLine::Metadata) {
@@ -676,25 +702,25 @@ impl<'a> SourceInput<'a> {
         state: &mut ParserState<'a>,
     ) -> Result<usize, Error> {
         let parent = match request {
-            _ if state.options.compatibility_mode == CompatibilityMode::Asciidoctor
-                && line.starts_with([' ', '\t']) =>
-            {
-                None
-            }
             ReadRequest::ListNext(ListKind::Unordered(_), marker, _) => {
-                Some(super::lists::ListMarker::Unordered(marker))
+                Some(ListMarker::Unordered(marker))
             }
             ReadRequest::ListNext(ListKind::Ordered(_), marker, _) => {
-                Some(super::lists::ListMarker::Ordered(marker))
+                Some(ListMarker::Ordered(marker))
             }
             ReadRequest::ListNext(ListKind::Description, marker, _) => {
-                Some(super::lists::ListMarker::Description(marker))
+                Some(ListMarker::Description(marker))
             }
-            ReadRequest::Block
-            | ReadRequest::ListHead(_)
-            | ReadRequest::ListNext(ListKind::Callout, ..)
-            | ReadRequest::ListEnd => None,
+            ReadRequest::ListNext(ListKind::Callout, ..) => Some(ListMarker::Callout),
+            ReadRequest::Block | ReadRequest::ListHead(_) | ReadRequest::ListEnd => None,
         };
+        let boundary = ParagraphEnd::for_attachment(
+            state.options.compatibility_mode,
+            false,
+            parent,
+            None,
+            line.starts_with([' ', '\t']),
+        );
         let mut first = true;
         while let Some(next) = self.line(offset, state)? {
             let next_start = offset;
@@ -704,7 +730,10 @@ impl<'a> SourceInput<'a> {
             }
             if first
                 && !verbatim
-                && !matches!(request, ReadRequest::ListNext(_, _, ListPhase::Attachments))
+                && !matches!(
+                    request,
+                    ReadRequest::ListNext(_, _, ListPhase::Attachments | ListPhase::AfterChild)
+                )
                 && setext::is_title(line.trim_end_matches('\n'))
                 && document_parser::source_setext_underline(
                     next,
@@ -723,7 +752,8 @@ impl<'a> SourceInput<'a> {
                 )
             } else {
                 let probe = self.body_line_probe(next_start, next, state)?;
-                document_parser::source_paragraph_boundary(probe, state, next_start, parent).is_ok()
+                document_parser::source_paragraph_boundary(probe, state, next_start, boundary)
+                    .is_ok()
             };
             if boundary {
                 break;
