@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Building this crate from source requires Rust 1.99 or later.
+
 - PDF articles with inline code can take less CPU time to
   convert. Paragraphs with the `text-justify` role keep automatic
   hyphenation.

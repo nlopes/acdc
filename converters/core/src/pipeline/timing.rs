@@ -60,23 +60,17 @@ impl PipelineTimings {
     }
 
     fn entry(&mut self, name: &str) -> &mut ExtensionTiming {
-        let index = self
-            .extensions
-            .iter()
-            .position(|entry| entry.name == name)
-            .unwrap_or_else(|| {
-                let index = self.extensions.len();
-                self.extensions.push(ExtensionTiming {
-                    name: name.to_owned(),
-                    callbacks: Vec::new(),
-                });
-                index
-            });
-        #[expect(
-            clippy::indexing_slicing,
-            reason = "The index refers to an existing entry or the one just appended"
-        )]
-        &mut self.extensions[index]
+        if let Some(index) = self.extensions.iter().position(|entry| entry.name == name) {
+            #[expect(
+                clippy::indexing_slicing,
+                reason = "The vector is unchanged since position returned this index"
+            )]
+            return &mut self.extensions[index];
+        }
+        self.extensions.push_mut(ExtensionTiming {
+            name: name.to_owned(),
+            callbacks: Vec::new(),
+        })
     }
 
     fn add(&mut self, name: &str, callback: &str, calls: u64, elapsed: Duration) {

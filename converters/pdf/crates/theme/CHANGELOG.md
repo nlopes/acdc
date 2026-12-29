@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `body_size_pt: 12`, not `body_size_pt: "12"`. Asciidoctor PDF themes don't
   change.
 
+### Changed
+
+- Building this crate from source requires Rust 1.99 or later.
+
 ## [0.2.1] - 2026-11-28
 
 ### Changed

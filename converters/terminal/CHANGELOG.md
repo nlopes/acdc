@@ -15,8 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The terminal converter supports Rust 1.88. The `images` feature requires
-  Rust 1.89 and `emulator` requires Rust 1.90.
+- Building this crate from source requires Rust 1.99 or later.
 
 - Rendering section headings and footnote numbers uses fewer temporary strings.
 - Rendering source listings with no callouts allocates less temporary memory.

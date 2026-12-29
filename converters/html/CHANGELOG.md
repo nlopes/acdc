@@ -19,8 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The HTML converter supports Rust 1.88, including syntax highlighting.
-  The `terminal` feature requires Rust 1.90.
+- Building this crate from source requires Rust 1.99 or later.
 
 - HTML and semantic HTML render source listings with fewer temporary allocations.
 

@@ -650,22 +650,12 @@ fn extract_heading_content(
     nodes: Option<ContentRef<'_>>,
     references: Option<ReferencesRef<'_>>,
 ) -> String {
-    let mut title = String::new();
-    append_heading_content(&mut title, nodes, references);
-    title
-}
-
-fn append_heading_content(
-    title: &mut String,
-    nodes: Option<ContentRef<'_>>,
-    references: Option<ReferencesRef<'_>>,
-) {
-    if let Some(content) = nodes {
+    nodes.map_or_else(String::new, |content| {
         let transform = InlineTextTransform::default().decode_char_refs(true);
-        let transform = references.map_or(transform, |references| transform.references(references));
-        // Writing to a String is infallible.
-        let _ = transform.write_content(title, content);
-    }
+        references
+            .map_or(transform, |references| transform.references(references))
+            .content_to_string(content)
+    })
 }
 
 mod admonition;

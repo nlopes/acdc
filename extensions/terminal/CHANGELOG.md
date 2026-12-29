@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Building this crate from source requires Rust 1.99 or later.
+
 ## [0.1.0] - 2026-12-12
 
 ### Added

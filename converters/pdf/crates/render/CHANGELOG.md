@@ -65,6 +65,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Building this crate from source requires Rust 1.99 or later.
+
 - Short illustrated PDFs can finish sooner in a batch. Some batches
   with many different pictures can use more peak memory during export.
 
