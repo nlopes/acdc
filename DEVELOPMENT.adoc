@@ -5,8 +5,10 @@
 
 * Install Rust with https://rustup.rs/[rustup].
 The workspace uses the stable toolchain in link:./rust-toolchain.toml[rust-toolchain.toml].
-The published parser supports Rust 1.88 or later.
-CI also checks the parser library with Rust 1.88.
+The parser and all converters except PDF support Rust 1.88, including syntax highlighting and network access.
+The terminal converter's `images` feature requires Rust 1.89.
+The HTML `terminal` feature and the terminal converter's `emulator` feature require Rust 1.90 for Ghostty.
+The PDF converter requires Rust 1.92 for Typst.
 * Install https://nexte.st/[cargo-nextest] to run the test suite.
 * Install https://ziglang.org/download/[Zig 0.16.0] to build Ghostty's terminal library for the full workspace checks.
 Run `zig version` and check that it prints `0.16.0`.

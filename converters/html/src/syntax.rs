@@ -305,7 +305,8 @@ pub(crate) fn highlight_code<W: Write + ?Sized>(
         diagnostics.as_deref_mut(),
     );
     let options = attributes
-        .map_or_default(|attributes| SourceLineOptions::from_attributes(attributes, &code));
+        .map(|attributes| SourceLineOptions::from_attributes(attributes, &code))
+        .unwrap_or_default();
     let links = &captured.links;
     if options.is_empty() && links.is_empty() && callouts.is_empty() {
         return highlight_source(

@@ -30,6 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The PDF converter requires Rust 1.92 or later.
+
 - Generating a PDF with embedded `data:` images or `file://` URLs can
   take less CPU time, especially for large PNGs and JPEGs.
 

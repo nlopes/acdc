@@ -38,7 +38,7 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         let is_appendix = section.kind() == SectionKind::Appendix;
         let is_part = section.level() == 0 && section.kind() == SectionKind::Normal;
 
-        let prefix = section.number().map_or_else(String::new, |number| {
+        let mut title = section.number().map_or_else(String::new, |number| {
             if is_appendix {
                 appendix_number_prefix(number, string_attribute(traversal, "appendix-caption"))
             } else if is_part {
@@ -51,8 +51,7 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
             }
         });
 
-        let raw_title = crate::extract_heading_content(section.title(), converter.references);
-        let title = format_args!("{prefix}{raw_title}");
+        crate::append_heading_content(&mut title, section.title(), converter.references);
         let title = style(title);
 
         let tw = converter.terminal_width();

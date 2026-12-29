@@ -1,6 +1,6 @@
 //! Visitor implementation for manpage (roff/troff) conversion.
 
-use std::{io::Write, mem::replace, string::FromUtf8Error};
+use std::{io::Write, mem::replace};
 
 use acdc_converters_core::{
     Diagnostics, TraversalContext, document_attribute_text,
@@ -261,7 +261,8 @@ impl<'a, 'd, W: Write> ManpageVisitor<'a, 'd, W> {
         self.link_label = link_label;
         let output = self.writer.pop_capture();
         result?;
-        Ok(String::from_utf8(output).unwrap_or_else(FromUtf8Error::into_utf8_lossy))
+        Ok(String::from_utf8(output)
+            .unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned()))
     }
 
     /// Record a level-1 section title for validation.

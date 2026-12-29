@@ -159,6 +159,46 @@ jobs:
       - name: Check parser without default features on minimum supported Rust
         run: cargo check -p acdc-parser --lib --no-default-features --locked
 
+  check-converters-msrv:
+    needs: changes
+    if: needs.changes.outputs.converters == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - rust: '1.88.0'
+            packages: >-
+              -p acdc-converters-core -p acdc-converters-dev -p acdc-converters-html
+              -p acdc-converters-manpage -p acdc-converters-markdown -p acdc-converters-terminal
+            features: --features highlighting,network
+          - rust: '1.89.0'
+            packages: -p acdc-converters-terminal
+            features: --features images
+          - rust: '1.90.0'
+            packages: -p acdc-converters-html -p acdc-converters-terminal
+            features: --all-features
+            zig: true
+          - rust: '1.92.0'
+            packages: -p acdc-converters-pdf
+            features: --all-features
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ matrix.rust }}
+      - uses: mlugg/setup-zig@v2
+        if: matrix.zig
+        with:
+          version: 0.16.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          env-vars: ImageOS
+      - name: Check converter libraries on minimum supported Rust
+        run: cargo check --locked --lib ${{ matrix.packages }} ${{ matrix.features }}
+      - name: Check converter libraries without default features
+        if: matrix.rust == '1.88.0'
+        run: cargo check --locked --lib ${{ matrix.packages }} --no-default-features
+
   markdown-audit:
     needs: changes
     if: github.event_name == 'pull_request' && needs.changes.outputs.markdown == 'true'

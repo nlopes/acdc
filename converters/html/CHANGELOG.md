@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The HTML converter supports Rust 1.88, including syntax highlighting.
+  The `terminal` feature requires Rust 1.90.
+
 - HTML and semantic HTML render source listings with fewer temporary allocations.
 
 - HTML conversion is faster for documents with long runs of plain ASCII text.

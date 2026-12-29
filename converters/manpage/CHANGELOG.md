@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- This crate supports Rust 1.88 or later.
+
 - Rendering paragraphs with a mix of plain and formatted text takes less time.
 - Manpages with command-line options, tables, lists or code examples render
   faster and allocate fewer temporary strings.

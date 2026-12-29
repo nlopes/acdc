@@ -9,3 +9,7 @@
 
 - Fixtures can use `fixture-display::id[]` to test captured titles, final
   captions, renamed targets and missing targets across backends.
+
+### Changed
+
+- This crate supports Rust 1.88 or later.

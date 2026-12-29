@@ -36,3 +36,21 @@ fn unhandled_parser_block_warning_is_structured() -> Result<(), Error> {
     assert!(warning.advice().is_some());
     Ok(())
 }
+
+#[test]
+fn capture_replaces_invalid_utf8_and_preserves_surrounding_text() -> Result<(), Error> {
+    let converter = Converter::new(ConverterOptions::default(), ParserOptions::builder())?;
+    let source = WarningSource::new("manpage");
+    let mut warnings = Vec::new();
+    let mut visitor = ManpageVisitor::new(
+        Vec::new(),
+        &converter,
+        Diagnostics::new(&source, &mut warnings),
+    );
+    let text = visitor.capture(|visitor| {
+        visitor.writer_mut().write_all(b"before\xffafter")?;
+        Ok(())
+    })?;
+    assert_eq!(text, "before\u{fffd}after");
+    Ok(())
+}
