@@ -2,6 +2,7 @@
 name = "acdc-mcp"
 version = "0.2.3"
 edition.workspace = true
+rust-version.workspace = true
 description = "Stateless MCP navigation for AsciiDoc documents using acdc-parser"
 readme = "README.adoc"
 license.workspace = true

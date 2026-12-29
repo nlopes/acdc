@@ -2,6 +2,7 @@
 name = "acdc-converters-dev"
 version = "0.1.0"
 edition.workspace = true
+rust-version.workspace = true
 description = "Development and testing utilities for acdc converters"
 license = "MIT OR Apache-2.0"
 publish = false

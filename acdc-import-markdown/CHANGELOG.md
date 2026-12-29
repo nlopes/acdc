@@ -69,3 +69,7 @@
   footnote references must stay as text. Duplicate footnote labels produce
   a warning and use the last definition. Empty footnotes resolve on first
   use. Block content in footnotes becomes inline content with a warning.
+
+### Changed
+
+- Building this crate from source requires Rust 1.99 or later.

@@ -49,6 +49,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Building this crate from source requires Rust 1.99 or later.
+
 - When a photograph or chart changes, the next PDF preview can display
   the new picture sooner. The resolver still checks file access and
   size limits on every request.

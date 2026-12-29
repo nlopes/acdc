@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Building this crate from source requires Rust 1.99 or later.
+
 - HTML and semantic HTML render source listings with fewer temporary allocations.
 
 - HTML conversion is faster for documents with long runs of plain ASCII text.

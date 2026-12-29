@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Building this crate from source requires Rust 1.99 or later.
+
 ### Fixed
 
 - The site keeps its navigation and content security policy when Safe mode

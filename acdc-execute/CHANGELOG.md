@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Building this crate from source requires Rust 1.99 or later.
+
 ### Fixed
 
 - With `subs=attributes`, scripts now expand attribute names that contain

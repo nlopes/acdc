@@ -36,6 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Building this crate from source requires Rust 1.99 or later.
+
 - Converters that use the default inline visitor can spend less time
   rendering batches of documents.
 

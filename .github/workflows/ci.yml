@@ -159,6 +159,20 @@ jobs:
       - name: Check parser without default features on minimum supported Rust
         run: cargo check -p acdc-parser --lib --no-default-features --locked
 
+  check-workspace-msrv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@1.99.0
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.16.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          env-vars: ImageOS
+      - name: Check the workspace on minimum supported Rust
+        run: cargo check --workspace --all-targets --all-features --locked
+
   markdown-audit:
     needs: changes
     if: github.event_name == 'pull_request' && needs.changes.outputs.markdown == 'true'

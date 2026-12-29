@@ -2,6 +2,7 @@
 name = "acdc-extensions-lists"
 version = "0.1.0"
 edition.workspace = true
+rust-version.workspace = true
 description = "Native linked lists of document elements for acdc"
 readme = "README.adoc"
 license = "MIT OR Apache-2.0"

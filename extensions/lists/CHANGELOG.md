@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Building this crate from source requires Rust 1.99 or later.
+
 ## [0.1.0] - 2026-12-12
 
 ### Added

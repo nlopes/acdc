@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Building this crate from source requires Rust 1.99 or later.
+
 - `-a name=value@` no longer keeps the trailing `@`. Use `-a name@=value@` to
   keep it. Documents can change that value.
 - Syntax error messages give the position once.
