@@ -3,7 +3,7 @@ use std::{
     collections::HashMap,
     error::Error,
     fmt::Display,
-    io::BufReader,
+    io::stdin,
     path::{Path, PathBuf},
     process::ExitCode,
     time::{Duration, Instant},
@@ -701,8 +701,7 @@ where
             extensions,
             base_options.timings(),
         );
-        let stdin = std::io::stdin();
-        return convert_reader(args, &converter, BufReader::new(stdin.lock()));
+        return convert_reader(args, &converter, stdin().lock());
     }
 
     // When --out-file is specified with multiple files, only process the first file
@@ -1931,7 +1930,7 @@ fn run_terminal_with_pager(
         base_options.timings(),
     );
     let result = if args.stdin {
-        run_terminal_reader(&converter, BufReader::new(std::io::stdin().lock()), pager)
+        run_terminal_reader(&converter, stdin().lock(), pager)
     } else {
         run_terminal_files(&converter, selected_input_files(args), pager)
     };
