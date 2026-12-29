@@ -17,6 +17,18 @@
 - **Never use CLI for fixtures**: use the examples directly (CLI adds `last_updated` timestamps)
 - **asciidoctor is reference**: compare one source using the built `acdc` CLI and the matching asciidoctor backend first. Compare observable behavior, not byte-identical output, and avoid temporary Rust harnesses. Use the `compare-asciidoc-output` agent only after a direct comparison confirms a divergence or deeper research is needed. For PDF comparisons, keep clearly named `*-acdc.pdf` and `*-asciidoctor.pdf` outputs; do not create raster previews unless the user asks.
 
+## Review guidelines
+
+For `/review`, `review-rust-extensively` and follow-up reviews, use
+[`review-acdc`](.agents/skills/review-acdc/SKILL.md) or read its instructions
+directly. Include the [parser checks](acdc-parser/AGENTS.md#reviewing-parser-changes)
+when the change affects parsing. Leave the worktree unchanged unless the user
+asks for fixes.
+
+Before reporting no findings, account for each changed behavior with a concrete
+input, the expected result and what you observed. Report any gaps even when
+all tests pass.
+
 ## Validation workflow
 
 - Never run Cargo commands concurrently against the same target directory.

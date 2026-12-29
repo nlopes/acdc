@@ -16,6 +16,34 @@
 - **Preprocessor** (`src/preprocessor/`) handles includes, conditionals, and document attributes before parsing.
 - `ParseResult` owns the parsed document and its backing text. Public callers borrow through `document()`.
 
+## Reviewing parser changes
+
+Run the applicable checks in both modes. Compare Asciidoctor mode with the
+matching Asciidoctor backend. Expect the same behavior in Draft unless the
+AsciiDoc draft or an accepted SDR specifies a difference.
+
+- **Grammar boundaries.** Vary both neighbors of the changed rule. Follow
+  rejected input into the next rule and check the rendered result. For headers,
+  test both author and revision positions with comments, attribute entries and
+  blank lines (SDR-12). Try an entry before a section and `[]` before a blank
+  line. Check header attributes, the first body block, list separators and TOC.
+- **Reader paths.** In Asciidoctor mode, compare ordinary input with the
+  same input followed by an inactive conditional to force the reader. Check
+  which paths ran. Compare root and included text when the scanner treats
+  them differently. For headings, check section levels after `:leveloffset:`
+  with ATX and Setext titles. In tests, use `assert_streamed_parity` in
+  `tests/extensions/parity.rs` and assert the expected result separately.
+- **Directives.** Exercise expanded, retained, escaped and failed directives at
+  the changed boundary. Check the emitted text, the branch the next conditional
+  selects and the final attributes. In Asciidoctor mode the reader must observe
+  each emitted header line once in its final form. Draft keeps directive state
+  separate from document attributes.
+- **Diagnostics.** Trigger the same warning on plain text, inline conditional
+  content and include fallbacks. For missing references, set
+  `attribute-missing=warn`. Use a file when stdin omits locations. Check the
+  kind, count, original file, line and column range. Generated text must not
+  repeat a warning.
+
 ## Block substitutions
 
 Both compatibility modes honor explicit `subs=` settings in every build. Draft
