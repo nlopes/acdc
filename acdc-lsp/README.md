@@ -283,35 +283,29 @@ during an active session, reload the directory-local variables and run
 
 ### Zed
 
-Zed requires an extension to register a language server. Settings alone cannot
-register `acdc-lsp`. AsciiDoc syntax support is supplied by the community
-[AsciiDoc extension](https://github.com/dunyakirkali/zed-asciidoc).
+Install the [AsciiDoc syntax extension](https://zed.dev/extensions/asciidoc)
+and keep it enabled. The [acdc adapter](https://github.com/nlopes/acdc/tree/main/editors/zed)
+adds the language server to that extension's AsciiDoc language.
 
-The published AsciiDoc extension 0.5.10 does not include acdc support. Until the
-integration is published, install a checkout containing the acdc adapter with
-**Extensions → Install Dev Extension**. This replaces the published extension
-locally. Install the server from this repository as described above, or point
-Zed at a local build:
+Until the adapter is in the registry, use **Zed: Install Dev Extension**
+and select `editors/zed` in an acdc checkout. See the
+[installation instructions](https://github.com/nlopes/acdc/blob/main/editors/zed/README.adoc)
+for the Rust prerequisites. Enable the server in your Zed settings.
 
 ```json
 {
   "languages": {
     "AsciiDoc": {
-      "language_servers": ["acdc-lsp"]
-    }
-  },
-  "lsp": {
-    "acdc-lsp": {
-      "binary": {
-        "path": "/absolute/path/to/acdc/target/release/acdc-lsp"
-      }
+      "language_servers": ["acdc-lsp", "..."]
     }
   }
 }
 ```
 
-The server identifier is `acdc-lsp`, with a hyphen. The adapter also finds
-`acdc-lsp` on the project environment's `PATH` when no binary path is set.
+The adapter uses `lsp.acdc-lsp.binary.path` first, then the worktree's `PATH`.
+If neither supplies a server, it downloads a stable release for the host,
+checks its SHA-256 digest and caches the executable for offline use.
+To test a local build, set `lsp.acdc-lsp.binary.path` to its absolute path.
 
 For a project that targets PDF, put this in `.zed/settings.json`:
 

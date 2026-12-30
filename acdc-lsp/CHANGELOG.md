@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Zed users can install the [acdc adapter](https://github.com/nlopes/acdc/tree/main/editors/zed)
+  alongside the AsciiDoc syntax extension. It can download and verify a server
+  when no local installation is available.
+
 ### Changed
 
 - Building this crate from source requires Rust 1.99 or later.

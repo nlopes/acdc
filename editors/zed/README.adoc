@@ -1,0 +1,128 @@
+= acdc language server for Zed
+
+Use acdc-lsp with Zed's existing AsciiDoc extension. The AsciiDoc extension provides syntax highlighting, file associations and snippets. This adapter starts the language server and downloads it if necessary.
+
+[[installation]]
+== Installation
+
+. Install the https://zed.dev/extensions/asciidoc[AsciiDoc syntax extension] and keep it enabled.
+. Install the acdc adapter. Until it appears in the Zed extension registry, follow <<dev-install>>.
+. Open your Zed settings and add `acdc-lsp` to the language servers for AsciiDoc.
+
+[source,json]
+----
+{
+  "languages": {
+    "AsciiDoc": {
+      "language_servers": ["acdc-lsp", "..."]
+    }
+  }
+}
+----
+
+The `"..."` keeps other language servers already enabled for AsciiDoc.
+Current Zed builds do not start this adapter unless you name it explicitly. Older builds that ignore `opt_in_languages` may start it and download the server on installation. To disable it explicitly, remove the adapter or exclude it by listing `"!acdc-lsp"` in your AsciiDoc language servers.
+
+Open a trusted project and an `.adoc` file.
+On the first start, allow time for a download if you have no local server.
+To check that the server runs, type `See xref:missing[].` on a new line. Zed should warn about the missing target.
+If no warning appears, check the project trust status and run `dev: open language server logs`.
+
+[[dev-install]]
+=== Install from source
+
+You need Rust only to build the adapter from source.
+Install Rust with https://rustup.rs[rustup]. Zed can install the `wasm32-wasip2` target through rustup.
+If you use a different Rust distribution, install that target first.
+
+. Get a local copy of acdc with `git clone https://github.com/nlopes/acdc.git`, or use an existing checkout.
+. In Zed, open the command palette and run `zed: install dev extension`.
+. Select the `editors/zed` directory that contains `extension.toml`. Keep the checkout in place while you use the development extension.
+. Return to <<installation>> and enable the server.
+
+== Choosing the executable
+
+The adapter first checks `lsp.acdc-lsp.binary.path`, then looks for `acdc-lsp` on the worktree's PATH. Either choice skips all download and update checks. For remote worktrees, use a path on the remote host.
+
+To select a specific installation, set an absolute path.
+
+[source,json]
+----
+{
+  "lsp": {
+    "acdc-lsp": {
+      "binary": {
+        "path": "/absolute/path/to/acdc-lsp"
+      }
+    }
+  }
+}
+----
+
+On Windows use the path to `acdc-lsp.exe` and escape backslashes in JSON.
+An empty or invalid explicit path causes an error. The adapter does not try another executable.
+
+The adapter forwards binary arguments and environment settings if configured.
+acdc-lsp uses LSP over stdio and usually needs no arguments.
+
+== Automatic downloads
+
+If neither the configured path nor PATH supplies a server, the adapter checks the https://github.com/nlopes/acdc/releases[acdc releases] on GitHub. It selects the latest stable `acdc-lsp-v*` release with an archive for the host. Downloads support macOS and Linux (glibc) on ARM64 and x86-64, and Windows on x86-64.
+
+The adapter checks the archive against the SHA-256 digest in GitHub's release metadata before it extracts the executable. It caches the executable in the extension's work directory and checks its SHA-256 digest before reuse. A checksum mismatch on a new download stops startup and leaves the previous cache intact.
+
+The adapter remembers the selected release until Zed reloads the extension. If GitHub is unreachable, the adapter can use a verified cached executable. For a first start offline or an unsupported platform, install `acdc-lsp` manually and set its path as shown above.
+
+== Server settings
+
+Use `lsp.acdc-lsp.settings` for workspace settings, or `initialization_options` for startup defaults if your acdc-lsp version supports them.
+
+[source,json]
+----
+{
+  "lsp": {
+    "acdc-lsp": {
+      "settings": {
+        "backend": "html5",
+        "compatibilityMode": "asciidoctor"
+      }
+    }
+  }
+}
+----
+
+See the https://github.com/nlopes/acdc/tree/main/acdc-lsp[acdc-lsp documentation] for supported settings and capabilities. The adapter does not change acdc's diagnostics or parsing.
+
+== Development
+
+Run these commands in `editors/zed`. This directory is a separate Cargo workspace.
+
+[source,sh]
+----
+cargo nextest run --locked --all-features
+cargo fmt --all -- --check
+cargo clippy --locked --all-targets --all-features -- -D warnings -D clippy::pedantic -D clippy::todo
+cargo build --locked --release --target wasm32-wasip2
+----
+
+Use this command to test an installed server over stdio.
+
+[source,sh]
+----
+python3 scripts/check-server.py /absolute/path/to/acdc-lsp
+----
+
+See link:SMOKE-TEST.adoc[the Zed smoke test] for checking startup, language ID and unsaved diagnostics in the editor. See link:VERIFICATION.adoc[verification results] for the checks that ran.
+
+See link:PUBLISHING.adoc[Publishing] for the registry submission and update procedure.
+
+== Credits
+
+Peter Tripp (https://github.com/notpeter[notpeter]) wrote the https://github.com/dunyakirkali/zed-asciidoc/pull/61[original acdc-lsp integration] for Zed, including automatic downloads.
+Norberto Lopes developed the standalone adapter, added download verification and implemented offline reuse.
+
+The adapter uses the language name from Dunya Kirkali's https://github.com/dunyakirkali/zed-asciidoc[AsciiDoc syntax extension].
+
+== License
+
+The adapter is available under the link:LICENSE[MIT license].

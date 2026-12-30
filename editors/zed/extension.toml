@@ -1,0 +1,15 @@
+id = "acdc-lsp"
+name = "acdc Language Server"
+version = "0.1.0"
+schema_version = 1
+authors = ["Peter Tripp", "Norberto Lopes"]
+description = "AsciiDoc language support with acdc-lsp. Uses a local installation or downloads the server automatically."
+repository = "https://github.com/nlopes/acdc"
+
+[language_servers.acdc-lsp]
+name = "acdc-lsp"
+languages = ["AsciiDoc"]
+opt_in_languages = ["AsciiDoc"]
+
+[language_servers.acdc-lsp.language_ids]
+"AsciiDoc" = "asciidoc"

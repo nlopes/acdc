@@ -1,0 +1,44 @@
+= Zed smoke test
+
+Run this in a disposable Zed profile or workspace. Do not change the main editor profile while testing.
+
+== Syntax only
+
+Install the AsciiDoc syntax extension alone. Open `fixture.adoc`:
+
+[source,asciidoc]
+----
+= Fixture
+
+See xref:missing[].
+----
+
+Confirm that Zed recognises the language as AsciiDoc. Syntax highlighting alone does not prove that the language server works.
+
+== Opt in
+
+Run `zed: install dev extension` and select `editors/zed` in the acdc checkout.
+On a Zed build that supports `opt_in_languages`, without any explicit AsciiDoc activation setting, confirm acdc-lsp does not start.
+
+Add the activation setting from the README and restart the language server. Confirm the LSP log shows acdc-lsp, and that `textDocument/didOpen` sends `languageId: "asciidoc"`.
+Wait for the unresolved-reference diagnostic. Then add this text in the editor without saving:
+
+[source,asciidoc]
+----
+[[missing]]
+== Target
+----
+
+Confirm that the warning clears before saving. Test go-to-definition on the reference if supported by the installed version.
+
+== Executable selection
+
+* Put acdc-lsp on PATH and leave `binary.path` unset. Confirm that Zed starts the expected binary.
+* Set an explicit absolute path to another known installation (or a trusted local wrapper that records startup then executes it). Confirm that this path takes precedence over PATH.
+* Use a scratch environment without acdc-lsp on PATH. Remove the explicit path and start with an empty extension cache. On a supported platform, confirm that Zed downloads the server and starts it from the extension's work directory. Repeat the diagnostics check above.
+* Restart Zed offline with the same cache. Confirm that the diagnostics still work.
+* With a fresh offline profile and no installed executable, confirm that the error explains how to install the server manually.
+
+Disable the adapter afterwards. Confirm that AsciiDoc syntax highlighting still works.
+
+This is a manual end-to-end checklist, not evidence that these steps have been run.

@@ -1,0 +1,75 @@
+name: Zed
+
+on:
+  pull_request:
+    paths:
+      - 'editors/zed/**'
+      - '.github/workflows/zed.yml'
+      - '.github/workflows/release.yml'
+      - 'rust-toolchain.toml'
+  push:
+    branches: [main]
+    paths:
+      - 'editors/zed/**'
+      - '.github/workflows/zed.yml'
+      - '.github/workflows/release.yml'
+      - 'rust-toolchain.toml'
+  # The Release workflow creates GitHub releases with GITHUB_TOKEN.
+  # Those releases do not trigger a separate release event.
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+    branches: ['release-*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: editors/zed
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+          targets: wasm32-wasip2
+      - uses: taiki-e/install-action@nextest
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: editors/zed
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --locked --all-targets --all-features -- -D warnings -D clippy::pedantic -D clippy::todo
+      - run: cargo nextest run --locked --all-features
+      - run: cargo build --locked --release --target wasm32-wasip2
+      - name: Check extension identity and version
+        run: |
+          python3 - <<'PY'
+          import tomllib
+          from pathlib import Path
+          manifest = tomllib.loads(Path("extension.toml").read_text())
+          package = tomllib.loads(Path("Cargo.toml").read_text())["package"]
+          assert manifest["id"] == "acdc-lsp"
+          assert manifest["version"] == package["version"]
+          assert manifest["authors"]
+          PY
+      - name: Check all five published archives and offline reuse
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ZED_RELEASE_DIR: ${{ runner.temp }}/acdc-lsp
+        run: |
+          set -euo pipefail
+          mkdir -p "$ZED_RELEASE_DIR"
+          gh api 'repos/nlopes/acdc/releases?per_page=100' \
+            --jq '[.[] | select((.tag_name | startswith("acdc-lsp-v")) and (.draft or .prerelease | not))][0:1]' \
+            > "$ZED_RELEASE_DIR/releases.json"
+          tag=$(jq -er '.[0].tag_name' "$ZED_RELEASE_DIR/releases.json")
+          gh release download "$tag" -R nlopes/acdc -p 'acdc-lsp-*' --dir "$ZED_RELEASE_DIR"
+          cargo nextest run --locked --all-features --release --run-ignored only \
+            -E 'test(published_release_installs_on_all_targets)'

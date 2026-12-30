@@ -4,6 +4,7 @@ updates:
     directories:
       - "/"
       - "/acdc-parser/fuzz"
+      - "/editors/zed"
     schedule:
       interval: "weekly"
     groups:
