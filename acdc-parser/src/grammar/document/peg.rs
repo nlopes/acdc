@@ -511,13 +511,21 @@ peg::parser! {
             / comment_block_match() (eol() / ![_])
             / attribute_or_anchor_line_match()
 
+        // SDR-12 permits only comments between implicit header lines.
+        // Consume them and any Asciidoctor entries outside the optional
+        // matches so backtracking cannot apply an entry twice.
+        rule byline_gap()
+        = (eol() (asciidoctor_mode() document_attribute() / header_comment()))*
+
+        // In Draft, leave metadata for the first body block, including []
+        // followed by a blank line, which the list grammar treats separately.
+        rule byline_start()
+        = eol() (asciidoctor_mode() / !block_metadata_line_match() !empty_list_separator())
+
         rule title_authors() -> (DocumentTitle<'input>, Vec<Author<'input>>)
-        // Attribute entries and comments keep each metadata slot open. Consume
-        // them outside optional metadata parsing so backtracking cannot assign
-        // an entry twice; a blank line still ends the header.
         = title:document_title()
-          (eol() (document_attribute() / header_comment()))*
-          authors:(eol() authors:authors_and_revision() { authors })?
+          byline_gap()
+          authors:(byline_start() authors:authors_and_revision() { authors })?
           &(eol() / ![_])
         {
             tracing::debug!("Found title and authors in the document header.");
@@ -589,8 +597,8 @@ peg::parser! {
 
         rule authors_and_revision() -> Vec<Author<'input>>
         = authors:author_line()
-          (eol() (document_attribute() / header_comment()))*
-          (eol() revision_pre_substitution())?
+          byline_gap()
+          (byline_start() revision_pre_substitution())?
           { authors }
 
         pub(crate) rule author_line() -> Vec<Author<'input>>

@@ -393,6 +393,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   conditionals. Leave a blank line before the entry to set the attribute.
 - Section headings honor normalized attribute names such as
   `:LevelOffset: 1` and `:LevelOffset!:` in both modes.
+- In Draft mode, only comment lines and comment blocks can separate the
+  document title, author line, and revision line. Put attribute entries
+  that the byline needs above the title. Anchors, block attribute lists,
+  and block titles after the title or author start the body.
 
 - Inline `stem`, `asciimath` and `latexmath` formulas expand references inside
   `pass:a[]`. Backticks keep their contents inside the formula. A single plus
