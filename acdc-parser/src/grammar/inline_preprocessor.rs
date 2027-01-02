@@ -670,6 +670,7 @@ pub(super) struct Replacement {
     pub(in crate::grammar) absolute_start: usize,
     pub(in crate::grammar) absolute_end: usize,
     pub(in crate::grammar) byte_len: usize,
+    processed_end: Option<i32>,
     pub(in crate::grammar) kind: ProcessedKind,
 }
 
@@ -736,6 +737,29 @@ impl SourceMap {
         self.replacements
             .iter()
             .any(|r| r.kind == ProcessedKind::DroppedLine)
+    }
+
+    // A formatted reference can produce several nodes. Record the cumulative
+    // length change once so each node can locate its replacement directly.
+    fn finish(&mut self, input: &str, text: &mut Cow<'_, str>, base: usize) {
+        self.replacements.sort_by_key(|rep| rep.absolute_start);
+        self.drop_missing_lines(input, text, base);
+
+        let mut original = 0;
+        let mut processed = 0;
+        for rep in &mut self.replacements {
+            // Only index the ordered, disjoint prefix. Any overlapping edits
+            // still use the same forward walk as a map under construction.
+            let Some(gap) = rep.absolute_start.checked_sub(original) else {
+                break;
+            };
+            processed += gap + rep.byte_len;
+            let Ok(end) = i32::try_from(processed) else {
+                break;
+            };
+            rep.processed_end = Some(end);
+            original = rep.absolute_end;
+        }
     }
 
     /// Drop complete lines after passthrough recognition. Walk the sorted
@@ -825,6 +849,7 @@ impl SourceMap {
             absolute_start,
             absolute_end,
             byte_len: replacement_length,
+            processed_end: None,
             kind,
         });
     }
@@ -834,10 +859,25 @@ impl SourceMap {
         self.map_position_with_bias(pos, false)
     }
 
+    fn replacements_from(&self, pos: usize) -> impl Iterator<Item = &Replacement> {
+        let start = self
+            .replacements
+            .partition_point(|rep| rep.processed_end.is_some() && rep.absolute_end <= pos);
+        self.replacements.iter().skip(start)
+    }
+
+    pub(super) fn attribute_at(&self, pos: usize) -> Option<&Replacement> {
+        self.replacements_from(pos)
+            .take_while(|rep| rep.processed_end.is_none() || rep.absolute_start <= pos)
+            .find(|rep| {
+                rep.kind.is_attribute() && (rep.absolute_start..rep.absolute_end).contains(&pos)
+            })
+    }
+
     /// Map a token start past empty attributes, retaining nonempty reference spans.
     pub(super) fn map_token_position(&self, pos: usize) -> Result<usize, Error> {
         let mut mapped = self.map_local_position(pos, false)?;
-        for replacement in &self.replacements {
+        for replacement in self.replacements_from(mapped) {
             if replacement.absolute_start > mapped {
                 break;
             }
@@ -971,10 +1011,20 @@ impl SourceMap {
     fn map_local_position(&self, pos: usize, end_bias: bool) -> Result<usize, Error> {
         let signed_pos = to_signed(pos, "pos")?;
 
-        // The adjustment is the total number of bytes removed or added during preprocessing.
-        let mut adjustment: i32 = 0;
+        // Keep replacements that end exactly here. Adjacent empty attributes,
+        // dropped lines and indentation have different start and end biases.
+        let first = self
+            .replacements
+            .partition_point(|rep| rep.processed_end.is_some_and(|end| end < signed_pos));
+        let (before, remaining) = self.replacements.split_at(first);
+        let mut adjustment = 0;
+        if let Some(rep) = before.last()
+            && let Some(end) = rep.processed_end
+        {
+            adjustment = end - to_signed(rep.absolute_end, "rep.absolute_end")?;
+        }
 
-        for rep in &self.replacements {
+        for rep in remaining {
             let rep_start = to_signed(rep.absolute_start, "rep.absolute_start")?;
             let rep_end = to_signed(rep.absolute_end, "rep.absolute_end")?;
             let replacement_length = to_signed(rep.byte_len, "rep.byte_len")?;

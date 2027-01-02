@@ -208,6 +208,63 @@ fn dense_escaped_passthroughs_finalize_source_map_in_order() -> Result<(), Error
 }
 
 #[test]
+fn indexed_source_map_preserves_boundaries_and_empty_reference_bias() -> Result<(), Error> {
+    let mut map = SourceMap::default();
+    for index in 0..64 {
+        let start = 10 + index * 24;
+        map.add_replacement(start, start + 5, 9, ProcessedKind::Attribute);
+        map.add_replacement(start + 5, start + 8, 0, ProcessedKind::Attribute);
+        map.add_replacement(start + 8, start + 11, 0, ProcessedKind::Attribute);
+        map.add_replacement(start + 11, start + 13, 1, ProcessedKind::Escape);
+        map.add_replacement(
+            start + 13,
+            start + 17,
+            7,
+            ProcessedKind::AttributePassthrough,
+        );
+        map.add_replacement(start + 17, start + 21, 0, ProcessedKind::DroppedLine);
+        map.add_replacement(start + 21, start + 23, 0, ProcessedKind::Indentation);
+    }
+    let sequential = map.clone();
+    map.finish("", &mut Cow::Borrowed(""), 0);
+    for position in 0..=10 + 64 * 18 {
+        assert_eq!(
+            map.map_position(position)?,
+            sequential.map_position(position)?,
+            "{position}"
+        );
+        assert_eq!(
+            map.map_end_position(position)?,
+            sequential.map_end_position(position)?,
+            "{position}"
+        );
+        assert_eq!(
+            map.map_token_position(position)?,
+            sequential.map_token_position(position)?,
+            "{position}"
+        );
+    }
+    for position in 0..=10 + 64 * 24 {
+        let span = |rep: &Replacement| rep.absolute_start..rep.absolute_end;
+        assert_eq!(
+            map.attribute_at(position).map(span),
+            sequential.attribute_at(position).map(span),
+            "{position}"
+        );
+    }
+    let last_source = 10 + 63 * 24;
+    let last_processed = 10 + 63 * 18;
+    assert_eq!(map.map_position(last_processed + 9)?, last_source + 5);
+    assert_eq!(
+        map.map_token_position(last_processed + 9)?,
+        last_source + 11
+    );
+    assert_eq!(map.map_end_position(last_processed + 16)?, last_source + 16);
+    assert_eq!(map.map_position(last_processed + 17)?, last_source + 23);
+    Ok(())
+}
+
+#[test]
 fn test_preprocess_attribute_in_link() -> Result<(), Error> {
     let attributes = setup_attributes();
     let input = "The {s}[syntax page] provides complete stuff.";

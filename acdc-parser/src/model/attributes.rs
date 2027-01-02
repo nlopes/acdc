@@ -41,17 +41,21 @@ pub struct DocumentAttributeValue<'a>(ValueKind<'a>);
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum ValueKind<'a> {
     Text(Cow<'a, str>),
-    // These fragments are already prepared for insertion, including through aliases.
-    Passthrough {
-        text: Cow<'a, str>,
-        ranges: Box<[AttributeTextFragment]>,
-        fragments: Box<[AttributeInlineFragment]>,
-    },
+    Passthrough(Arc<PreparedText<'a>>),
     Presence,
     Integer {
         value: i128,
         source: Option<Cow<'a, str>>,
     },
+}
+
+// Replaying a frozen reference can fork the attribute snapshot for every
+// fragment. Share the prepared value so each fork does not copy all its siblings.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct PreparedText<'a> {
+    text: Cow<'a, str>,
+    ranges: Box<[AttributeTextFragment]>,
+    fragments: Box<[AttributeInlineFragment]>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -107,7 +111,8 @@ impl<'a> DocumentAttributeValue<'a> {
     #[must_use]
     pub fn as_str(&self) -> Option<&str> {
         match &self.0 {
-            ValueKind::Text(value) | ValueKind::Passthrough { text: value, .. } => Some(value),
+            ValueKind::Text(value) => Some(value),
+            ValueKind::Passthrough(value) => Some(&value.text),
             ValueKind::Presence | ValueKind::Integer { .. } => None,
         }
     }
@@ -117,7 +122,7 @@ impl<'a> DocumentAttributeValue<'a> {
     pub const fn as_integer(&self) -> Option<i128> {
         match self.0 {
             ValueKind::Integer { value, .. } => Some(value),
-            ValueKind::Text(_) | ValueKind::Passthrough { .. } | ValueKind::Presence => None,
+            ValueKind::Text(_) | ValueKind::Passthrough(_) | ValueKind::Presence => None,
         }
     }
 
@@ -208,9 +213,8 @@ impl<'a> DocumentAttributeValue<'a> {
     /// Returns errors from the output buffer.
     pub fn write_text<W: fmt::Write>(&self, output: &mut W) -> fmt::Result {
         match &self.0 {
-            ValueKind::Text(value) | ValueKind::Passthrough { text: value, .. } => {
-                output.write_str(value)
-            }
+            ValueKind::Text(value) => output.write_str(value),
+            ValueKind::Passthrough(value) => output.write_str(&value.text),
             ValueKind::Presence => Ok(()),
             ValueKind::Integer { value, source } => match source {
                 Some(text) => output.write_str(text),
@@ -220,41 +224,49 @@ impl<'a> DocumentAttributeValue<'a> {
     }
 
     pub(super) fn truncate_text(&mut self, limit: usize, attributes: &DocumentAttributes<'_>) {
-        let (ValueKind::Text(text) | ValueKind::Passthrough { text, .. }) = &mut self.0 else {
+        let Some(text) = self.as_str().filter(|s| s.len() > limit) else {
             return;
         };
-        if text.len() <= limit {
-            return;
-        }
         // `limit < text.len()` and 0 is always a boundary.
         let end = (0..=limit)
             .rev()
             .find(|&index| text.is_char_boundary(index))
             .unwrap_or_default();
-        match text {
-            Cow::Borrowed(value) => *value = &value[..end],
-            Cow::Owned(value) => value.truncate(end),
-        }
-        if let ValueKind::Passthrough {
-            ranges, fragments, ..
-        } = &mut self.0
-        {
-            *ranges = ranges
+        self.retain_text(0..end, attributes);
+    }
+
+    pub(super) fn retain_text(&mut self, keep: Range<usize>, attributes: &DocumentAttributes<'_>) {
+        let retain = |text: &mut Cow<'a, str>| match text {
+            Cow::Borrowed(value) => *value = &value[keep.clone()],
+            Cow::Owned(value) => {
+                value.truncate(keep.end);
+                value.drain(..keep.start);
+            }
+        };
+        if let ValueKind::Text(text) = &mut self.0 {
+            retain(text);
+        } else if let ValueKind::Passthrough(value) = &mut self.0 {
+            let value = Arc::make_mut(value);
+            retain(&mut value.text);
+            value.ranges = value
+                .ranges
                 .iter()
-                .filter(|range| range.range.start < end)
+                .filter(|part| part.range.start < keep.end && part.range.end > keep.start)
                 .cloned()
-                .map(|mut range| {
-                    range.range.end = range.range.end.min(end);
-                    range
+                .map(|mut part| {
+                    part.range = part.range.start.saturating_sub(keep.start)
+                        ..part.range.end.min(keep.end) - keep.start;
+                    part
                 })
                 .collect();
-            super::substitution::truncate_fragments(fragments, end, attributes);
+            super::substitution::retain_fragments(&mut value.fragments, &keep, attributes);
         }
     }
 
     fn stored_text(&self) -> Option<&Cow<'a, str>> {
         match &self.0 {
-            ValueKind::Text(value) | ValueKind::Passthrough { text: value, .. } => Some(value),
+            ValueKind::Text(value) => Some(value),
+            ValueKind::Passthrough(value) => Some(&value.text),
             ValueKind::Integer { source, .. } => source.as_ref().filter(|text| !text.is_empty()),
             ValueKind::Presence => None,
         }
@@ -263,15 +275,7 @@ impl<'a> DocumentAttributeValue<'a> {
     fn as_borrowed(&self) -> DocumentAttributeValue<'_> {
         DocumentAttributeValue(match &self.0 {
             ValueKind::Text(value) => ValueKind::Text(Cow::Borrowed(value)),
-            ValueKind::Passthrough {
-                text,
-                ranges,
-                fragments,
-            } => ValueKind::Passthrough {
-                text: Cow::Borrowed(text),
-                ranges: ranges.clone(),
-                fragments: fragments.clone(),
-            },
+            ValueKind::Passthrough(value) => ValueKind::Passthrough(Arc::clone(value)),
             ValueKind::Presence => ValueKind::Presence,
             ValueKind::Integer { value, source } => ValueKind::Integer {
                 value: *value,
@@ -285,15 +289,14 @@ impl<'a> DocumentAttributeValue<'a> {
     pub fn into_static(self) -> DocumentAttributeValue<'static> {
         DocumentAttributeValue(match self.0 {
             ValueKind::Text(value) => ValueKind::Text(Cow::Owned(value.into_owned())),
-            ValueKind::Passthrough {
-                text,
-                ranges,
-                fragments,
-            } => ValueKind::Passthrough {
-                text: Cow::Owned(text.into_owned()),
-                ranges,
-                fragments,
-            },
+            ValueKind::Passthrough(value) => {
+                let value = Arc::unwrap_or_clone(value);
+                ValueKind::Passthrough(Arc::new(PreparedText {
+                    text: Cow::Owned(value.text.into_owned()),
+                    ranges: value.ranges,
+                    fragments: value.fragments,
+                }))
+            }
             ValueKind::Presence => ValueKind::Presence,
             ValueKind::Integer { value, source } => ValueKind::Integer {
                 value,
@@ -304,8 +307,9 @@ impl<'a> DocumentAttributeValue<'a> {
 
     fn into_input(self) -> AttributeValue<'a> {
         match self.0 {
-            ValueKind::Text(text) | ValueKind::Passthrough { text, .. } => {
-                AttributeValue::String(text)
+            ValueKind::Text(text) => AttributeValue::String(text),
+            ValueKind::Passthrough(value) => {
+                AttributeValue::String(Arc::unwrap_or_clone(value).text)
             }
             ValueKind::Presence => AttributeValue::Bool(true),
             ValueKind::Integer { value, source } => match source {
@@ -318,9 +322,8 @@ impl<'a> DocumentAttributeValue<'a> {
 
     fn serialized_value(&self) -> SerializedDocumentAttributeValue<'_> {
         match &self.0 {
-            ValueKind::Text(value) | ValueKind::Passthrough { text: value, .. } => {
-                SerializedDocumentAttributeValue::Text(value)
-            }
+            ValueKind::Text(value) => SerializedDocumentAttributeValue::Text(value),
+            ValueKind::Passthrough(value) => SerializedDocumentAttributeValue::Text(&value.text),
             ValueKind::Presence => SerializedDocumentAttributeValue::Bool(true),
             ValueKind::Integer { value, .. } => SerializedDocumentAttributeValue::Integer(*value),
         }
@@ -328,7 +331,7 @@ impl<'a> DocumentAttributeValue<'a> {
 
     pub(crate) fn text_fragments(&self) -> &[AttributeTextFragment] {
         match &self.0 {
-            ValueKind::Passthrough { ranges, .. } => ranges,
+            ValueKind::Passthrough(value) => &value.ranges,
             ValueKind::Text(_) | ValueKind::Presence | ValueKind::Integer { .. } => &[],
         }
     }
@@ -342,12 +345,12 @@ impl<'a> DocumentAttributeValue<'a> {
 
     pub(crate) fn inline_fragments(&self) -> &[AttributeInlineFragment] {
         match &self.0 {
-            ValueKind::Passthrough { fragments, .. } => fragments,
+            ValueKind::Passthrough(value) => &value.fragments,
             ValueKind::Text(_) | ValueKind::Presence | ValueKind::Integer { .. } => &[],
         }
     }
 
-    pub(super) fn with_inline_fragments(
+    pub(crate) fn with_inline_fragments(
         text: Cow<'a, str>,
         ranges: Vec<AttributeTextFragment>,
         mut fragments: Vec<AttributeInlineFragment>,
@@ -373,11 +376,11 @@ impl<'a> DocumentAttributeValue<'a> {
         if ranges.is_empty() && fragments.is_empty() {
             Self::from(text)
         } else {
-            Self(ValueKind::Passthrough {
+            Self(ValueKind::Passthrough(Arc::new(PreparedText {
                 text,
                 ranges: ranges.into_boxed_slice(),
                 fragments: fragments.into_boxed_slice(),
-            })
+            })))
         }
     }
 }

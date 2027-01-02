@@ -1866,29 +1866,42 @@ enum Expansion<'a> {
     Passthrough(usize),
 }
 
-pub(super) fn truncate_fragments(
+impl super::AttributeInlineFragment {
+    // Field boundaries and byte limits apply to the expanded value. The
+    // retained source must still run each stage in its declared order.
+    pub(crate) fn retain_slice(
+        &mut self,
+        keep: &Range<usize>,
+        offset: usize,
+        attributes: &DocumentAttributes<'_>,
+    ) -> bool {
+        let start = self.range.start.max(keep.start);
+        let end = self.range.end.min(keep.end);
+        if start >= end {
+            return false;
+        }
+        if end - start != self.range.len()
+            && let Some(source) = &mut self.source
+        {
+            retain_source_slice(
+                Arc::make_mut(source),
+                start - self.range.start..end - self.range.start,
+                attributes,
+                self.substitutions.contains(&Substitution::Attributes),
+            );
+        }
+        self.range = offset + (start - keep.start)..offset + (end - keep.start);
+        true
+    }
+}
+
+pub(super) fn retain_fragments(
     fragments: &mut Box<[super::AttributeInlineFragment]>,
-    end: usize,
+    keep: &Range<usize>,
     attributes: &DocumentAttributes<'_>,
 ) {
     let mut retained = take(fragments).into_vec();
-    retained.retain_mut(|fragment| {
-        if fragment.range.start >= end {
-            return false;
-        }
-        if fragment.range.end > end {
-            fragment.range.end = end;
-            if let Some(source) = &mut fragment.source {
-                truncate_source(
-                    Arc::make_mut(source),
-                    fragment.range.len(),
-                    attributes,
-                    fragment.substitutions.contains(&Substitution::Attributes),
-                );
-            }
-        }
-        true
-    });
+    retained.retain_mut(|fragment| fragment.retain_slice(keep, 0, attributes));
     *fragments = retained.into_boxed_slice();
 }
 
@@ -1909,93 +1922,121 @@ fn clipping_spans(text: &str, expand: bool) -> Vec<(Range<usize>, Option<Expansi
     spans
 }
 
-fn truncate_source(
+// Each use of a name can retain a different part of its value. Add the
+// aliases together so lookup stays valid while we read the original source.
+#[derive(Default)]
+struct ClippedReferences(Vec<(Box<str>, Option<DocumentAttributeValue<'static>>)>);
+
+impl ClippedReferences {
+    fn append(
+        &mut self,
+        text: &mut String,
+        source: &super::AttributeInlineSource,
+        value: DocumentAttributeValue<'static>,
+    ) {
+        let mut alias = format!("retained-{}", self.0.len());
+        while source.reference_index(&alias).is_some() {
+            alias.push('_');
+        }
+        text.push('{');
+        text.push_str(&alias);
+        text.push('}');
+        self.0.push((alias.into_boxed_str(), Some(value)));
+    }
+
+    fn finish(self, source: &mut super::AttributeInlineSource, text: String) {
+        source.text = text.into();
+        if !self.0.is_empty() {
+            let mut references = take(&mut source.references).into_vec();
+            references.extend(self.0);
+            references.sort_by(|(a, _), (b, _)| a.cmp(b));
+            source.references = references.into_boxed_slice();
+        }
+    }
+}
+
+fn retain_source_slice(
     source: &mut super::AttributeInlineSource,
-    mut remaining: usize,
+    keep: Range<usize>,
     attributes: &DocumentAttributes<'_>,
     expand: bool,
 ) {
+    let select = |position: &mut usize, len: usize| {
+        let start = keep.start.saturating_sub(*position).min(len);
+        let end = keep.end.saturating_sub(*position).min(len);
+        *position += len;
+        start..end
+    };
+    let original = take(&mut source.text);
+    let mut retained = String::new();
+    let mut position = 0;
     let mut cursor = 0;
-    for (range, expansion) in clipping_spans(&source.text, expand) {
+    let mut added = ClippedReferences::default();
+    for (range, expansion) in clipping_spans(&original, expand) {
         if range.start < cursor {
             continue;
         }
-        let literal = range.start - cursor;
-        if remaining <= literal {
+        let literal = &original[cursor..range.start];
+        retained.push_str(&literal[select(&mut position, literal.len())]);
+        if position >= keep.end {
             break;
         }
-        let budget = remaining - literal;
-        let len = match expansion {
+        let token = &original[range.clone()];
+        cursor = range.end;
+        match expansion {
             None => {
-                let literal = source.text[range.clone()].replace('\\', "");
-                if budget < literal.len() {
-                    let prefix = literal.get(..budget).unwrap_or_default();
-                    source.text = format!("{}{prefix}", &source.text[..range.start]).into();
-                    return;
+                let literal = token.replace('\\', "");
+                let part = select(&mut position, literal.len());
+                if part.len() == literal.len() {
+                    retained.push_str(token);
+                } else {
+                    retained.push_str(&literal[part]);
                 }
-                literal.len()
             }
             Some(Expansion::Passthrough(index)) => {
                 let Some(pass) = source.passthroughs.get_mut(index) else {
+                    retained.push_str(&token[select(&mut position, token.len())]);
                     continue;
                 };
                 let Some(body) = &mut pass.text else { continue };
-                if body.len() > budget {
-                    let end = (0..=budget)
-                        .rev()
-                        .find(|&i| body.is_char_boundary(i))
-                        .unwrap_or_default();
-                    body.to_mut().truncate(end);
-                    truncate_fragments(&mut pass.attribute_fragments, end, attributes);
-                    remaining = 0;
-                    cursor = range.end;
-                    break;
+                let part = select(&mut position, body.len());
+                if part.is_empty() {
+                    continue;
                 }
-                body.len()
+                if part.len() != body.len() {
+                    *body = body[part.clone()].to_owned().into();
+                    retain_fragments(&mut pass.attribute_fragments, &part, attributes);
+                }
+                retained.push_str(token);
             }
             Some(Expansion::Reference(name)) => {
-                let key = lookup_name(name);
-                let Some(value) = source.reference(&key) else {
+                let Some(value) = source.reference(&lookup_name(name)) else {
+                    retained.push_str(&token[select(&mut position, token.len())]);
                     continue;
                 };
-                let len = value.text().map_or_else(
-                    || value.as_integer().map_or(0, |n| n.to_string().len()),
-                    str::len,
-                );
-                if len > budget {
-                    let mut clipped = if let Some(number) = value.as_integer() {
-                        DocumentAttributeValue::from(
-                            value
-                                .text()
-                                .map_or_else(|| number.to_string(), str::to_owned),
-                        )
+                let mut formatted = String::new();
+                let text = value.text().unwrap_or_else(|| {
+                    let _ = value.write_text(&mut formatted);
+                    &formatted
+                });
+                let part = select(&mut position, text.len());
+                if part.len() == text.len() && position >= keep.start {
+                    retained.push_str(token);
+                } else if !part.is_empty() {
+                    let mut clipped = if value.as_integer().is_some() {
+                        DocumentAttributeValue::from(text.to_owned())
                     } else {
                         value.clone()
                     };
-                    clipped.truncate_text(budget, attributes);
-                    // A preceding use of the same name must keep the full value.
-                    let mut alias = String::from("retained");
-                    while source.reference_index(&alias).is_some() {
-                        alias.push('_');
-                    }
-                    source.text = format!("{}{{{alias}}}", &source.text[..range.start]).into();
-                    let mut refs = take(&mut source.references).into_vec();
-                    refs.push((alias.into_boxed_str(), Some(clipped)));
-                    refs.sort_by(|(a, _), (b, _)| a.cmp(b));
-                    source.references = refs.into_boxed_slice();
-                    return;
+                    clipped.retain_text(part, attributes);
+                    added.append(&mut retained, source, clipped);
                 }
-                len
             }
-        };
-        remaining = budget - len;
-        cursor = range.end;
+        }
     }
-    let mut end = source.text.len().min(cursor + remaining);
-    while !source.text.is_char_boundary(end) {
-        end -= 1;
-    }
-    source.text = source.text[..end].into();
+    let tail = &original[cursor..];
+    retained.push_str(&tail[select(&mut position, tail.len())]);
+    added.finish(source, retained);
 }
 
 fn line_expansions(line: &str, mode: CompatibilityMode) -> Vec<(Range<usize>, Expansion<'_>)> {
@@ -2075,7 +2116,7 @@ fn retain_source_lines(
         return;
     }
     let mut retained = String::new();
-    let mut added = Vec::new();
+    let mut added = ClippedReferences::default();
     let mut line_index = 0;
     let mut needs_separator = false;
     let last_kept = keep.iter().rposition(|&kept| kept);
@@ -2121,17 +2162,9 @@ fn retain_source_lines(
                         let Some(value) = source.reference(&lookup_name(name)) else {
                             continue;
                         };
-                        // Each use of a multiline reference can lose different lines.
                         let clipped =
                             retain_reference_lines(value, text, selection, attributes, continues);
-                        let mut alias = format!("retained-{}", added.len());
-                        while source.reference_index(&alias).is_some() {
-                            alias.push('_');
-                        }
-                        content.push('{');
-                        content.push_str(&alias);
-                        content.push('}');
-                        added.push((alias.into_boxed_str(), Some(clipped)));
+                        added.append(&mut content, source, clipped);
                     }
                 }
             }
@@ -2156,13 +2189,7 @@ fn retain_source_lines(
     if !followed && keep.last() == Some(&false) && retained.ends_with(" + \\") {
         retained.truncate(retained.len() - 2);
     }
-    source.text = retained.into();
-    if !added.is_empty() {
-        let mut references = take(&mut source.references).into_vec();
-        references.extend(added);
-        references.sort_by(|(a, _), (b, _)| a.cmp(b));
-        source.references = references.into_boxed_slice();
-    }
+    added.finish(source, retained);
 }
 
 fn entry_reference<'a>(

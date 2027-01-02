@@ -27,13 +27,8 @@ peg::parser! {
         pub(in crate::grammar) rule run() -> ProcessedContent<'input>
             = content:processed_text() {
                 let mut source_map = take(&mut *state.source_map.borrow_mut());
-                // Mapping is not read during preprocessing, so sort once after all
-                // actions finish.
-                source_map
-                    .replacements
-                    .sort_by_key(|replacement| replacement.absolute_start);
                 let mut content = content;
-                source_map.drop_missing_lines(&state.input.borrow(), &mut content, state.substring_start_offset.get());
+                source_map.finish(&state.input.borrow(), &mut content, state.substring_start_offset.get());
                 ProcessedContent::new(
                     content,
                     take(&mut *state.passthroughs.borrow_mut()),

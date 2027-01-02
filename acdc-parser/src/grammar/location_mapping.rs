@@ -146,32 +146,24 @@ pub(super) fn extend_attribute_location_if_needed(
     processed: &ProcessedContent<'_>,
     mut location: Location,
 ) -> Location {
-    // Check if location is collapsed and we have attribute replacements to consider
     if location.absolute_start == location.absolute_end
-        && !processed.source_map.replacements.is_empty()
+        && let Some(attr_replacement) = processed.source_map.attribute_at(location.absolute_start)
     {
-        // Find the attribute replacement that contains this collapsed location
-        if let Some(attr_replacement) = processed.source_map.replacements.iter().find(|rep| {
-            rep.kind.is_attribute()
-                && location.absolute_start >= rep.absolute_start
-                && location.absolute_start < rep.absolute_end
-        }) {
-            tracing::trace!(
-                start = attr_replacement.absolute_start,
-                end = attr_replacement.absolute_end,
-                "extending collapsed location to full attribute span",
-            );
+        tracing::trace!(
+            start = attr_replacement.absolute_start,
+            end = attr_replacement.absolute_end,
+            "extending collapsed location to full attribute span",
+        );
 
-            // Extend location to cover the full original attribute
-            let start_pos = state.source_position(attr_replacement.absolute_start);
-            let end_pos = state.source_position(attr_replacement.absolute_end);
-            location = Location {
-                absolute_start: attr_replacement.absolute_start,
-                absolute_end: attr_replacement.absolute_end,
-                start: start_pos,
-                end: end_pos,
-            };
-        }
+        // Extend location to cover the full original attribute
+        let start_pos = state.source_position(attr_replacement.absolute_start);
+        let end_pos = state.source_position(attr_replacement.absolute_end);
+        location = Location {
+            absolute_start: attr_replacement.absolute_start,
+            absolute_end: attr_replacement.absolute_end,
+            start: start_pos,
+            end: end_pos,
+        };
     }
     location
 }

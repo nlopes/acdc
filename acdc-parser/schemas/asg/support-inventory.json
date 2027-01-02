@@ -693,6 +693,34 @@
       },
       "strict_export_group": "source-state"
     },
+    "src/model/attributes.rs::PreparedText": {
+      "shape": {
+        "kind": "struct",
+        "fields": [
+          "text",
+          "ranges",
+          "fragments"
+        ],
+        "variants": {}
+      },
+      "representation": {
+        "policy": "use-effective-semantic-values-and-exact-textual",
+        "upstream": "#/properties/attributes"
+      },
+      "properties": {
+        "text": {
+          "policy": "use-effective-semantic-values-and-exact-textual",
+          "upstream": "#/properties/attributes"
+        },
+        "ranges": {
+          "policy": "unsupported"
+        },
+        "fragments": {
+          "policy": "unsupported"
+        }
+      },
+      "strict_export_group": "document-values"
+    },
     "src/model/attributes.rs::RawAttributes": {
       "shape": {
         "kind": "alias",
@@ -778,9 +806,7 @@
             "source"
           ],
           "Passthrough": [
-            "text",
-            "ranges",
-            "fragments"
+            "0"
           ],
           "Presence": [],
           "Text": [
@@ -809,15 +835,7 @@
           "policy": "candidate",
           "upstream": "#/properties/attributes"
         },
-        "Passthrough.text": {
-          "policy": "use-effective-semantic-values-and-exact-textual",
-          "upstream": "#/properties/attributes"
-        },
-        "Passthrough.ranges": {
-          "policy": "use-effective-semantic-values-and-exact-textual",
-          "upstream": "#/properties/attributes"
-        },
-        "Passthrough.fragments": {
+        "Passthrough.0": {
           "policy": "use-effective-semantic-values-and-exact-textual",
           "upstream": "#/properties/attributes"
         },
@@ -5154,6 +5172,24 @@
           "policy": "source-state"
         },
         "variant:SpecialChars": {
+          "policy": "source-state"
+        }
+      },
+      "strict_export_group": "substitutions"
+    },
+    "src/model/substitution.rs::ClippedReferences": {
+      "shape": {
+        "kind": "struct",
+        "fields": [
+          "0"
+        ],
+        "variants": {}
+      },
+      "representation": {
+        "policy": "source-state"
+      },
+      "properties": {
+        "0": {
           "policy": "source-state"
         }
       },
