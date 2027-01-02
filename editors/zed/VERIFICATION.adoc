@@ -1,0 +1,50 @@
+= Zed verification
+
+Tested on macOS ARM64 on 30 December 2026 with Zed 1.33.0, AsciiDoc 0.6.0,
+Rust 1.101.0 and `zed_extension_api` 0.7.0.
+The link:SMOKE-TEST.adoc[smoke test] used a disposable Zed profile.
+
+== Editor
+
+[cols="1,3",options="header"]
+|===
+|Check |Observed result
+
+|Installation
+|Zed built the development extension from `editors/zed`.
+The syntax extension remained active.
+The server started only after the settings listed `acdc-lsp`.
+
+|Local executable
+|Zed started the PATH wrapper for acdc-lsp 0.4.3.
+An explicit path containing a space took precedence.
+The second wrapper received the configured argument and environment override.
+The LSP trace showed the initialization options and workspace settings.
+
+|Download
+|With an empty cache and no local executable, Zed downloaded and started acdc-lsp 0.4.4.
+The server received `asciidoc` as the language ID in `textDocument/didOpen`.
+
+|Unsaved edits
+|The missing target produced two warnings.
+Adding the anchor cleared both warnings before saving.
+F12 navigated to the new anchor.
+Removing it restored both warnings. The file on disk did not change.
+
+|Offline startup
+|With outbound network access blocked for the test process, Zed reused the same cached executable and showed diagnostics.
+With an empty cache, the error included the manual installation instructions.
+
+|Disable
+|Excluding the server stopped it cleanly. AsciiDoc syntax highlighting remained active.
+|===
+
+== Automated checks
+
+The adapter passed formatting, Clippy, 12 tests and a release build for `wasm32-wasip2`.
+The separate release compatibility test used the published GitHub metadata and all five v0.4.4 archives.
+It verified the archive digests, extracted the expected executable for each target and reused each cache offline.
+The macOS ARM64 executable also passed `scripts/check-server.py` over stdio.
+
+The archive checks do not start the other four executables.
+Native tests on other platforms and tests with remote worktrees remain open.

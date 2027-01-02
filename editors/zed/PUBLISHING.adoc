@@ -1,0 +1,112 @@
+= Publish the Zed adapter
+
+The adapter and `acdc-lsp` have independent versions.
+A server release does not require an adapter release.
+The Zed workflow checks the adapter on changes and tests the latest stable server archives after the acdc release workflow runs.
+
+Submit registry changes from your fork with your usual Git and GitHub CLI credentials.
+The workflow only runs checks. It needs no publishing secret.
+
+== First submission
+
+Read the https://zed.dev/docs/extensions/publishing/prerequisites[prerequisites],
+https://zed.dev/docs/extensions/publishing/publishing-guide[publishing guide] and
+https://github.com/zed-industries/extensions/blob/main/AI_POLICY.md[registry AI policy].
+Test the exact public commit as a development extension with the link:SMOKE-TEST.adoc[smoke test].
+Keep that commit on a branch until the registry accepts it.
+
+Fork https://github.com/zed-industries/extensions[zed-industries/extensions] on GitHub.
+These commands use `origin` for the upstream registry and `personal` for your fork.
+Replace `nlopes` in the fork URL if you use another account.
+
+[source,shell]
+----
+git clone --no-recurse-submodules https://github.com/zed-industries/extensions.git zed-registry
+cd zed-registry
+git remote add personal git@github.com:nlopes/extensions.git
+git switch -c add-acdc-lsp
+git submodule add https://github.com/nlopes/acdc.git extensions/acdc-lsp
+----
+
+Check out the tested acdc commit in `extensions/acdc-lsp`.
+Add this entry to the registry's `extensions.toml`.
+
+[source,toml]
+----
+[acdc-lsp]
+submodule = "extensions/acdc-lsp"
+path = "editors/zed"
+version = "0.1.0"
+----
+
+Run `pnpm sort-extensions` in the registry checkout.
+Review the changes to `.gitmodules`, `extensions.toml` and the submodule commit.
+Open the registry PR yourself and describe the extension and your tests in your own words.
+The https://github.com/dunyakirkali/zed-asciidoc/pull/61#issuecomment-8117608573[syntax extension maintainer's response]
+explains the decision to ship a separate adapter.
+
+After publication, link to the registry listing in both installation guides.
+Keep the source installation instructions for contributors.
+
+== Manual updates
+
+Follow https://zed.dev/docs/extensions/publishing/updating-and-maintenance[Zed's update guide]
+after the first submission has merged. The example below releases version `0.1.1`.
+
+=== Prepare the adapter in acdc
+
+Update `version` in `editors/zed/extension.toml` and `editors/zed/Cargo.toml`.
+Refresh `editors/zed/Cargo.lock` and update `editors/zed/CHANGELOG.md`.
+Merge the changes into `main` and check that the Zed workflow passed.
+
+With a clean checkout of the merged commit, run the link:SMOKE-TEST.adoc[smoke test].
+Record the commit ID and tag that same commit from the acdc checkout.
+
+[source,shell]
+----
+git rev-parse HEAD
+git tag zed-v0.1.1 HEAD
+git push origin refs/tags/zed-v0.1.1
+----
+
+=== Update the registry checkout
+
+From the root of `zed-registry`, create a branch from the latest upstream registry.
+Use the release tag so that later commits on acdc's `main` stay out of the update.
+
+[source,shell]
+----
+git fetch origin
+git switch --no-track -c acdc-lsp-v0.1.1 origin/main
+git submodule update --init -- extensions/acdc-lsp
+git -C extensions/acdc-lsp fetch origin tag zed-v0.1.1
+git -C extensions/acdc-lsp checkout --detach refs/tags/zed-v0.1.1
+git -C extensions/acdc-lsp rev-parse HEAD
+----
+
+Confirm that the last command prints the commit ID you tested.
+In the registry's `extensions.toml`, change only `version` under `[acdc-lsp]`
+to match `extensions/acdc-lsp/editors/zed/extension.toml` at that commit.
+Keep `path = "editors/zed"`.
+
+[source,shell]
+----
+git add extensions.toml extensions/acdc-lsp
+git diff --cached --check
+git diff --cached --submodule=short
+----
+
+=== Submit the update
+
+Confirm that the staged changes contain only the version and the submodule commit.
+Push to your fork and open the PR form in your browser.
+
+[source,shell]
+----
+git commit -m "Update acdc-lsp to v0.1.1"
+git push -u personal acdc-lsp-v0.1.1
+gh pr create --repo zed-industries/extensions --base main --head nlopes:acdc-lsp-v0.1.1 --web
+----
+
+Use your fork owner in `--head`.
+Complete the checklist and describe the changes, Zed version and smoke test results in your own words.
