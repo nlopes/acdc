@@ -339,6 +339,32 @@ fn final_quote_line_keeps_the_open_delimiter(
     Ok(())
 }
 
+#[test]
+fn tilde_blocks_end_unfinished_verse_but_do_not_override_setext() -> TestResult {
+    let source = "~~~~\n[verse]\n____\nA.\n~~~~\n\nAfter\n// Hidden\nEnd";
+    for mode in [Asciidoctor, Draft] {
+        let parsed = assert_streamed_parity(source, mode)?;
+        let mut blocks = parsed.document().blocks().map(BlockRef::kind);
+        let (Some(BlockKind::DelimitedOpen(open)), Some(BlockKind::Paragraph(after))) =
+            (blocks.next(), blocks.next())
+        else {
+            return Err("expected an open block and a paragraph".into());
+        };
+        assert_eq!(open.location().end().line(), 5);
+        let Some(BlockKind::DelimitedVerse(verse)) = open.blocks().next().map(BlockRef::kind)
+        else {
+            return Err("missing verse".into());
+        };
+        assert_eq!(verse.location().end().line(), 4);
+        assert_eq!(after.source_text(), Some("After\nEnd"));
+    }
+    let heading = assert_streamed_parity("Title\n~~~~~\n\nBody.", Asciidoctor)?;
+    assert!(
+        matches!(heading.document().blocks().next().map(BlockRef::kind), Some(BlockKind::Section(section)) if section.level() == 2)
+    );
+    Ok(())
+}
+
 #[rstest::rstest]
 #[case::separator("Version 1.0, 2025-01-01,:Published", "2025-01-01", Some("Published"))]
 #[case::date_comma("v1.0, July 1, 2025 ,: Published", "July 1, 2025", Some("Published"))]
