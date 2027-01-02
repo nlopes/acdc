@@ -387,3 +387,28 @@ fn formatted_revision_distinguishes_character_references_from_passthroughs(
     assert!(nodes.next().is_none());
     Ok(())
 }
+
+#[rstest::rstest]
+#[case("Ada", "lastname")]
+#[case("Ada Lovelace; Grace", "lastname_2")]
+fn revision_uses_the_same_missing_surname_as_the_reader(
+    #[case] author: &str,
+    #[case] field: &str,
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = format!(
+        "= T\n{author}\n:revremark: {{{field}}}\n\nifeval::[\"{{revremark}}\" == \"\"]\nEmpty\nendif::[]"
+    );
+    let parsed = assert_streamed_parity(&source, mode)?;
+    let attrs = parsed.document().attributes();
+    let reference = format!("{{{field}}}");
+    assert_eq!(
+        attrs.get("revremark").and_then(|v| v.text()),
+        Some(reference.as_str())
+    );
+    assert_eq!(attrs.get(field).and_then(|v| v.text()), Some(""));
+    if mode == Asciidoctor {
+        assert!(!parsed.preprocessed_source().contains("Empty"));
+    }
+    Ok(())
+}

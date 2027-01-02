@@ -2,7 +2,7 @@
 
 use crate::{
     Author, DocumentAttributes, Header, Options,
-    author_attributes::{build_author_full_name, set_author_attrs},
+    author_attributes::{build_author_full_name, omit_missing_surnames, set_author_attrs},
     grammar::{ParserState, document_parser},
 };
 use bumpalo::Bump;
@@ -27,6 +27,7 @@ pub(super) fn register_author_attrs<'a>(
     attrs: &mut DocumentAttributes<'a>,
 ) {
     set_author_attrs(authors, attrs, false);
+    omit_missing_surnames(authors, attrs);
 }
 
 /// Apply the effective author and email attributes to `header.authors`.

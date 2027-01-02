@@ -9,8 +9,8 @@ use bumpalo::Bump;
 use peg::attribute_parser;
 
 use crate::{
-    Author, CompatibilityMode, DocumentAttributes, Error, Options,
-    author_attributes::{build_author_full_name, set_author_attrs},
+    CompatibilityMode, DocumentAttributes, Error, Options,
+    author_attributes::{build_author_full_name, omit_missing_surnames, set_author_attrs},
     document_attribute::{AttributeDeclaration, RawAttributeValue},
     grammar::{
         ParserState, authors_from_attribute, document_parser, helpers::atx_marker_width, setext,
@@ -129,7 +129,6 @@ impl Header {
         } else if let Ok(authors) = document_parser::author_line(line, &mut state)
             && let Some(first) = authors.first()
         {
-            omit_missing_surnames(&authors, Rc::make_mut(&mut state.document_attributes));
             *self = Self::Byline {
                 first: build_author_full_name(first),
                 revision: false,
@@ -162,20 +161,6 @@ impl Header {
         set_author_attrs(&authors, &mut attrs, true);
         omit_missing_surnames(&authors, &mut attrs);
         options.document_attributes = attrs.into_static();
-    }
-}
-
-// The document view exposes an empty last name for a one-word byline.
-// Only an explicitly assigned empty surname is defined for the reader.
-fn omit_missing_surnames(authors: &[Author<'_>], attrs: &mut DocumentAttributes<'_>) {
-    for (index, author) in authors.iter().enumerate() {
-        if author.last_name.is_empty() {
-            if index == 0 {
-                attrs.remove_derived("lastname");
-            } else {
-                attrs.remove_derived(&format!("lastname_{}", index + 1));
-            }
-        }
     }
 }
 

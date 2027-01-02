@@ -170,6 +170,16 @@ fn attribute_declaration_benchmark(c: &mut Criterion) {
             b.iter(|| black_box(parse(black_box(input), &Options::default())));
         });
     }
+    for (name, author) in [("single_name", "Jane"), ("full_name", "Jane Doe")] {
+        for count in [400, 800, 1600] {
+            let input = format!("= Title\n{}\n\nBody.", vec![author; count].join("; "));
+            let options = Options::default();
+            assert!(parse(&input, &options).is_ok());
+            group.bench_with_input(BenchmarkId::new(name, count), &input, |b, input| {
+                b.iter(|| black_box(parse(black_box(input), &options)));
+            });
+        }
+    }
     for (name, span) in [("bold", "*abc* "), ("bold_passthrough", "*pass:[x]* ")] {
         for count in [512, 1024, 2048] {
             let input = format!(":x: pass:normal[{}]\n\n{{x}}", span.repeat(count));
