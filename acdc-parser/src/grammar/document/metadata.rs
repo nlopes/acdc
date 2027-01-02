@@ -1,10 +1,10 @@
 //! Block styles, attributes, anchors, and captions.
 
 use crate::{
-    Anchor, AttributeValue, Block, BlockMetadata, CompatibilityMode, Content, Error, InlineNode,
-    Location, TitleSlot, Warning, WarningKind,
+    Anchor, AttributeValue, Block, BlockMetadata, CompatibilityMode, Content, DocumentAttributes,
+    Error, InlineNode, Location, TitleSlot, Warning, WarningKind,
     ast::BlockRef,
-    document_attribute::AttributeDeclaration,
+    document_attribute::{AttributeDeclaration, ruby_to_isize},
     grammar::{
         ParserState,
         attributes::{
@@ -615,55 +615,100 @@ pub(super) fn select_heading_style<'a>(
     }
 }
 
-// Boundary lookahead must not parse titles or register their inline content.
-pub(super) fn metadata_marks_discrete_heading(metadata: &str, state: &ParserState<'_>) -> bool {
-    let mut discrete = false;
-    let mut comment_delimiter = None;
-    for line in metadata.lines() {
-        if let Some(delimiter) = comment_delimiter {
-            if line == delimiter {
-                comment_delimiter = None;
-            }
-            continue;
-        }
-        if line.len() >= 4 && line.bytes().all(|byte| byte == b'/') {
-            comment_delimiter = Some(line);
-            continue;
-        }
-        let Some(attributes) = block_attribute_line(
-            line,
-            &state.document_attributes,
-            state.options.compatibility_mode,
-        ) else {
-            continue;
+/// Metadata that can change the parent of an upcoming heading.
+pub(crate) enum HeadingMetadata<'a> {
+    Attributes(&'a str),
+    Entry(AttributeDeclaration<'a>),
+    Other,
+}
+
+pub(super) struct HeadingPreview {
+    pub(super) style: HeadingStyle,
+    pub(super) offset: isize,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct HeadingStyle {
+    pub(super) discrete: bool,
+    titled: bool,
+}
+
+impl HeadingStyle {
+    pub(crate) fn starts_body(self) -> bool {
+        self.discrete || self.titled
+    }
+
+    pub(crate) fn observe(
+        &mut self,
+        line: &str,
+        attributes: &DocumentAttributes<'_>,
+        mode: CompatibilityMode,
+    ) {
+        let Some(source) = block_attribute_line(line, attributes, mode) else {
+            return;
         };
-        if attributes.starts_with('[')
-            && (state.options.compatibility_mode == CompatibilityMode::Asciidoctor
-                || attributes.starts_with("[["))
+        if source.starts_with('[')
+            && (mode == CompatibilityMode::Asciidoctor || source.starts_with("[["))
         {
-            continue;
+            return;
         }
-        let attributes = expand_attribute_list(
-            attributes,
-            &state.document_attributes,
-            state.options.compatibility_mode,
-        );
-        let attributes = scan_block_attribute_list(
-            &attributes.text,
-            state.options.compatibility_mode,
-            BlockAttributeMode::Block,
-        );
-        let mode = state.options.compatibility_mode;
+        let expanded = expand_attribute_list(source, attributes, mode);
+        let attributes = scan_block_attribute_list(&expanded.text, mode, BlockAttributeMode::Block);
+        self.titled |= attributes
+            .iter()
+            .any(|a| a.name.as_deref() == Some("title") && !a.is_ignored(mode));
         let positional = attributes
             .first()
-            .and_then(|attribute| block_positional_style(attribute, mode));
+            .and_then(|a| block_positional_style(a, mode));
         if let Some(style) =
             select_heading_style(positional, block_list_style(&attributes, mode), mode)
         {
-            discrete = matches!(style, "discrete" | "float");
+            self.discrete = matches!(style, "discrete" | "float");
         }
     }
-    discrete
+}
+
+// Read assignments and styles in source order without registering any
+// inline content. A later assignment must not change an earlier style.
+pub(super) fn preview_heading<'a>(
+    state: &mut ParserState<'a>,
+    lines: &[HeadingMetadata<'a>],
+    in_header: bool,
+) -> HeadingPreview {
+    let mode = state.options.compatibility_mode;
+    let mut preview = DocumentAttributes::preview(&mut state.document_attributes);
+    let mut style = HeadingStyle::default();
+    // Asciidoctor offsets already come from the reader. Stop at the last
+    // style or Draft offset that can depend on an earlier entry.
+    let end = lines.iter().rposition(|line| match line {
+        HeadingMetadata::Attributes(_) => true,
+        HeadingMetadata::Entry(entry) => {
+            mode == CompatibilityMode::Draft && entry.attribute_name() == "leveloffset"
+        }
+        HeadingMetadata::Other => false,
+    });
+    for line in lines.iter().take(end.map_or(0, |index| index + 1)) {
+        match line {
+            HeadingMetadata::Entry(entry) => {
+                let key = entry.attribute_name();
+                let locked = state
+                    .nested_parent_attributes
+                    .as_ref()
+                    .is_some_and(|parent| parent.locks_nested_attribute(&key));
+                let value = entry.resolve_value(&key, preview.attributes(), mode).0;
+                preview.assign(key, value, in_header, locked);
+            }
+            HeadingMetadata::Attributes(raw) => {
+                style.observe(raw, preview.attributes(), mode);
+            }
+            HeadingMetadata::Other => {}
+        }
+    }
+    let offset = preview
+        .attributes()
+        .text("leveloffset")
+        .map_or(0, ruby_to_isize);
+    HeadingPreview { style, offset }
 }
 
 fn apply_block_style<'input>(

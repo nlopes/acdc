@@ -13,7 +13,8 @@ use crate::{
     author_attributes::{build_author_full_name, omit_missing_surnames, set_author_attrs},
     document_attribute::{AttributeDeclaration, RawAttributeValue},
     grammar::{
-        ParserState, authors_from_attribute, document_parser, helpers::atx_marker_width, setext,
+        HeadingStyle, ParserState, authors_from_attribute, document_parser,
+        helpers::atx_marker_width, setext,
     },
 };
 
@@ -24,9 +25,9 @@ use crate::{
 pub(super) enum Header {
     #[default]
     Start,
-    Leading,
-    Underline(usize),
-    Author,
+    Leading(HeadingStyle),
+    Underline(usize, HeadingStyle),
+    Title(HeadingStyle),
     Byline {
         first: String,
         revision: bool,
@@ -51,12 +52,12 @@ impl Header {
             }
             return true;
         }
-        if let Self::Underline(width) = *self {
+        if let Self::Underline(width, style) = *self {
             *self = if !line.is_empty()
                 && line.bytes().all(|b| b == b'=')
                 && setext::width_ok(width, line.len())
             {
-                Self::Author
+                Self::Title(style)
             } else {
                 Self::Body
             };
@@ -66,35 +67,41 @@ impl Header {
             return true;
         }
         if line.is_empty() {
-            if matches!(self, Self::Author | Self::Byline { .. }) {
+            if matches!(self, Self::Title(_) | Self::Byline { .. }) {
                 return false;
             }
-            if *self == Self::Leading && mode == CompatibilityMode::Draft {
+            if matches!(self, Self::Leading(_)) && mode == CompatibilityMode::Draft {
                 *self = Self::Body;
             }
             return true;
         }
         if is_declaration(line) {
             if *self == Self::Start {
-                *self = Self::Leading;
+                *self = Self::Leading(HeadingStyle::default());
             }
             return true;
         }
-        if matches!(self, Self::Start | Self::Leading) {
+        if matches!(self, Self::Start | Self::Leading(_)) {
+            let mut style = if let Self::Leading(style) = *self {
+                style
+            } else {
+                HeadingStyle::default()
+            };
             if atx_marker_width(line) == Some(1) {
-                *self = Self::Author;
+                *self = Self::Title(style);
                 return true;
             }
             if line.starts_with('[') {
                 let arena = Bump::new();
                 let mut state = ParserState::new(line, &arena, Rc::new(options.clone()));
                 if document_parser::header_metadata_line_match(line, &mut state).is_ok() {
-                    *self = Self::Leading;
+                    style.observe(line, &options.document_attributes, mode);
+                    *self = Self::Leading(style);
                     return true;
                 }
             }
             *self = if setext::is_enabled(mode) && setext::is_title(line) {
-                Self::Underline(setext::title_width(line))
+                Self::Underline(setext::title_width(line), style)
             } else {
                 Self::Body
             };

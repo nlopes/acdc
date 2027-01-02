@@ -155,7 +155,11 @@ fn normalized_leveloffset_matches_the_streamed_reader(
             let parsed = parse(&input, &options.build()?)?;
             let mut sections = Vec::new();
             collect_sections(parsed.document().blocks(), &mut sections)?;
-            assert_eq!(sections, [("Outer".to_owned(), level)], "{unset}");
+            assert_eq!(
+                sections,
+                [("Doc".to_owned(), 1), ("Outer".to_owned(), level)],
+                "{unset}"
+            );
         }
     }
     Ok(())

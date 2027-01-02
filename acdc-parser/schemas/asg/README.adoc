@@ -172,7 +172,7 @@ The property inventory remains authoritative for each declaration.
 |`catalogs` |5 |Omit reconstructible entries; reject extra or stale meaning.
 |`locations` |4 |Preserve known endpoints/include chains; omit unknown optional locations; reject invalid ones.
 |`dispatch` |4 |Exhaustive owner decisions; a rejected owner rejects its entire subtree.
-|`source-state` |8 |Omit comments and resolved routing/history; retain effective values and IDs.
+|`source-state` |9 |Omit comments and temporary parser state. Retain effective values and IDs.
 |`pending-content` |3 |Reject unresolved content.
 |`substitutions` |9 |Preserve resolved settings through text/raw nodes and reject unknown instructions and pending raw operations.
 |`decorations` |13 |Accept default section policy; reject numbering, category, captions and attribution/citation.

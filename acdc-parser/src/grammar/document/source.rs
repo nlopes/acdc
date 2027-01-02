@@ -391,7 +391,7 @@ impl<'a> SourceInput<'a> {
                 | SourceLine::Delimited { .. } => {}
             }
         }
-        self.paragraph_end(offset, unit.line, unit.verbatim, request, state)
+        self.paragraph_end(unit.offset, unit.line, unit.verbatim, request, state)
     }
 
     fn block_start(
@@ -674,7 +674,7 @@ impl<'a> SourceInput<'a> {
 
     fn paragraph_end(
         &mut self,
-        mut offset: usize,
+        start: usize,
         line: &'a str,
         verbatim: bool,
         request: ReadRequest<'a>,
@@ -700,6 +700,7 @@ impl<'a> SourceInput<'a> {
             | ReadRequest::ListNext(ListKind::Callout, ..)
             | ReadRequest::ListEnd => None,
         };
+        let mut offset = start + line.len();
         let mut first = true;
         while let Some(next) = self.line(offset, state)? {
             let next_start = offset;
@@ -711,8 +712,13 @@ impl<'a> SourceInput<'a> {
                 && !verbatim
                 && !matches!(request, ReadRequest::ListNext(_, _, ListPhase::Attachments))
                 && setext::is_title(line.trim_end_matches('\n'))
-                && document_parser::source_setext_underline(next, state, setext::title_width(line))
-                    .is_ok()
+                && document_parser::source_setext_underline(
+                    next,
+                    state,
+                    setext::title_width(line),
+                    start,
+                )
+                .is_ok()
             {
                 break;
             }
@@ -822,18 +828,27 @@ impl<'a> SourceInput<'a> {
         state: &mut ParserState<'a>,
     ) -> Result<Option<usize>, Error> {
         let end = offset + line.len();
-        if document_parser::source_document_title(line, state).is_ok() {
-            return Ok(Some(end));
-        }
-        if matches!(kind, SourceLine::Text)
+        let end = if document_parser::source_document_title(line, state).is_ok() {
+            end
+        } else if matches!(kind, SourceLine::Text)
             && setext::is_title(line.trim_end_matches('\n'))
             && let Some(next) = self.line(end, state)?
             && document_parser::source_document_underline(next, state, setext::title_width(line))
                 .is_ok()
         {
-            return Ok(Some(end + next.len()));
+            end + next.len()
+        } else {
+            return Ok(None);
+        };
+        // Check the style and offset before reading past a body heading.
+        // A block macro there can set attributes for the next conditional.
+        if state.options.compatibility_mode == CompatibilityMode::Asciidoctor {
+            let prefix = self.header_window(0, end, state)?;
+            if document_parser::metadata_before_title(prefix, state).is_err() {
+                return Ok(None);
+            }
         }
-        Ok(None)
+        Ok(Some(end))
     }
 
     /// The end of one header line, including an attribute's wrapped lines or a
@@ -911,6 +926,7 @@ impl<'a> SourceInput<'a> {
                             next,
                             state,
                             setext::title_width(line),
+                            offset,
                         )
                         .is_ok()
                     {

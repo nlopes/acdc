@@ -499,6 +499,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   revision position starts the first body block. A single-line conditional
   that emits only spaces or tabs ends the byline. A following attribute
   such as `:leveloffset:` still takes effect.
+- With `:leveloffset: +1` above `= Title`, the title starts a section.
+  A heading with `[discrete]`, `[float]`, or `[title=Example]` also starts
+  the body. An offset after a Setext byline or within heading metadata
+  applies once. Heading references keep their original attribute values.
+  Asciidoctor mode ignores `[title=None]` above a document title.
+  When `[title={v}]` reads `:v: None`, a `leveloffset` after the author
+  also applies to the next section.
+  Draft treats `None` as a block title. Quote `"None"` to use it as
+  a block title in both modes.
+- In Asciidoctor mode, underlined headings leave adjacent lists, block
+  macros, and listing delimiters intact.
+- After a callout or a definition inside a list item, a blank line
+  separates `[discrete]` from the next section. Put the style and ID
+  after the blank line to apply them to the heading.
 - References to `revnumber`, `revdate`, and `revremark` preserve special
   characters in text such as `Press <Enter> & wait`. A nested attribute
   such as `:label: A&copy` keeps its literal ampersand in emphasis and

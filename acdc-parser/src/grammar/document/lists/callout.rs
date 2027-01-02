@@ -101,7 +101,7 @@ impl BlockCursor {
                 Err(error) => return Ok(Err(error)),
             };
             self.offset =
-                document_parser::list_item_end(source, state, self.offset, self.base_offset, true)?;
+                document_parser::callout_item_end(source, state, self.offset, self.base_offset)?;
             if !item.0.blocks.is_empty() {
                 item.2 = self.base_offset + self.offset.saturating_sub(1);
                 item.0.location = state.create_location(item.0.location.absolute_start, item.2);

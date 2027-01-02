@@ -22,6 +22,7 @@ pub(super) fn apply_leveloffset(
     state: &ParserState<'_>,
     base_level: SectionLevel,
     heading_start: usize,
+    preview: Option<isize>,
 ) -> SectionLevel {
     let total_offset = calculate_leveloffset_at(
         &state.leveloffset_ranges,
@@ -29,10 +30,12 @@ pub(super) fn apply_leveloffset(
     );
 
     let total_offset = if state.options.compatibility_mode == CompatibilityMode::Draft {
-        let document = state
-            .document_attributes
-            .text("leveloffset")
-            .map_or(0, ruby_to_isize);
+        let document = preview.unwrap_or_else(|| {
+            state
+                .document_attributes
+                .text("leveloffset")
+                .map_or(0, ruby_to_isize)
+        });
         document.saturating_add(total_offset)
     } else {
         total_offset
@@ -197,6 +200,15 @@ pub(super) fn split_document_anchor<'a>(
         ..Anchor::default()
     };
     (&title[..found.title_len], Some(anchor))
+}
+
+// ATX diagnostics cover the marker. Setext diagnostics cover the title
+// above the underline. Both forms use the full title for the heading span.
+pub(super) struct HeadingLine<'a> {
+    pub(super) title: Result<HeadingTitle<'a>, Error>,
+    pub(super) level: SectionLevel,
+    pub(super) marker: Range<usize>,
+    pub(super) title_end: usize,
 }
 
 /// A heading's parsed title and the anchor that ended its line.

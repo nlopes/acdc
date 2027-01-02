@@ -1,12 +1,13 @@
 //! Document header boundary and source span.
 
 use crate::{
-    Anchor, BlockMetadata, Content, Error, Header, Location, TitleSlot,
+    Anchor, BlockMetadata, CompatibilityMode, Content, Error, Header, Location, TitleSlot,
     grammar::{ParserState, helpers::BlockParsingMetadata, inline_processing::process_inlines},
+    model::calculate_leveloffset_at,
 };
 
 use super::{
-    metadata::{AttributeOrAnchorLine, push_metadata_anchor},
+    metadata::{AttributeOrAnchorLine, HeadingMetadata, preview_heading, push_metadata_anchor},
     sections::split_document_anchor,
 };
 
@@ -14,6 +15,23 @@ pub(super) struct DocumentTitle<'a> {
     pub(super) title: TitleSlot<'a>,
     pub(super) subtitle: Option<Content<'a>>,
     pub(super) anchor: Option<Anchor<'a>>,
+}
+
+// Only a level-zero heading can introduce a byline. Draft include offsets
+// apply to body sections, while document entries apply to the title too.
+pub(super) fn at_document_level<'a>(
+    state: &mut ParserState<'a>,
+    start: usize,
+    metadata: &[HeadingMetadata<'a>],
+) -> bool {
+    if state.options.compatibility_mode == CompatibilityMode::Asciidoctor {
+        return calculate_leveloffset_at(&state.leveloffset_ranges, state.document_offset(start))
+            == 0
+            && (metadata.is_empty()
+                || !preview_heading(state, metadata, true).style.starts_body());
+    }
+    let heading = preview_heading(state, metadata, true);
+    heading.offset == 0 && !heading.style.starts_body()
 }
 
 /// Split off the anchor first so a colon in its label cannot start a subtitle.

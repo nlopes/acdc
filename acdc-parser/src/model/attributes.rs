@@ -1,4 +1,4 @@
-use std::{borrow::Cow, collections::hash_map, fmt, ops::Range, sync::Arc};
+use std::{borrow::Cow, collections::hash_map, fmt, ops::Range, rc::Rc, sync::Arc};
 
 use rustc_hash::{FxBuildHasher, FxHashMap};
 use serde::{
@@ -657,7 +657,63 @@ pub struct DocumentAttributes<'a> {
     name_mode: NameMode,
 }
 
+// Heading lookahead may see several assignments to the same name. Save only
+// the entries it replaces and restore them in reverse order. Copying the
+// document map for every section would make a growing document quadratic.
+pub(crate) struct AttributePreview<'s, 'a> {
+    attributes: &'s mut Rc<DocumentAttributes<'a>>,
+    filter: EntryFilter,
+    previous: Vec<(Cow<'a, str>, Option<StoredAssignment<'a>>)>,
+}
+
+impl<'a> AttributePreview<'_, 'a> {
+    pub(crate) fn attributes(&self) -> &DocumentAttributes<'a> {
+        self.attributes
+    }
+
+    pub(crate) fn assign(
+        &mut self,
+        key: Cow<'a, str>,
+        value: RawAttributeValue<'a>,
+        in_header: bool,
+        locked: bool,
+    ) {
+        let attributes = Rc::make_mut(self.attributes);
+        let old = attributes.entry(&key).cloned();
+        if let Ok(Some(_)) =
+            attributes.assign_document_value(key.clone(), value, in_header, locked, None)
+        {
+            self.previous.push((key, old));
+        }
+    }
+}
+
+impl Drop for AttributePreview<'_, '_> {
+    fn drop(&mut self) {
+        if self.previous.is_empty() {
+            return;
+        }
+        let attributes = Rc::make_mut(self.attributes);
+        for (key, old) in self.previous.drain(..).rev() {
+            if let Some(old) = old {
+                attributes.entries.insert(key, old);
+            } else {
+                attributes.entries.remove(&key);
+            }
+        }
+        attributes.entry_filter = self.filter.clone();
+    }
+}
+
 impl<'a> DocumentAttributes<'a> {
+    pub(crate) fn preview(attributes: &mut Rc<Self>) -> AttributePreview<'_, 'a> {
+        AttributePreview {
+            filter: attributes.entry_filter.clone(),
+            attributes,
+            previous: Vec::new(),
+        }
+    }
+
     // Validate even a shadowed default, as required by OptionsBuilder::build.
     pub(crate) fn apply_input(
         &mut self,
@@ -1413,7 +1469,10 @@ impl Serialize for DocumentAttributes<'_> {
 #[cfg(test)]
 mod document_attribute_tests {
     use super::*;
-    use crate::document_attribute::{AttributeLock, AttributeOrigin, MAX_INCLUDE_DEPTH_ATTR};
+    use crate::{
+        Options,
+        document_attribute::{AttributeLock, AttributeOrigin, MAX_INCLUDE_DEPTH_ATTR},
+    };
     use serde_json::{Error as JsonError, json, to_value};
 
     #[test]
@@ -1661,6 +1720,38 @@ mod document_attribute_tests {
             Some(Ok(()))
         ));
         assert_eq!(rendered, "");
+    }
+
+    #[test]
+    fn heading_preview_restores_values_locks_and_membership() -> Result<(), Error> {
+        let mut attributes = Options::builder()
+            .with_attribute("locked", "fixed")
+            .build()?
+            .document_attributes;
+        attributes.set("name".into(), "original".into())?;
+        let mut attributes = Rc::new(attributes);
+        let before = Rc::clone(&attributes);
+        {
+            let mut preview = DocumentAttributes::preview(&mut attributes);
+            preview.assign("locked".into(), RawAttributeValue::Unset, false, false);
+            preview.assign("name".into(), RawAttributeValue::Unset, false, false);
+            assert_eq!(preview.attributes().text("locked"), Some("fixed"));
+            assert!(preview.attributes().text("name").is_none());
+            preview.assign(
+                "name".into(),
+                RawAttributeValue::Text("next".into()),
+                false,
+                false,
+            );
+            preview.assign("new".into(), RawAttributeValue::Set, false, false);
+            assert_eq!(preview.attributes().text("name"), Some("next"));
+            assert!(preview.attributes().is_explicit("new"));
+            assert_eq!(before.text("name"), Some("original"));
+        }
+        assert_eq!(attributes.entries, before.entries);
+        assert_eq!(attributes.entry_filter.lower, before.entry_filter.lower);
+        assert_eq!(attributes.entry_filter.upper, before.entry_filter.upper);
+        Ok(())
     }
 
     #[test]

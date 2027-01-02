@@ -532,14 +532,16 @@ fn length_bit(length: usize) -> u64 {
 #[derive(Clone, Copy, Debug, Default)]
 pub(in crate::grammar) struct DescriptionListScope<'a> {
     pub(crate) offset: usize,
+    pub(super) outermost: bool,
     // Each of the four delimiter spellings can start one active level.
     markers: [&'a str; 4],
 }
 
 impl<'a> DescriptionListScope<'a> {
-    pub(crate) fn new(offset: usize) -> Self {
+    pub(super) fn new(offset: usize, outermost: bool) -> Self {
         Self {
             offset,
+            outermost,
             ..Self::default()
         }
     }
