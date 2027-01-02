@@ -1452,27 +1452,66 @@ impl<'a> ParserState<'a> {
     /// `include::`d content and after preprocessor edits in line with the resolved
     /// AST node locations and the PEG-error path.
     pub(super) fn add_inline_preprocessor_warning(&self, mut warning: Warning) {
-        if let Some(mut source_location) = warning.location.take() {
+        if let Some(mut source) = warning.location.take() {
             if matches!(warning.kind, WarningKind::MissingAttribute { .. })
                 && let Some(range) = SourceRange::find_containing(
                     &self.source_ranges,
-                    self.document_offset(source_location.location.absolute_start),
+                    self.document_offset(source.location.absolute_start),
                 )
+                && !Self::attach_reference_source(&mut source.location, range)
             {
-                // Recovery text repeats a directive the preprocessor already diagnosed.
-                if range.include_fallback {
-                    return;
-                }
-                // A reference cannot span multiple include targets.
-                if !range.file_chain.is_empty() {
-                    let chain = Arc::new(range.file_chain.clone());
-                    source_location.location.start.file = Some(Arc::clone(&chain));
-                    source_location.location.end.file = Some(chain);
-                }
+                return;
             }
-            warning.location = Some(self.create_error_source_location(source_location.location));
+            warning.location = Some(self.create_error_source_location(source.location));
         }
         self.add_warning(warning);
+    }
+
+    /// All references on a single emitted line share one source range. Look it
+    /// up only on the first warning, even if the rest of the document has
+    /// thousands of includes or single-line conditionals.
+    pub(super) fn missing_attribute_warnings_on_line(&self) -> impl FnMut(&str, usize) + '_ {
+        let mut origin = None;
+        move |name, at| {
+            let origin = origin.get_or_insert_with(|| {
+                let range = SourceRange::find_containing(&self.source_ranges, at)?;
+                Some((range, self.source_line(range, at)))
+            });
+            let mut location = self.create_block_location(at, at + name.len() + 2, 0);
+            let file = if let Some((range, line)) = *origin {
+                if !Self::attach_reference_source(&mut location, range) {
+                    return;
+                }
+                let start = range.source_offset(location.absolute_start);
+                let end = range.source_offset(location.absolute_end);
+                super::source_remap::remap_endpoints(
+                    &mut location,
+                    (start, line, range),
+                    (end, line, range),
+                );
+                range.file.clone()
+            } else {
+                self.current_file.as_deref().cloned()
+            };
+            self.add_warning(Warning::new(
+                WarningKind::MissingAttribute { name: name.into() },
+                Some(SourceLocation::at_location(file, location)),
+            ));
+        }
+    }
+
+    fn attach_reference_source(location: &mut Location, range: &SourceRange) -> bool {
+        // Recovery text repeats a directive the preprocessor already diagnosed.
+        if range.include_fallback {
+            return false;
+        }
+        // A reference cannot span multiple include targets.
+        if !range.file_chain.is_empty() {
+            let chain = Arc::new(range.file_chain.clone());
+            location.start.file = Some(Arc::clone(&chain));
+            location.end.file = Some(chain);
+        }
+        true
     }
 
     /// Trace warning categories and positions after parsing.

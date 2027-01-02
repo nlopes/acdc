@@ -1,0 +1,8 @@
+:release: v2.4: Preview by \{name}
+:name: Jane
+= Release
+Jane Doe
+{release}
+:summary: {revnumber} ({revremark})
+
+{summary}

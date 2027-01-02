@@ -36,6 +36,109 @@ fn header_fields_remain_separate_and_references_are_reconstructible() -> Result<
 }
 
 #[test]
+fn plain_caller_revision_fields_remain_exportable() -> Result<(), Error> {
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        let options = Options::builder()
+            .with_compatibility_mode(mode)
+            .with_attribute("stamp", "2026")
+            .build()?;
+        let parsed = parse(
+            ":alias: {stamp}\n= Title\nJane Doe\nv1, {stamp}: Released {alias}\n\nBody.",
+            &options,
+        )?;
+        for profile in [asg::Profile::Upstream, asg::Profile::Acdc] {
+            let graph = asg::export_document_with_profile(parsed.document(), profile)?;
+            assert_eq!(graph.pointer("/attributes/revdate"), Some(&json!("2026")));
+            assert_eq!(
+                graph.pointer("/attributes/revremark"),
+                Some(&json!("Released 2026"))
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn plain_aliases_export_as_scalars_but_passthroughs_stay_protected() -> Result<(), Error> {
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        let options = Options::builder()
+            .with_compatibility_mode(mode)
+            .with_attribute("caller", "<em>OK</em>")
+            .build()?;
+        let parsed = parse(
+            ":shortcut: {lt}\n:key: {shortcut}Enter{gt} {amp} {caller}\n= T\nJane Doe\nv1, D: {shortcut}K{gt} & <Key>\n\n{shortcut}\n\n{revremark}",
+            &options,
+        )?;
+        let protected = parse(":shortcut: pass:[<]\n\nHi", &options)?;
+        for profile in [asg::Profile::Upstream, asg::Profile::Acdc] {
+            let graph = asg::export_document_with_profile(parsed.document(), profile)?;
+            assert_eq!(graph.pointer("/attributes/shortcut"), Some(&json!("<")));
+            assert_eq!(
+                graph.pointer("/attributes/key"),
+                Some(&json!("<Enter> & <em>OK</em>"))
+            );
+            assert_eq!(
+                graph.pointer("/attributes/revremark"),
+                Some(&json!("<K> & <Key>"))
+            );
+            for (block, raw, text) in [(0, "<", ""), (1, "<K>", " & <Key>")] {
+                let (first, rest) = graph
+                    .pointer(&format!("/blocks/{block}/inlines"))
+                    .and_then(Value::as_array)
+                    .and_then(|nodes| nodes.split_first())
+                    .ok_or("missing expanded text")?;
+                assert_eq!(first.get("name"), Some(&json!("raw")));
+                assert_eq!(first.get("value"), Some(&json!(raw)));
+                let mut suffix = String::new();
+                for node in rest {
+                    assert_eq!(node.get("name"), Some(&json!("text")));
+                    suffix.push_str(node.get("value").and_then(Value::as_str).ok_or("text")?);
+                }
+                assert_eq!(suffix, text);
+            }
+            assert!(matches!(
+                asg::export_document_with_profile(protected.document(), profile),
+                Err(asg::Error::Unsupported { path, .. }) if path == "/attributes/shortcut"
+            ));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn aliases_and_revisions_keep_authored_characters_out_of_raw_tags() -> Result<(), Error> {
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        let options = Options::builder().with_compatibility_mode(mode).build()?;
+        let parsed = parse(
+            ":x: {lt} <Enter> {gt}\n= T\nJane Doe\nv1, D: {lt} <Enter> {gt}\n\n{x}\n\n{revremark}",
+            &options,
+        )?;
+        for profile in [asg::Profile::Upstream, asg::Profile::Acdc] {
+            let graph = asg::export_document_with_profile(parsed.document(), profile)?;
+            for block in [0, 1] {
+                let nodes = graph
+                    .pointer(&format!("/blocks/{block}/inlines"))
+                    .and_then(Value::as_array)
+                    .ok_or("missing expanded text")?;
+                let mut authored = String::new();
+                let mut raw = Vec::new();
+                for node in nodes {
+                    let value = node.get("value").and_then(Value::as_str).ok_or("value")?;
+                    match node.get("name").and_then(Value::as_str) {
+                        Some("text") => authored.push_str(value),
+                        Some("raw") => raw.push(value),
+                        _ => return Err(format!("unexpected inline {node}").into()),
+                    }
+                }
+                assert_eq!(authored, " <Enter> ");
+                assert_eq!(raw, ["<", ">"]);
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn raw_tags_after_escaped_characters_stay_intact() -> Result<(), Error> {
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;

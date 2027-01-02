@@ -1,0 +1,6 @@
+:stamp: Wed 31.12.2025, 12:34
+= Release
+Jane Doe
+{stamp}: Published
+
+{revdate} ({revremark})

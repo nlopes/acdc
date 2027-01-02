@@ -57,7 +57,7 @@ use crate::{
             },
             quotes::{QuoteAttribution, QuoteParams, QuoteSource, build_quote},
             references::{ParsedSectionHeader, heading_reference_text, register_section_header},
-            revision::{IgnoredRevisionFields, RevisionInfo, process_revision_info},
+            revision::process_revision_line,
             sections::{
                 HeadingTitle, apply_leveloffset, attach_heading_anchor, expected_child_level,
                 parse_heading_title, warn_for_skipped_level,
@@ -694,21 +694,11 @@ peg::parser! {
                 name
             }
 
-        pub(in crate::grammar::document) rule revision() -> ()
-            = "v"? number:$(digits() ++ ".") date:revision_date()? remark:revision_remark()? {
-                let revision_info = RevisionInfo {
-                    number: Cow::Owned(number.to_string()),
-                    date: date.map(|d| Cow::Owned(d.to_string())),
-                    remark: remark.map(|r| Cow::Owned(r.to_string())),
-                };
-                if revision_info.number.is_empty() {
-                    return;
-                }
-                let revision_location = state.create_location(span_start, span_end);
-                let ignored: IgnoredRevisionFields = {
-                    let document_attributes = Rc::make_mut(&mut state.document_attributes);
-                    process_revision_info(revision_info, document_attributes)
-                };
+        pub(crate) rule revision_pre_substitution() -> ()
+            = implicit_header_line()
+              line:$([^'\n']+) {?
+                let ignored = process_revision_line(state, line, span_start).ok_or("revision line")?;
+                let revision_location = state.create_block_location(span_start, span_end, 0);
                 if ignored.number {
                     state.add_generic_warning_at(
                         "Revision number found in revision line but ignoring due to being set through attribute entries.".to_string(),
@@ -727,45 +717,7 @@ peg::parser! {
                         revision_location,
                     );
                 }
-            }
-
-        /// Parse revision line with attribute reference support
-        pub(crate) rule revision_pre_substitution() -> ()
-            = implicit_header_line() rev_line:$([^'\n']+) {?
-                let substituted_cow = state.document_attributes.substitute_attributes(rev_line.trim());
-                let substituted: &'input str = match substituted_cow {
-                    Cow::Borrowed(s) => s,
-                    Cow::Owned(s) => state.intern_str(&s),
-                };
-                tracing::debug!("Processing revision line with substitution");
-
-                let mut temp_state =
-                    ParserState::for_inline_parsing(substituted, state, state.inline_ctx);
-
-                match document_parser::revision(substituted, &mut temp_state) {
-                    Ok(()) => {
-                        for key in ["revnumber", "revdate", "revremark"] {
-                            if let Some(value) = temp_state.document_attributes.text(key) {
-                                let value = state.intern_str(value);
-                                Rc::make_mut(&mut state.document_attributes)
-                                    .insert_text(key.into(), value.into());
-                            }
-                        }
-                        tracing::debug!("Parsed revision from line");
-                        Ok(())
-                    }
-                    Err(_) => Err("line did not parse as revision")
-                }
-            }
-
-        rule revision_date() -> &'input str
-            = ", " date:$([^ (':'|'\n')]+) {
-                date
-            }
-
-        rule revision_remark() -> &'input str
-            = ": " remark:$([^'\n']+) {
-                remark
+                Ok(())
             }
 
         rule document_attribute() -> ()

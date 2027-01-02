@@ -438,6 +438,38 @@ Native JSON stores `terms` records and an optional `definition`, with optional
 `principal` and one `blocks` collection. An empty principal is an empty array;
 a retained empty passthrough still has its raw node.
 
+On a revision line such as `Version 1.0, July 1, 2025,:Published`, the comma
+immediately before the colon is optional. The date in `revdate` is
+`July 1, 2025`. Each field can refer to earlier fields on the same line.
+For example, `v1, {stamp}: Released {revdate}` keeps a time in `stamp`
+intact and uses the same date and time in the remark.
+
+In acdc, a reference can also supply the whole revision line. For example,
+define `:release: v2.4: Preview` above the title and write `{release}` on
+the line after the author. This sets `revnumber` to `2.4` and `revremark`
+to `Preview`.
+Asciidoctor treats the value as a date. To use a reference as the number
+field, write `{version}, {date}`. The number keeps its leading `v` and
+any commas or colons in the value.
+
+If `release` contains a number, date, and remark, `{release}, by {author}`
+continues that remark. Use a separate date reference as in
+`{release}, {date}` to make the comma start the date field.
+A date reference such as `{stamp}: Published` keeps the time in
+`Wed 31.12.2025, 12:34`. Use a `v` prefix inside a whole revision reference
+if the number looks like a calendar date.
+
+Each revision field follows `attribute-missing`. For example, with
+`drop-line`, `v2, {unknown}: Ready` leaves the date empty and keeps the
+remark. The caller's `max-attribute-value-size` applies to each field
+before the next field can use it. Asciidoctor 2.0.26 does not apply
+this limit to implicit revision fields. It also accepts a revision date
+after a caller unsets `revdate`. In acdc, `with_attribute("revdate", false)`
+keeps the date absent. Use `with_default_attribute("revdate", false)` to
+let the revision line supply it.
+
+Leave an empty line after the author if the next line starts the body.
+Asciidoctor mode reads a line such as `March 2026` as a revision date.
 Comments can separate the title, author, and revision in both modes.
 In Draft, an attribute entry after the title ends the search for an author
 or revision. Put attributes used by the byline above the document title.

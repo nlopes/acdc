@@ -6299,6 +6299,10 @@
           "name": "asg_preserves_explicit_unsets_and_numeric_spelling"
         },
         {
+          "file": "tests/asg/asg_header.rs",
+          "name": "plain_caller_revision_fields_remain_exportable"
+        },
+        {
           "file": "tests/asg/asg_diagnostics.rs",
           "name": "protected_document_values_have_no_invented_declaration_range"
         }
