@@ -1,0 +1,21 @@
+* One
+[quote]
++
+NOTE: text
+
+* Two
+[quote]
++
+image::cat.png[]
+
+* Three
+[source,rust]
++
+let a = 1;
+
+* Four
+[.red]
++
+
+
+Outside

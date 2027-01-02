@@ -1,0 +1,28 @@
+* Parent
+** Child
+[quote]
+[[credit]]
+
+  First line
++
+- More
+
+//-
+
+* Outer
+<1> First
+<2> Second
+
++
+  attached
+* still literal
+
+//-
+
+* Last
+[comment]
+
+  Hidden
+* Hidden too
+
+Outside.

@@ -1,0 +1,31 @@
+* One
+[[unused]]
++
+
+// note
+* Two
+[source]
++
+[.role]
+// note
++
+code
+
+* Three
+[comment]
++
+// note
+[.red]
+
+Outside
+
+----
+x <1>
+y <2>
+----
+<1> One
+[.red]
++
+text
+[.unused]
+<2> Two

@@ -502,9 +502,9 @@ fn ordinary_list_driver_restores_scopes_when_an_attached_handler_fails() -> Test
     )?;
     assert!(result.is_err());
     assert_eq!(calls, ["fail"]);
-    assert!(state.ordinary_list_scope.is_none());
+    assert!(state.list_item_scope.is_none());
     assert!(state.description_list_scope.is_none());
-    assert!(state.callout_list_offset.is_none());
+    assert!(state.callout_list_scope.is_none());
     assert_eq!(state.block_context, BlockContext::Document);
     Ok(())
 }
@@ -561,7 +561,7 @@ fn callout_list_driver_commits_attached_macros_before_later_items() -> TestResul
         assert_eq!(text.content, "one");
         assert_eq!(item.callout.number, 2);
         assert_eq!(state.warnings.borrow().len(), 0);
-        assert!(state.callout_list_offset.is_none());
+        assert!(state.callout_list_scope.is_none());
     }
     Ok(())
 }
@@ -584,7 +584,8 @@ fn callout_list_driver_restores_scope_after_handler_failure() -> TestResult {
         &mut |block, state| {
             if let Some(call) = macro_call(block) {
                 calls.push(call.target.to_string());
-                assert!(state.callout_list_offset.is_some());
+                assert!(state.callout_list_scope.is_some());
+                assert!(state.list_item_scope.is_some_and(|scope| scope.callout));
                 return Err(Error::syntax(
                     state.create_error_source_location(block.location().clone()),
                     "stop".into(),
@@ -595,9 +596,9 @@ fn callout_list_driver_restores_scope_after_handler_failure() -> TestResult {
     )?;
     assert!(result.is_err());
     assert_eq!(calls, ["fail"]);
-    assert!(state.callout_list_offset.is_none());
+    assert!(state.callout_list_scope.is_none());
     assert_eq!(state.pending_callouts, Vec::<crate::CalloutMarker>::new());
-    assert!(state.ordinary_list_scope.is_none());
+    assert!(state.list_item_scope.is_none());
     Ok(())
 }
 
@@ -713,7 +714,7 @@ fn description_list_driver_does_not_recover_handler_failure(#[case] input: &str)
     assert!(result.is_err());
     assert_eq!(calls, ["fail"]);
     assert!(state.description_list_scope.is_none());
-    assert!(state.ordinary_list_scope.is_none());
+    assert!(state.list_item_scope.is_none());
     assert!(state.warnings.borrow().is_empty());
     Ok(())
 }

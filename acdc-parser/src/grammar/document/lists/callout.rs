@@ -10,9 +10,8 @@ use super::super::{
     coordinator::{BlockCursor, Execution},
     document_parser,
     input::{BlockInput, ReadRequest},
-    metadata::order_block_prefix_events,
 };
-use super::{CalloutItem, CalloutItemHead, ListKind, build_callout_list};
+use super::{CalloutItem, CalloutItemHead, ListKind, build_callout_list, finish_item_blocks};
 
 impl BlockCursor {
     pub(super) fn construct_callout_list<'a>(
@@ -30,7 +29,7 @@ impl BlockCursor {
             Ok(source) => source,
             Err(error) => return Ok(Err(error)),
         };
-        let (head, (parent_scope, callouts), end) = document_parser::first_callout_list_item(
+        let (head, context, end) = document_parser::first_callout_list_item(
             source,
             state,
             self.offset,
@@ -39,8 +38,7 @@ impl BlockCursor {
         )?;
         self.offset = end;
         let result = self.collect_callout_items(input, state, start, metadata, head, accepted);
-        state.callout_list_offset = parent_scope;
-        state.pending_callouts.clear();
+        let callouts = context.leave(state);
         result.map(|result| {
             result.map(|items| {
                 let end = items
@@ -101,12 +99,15 @@ impl BlockCursor {
                 Err(error) => return Ok(Err(error)),
             };
             self.offset =
-                document_parser::callout_item_end(source, state, self.offset, self.base_offset)?;
-            if !item.0.blocks.is_empty() {
-                item.2 = self.base_offset + self.offset.saturating_sub(1);
-                item.0.location = state.create_location(item.0.location.absolute_start, item.2);
-                item.0.blocks = order_block_prefix_events(item.0.blocks);
-            }
+                document_parser::list_item_end(source, state, self.offset, self.base_offset, true)?;
+            item.0.blocks = finish_item_blocks(
+                state,
+                &mut item.0.location,
+                self.base_offset + self.offset.saturating_sub(1),
+                &mut item.0.principal,
+                item.0.blocks,
+            );
+            item.2 = item.0.location.absolute_end;
             items.push(item);
             let source = match input.prepare(
                 self,

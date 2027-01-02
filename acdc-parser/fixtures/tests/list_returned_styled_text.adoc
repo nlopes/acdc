@@ -1,0 +1,41 @@
+* Parent
+Term:: Value
+[comment]
++
+** hidden
+----
+outside
+----
+
+. Second
+Term:: Value
+[source]
++
+[.literal]
+code
+
+. Third
+Term:: Value
+[quote]
++
+** words
++
+After
+
+. Fourth
+Term:: Value
+[source]
++
+[comment]
+--
+ifdef::missing[Private]
+Visible
+--
+
+. Fifth
+[comment]
++
+[[kept]]
+____
+quote
+____

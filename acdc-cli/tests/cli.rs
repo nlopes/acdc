@@ -11446,6 +11446,152 @@ fn formatted_revision_distinguishes_markup_from_an_id() -> Result<(), Box<dyn Er
 
 #[cfg(feature = "html")]
 #[test]
+fn returned_list_continuation_uses_the_open_parent_marker() -> Result<(), Box<dyn Error>> {
+    for (child, gap, next, separate) in [
+        ("** B", "\n", "**", false),
+        (". B", "\n", ".", false),
+        ("** B", "\n\n", "**", true),
+        (". B", "\n\n", ".", true),
+        ("<1> B", "\n", "<2>", true),
+        ("** B\n*** D", "\n\n", "***", true),
+    ] {
+        let source = format!("* A\n{child}{gap}+\n\n[.red]\n{next} C\n\nAfter.");
+        let html = embedded_html(&source, "asciidoctor", None)?;
+        assert_eq!(html.contains(" red\""), separate, "{source}\n{html}");
+        let (before, after) = html.split_once("<p>C</p>").ok_or("missing item C")?;
+        assert!(before.contains("<p>B</p>"), "{source}\n{html}");
+        assert_eq!(
+            before.contains("</ul>") || before.contains("</ol>"),
+            separate,
+            "{source}\n{html}"
+        );
+        assert_eq!(after.matches("</li>").count(), 2, "{source}\n{html}");
+        assert!(after.contains("<p>After.</p>"), "{source}\n{html}");
+        assert!(!html.contains("<p>+"), "{source}\n{html}");
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn returned_list_keeps_the_anchor_after_comments() -> Result<(), Box<dyn Error>> {
+    for (before, after, class, inside_bullet) in [
+        (
+            "A:: body\n* inner\n+\n\n\n// Note\n",
+            "J;; next",
+            "dlist",
+            false,
+        ),
+        (
+            "A:: body\nB::: child\n* inner\n+\n\n[.red]\n// Note\n////\nMore\n////",
+            "C::: next",
+            "dlist",
+            false,
+        ),
+        (
+            "A:: body\n* inner\n+\n\n:flag: yes\n// Note",
+            "// Last\n[.after]\n. next",
+            "olist arabic after",
+            false,
+        ),
+        (
+            "* outer\nA:: body\n. inner\n+\n\n[.red]\n// Note",
+            "// Last\n. next",
+            "olist arabic",
+            true,
+        ),
+    ] {
+        let source = format!("{before}\n[#next]\n{after}\n\nTail. {{flag}}");
+        let html = embedded_html(&source, "asciidoctor", None)?;
+        let marker = format!(r#"<div id="next" class="{class}">"#);
+        let (first, last) = html
+            .split_once(&marker)
+            .ok_or_else(|| format!("{source}\n{html}"))?;
+        assert_eq!(
+            first.matches("<dl>").count(),
+            first.matches("</dl>").count(),
+            "{html}"
+        );
+        assert_eq!(last.contains("</ul>"), inside_bullet, "{html}");
+        assert!(last.contains("<p>next</p>"), "{html}");
+        assert!(last.contains("<p>Tail. {flag}</p>"), "{html}");
+        assert!(
+            !first.contains("<p>+") && !first.contains(":flag:"),
+            "{html}"
+        );
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn setext_lookahead_returns_callout_metadata_to_the_definition() -> Result<(), Box<dyn Error>> {
+    for (gap, role) in [("\n", ""), ("[.red]\n\n\n", " red")] {
+        let source = format!(
+            "----\noutput <1>\n----\n\nTerm:: body\n<1> first\n+\n\n.Label\n\
+             // Note\n{gap}[#next]\n<1> B\n-----\ncode\n-----\n\nSee <<next>>."
+        );
+        let html = embedded_html(&source, "asciidoctor", None)?;
+        assert_eq!(html.matches("class=\"colist arabic").count(), 2, "{html}");
+        assert!(
+            html.contains(&format!(r#"<div id="next" class="colist arabic{role}">"#)),
+            "{html}"
+        );
+        assert!(html.contains(r#"<div class="title">Label</div>"#), "{html}");
+        assert!(html.contains("<pre>code</pre>"), "{html}");
+        assert!(html.contains("See <a href=\"#next\">Label</a>."), "{html}");
+        assert!(!html.contains("<h2"), "{html}");
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn setext_lookahead_keeps_the_entry_on_its_side_of_a_callout_anchor() -> Result<(), Box<dyn Error>>
+{
+    for (attributes, value) in [
+        (":flag: yes\n// Note\n[.red]\n\n[#next]\n// More", "{flag}"),
+        ("[]\n// Note\n[.red]\n:flag: yes\n\n[#next]", "yes"),
+    ] {
+        let source = format!(
+            "----\noutput <1>\n----\n\nA:: body\n<1> called\nB::: deeper\n+\n\n\
+             {attributes}\n<1> B\n\nTail. {{flag}} See <<next>>."
+        );
+        let html = embedded_html(&source, "asciidoctor", None)?;
+        assert!(
+            html.contains(r#"<div id="next" class="colist arabic red">"#),
+            "{html}"
+        );
+        assert!(
+            html.contains(&format!("Tail. {value} See <a href=\"#next\">[next]</a>.")),
+            "{html}"
+        );
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn setext_lookahead_closes_the_callout_list_before_a_detached_heading() -> Result<(), Box<dyn Error>>
+{
+    for (gap, title_id) in [("", "_1_b"), ("\n\n", "next")] {
+        let source = format!(
+            "----\noutput <1>\n----\n\nA:: body\n<1> first\nB::: deeper\n+\n\n\
+             :flag: yes\n////\nNote\n////\n{gap}[#next]\n\n<1> B\n-----\ncode\n-----\n\nTail. {{flag}}"
+        );
+        let html = embedded_html(&source, "asciidoctor", None)?;
+        assert!(
+            html.contains(&format!("<h2 id=\"{title_id}\">&lt;1&gt; B</h2>")),
+            "{html}"
+        );
+        assert_eq!(html.matches("class=\"colist arabic\"").count(), 1, "{html}");
+        assert!(html.contains("Tail. {flag}"), "{html}");
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
 fn nested_list_styles_leave_the_next_section_in_the_toc() -> Result<(), Box<dyn Error>> {
     for (mode, heading) in [
         ("asciidoctor", "Heading\n-------"),
@@ -11466,6 +11612,38 @@ fn nested_list_styles_leave_the_next_section_in_the_toc() -> Result<(), Box<dyn 
         );
         assert!(!html.contains("stale"), "{mode}: {html}");
         assert_eq!(html.matches("Tail.").count(), 1, "{mode}: {html}");
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn setext_lookahead_keeps_detached_list_metadata() -> Result<(), Box<dyn Error>> {
+    let source =
+        "* A\n+\n\n[,x]\n\n\n[.second]\n:flag: yes\n* B\n\nAfter {flag}.\n\nifdef::flag[Present]";
+    let html = embedded_html(source, "asciidoctor", None)?;
+    assert_eq!(html.matches("<ul").count(), 2, "{html}");
+    for expected in [
+        r#"class="ulist second""#,
+        "<p>B</p>",
+        "<p>After yes.</p>",
+        "<p>Present</p>",
+    ] {
+        assert!(html.contains(expected), "{html}");
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn setext_lookahead_keeps_the_parent_list_and_following_paragraph() -> Result<(), Box<dyn Error>> {
+    let source =
+        "== Parent\n\n* A\n** Child\n+\n\n[discrete]\n[,x]\n* More\n------\ncode\n------\n\nAfter.";
+    let html = embedded_html(source, "asciidoctor", None)?;
+    assert_eq!(html.matches("<h2 ").count(), 1, "{html}");
+    assert_eq!(html.matches("<li>").count(), 3, "{html}");
+    for expected in ["<p>Child</p>", "<p>More", "code", "<p>After.</p>"] {
+        assert!(html.contains(expected), "{html}");
     }
     Ok(())
 }

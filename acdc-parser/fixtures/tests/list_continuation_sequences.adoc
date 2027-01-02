@@ -1,0 +1,58 @@
+* First
+** Nested
+[quote]
++
+[.role]
++
++
+[normal]
+text
+// comment
+
+* Second
++
+> α
+[comment]
++
++
+
++
+[comment]
+[normal]
+Term::
+****
+x
+****
+
+* Third
+. Child
+[comment]
++
+[comment]
+//-
+//-
+
+Term::
+
+--
+Visible
+--
+
+* Fourth
+Term:: Value
+[verse]
++
++
+[[id2]]
++
+After
+
+* Fifth
+Term:: Value
+[verse]
++
+
+-- Author
+[normal]
++
+After

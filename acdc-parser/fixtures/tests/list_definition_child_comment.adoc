@@ -1,0 +1,17 @@
+Term::
+<1> One
++
+Word
++
+
+// note
+* Second
++
+// note
+[comment]
+--
+ifdef::missing[Private]
+Hidden
+--
+
+Outside.

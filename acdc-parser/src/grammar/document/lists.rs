@@ -5,16 +5,20 @@ mod construction;
 mod description;
 
 use crate::{
-    Block, BlockMetadata, CalloutList, CalloutListItem, CalloutMarker, DescriptionList,
+    Block, BlockMetadata, CalloutList, CalloutListItem, CalloutMarker, Content, DescriptionList,
     DescriptionListDefinition, DescriptionListItem, DescriptionListTerm, Error, InlineNode,
-    ListItem, ListItemCheckedStatus, Location, OrderedList, TitleSlot, UnorderedList, Warning,
-    WarningKind,
-    grammar::{ParserState, helpers::BlockParsingMetadata},
+    ListItem, ListItemCheckedStatus, Location, OrderedList, Plain, TitleSlot, UnorderedList,
+    Warning, WarningKind,
+    grammar::{ParserState, block_attribute_style, helpers::BlockParsingMetadata},
     model::ListLevel,
+    preprocessor::is_line_comment,
 };
-use std::{borrow::Cow, cell::RefCell, collections::VecDeque};
+use std::{borrow::Cow, cell::RefCell, collections::VecDeque, mem, ops::Range};
 
-use super::metadata::order_block_prefix_events;
+use super::{
+    coordinator::BlockStepKind, document_parser, metadata::order_block_prefix_events,
+    paragraph::paragraph_style, source::SourceLine,
+};
 
 #[derive(Clone, Copy)]
 pub(super) enum ListKind<'a> {
@@ -45,7 +49,18 @@ pub(super) struct ListEntry<'a> {
 pub(super) enum ListPhase {
     AfterPrincipal,
     Attachments,
+    AfterChild,
     Sibling,
+}
+
+pub(super) fn is_list(block: &Block<'_>) -> bool {
+    matches!(
+        block,
+        Block::UnorderedList(_)
+            | Block::OrderedList(_)
+            | Block::CalloutList(_)
+            | Block::DescriptionList(_)
+    )
 }
 
 pub(super) enum ListStepKind<'a> {
@@ -179,8 +194,53 @@ pub(super) fn build_ordinary_list<'a>(
     }
 }
 
-pub(super) type CalloutScope = (Option<usize>, Vec<CalloutMarker>);
+#[derive(Clone, Copy, Debug)]
+pub(in crate::grammar) struct CalloutListScope {
+    pub(super) offset: usize,
+    pub(super) nested: bool,
+}
+
+impl CalloutListScope {
+    pub(super) fn at(state: &ParserState<'_>, offset: usize) -> Option<Self> {
+        state
+            .callout_list_scope
+            .filter(|scope| scope.offset == state.list_scope_offset(offset))
+    }
+}
+
 pub(super) type CalloutItem<'a> = (CalloutListItem<'a>, String, usize);
+
+// A child callout list has its own continuation state and consumes the
+// references collected before it. Its listings cannot supply the parent.
+pub(super) struct CalloutContext<'a> {
+    parent: Option<CalloutListScope>,
+    item: Option<ListItemScope<'a>>,
+    markers: Vec<CalloutMarker>,
+}
+
+impl<'a> CalloutContext<'a> {
+    pub(super) fn enter(state: &mut ParserState<'a>, offset: usize, start: usize) -> Self {
+        let scope = CalloutListScope {
+            offset: state.list_scope_offset(offset),
+            nested: CalloutListScope::at(state, offset).is_some(),
+        };
+        Self {
+            parent: state.callout_list_scope.replace(scope),
+            item: ListItemScope::enter(state, offset, start, ListMarker::Callout),
+            markers: mem::take(&mut state.pending_callouts),
+        }
+    }
+
+    pub(super) fn leave(self, state: &mut ParserState<'a>) -> Vec<CalloutMarker> {
+        state.callout_list_scope = self.parent;
+        state.list_item_scope = self.item;
+        state.pending_callouts.clear();
+        if let Some(ListBoundary::IndentedCallout(next)) = state.list_boundary {
+            state.list_boundary = Some(ListBoundary::IndentedChild(next));
+        }
+        self.markers
+    }
+}
 
 pub(super) fn build_callout_list<'a>(
     state: &ParserState<'a>,
@@ -247,7 +307,7 @@ impl<'a> CalloutItemHead<'a> {
         parsed_end: usize,
         offset: usize,
     ) -> Result<CalloutItem<'a>, Error> {
-        let principal = self.principal?;
+        let mut principal = self.principal?.into();
         let blocks = blocks?;
         let marker_start = self.start + offset;
         let location = state.create_location(marker_start, marker_start + self.marker.len() - 1);
@@ -264,8 +324,8 @@ impl<'a> CalloutItemHead<'a> {
         Ok((
             CalloutListItem {
                 callout,
-                principal: principal.into(),
-                blocks: super::metadata::order_block_prefix_events(blocks),
+                blocks: finish_attachments(state, marker_start, &mut principal, blocks),
+                principal,
                 location: state.create_location(self.start + offset, end + offset),
             },
             self.marker.to_string(),
@@ -452,7 +512,7 @@ impl<'a> ListItemHead<'a> {
         let level =
             ListLevel::try_from(ListItem::parse_depth_from_marker(self.marker).unwrap_or(1))
                 .map_err(crate::error::Detail::TryFromIntError)?;
-        let principal = self.principal?;
+        let mut principal = self.principal?.into();
         let end = if blocks.is_empty() {
             self.end
         } else {
@@ -460,8 +520,8 @@ impl<'a> ListItemHead<'a> {
         };
         Ok((
             ListItem {
-                principal: principal.into(),
-                blocks: super::metadata::order_block_prefix_events(blocks),
+                blocks: finish_attachments(state, self.start + offset, &mut principal, blocks),
+                principal,
                 level,
                 marker: self.marker.into(),
                 checked: self.checked,
@@ -472,13 +532,406 @@ impl<'a> ListItemHead<'a> {
     }
 }
 
+pub(super) fn finish_item_blocks<'a>(
+    state: &ParserState<'a>,
+    location: &mut Location,
+    end: usize,
+    principal: &mut Content<'a>,
+    blocks: Vec<Block<'a>>,
+) -> Vec<Block<'a>> {
+    if blocks.is_empty() {
+        return blocks;
+    }
+    *location = state.create_location(location.absolute_start, end);
+    finish_attachments(state, location.absolute_start, principal, blocks)
+}
+
+// Comments stay in the tree for tooling. When adjacent metadata starts a
+// comment, the first visible paragraph can still fold into the principal.
+fn finish_attachments<'a>(
+    state: &ParserState<'a>,
+    start: usize,
+    principal: &mut Content<'a>,
+    blocks: Vec<Block<'a>>,
+) -> Vec<Block<'a>> {
+    let mut blocks = order_block_prefix_events(blocks);
+    let comments = blocks
+        .iter()
+        .take_while(|block| matches!(block, Block::Comment(_) | Block::DelimitedComment(_)))
+        .count();
+    if comments != 0
+        && let Some(Block::Paragraph(paragraph)) = blocks.get(comments)
+        && !paragraph_style(
+            state.options.compatibility_mode,
+            paragraph.metadata.style.as_deref(),
+        )
+        && let Some(first) = blocks.first()
+        && state.source_byte(first.location().absolute_start) == Some(b'[')
+        && let Some(prefix) = state.source_slice(start..first.location().absolute_start)
+        && prefix.lines().skip(1).all(is_line_comment)
+        && let Some(newline) = prefix.find('\n')
+        && let Block::Paragraph(visible) = blocks.remove(comments)
+    {
+        let newline = start + newline;
+        if !principal.is_empty() {
+            principal.push(InlineNode::Plain(Plain::new(
+                "\n",
+                state.create_location(newline, newline),
+            )));
+        }
+        principal
+            .inlines_mut()
+            .extend(visible.content.into_inlines());
+    }
+    blocks
+}
+
+// Only styles that change the paragraph context prevent the first adjacent
+// paragraph from folding into the item. Looking ahead must not register IDs.
+pub(super) fn list_paragraph_style(state: &ParserState<'_>, lines: &str) -> Option<String> {
+    let mode = state.options.compatibility_mode;
+    lines.lines().rev().find_map(|line| {
+        let attr = line.strip_prefix('[')?.strip_suffix(']')?;
+        block_attribute_style(attr, &state.document_attributes, mode)
+    })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::grammar) enum ListBoundary {
+    FirstLine(usize),
+    Folded(usize),
+    PendingAttachment(usize),
+    Attached(usize),
+    Verbatim(usize),
+    Indented(usize),
+    IndentedChild(usize),
+    IndentedCallout(usize),
+    Returned(usize),
+    AfterBlank(usize),
+}
+
+impl ListBoundary {
+    pub(super) fn indented_at(self, start: usize) -> bool {
+        matches!(self, Self::Indented(next) | Self::IndentedChild(next) | Self::IndentedCallout(next) if next == start)
+    }
+
+    pub(super) fn returned(state: &ParserState<'_>, content: &str, next: usize) -> Option<Self> {
+        if content.len() == 1 {
+            return None;
+        }
+        let repeated = state
+            .list_item_scope
+            .is_some_and(|scope| scope.continuation == Continuation::Repeated);
+        Some(
+            if !repeated
+                && content
+                    .strip_prefix("+\n")
+                    .is_some_and(|line| line.starts_with([' ', '\t']))
+            {
+                Self::Indented(next)
+            } else {
+                Self::Returned(next)
+            },
+        )
+    }
+
+    pub(super) fn after_attachment(
+        block: &BlockStepKind<'_>,
+        indented: bool,
+        verbatim_style: bool,
+        next: usize,
+    ) -> Option<Self> {
+        match block {
+            BlockStepKind::List(_) => None,
+            BlockStepKind::Block(child) if is_list(child) => None,
+            // A standalone plus already accounts for the literal marker
+            // in a run of continuations, just like a plus in the principal.
+            BlockStepKind::Block(Block::Paragraph(p)) if p.source_text == Some("+") => {
+                Some(Self::Folded(next))
+            }
+            BlockStepKind::Block(Block::Paragraph(_)) if verbatim_style => {
+                Some(Self::Verbatim(next))
+            }
+            _ if indented => Some(Self::Indented(next)),
+            BlockStepKind::Block(_)
+            | BlockStepKind::Quote(_)
+            | BlockStepKind::Delimited(_)
+            | BlockStepKind::Table(_) => Some(Self::Attached(next)),
+            BlockStepKind::End(_) => None,
+        }
+    }
+
+    pub(super) fn folded(
+        text: &str,
+        gap: &Range<usize>,
+        title_end: Option<usize>,
+        next: usize,
+    ) -> Self {
+        let prefix = &text[gap.clone()];
+        let active = prefix.lines().any(|line| line == "+") && !comment_after_plus(prefix);
+        if active && title_end.is_some_and(|end| end >= text.len()) {
+            return Self::PendingAttachment(next);
+        }
+        let body = if active {
+            title_end.unwrap_or(gap.end)
+        } else {
+            gap.end
+        };
+        let indented =
+            text[body..].starts_with([' ', '\t']) && (prefix.ends_with("\n\n") || active);
+        if indented {
+            Self::Indented(next)
+        } else if text[gap.end..].starts_with("+\n") {
+            Self::Attached(next)
+        } else {
+            Self::Folded(next)
+        }
+    }
+
+    // Only the first line after an active plus or a blank starts an
+    // indented run. Metadata inside the run does not end it.
+    pub(super) fn indented(
+        previous: Option<Self>,
+        start: usize,
+        prefix: &str,
+        body: &str,
+        after_comment: bool,
+    ) -> bool {
+        if !prefix.lines().any(|line| line == "+" || line.is_empty()) {
+            match previous {
+                Some(Self::FirstLine(next) | Self::Folded(next) | Self::Attached(next))
+                    if next == start =>
+                {
+                    return false;
+                }
+                Some(boundary) if boundary.indented_at(start) => return true,
+                _ => {}
+            }
+        }
+        body.starts_with([' ', '\t'])
+            && (prefix.ends_with("\n\n") || !after_comment && !comment_after_plus(prefix))
+    }
+}
+
+fn comment_after_plus(prefix: &str) -> bool {
+    prefix
+        .lines()
+        .rev()
+        .take_while(|line| *line != "+")
+        .any(is_line_comment)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum AttachmentStart {
+    Adjacent,
+    Marker,
+    AllowChild,
+    Returned,
+    AfterComment,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Continuation {
+    #[default]
+    Direct,
+    AfterChild,
+    AfterCallout,
+    Embedded,
+    Repeated,
+}
+
+impl Continuation {
+    pub(super) fn retains_plus(self) -> bool {
+        !matches!(self, Self::Direct | Self::AfterCallout)
+    }
+
+    // Consecutive pluses leave one literal plus at the start of the
+    // paragraph. Later metadata cannot attach a fence to the same item.
+    pub(super) fn record_plus(state: &mut ParserState<'_>, offset: usize, text: &str) {
+        if (text == "+" || text.starts_with("+\n"))
+            && let Some(scope) = &mut state.list_item_scope
+            && scope.offset == offset
+        {
+            scope.continuation = Self::Repeated;
+        }
+    }
+}
+
+// A marker can stay in an attached paragraph or quote and still return
+// the following metadata to the outer item. Explicitly quoted lines do not.
+pub(super) fn record_embedded_list<'a>(
+    state: &mut ParserState<'a>,
+    offset: usize,
+    parent: Option<ListMarker<'_>>,
+    lines: impl IntoIterator<Item = &'a str>,
+) {
+    if matches!(
+        parent,
+        Some(ListMarker::Ordered(_) | ListMarker::Unordered(_) | ListMarker::Callout)
+    ) && lines
+        .into_iter()
+        .any(|line| document_parser::embedded_list_marker(line, state, offset).is_ok())
+        && let Some(scope) = &mut state.list_item_scope
+    {
+        scope.continuation = Continuation::Embedded;
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default)]
-pub(in crate::grammar) struct OrdinaryListScope<'a> {
+pub(in crate::grammar) struct ListItemScope<'a> {
     pub(crate) offset: usize,
     pub(crate) unordered: Option<&'a str>,
     pub(crate) ordered: Option<&'a str>,
     /// The markers of every ordinary list open at this offset.
     pub(crate) open: OpenListMarkers,
+    pub(super) continuation: Continuation,
+    pub(super) callout: bool,
+    // A streamed input window can end inside the first attached block.
+    pub(super) earlier_continuation: Option<usize>,
+    // A child can attach prose to its own items, but a repeated plus in
+    // an ancestor still keeps separate blocks outside the whole list.
+    pub(super) frozen_ancestor: bool,
+    // An indented continuation can start a list with its parent's marker.
+    // After a blank line that marker belongs to the enclosing list again.
+    pub(super) repeated_marker: bool,
+    pub(super) indented: Option<OpenListMarkers>,
+}
+
+impl<'a> ListItemScope<'a> {
+    // Each enclosing list claims the last detached continuation left in
+    // its item. Stop looking as soon as every ancestor has one.
+    pub(super) fn has_later_continuations(
+        lines: impl Iterator<Item = &'a str>,
+        levels: usize,
+        state: &mut ParserState<'a>,
+        offset: usize,
+    ) -> bool {
+        let mut lines = lines.peekable();
+        for _ in 0..levels {
+            let mut pending = true;
+            // The second adjacent plus supplies literal paragraph text.
+            while lines.next_if_eq(&"+").is_some() {
+                pending = false;
+            }
+            while let Some(line) = lines.next().filter(|line| !line.is_empty()) {
+                match document_parser::continuation_probe(line, state, offset) {
+                    Ok(SourceLine::Continuation) => pending = true,
+                    Ok(SourceLine::Metadata) => {}
+                    Ok(SourceLine::Delimited { delimiter, .. }) if pending => {
+                        if !lines.any(|body| body == delimiter) {
+                            return false;
+                        }
+                        pending = false;
+                    }
+                    Err(_) | Ok(SourceLine::Delimited { .. }) => return false,
+                    Ok(_) => pending = false,
+                }
+            }
+            if pending || lines.find(|line| !line.is_empty()) != Some("+") {
+                return false;
+            }
+        }
+        true
+    }
+
+    pub(super) fn ancestor_count(self, state: &ParserState<'_>, offset: usize) -> usize {
+        let definitions = state
+            .description_list_scope
+            .filter(|scope| scope.offset == state.list_scope_offset(offset))
+            .map_or(0, |scope| {
+                scope
+                    .markers
+                    .iter()
+                    .take_while(|marker| !marker.is_empty())
+                    .count()
+            });
+        let lists = self
+            .open
+            .count(CalloutListScope::at(state, offset).is_some());
+        (lists + definitions).saturating_sub(1)
+    }
+
+    pub(super) fn enter(
+        state: &mut ParserState<'a>,
+        offset: usize,
+        start: usize,
+        marker: ListMarker<'a>,
+    ) -> Option<Self> {
+        let scope_offset = state.list_scope_offset(offset);
+        let mut parent = state.list_item_scope;
+        if let Some(outer) = &mut parent
+            && outer.offset == scope_offset
+            && outer.continuation != Continuation::Repeated
+        {
+            // A callout releases the continuation to its parent without
+            // leaving a literal plus on the next attachment.
+            outer.continuation = if matches!(marker, ListMarker::Callout)
+                && outer.continuation != Continuation::Embedded
+            {
+                Continuation::AfterCallout
+            } else {
+                Continuation::AfterChild
+            };
+        }
+        let mut scope = parent
+            .filter(|scope| scope.offset == scope_offset)
+            .unwrap_or(Self {
+                offset: scope_offset,
+                ..Self::default()
+            });
+        scope.frozen_ancestor |= scope.continuation == Continuation::Repeated;
+        scope.callout = matches!(marker, ListMarker::Callout);
+        match state.list_boundary {
+            Some(ListBoundary::Indented(next) | ListBoundary::IndentedCallout(next))
+                if next == start + offset =>
+            {
+                scope.indented = Some(OpenListMarkers::default());
+            }
+            Some(ListBoundary::IndentedChild(next)) if next == start + offset => {}
+            _ => scope.indented = None,
+        }
+        match marker {
+            ListMarker::Unordered(value) => scope.unordered = Some(value),
+            ListMarker::Ordered(value) => scope.ordered = Some(value),
+            ListMarker::Description(_) | ListMarker::Callout => {}
+        }
+        scope.repeated_marker = scope.open.contains(marker);
+        scope.open.insert(marker);
+        if let Some(local) = &mut scope.indented {
+            local.insert(marker);
+        }
+        state.list_item_scope = Some(scope);
+        parent
+    }
+
+    pub(super) fn start_item(state: &mut ParserState<'_>, start: usize) {
+        let Some(mut scope) = state.list_item_scope else {
+            return;
+        };
+        scope.continuation = Continuation::Direct;
+        // A blank line or a new continuation ends the run even when the
+        // next item is a sibling of the last child.
+        if scope.indented.is_some() {
+            let adjacent = match state.list_boundary {
+                Some(
+                    ListBoundary::Indented(next)
+                    | ListBoundary::IndentedChild(next)
+                    | ListBoundary::IndentedCallout(next),
+                ) => {
+                    next == start
+                        || next < start
+                            && state.source_slice(next..start).is_some_and(|gap| {
+                                gap.lines().all(|line| !line.is_empty() && line != "+")
+                            })
+                }
+                _ => false,
+            };
+            if !adjacent {
+                scope.indented = None;
+            }
+        }
+        state.list_item_scope = Some(scope);
+    }
 }
 
 /// A set of ordinary list markers. As in Asciidoctor, a list item continues
@@ -495,6 +948,18 @@ pub(in crate::grammar) struct OpenListMarkers {
 }
 
 impl OpenListMarkers {
+    pub(super) fn nested(self, callout: bool) -> bool {
+        self.count(callout) > 1
+    }
+
+    fn count(self, callout: bool) -> usize {
+        self.asterisks.count_ones() as usize
+            + self.dots.count_ones() as usize
+            + usize::from(self.hyphen)
+            + usize::from(self.numbered)
+            + usize::from(callout)
+    }
+
     pub(super) fn insert(&mut self, marker: ListMarker<'_>) {
         match marker {
             ListMarker::Unordered("-") => self.hyphen = true,
@@ -503,7 +968,7 @@ impl OpenListMarkers {
                 self.dots |= length_bit(marker.len());
             }
             ListMarker::Ordered(_) => self.numbered = true,
-            ListMarker::Description(_) => {}
+            ListMarker::Description(_) | ListMarker::Callout => {}
         }
     }
 
@@ -515,7 +980,7 @@ impl OpenListMarkers {
                 self.dots & length_bit(marker.len()) != 0
             }
             ListMarker::Ordered(_) => self.numbered,
-            ListMarker::Description(_) => false,
+            ListMarker::Description(_) | ListMarker::Callout => false,
         }
     }
 }
@@ -532,7 +997,9 @@ fn length_bit(length: usize) -> u64 {
 #[derive(Clone, Copy, Debug, Default)]
 pub(in crate::grammar) struct DescriptionListScope<'a> {
     pub(crate) offset: usize,
+    pub(super) in_indented_item: bool,
     pub(super) outermost: bool,
+    pub(super) after_ordinary_child: bool,
     // Each of the four delimiter spellings can start one active level.
     markers: [&'a str; 4],
 }
@@ -547,6 +1014,7 @@ impl<'a> DescriptionListScope<'a> {
     }
 
     pub(crate) fn select(&mut self, marker: &'a str) {
+        self.after_ordinary_child = false;
         let mut remaining = self.markers.iter_mut();
         if let Some(current) = remaining.find(|old| old.is_empty() || **old == marker) {
             *current = marker;
@@ -554,6 +1022,15 @@ impl<'a> DescriptionListScope<'a> {
                 *child = "";
             }
         }
+    }
+
+    pub(super) fn nested(self) -> bool {
+        !self.markers[1].is_empty()
+    }
+
+    pub(super) fn root(mut self) -> Self {
+        self.markers[1..].fill("");
+        self
     }
 
     pub(crate) fn contains(self, marker: &str) -> bool {
@@ -566,6 +1043,7 @@ pub(super) enum ListMarker<'a> {
     Unordered(&'a str),
     Ordered(&'a str),
     Description(&'a str),
+    Callout,
 }
 
 impl ListMarker<'_> {

@@ -74,6 +74,7 @@ pub(super) enum TitleSource<'a> {
 pub(super) struct ParsedAttributeList<'a> {
     pub(super) metadata: BlockMetadata<'a>,
     pub(super) title: Option<TitleSource<'a>>,
+    pub(super) clears_heading_style: bool,
     quote_sources: QuoteSources<'a>,
     caption_source: Option<ResolvedContentAttribute<'a>>,
 }
@@ -657,13 +658,17 @@ impl HeadingStyle {
         self.titled |= attributes
             .iter()
             .any(|a| a.name.as_deref() == Some("title") && !a.is_ignored(mode));
-        let positional = attributes
-            .first()
-            .and_then(|a| block_positional_style(a, mode));
-        if let Some(style) =
-            select_heading_style(positional, block_list_style(&attributes, mode), mode)
-        {
-            self.discrete = matches!(style, "discrete" | "float");
+        if clears_heading_style(&attributes, mode) {
+            self.discrete = false;
+        } else {
+            let positional = attributes
+                .first()
+                .and_then(|a| block_positional_style(a, mode));
+            if let Some(style) =
+                select_heading_style(positional, block_list_style(&attributes, mode), mode)
+            {
+                self.discrete = matches!(style, "discrete" | "float");
+            }
         }
     }
 }
@@ -709,6 +714,17 @@ pub(super) fn preview_heading<'a>(
         .text("leveloffset")
         .map_or(0, ruby_to_isize);
     HeadingPreview { style, offset }
+}
+
+// In Asciidoctor mode [,foo] and [""] replace the first positional
+// value. An empty list, a named attribute, or shorthand leaves it alone.
+fn clears_heading_style(attributes: &[ScannedAttribute], mode: CompatibilityMode) -> bool {
+    mode == CompatibilityMode::Asciidoctor
+        && attributes.first().is_some_and(|first| {
+            first.name.is_none()
+                && first.value.is_empty()
+                && (attributes.len() > 1 || !first.is_empty_slot())
+        })
 }
 
 fn apply_block_style<'input>(
@@ -1049,7 +1065,10 @@ pub(super) fn parse_scanned_attributes<'input>(
     mode: BlockAttributeMode,
     offset: usize,
 ) -> Result<ParsedAttributeList<'input>, Error> {
-    let mut parsed = ParsedAttributeList::default();
+    let mut parsed = ParsedAttributeList {
+        clears_heading_style: clears_heading_style(scanned, state.options.compatibility_mode),
+        ..ParsedAttributeList::default()
+    };
     for (slot, attribute) in
         block_attribute_entries(scanned, state.options.compatibility_mode, mode)
     {

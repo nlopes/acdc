@@ -31,6 +31,15 @@ pub(super) fn collect(
             StructuralRef::ListItem(item) => {
                 if let Some(range) = primary_range(item.location(), source) {
                     prefix(range.start, item.marker(), 8, source, tokens);
+                    unused_list_metadata(
+                        range,
+                        item.principal(),
+                        item.blocks().last(),
+                        false,
+                        conditionals,
+                        source,
+                        tokens,
+                    );
                     if let Some(line) = source.line(range.start.line)
                         && let Some(start) =
                             position_to_offset(line, Position::new(0, range.start.character))
@@ -61,6 +70,17 @@ pub(super) fn collect(
             }
             StructuralRef::CalloutListItem(item) => {
                 add_token_for_location(item.callout().location(), 8, 0, source, tokens);
+                if let Some(range) = primary_range(item.location(), source) {
+                    unused_list_metadata(
+                        range,
+                        item.principal(),
+                        item.blocks().last(),
+                        true,
+                        conditionals,
+                        source,
+                        tokens,
+                    );
+                }
                 collect_tokens_from_inlines(item.principal(), source, mode, tokens);
             }
             StructuralRef::Document(_)
@@ -322,6 +342,113 @@ fn block_metadata(
     delimiters(block.kind(), source, tokens);
 }
 
+fn list_title(text: &str) -> bool {
+    text.strip_prefix('.')
+        .is_some_and(|title| !title.is_empty() && !title.starts_with(['.', ' ', '\t']))
+}
+
+/// Unused list metadata has no block span. Highlight the adjacent source
+/// lines without marking a discarded anchor as a declaration.
+fn unused_list_metadata(
+    item: Range,
+    principal: ContentRef<'_>,
+    last: Option<BlockRef<'_>>,
+    callout: bool,
+    conditionals: &[ConditionalBlock],
+    source: &LineIndex<'_>,
+    tokens: &mut Vec<RawToken>,
+) {
+    // A folded paragraph can leave metadata inside the principal span.
+    if item.start.line + 1 < item.end.line
+        && let Some(last) = principal.inlines().next_back()
+        && let Some(range) = primary_range(last.location(), source)
+    {
+        let first = item.start.line + 1;
+        // A title folded into the principal is text. Only the attributes
+        // before it were discarded, even when more text follows the title.
+        // Callouts also fold ordinary text directly after the attributes.
+        let mut folded = callout;
+        let title = (first..=range.end.line).find(|&line| {
+            let Some(text) = source.line(line) else {
+                return false;
+            };
+            let text = text.trim_end();
+            folded |= text == "+" || text.is_empty();
+            list_title(text)
+        });
+        if let Some(end) = title.or_else(|| folded.then_some(range.end.line)) {
+            list_metadata_lines(
+                (first..end).filter(|&line| {
+                    source
+                        .line(line)
+                        .is_some_and(|text| !text.trim_end().is_empty())
+                }),
+                conditionals,
+                source,
+                tokens,
+            );
+        }
+    }
+    // An item's span can include a dropped continuation after its last block.
+    let first = last
+        .and_then(|block| primary_range(block.location(), source))
+        .map_or(item.end.line, |child| child.end.line)
+        + 1;
+    list_metadata_lines(first.., conditionals, source, tokens);
+}
+
+fn list_metadata_lines(
+    lines: impl Iterator<Item = u32>,
+    conditionals: &[ConditionalBlock],
+    source: &LineIndex<'_>,
+    tokens: &mut Vec<RawToken>,
+) {
+    // Blank lines can return a continuation to an ancestor. Without a
+    // continuation, metadata beyond the gap belongs to a separate block.
+    let mut continuation = false;
+    let mut gap = false;
+    for line in lines {
+        let Some(text) = source.line(line) else {
+            break;
+        };
+        let text = text.trim_end();
+        if text.is_empty() {
+            if continuation && gap {
+                break;
+            }
+            gap = true;
+            continue;
+        }
+        if text == "+" {
+            continuation = true;
+            gap = false;
+            continue;
+        }
+        if gap && !continuation {
+            break;
+        }
+        gap = false;
+        let kind = if is_line_comment(text) {
+            5
+        } else if text.starts_with("[[") && text.ends_with("]]") {
+            7
+        } else if text.starts_with('[') && text.ends_with(']') || list_title(text) {
+            2
+        } else {
+            break;
+        };
+        // A following block can own these lines. Use the same base priority
+        // as block metadata so its shorter title spans win.
+        if !is_inactive(conditionals, line)
+            && let Some(mut range) = byte_range_to_utf16_range(text, 0..text.len())
+        {
+            range.start.line = line;
+            range.end.line = line;
+            add_range_with_priority(range, kind, 0, 0, source, tokens);
+        }
+    }
+}
+
 /// Highlight a block's metadata as metadata, except the comments among it.
 ///
 /// Attribute entries among the metadata are blocks with their own tokens.
@@ -445,14 +572,18 @@ fn collect_block(
                 );
             }
         }
-        BlockKind::DelimitedExample(_)
+        BlockKind::DescriptionList(_) => {
+            if let Some(range) = primary_range(block.location(), source) {
+                list_metadata_lines(range.end.line + 1.., conditionals, source, tokens);
+            }
+        }
+        BlockKind::CalloutList(_)
+        | BlockKind::DelimitedExample(_)
         | BlockKind::DelimitedOpen(_)
         | BlockKind::DelimitedSidebar(_)
         | BlockKind::DelimitedQuote(_)
         | BlockKind::UnorderedList(_)
         | BlockKind::OrderedList(_)
-        | BlockKind::CalloutList(_)
-        | BlockKind::DescriptionList(_)
         | _ => {}
     }
 }

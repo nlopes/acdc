@@ -490,6 +490,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Unused attributes before the next list item no longer restart numbering
+  or appear in the text. An ordinary item can supply attributes and anchors
+  to a block attached with `+`. When a blank line returns the continuation
+  to the parent, put the parent block's attributes after the `+`.
+  An ID or role between the first line of an item and `+` no longer
+  creates a separate paragraph for ordinary text. Put the ID, role
+  and any `.Title` after `+` to attach a separate paragraph.
+  If the text starts with a space or tab, an adjacent list marker can
+  start a nested list. Leave a blank line before the marker to
+  continue the parent list. A delimiter after unindented text ends
+  the list. A comment after the attributes can end the item.
+- Consecutive `+` lines leave one literal `+` before paragraph text.
+  A later `+` no longer attaches a separate delimited block.
+  Indented text directly after `+` stays on the child item even when
+  a blank line precedes the `+`. This also applies to callout lists.
+- If several paragraphs in a nested list each follow a blank line and
+  `+`, the outermost item gets the last paragraph. Each preceding
+  paragraph goes one level deeper until it reaches the innermost item.
+- A blank line between callouts in a nested list ends that list.
+  The next callout starts a separate list and keeps its own attributes.
+- A paragraph style before `+` applies to the first adjacent paragraph
+  even if it starts with quote or image syntax.
+- An anchor after a standalone description list stays with the following
+  paragraph. A blank line before a comment separates lists even after a
+  quote or a nested item.
+- A line comment between `+` and an opening delimiter ends the list.
+  An unused `[comment]` style on a list item, including a callout, no longer
+  hides the next open block or prevents its directives from running.
+  After an attached block, line comments before `[comment]` and `+`
+  no longer expose conditional text from the next comment block.
+  If the outermost list is a description list, `[comment]` after a
+  line comment still hides the separate block that follows.
+  A single blank line after `+` can precede the attached block's metadata.
+  A blank line after a comment separates two groups of list attributes.
+- A blank line after a line comment separates a pending description term
+  from the next unindented paragraph. An indented continuation stops at
+  the next term in the same list in Asciidoctor mode.
+  A quote returned from a nested list stays with its definition.
 - A document attribute entry directly after a `>` quote or a quoted
   paragraph with an attribution stays in the text. Leave a blank line
   before the entry to set the attribute.
@@ -519,10 +557,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Draft treats `None` as a block title. Quote `"None"` to use it as
   a block title in both modes.
 - In Asciidoctor mode, underlined headings leave adjacent lists, block
-  macros, and listing delimiters intact.
+  macros, and listing delimiters intact. An empty style such as `[,foo]`
+  clears a preceding `[discrete]` style.
 - After a callout or a definition inside a list item, a blank line
   separates `[discrete]` from the next section. Put the style and ID
   after the blank line to apply them to the heading.
+- After a nested list in a description, leave a blank line before `+`
+  to attach a paragraph such as `[[ref]]` followed by `== Heading` to
+  the parent definition. One blank line after `+` keeps the attachment.
+  Two blank lines let the heading start a section.
+- When a definition inside a list item ends with `+`, a blank line and
+  a comment, put the anchor after the comment to attach heading text to
+  the parent item. This also works in a callout. A blank line after the
+  anchor discards it and starts a separate section, even if a comment
+  follows the blank line. Put the section ID after that blank line.
+- In Asciidoctor mode, a blank line after `+` keeps the next item in its
+  list. To return to a parent item in a nested list, leave a blank line
+  on each side of `+`. The next list keeps its title, ID, and attributes.
+  After a nested callout, a description or callout list stays with its
+  parent even when a listing delimiter follows the item.
+- If a delimited comment follows another comment in a bullet or numbered
+  list, put the next block's attributes after the delimited comment.
+  Two blank lines after attached metadata let the next heading or group
+  of block attributes start outside the item. One blank line suffices
+  after a comment between block attributes. In an outer definition,
+  use one blank line before an anchor to keep the child list inside the
+  definition or two to start a separate list. With one blank, the child
+  keeps its role even when it reuses the previous list's delimiter.
+- A thematic break marker must occupy the line. For example, `*** Next`
+  starts a bullet, and `***` on its own produces a thematic break.
 - References to `revnumber`, `revdate`, and `revremark` preserve special
   characters in text such as `Press <Enter> & wait`. A nested attribute
   such as `:label: A&copy` keeps its literal ampersand in emphasis and

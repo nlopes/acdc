@@ -1,0 +1,23 @@
+* One
+[#unused]
++
+continued *here*
+* Two
+[.red]
++
+[.blue]
+more
++
+[[kept]]
+----
+code
+----
+* Three
+** Child
+[[ignored]]
++
+text
+* Four
++
+[.green]
+separate
