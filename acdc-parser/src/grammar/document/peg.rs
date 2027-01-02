@@ -347,6 +347,9 @@ peg::parser! {
                 title_authors:title_authors()
                 (eol() (document_attribute() / header_comment()))*
                 end:position!()
+                // At the start of the body there is no preceding list to separate.
+                (!asciidoctor_mode() eol() empty_byline_metadata())?
+                (eol() blank_line())*
                 { (title_authors, end) }
             )?
             entries:untitled_header_entries(titled.is_none())
@@ -511,12 +514,15 @@ peg::parser! {
             / comment_block_match() (eol() / ![_])
             / attribute_or_anchor_line_match()
 
+        // SDR-12 permits only comments between implicit header lines. Leave
+        // Draft entries for header() and apply Asciidoctor entries outside
+        // the optional matches so backtracking cannot assign them twice.
+        rule byline_gap()
+        = (eol() (asciidoctor_mode() document_attribute() / header_comment()))*
+
         rule title_authors() -> (DocumentTitle<'input>, Vec<Author<'input>>)
-        // Attribute entries and comments keep each metadata slot open. Consume
-        // them outside optional metadata parsing so backtracking cannot assign
-        // an entry twice; a blank line still ends the header.
         = title:document_title()
-          (eol() (document_attribute() / header_comment()))*
+          byline_gap()
           authors:(eol() authors:authors_and_revision() { authors })?
           &(eol() / ![_])
         {
@@ -589,12 +595,29 @@ peg::parser! {
 
         rule authors_and_revision() -> Vec<Author<'input>>
         = authors:author_line()
-          (eol() (document_attribute() / header_comment()))*
+          byline_gap()
           (eol() revision_pre_substitution())?
           { authors }
 
+        // Inline conditionals can emit blanks after line normalization.
+        // Keep the emitted line through include processing so it separates
+        // the header from the body even at the end of an included file.
+        rule blank_line()
+            = (asciidoctor_mode() [' ' | '\t' | '\r' | '\x0b' | '\x0c' | '\0']+ / whitespace()+)
+              &(eol() / ![_])
+
+        // SDR-12 reserves block metadata for the first body block in either slot.
+        rule implicit_header_line()
+            = !blank_line()
+              (asciidoctor_mode() / !(block_metadata_line_match() / empty_byline_metadata()))
+
+        // The list separator also accepts whitespace inside the brackets.
+        // Only the exact empty list is valid Draft block metadata.
+        rule empty_byline_metadata()
+            = "[]" &(eol() eol())
+
         pub(crate) rule author_line() -> Vec<Author<'input>>
-            = !document_attribute_match() !comment()
+            = implicit_header_line() !document_attribute_match() !comment()
               start:position!() author_line:$([^'\n']+) end:position!() {?
                 let substituted_cow = state.document_attributes.substitute_attributes(author_line.trim());
                 // Intern any owned substitution result so the downstream
@@ -708,7 +731,7 @@ peg::parser! {
 
         /// Parse revision line with attribute reference support
         pub(crate) rule revision_pre_substitution() -> ()
-            = rev_line:$([^'\n']+) {?
+            = implicit_header_line() rev_line:$([^'\n']+) {?
                 let substituted_cow = state.document_attributes.substitute_attributes(rev_line.trim());
                 let substituted: &'input str = match substituted_cow {
                     Cow::Borrowed(s) => s,

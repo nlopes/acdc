@@ -144,6 +144,7 @@ fn windows_preserve_included_diagnostic_ranges_and_final_separator_clipping() ->
         file_chain: vec!["part.adoc".into()],
         start_line: 41,
         source_start_offset: 900,
+        prefix_columns: 0,
         column_shift: 0,
     };
     let mut reference = ParserState::new(&complete, &arena, Rc::new(Options::default()));

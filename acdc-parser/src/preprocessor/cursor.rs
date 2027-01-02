@@ -272,6 +272,7 @@ impl<'input> InputCursor<'input> {
                 file_chain: Vec::new(),
                 start_line: origin.line,
                 source_start_offset: origin.offset,
+                prefix_columns: 0,
                 column_shift: origin.column_shift,
             });
         }
@@ -547,16 +548,21 @@ impl<'input> InputCursor<'input> {
         if self.conditionals.last().is_some_and(|frame| !frame.active) {
             return Ok(());
         }
-        if !has_include_directive_shape(line) {
-            if self.scanner.continue_entry(line, options)? {
-                self.out.record_leveloffset(options);
-                self.out.push_source_line(line, self.line_number);
-                return Ok(());
-            }
-            self.scanner.observe_header(line, options);
-            if line.starts_with(':') && self.scanner.allows_attribute_entries() {
-                self.scanner.start_entry(line, options)?;
-            }
+        if has_include_directive_shape(line) {
+            self.out.record_leveloffset(options);
+            return self.process_include_line(line, options, mode);
+        }
+        if line.ends_with(']') && is_escaped_directive(line) {
+            return self.keep_directive_line(&line[1..], options);
+        }
+        if self.scanner.continue_entry(line, options)? {
+            self.out.record_leveloffset(options);
+            self.out.push_source_line(line, self.line_number);
+            return Ok(());
+        }
+        self.scanner.observe_header(line, options);
+        if line.starts_with(':') && self.scanner.allows_attribute_entries() {
+            self.scanner.start_entry(line, options)?;
         }
         self.out.record_leveloffset(options);
         if self.scanner.at_draft_delimiter(line) {
@@ -566,8 +572,6 @@ impl<'input> InputCursor<'input> {
                 return Ok(());
             }
             self.out.push_source_line(line, self.line_number);
-        } else if line.ends_with(']') && !line.starts_with('[') && line.contains("::") {
-            return self.process_directive_line(line, options, mode);
         } else {
             self.out.push_source_line(line, self.line_number);
         }
@@ -575,38 +579,23 @@ impl<'input> InputCursor<'input> {
         Ok(())
     }
 
-    fn process_directive_line(
+    /// Only the emitted text of an escaped or unread directive can supply
+    /// an attribute continuation, author or revision.
+    fn keep_directive_line(
         &mut self,
         line: &'input str,
         options: &mut Options,
-        mode: ReadMode<'_>,
     ) -> Result<(), Error> {
-        if is_escaped_directive(line) {
-            self.out.note_source_line(self.line_number);
-            self.out.push_line(Cow::Borrowed(&line[1..]));
-            self.scanner
-                .record(&line[1..], &options.document_attributes);
-        } else if has_include_directive_shape(line) {
-            self.process_include_line(line, options, mode)?;
-        } else {
-            self.out.push_source_line(line, self.line_number);
+        if !self.scanner.continue_entry(line, options)? {
+            self.scanner.observe_header(line, options);
             self.scanner.record(line, &options.document_attributes);
         }
-        Ok(())
-    }
-
-    /// Keep an unread include directive as text. One from a single-line
-    /// conditional is only part of its source line.
-    fn keep_include_line(&mut self, line: &'input str, options: &mut Options) -> Result<(), Error> {
-        if self.scanner.continue_entry(line, options)? {
-            self.out.record_leveloffset(options);
-        } else {
-            self.scanner.record(line, &options.document_attributes);
-        }
+        self.out.record_leveloffset(options);
         if self.out.source_line_starts_with(self.line_number, line) {
             self.out.push_source_line(line, self.line_number);
         } else {
-            self.out.push_chunk(line.to_owned(), self.line_number);
+            self.out
+                .push_directive_content(Cow::Borrowed(line), self.line_number);
         }
         Ok(())
     }
@@ -629,7 +618,7 @@ impl<'input> InputCursor<'input> {
                 message,
                 Preprocessor::create_source_location(ctx.source_line, ctx.current_file()),
             );
-            return self.keep_include_line(line, options);
+            return self.keep_directive_line(line, options);
         }
         self.out.flush_run();
         let Some(mut included) = self.preprocessor.process_include(
@@ -643,7 +632,7 @@ impl<'input> InputCursor<'input> {
             },
         )?
         else {
-            return self.keep_include_line(line, options);
+            return self.keep_directive_line(line, options);
         };
         if let Some(mut input) = included.input.take() {
             if let Some(attributes) = input.attributes.take() {

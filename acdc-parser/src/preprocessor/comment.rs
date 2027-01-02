@@ -455,8 +455,29 @@ impl CommentScanner {
         self.blocks.clone()
     }
 
-    pub(super) fn skip_header_line(&mut self, line: &str, options: &Options) -> bool {
-        self.blocks.header.skip_line(line, options)
+    pub(super) fn skip_header_line(&mut self, line: &str, options: &Options, root: bool) -> bool {
+        let header = &mut self.blocks.header;
+        if header.skip_line(line, options) {
+            return true;
+        }
+        // Includes must publish byline values to their caller. At the root we
+        // only need to keep the byline out of paragraph and block detection.
+        if !root {
+            return false;
+        }
+        if line.is_empty() || matches!(header, Header::Byline { revision: true, .. }) {
+            *header = Header::Body;
+        } else if line.starts_with(['[', ':']) || ReadScope::open(line, None).is_some() {
+            return false;
+        } else if let Header::Byline { revision, .. } = header {
+            *revision = true;
+        } else {
+            *header = Header::Byline {
+                first: String::new(),
+                revision: false,
+            };
+        }
+        true
     }
 
     pub(super) fn observe_header(&mut self, line: &str, options: &mut Options) {
@@ -580,6 +601,16 @@ impl CommentScanner {
                 self.blocks.table = None;
             }
             self.prev_attaches = is_attaching_content(line, self.setext);
+            return true;
+        }
+        // A consumed author or revision cannot also style or open a body
+        // block. Delimited comments can still interrupt the byline.
+        if matches!(
+            self.blocks.header,
+            Header::Byline { .. } | Header::BylineBlank
+        ) && !line.starts_with("////")
+        {
+            self.blocks.prose = Prose::None;
             return true;
         }
         if self.blocks.paragraph == ParagraphContext::Active {

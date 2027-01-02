@@ -109,15 +109,15 @@ fn conditional_entries_see_implicit_header_fields(
     #[values("drop", "drop-line")] policy: &str,
 ) -> TestResult {
     let source = format!(
-        r#"= Doc
-:attribute-missing: {policy}
+        r#":attribute-missing: {policy}
 :early: {{author}}
 :writer: Ada
+= Doc
 // Byline
 {{writer}} Lovelace <ada@example.org>
+v2.1, 2026-01-01
 :writer: Grace
 :byline: {{author}}
-v2.1, 2026-01-01
 :credit: {{firstname}} {{revnumber}}
 
 ifeval::["{{early}}" == ""]
@@ -1271,15 +1271,17 @@ fn generated_header_entries_follow_the_title(
     );
     let parsed = assert_streamed_parity(&source, mode)?;
     let attrs = parsed.document().attributes();
+    assert_eq!(attrs.get("writer").and_then(|v| v.text()), Some("Grace"));
+    let implicit = mode == CompatibilityMode::Asciidoctor;
     assert_eq!(
         attrs.get("author").and_then(|v| v.text()),
-        Some("Grace Lovelace")
+        implicit.then_some("Grace Lovelace")
     );
-    assert_eq!(attrs.get("revnumber").and_then(|v| v.text()), Some("2"));
     assert_eq!(
-        parsed.preprocessed_source().contains("Right."),
-        mode == CompatibilityMode::Asciidoctor
+        attrs.get("revnumber").and_then(|v| v.text()),
+        implicit.then_some("2")
     );
+    assert_eq!(parsed.preprocessed_source().contains("Right."), implicit);
     Ok(())
 }
 

@@ -4,7 +4,7 @@ use std::{borrow::Cow, collections::HashSet, sync::Arc};
 
 use super::{
     DirectiveContext, Preprocessor, PreprocessorResult, SourceLineOrigin, SourceOrigin,
-    comment::BlockContext, conditional, normalized_lines, skim_front_matter,
+    comment::BlockContext, conditional, map_directive_content, normalized_lines, skim_front_matter,
 };
 use crate::{
     CompatibilityMode, ConditionalEvaluation, DocumentAttributeAssignment, DocumentAttributes,
@@ -223,10 +223,7 @@ impl Stage<'_> {
                 }
             }
             Directive::Include => return self.include(&ctx, input, line, source),
-            Directive::Escaped(text) => {
-                self.emit(input, source, text, false);
-                self.next_origin = None;
-            }
+            Directive::Escaped(text) => self.emit_directive_content(input, source, line, text),
             Directive::Malformed | Directive::Text => {
                 if matches!(directive, Directive::Malformed) {
                     input.reader.recover_content_at(
@@ -286,8 +283,7 @@ impl Stage<'_> {
                 reported: false,
             });
         } else if active {
-            self.emit(input, source, &content, false);
-            self.next_origin = None;
+            self.emit_directive_content(input, source, line, &content);
         }
         Ok(())
     }
@@ -342,6 +338,21 @@ impl Stage<'_> {
         }))
     }
 
+    fn emit_directive_content(
+        &mut self,
+        input: &Input<'_>,
+        source: SourceLineOrigin,
+        line: &str,
+        content: &str,
+    ) {
+        self.next_origin = None;
+        self.emit(input, source, content, false);
+        self.next_origin = None;
+        if let Some(range) = self.result.source_ranges.last_mut() {
+            map_directive_content(range, line);
+        }
+    }
+
     fn emit(&mut self, input: &Input<'_>, source: SourceLineOrigin, line: &str, fallback: bool) {
         let start = self.text.len();
         self.text.push_str(line);
@@ -378,6 +389,7 @@ impl Stage<'_> {
                     .map(ToOwned::to_owned),
                 file_chain: self.chain.clone(),
                 source_start_offset: source.offset,
+                prefix_columns: 0,
                 column_shift: source.column_shift,
                 include_fallback: fallback,
             });

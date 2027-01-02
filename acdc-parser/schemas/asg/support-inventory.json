@@ -3164,6 +3164,7 @@
           "file_chain",
           "start_line",
           "source_start_offset",
+          "prefix_columns",
           "column_shift"
         ],
         "variants": {}
@@ -3191,6 +3192,9 @@
           "policy": "source-state"
         },
         "source_start_offset": {
+          "policy": "source-state"
+        },
+        "prefix_columns": {
           "policy": "source-state"
         },
         "column_shift": {

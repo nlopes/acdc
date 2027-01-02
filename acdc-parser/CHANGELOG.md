@@ -481,6 +481,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- With `attribute-missing=warn`, warnings in single-line conditionals
+  point to the original reference.
+- In Draft, only comments can separate
+  the title, author, and revision. Put attributes used by the byline above
+  the title. A block title, anchor, or attribute list in the author or
+  revision position starts the first body block. A single-line conditional
+  that emits only spaces or tabs ends the byline. A following attribute
+  such as `:leveloffset:` still takes effect.
 - An alias keeps the escaping of caller values and intrinsic characters.
   Ordinary text beside a formatted value remains escaped.
   A nested attribute

@@ -96,6 +96,9 @@ pub(crate) struct SourceRange {
     /// with `start_offset`, this maps a preprocessed offset back to an original-file offset:
     /// `source_offset = source_start_offset + (preproc_offset - start_offset)`.
     pub(crate) source_start_offset: usize,
+    /// Columns removed from the start of a single directive line. Its byte
+    /// offset already points past the prefix, so the remaining text maps 1:1.
+    pub(crate) prefix_columns: u32,
     /// Columns added (or removed, if negative) per line by an `include::[indent=N]`
     /// re-indent: `N − stripped_common_indent`, uniform across the block. The remap
     /// subtracts it to recover origin columns. `0` for untransformed ranges, whose
