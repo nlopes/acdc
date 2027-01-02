@@ -149,6 +149,7 @@ struct Origin {
     line: u32,
     shift: isize,
     prefix_columns: u32,
+    fallback: bool,
     chain: Option<Arc<Vec<String>>>,
 }
 
@@ -186,6 +187,7 @@ impl Origins {
                 line: u32::try_from(range.start_line).unwrap_or(u32::MAX),
                 shift: range.column_shift,
                 prefix_columns: range.prefix_columns,
+                fallback: range.include_fallback.is_some(),
                 chain: if range.file_chain.is_empty() {
                     None
                 } else {
@@ -231,20 +233,27 @@ impl Origins {
     // both endpoints rewritten together, so leave those in the location walk.
     pub(crate) fn covers(&self, start: usize, end: usize, remapped: bool) -> bool {
         self.segment(start).is_some_and(|i| {
-            let Some(range) = self.segments.get(i).and_then(Segment::range) else {
+            let Some(origin) = self
+                .segments
+                .get(i)
+                .and_then(Segment::range)
+                .and_then(|index| self.ranges.get(index))
+            else {
                 return false;
             };
+            // The location walk maps generated text to the whole directive.
+            if origin.fallback {
+                return false;
+            }
             // Pending nodes have already gone through the source walk. A byte
             // offset can also be valid in the merged buffer by coincidence.
             // Index it only if looking it up again preserves every coordinate.
             (!remapped
-                || self.ranges.get(range).is_some_and(|origin| {
-                    origin.start == origin.offset
-                        && origin.merged_line == origin.line
-                        && origin.shift == 0
-                        && origin.prefix_columns == 0
-                        && origin.chain.is_none()
-                }))
+                || (origin.start == origin.offset
+                    && origin.merged_line == origin.line
+                    && origin.shift == 0
+                    && origin.prefix_columns == 0
+                    && origin.chain.is_none()))
                 && self
                     .segments
                     .get(i + 1)
@@ -413,16 +422,32 @@ pub(super) fn remap_endpoints(
     } else {
         end_line
     };
+    let (start_offset, start_column) = match &start_range.include_fallback {
+        Some(text) if location.absolute_start == start_range.start_offset + text.generated_len => {
+            text.line_break
+        }
+        Some(_) => (start_range.source_start_offset, 1),
+        None => (start_offset, location.start.column),
+    };
+    let (end_offset, end_column) = match &end_range.include_fallback {
+        // A whole-line warning can include the separator. Only a span
+        // for the break itself ends past the original directive.
+        Some(text)
+            if location.absolute_start == location.absolute_end
+                && location.absolute_end == end_range.start_offset + text.generated_len =>
+        {
+            text.line_break
+        }
+        Some(text) => text.directive_end,
+        None => (end_offset, location.end.column),
+    };
     location.start.column = shift_column(
-        location.start.column,
+        start_column,
         start_range.column_shift,
         start_range.prefix_columns,
     );
-    location.end.column = shift_column(
-        location.end.column,
-        end_range.column_shift,
-        end_range.prefix_columns,
-    );
+    location.end.column =
+        shift_column(end_column, end_range.column_shift, end_range.prefix_columns);
     if start_range.column_shift == 0 {
         location.absolute_start = start_offset;
     }
@@ -471,7 +496,7 @@ mod tests {
 
     fn range(start: usize, end: usize) -> SourceRange {
         SourceRange {
-            include_fallback: false,
+            include_fallback: None,
             start_offset: start,
             end_offset: end,
             file: None,

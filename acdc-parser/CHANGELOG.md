@@ -329,6 +329,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from a `leveloffset` include ends a titled header.
   A one-word byline leaves `ifdef::lastname[]` false unless you set the
   surname explicitly. The document view still shows an empty surname.
+- When an include is missing or blocked, the generated text or link
+  covers the original directive in source locations. This applies to
+  `DocumentRef::header_location()`, warnings for overridden revision fields
+  and body content. In Asciidoctor mode, this includes directives inside
+  inline conditionals.
 - Inside a paragraph, an inline conditional or a wrapped line that looks
   like an attribute entry leaves later conditions unchanged. Insert a blank
   line before the entry to set or unset the attribute.
