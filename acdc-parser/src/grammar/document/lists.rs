@@ -495,6 +495,18 @@ pub(in crate::grammar) struct OpenListMarkers {
 }
 
 impl OpenListMarkers {
+    pub(super) fn nested(self, callout: bool) -> bool {
+        self.count(callout) > 1
+    }
+
+    fn count(self, callout: bool) -> usize {
+        self.asterisks.count_ones() as usize
+            + self.dots.count_ones() as usize
+            + usize::from(self.hyphen)
+            + usize::from(self.numbered)
+            + usize::from(callout)
+    }
+
     pub(super) fn insert(&mut self, marker: ListMarker<'_>) {
         match marker {
             ListMarker::Unordered("-") => self.hyphen = true,
@@ -554,6 +566,15 @@ impl<'a> DescriptionListScope<'a> {
                 *child = "";
             }
         }
+    }
+
+    pub(super) fn nested(self) -> bool {
+        !self.markers[1].is_empty()
+    }
+
+    pub(super) fn root(mut self) -> Self {
+        self.markers[1..].fill("");
+        self
     }
 
     pub(crate) fn contains(self, marker: &str) -> bool {

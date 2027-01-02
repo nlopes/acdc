@@ -66,6 +66,15 @@ pub(super) struct UntitledHeaderEntries<'a> {
     pub(super) attributes: Option<Rc<DocumentAttributes<'a>>>,
 }
 
+/// Metadata left after an unused list continuation. A second comment
+/// block takes the intervening attributes. Elsewhere, keep entries as
+/// standalone assignments before the next heading or list.
+#[derive(Debug, Default)]
+pub(super) struct DetachedListMetadata {
+    pub(super) range: Range<usize>,
+    pub(super) between_comments: bool,
+}
+
 /// Restores the enclosing depth on success, early return, or PEG backtracking.
 pub(super) struct BlockDepth<'a>(&'a Cell<usize>);
 
@@ -134,6 +143,7 @@ pub(crate) struct ParserState<'a> {
     /// An enclosing section or document can end at the same byte as its
     /// last paragraph, including comments consumed after its visible text.
     pub(super) trailing_comments: Range<usize>,
+    pub(super) detached_list_metadata: DetachedListMetadata,
     pub(super) line_origin: Option<Rc<LineOrigin<'a>>>,
     /// Bump arena for transient strings that downstream inline parsing must
     /// borrow from with lifetime `'a`. Used for substitution buffers, escape
@@ -168,6 +178,7 @@ pub(crate) struct ParserState<'a> {
     // Description-list children must leave sibling markers for these parents.
     pub(super) ordinary_list_scope: Option<OrdinaryListScope<'a>>,
     pub(super) description_list_scope: Option<DescriptionListScope<'a>>,
+    pub(super) returned_description: Option<usize>,
     /// Verbatim callout references collected since the previous callout list.
     pub(super) pending_callouts: Vec<CalloutMarker>,
     /// The current file being parsed (`None` for inline/string parsing). Used as the
@@ -1096,6 +1107,7 @@ impl<'a> ParserState<'a> {
             input_origin,
             source_scope_offset: 0,
             trailing_comments: 0..0,
+            detached_list_metadata: DetachedListMetadata::default(),
             line_origin: None,
             arena,
             footnote_tracker: Rc::new(RefCell::new(FootnoteTracker::new())),
@@ -1107,6 +1119,7 @@ impl<'a> ParserState<'a> {
             callout_list_offset: None,
             ordinary_list_scope: None,
             description_list_scope: None,
+            returned_description: None,
             pending_callouts: Vec::new(),
             current_file: None,
             leveloffset_ranges: Vec::new(),
@@ -1202,6 +1215,7 @@ impl<'a> ParserState<'a> {
             input_origin: None,
             source_scope_offset: 0,
             trailing_comments: 0..0,
+            detached_list_metadata: DetachedListMetadata::default(),
             line_origin: None,
             arena,
             footnote_tracker: Rc::new(RefCell::new(FootnoteTracker::new())),
@@ -1213,6 +1227,7 @@ impl<'a> ParserState<'a> {
             callout_list_offset: None,
             ordinary_list_scope: None,
             description_list_scope: None,
+            returned_description: None,
             pending_callouts: Vec::new(),
             current_file: None,
             leveloffset_ranges: Vec::new(),
@@ -1349,6 +1364,7 @@ impl<'a> ParserState<'a> {
             input_origin: None,
             source_scope_offset: 0,
             trailing_comments: 0..0,
+            detached_list_metadata: DetachedListMetadata::default(),
             arena: parent.arena,
             line_origin: None,
             footnote_tracker: Rc::clone(&parent.footnote_tracker),
@@ -1360,6 +1376,7 @@ impl<'a> ParserState<'a> {
             callout_list_offset: None,
             ordinary_list_scope: None,
             description_list_scope: None,
+            returned_description: None,
             pending_callouts: Vec::new(),
             // Inherit the file so inline sub-parse nodes are stamped with the correct
             // origin file by `create_location` (cheap `Arc` clone).
