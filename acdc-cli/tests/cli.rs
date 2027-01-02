@@ -4210,7 +4210,7 @@ fn formatted_revision_keeps_macros_across_scalar_references() -> Result<(), Box<
                   :query: ?x=1{amp}y=2\n\
                   :x: {fmt} link:https://example.org/{query}[Go] https://example.org/{query} \
                   image:a.svg[X {amp} Y] xref:sec[A {amp} B] footnote:[One {amp} two]\n\
-                  = Doc\nJane Doe\n:revremark: {x}\n\n\
+                  = Doc\nJane Doe\nv1, D: {x}\n\n\
                   [[sec]]\n== Section\n\n{x} / {revremark}";
     for mode in ["asciidoctor", "draft"] {
         let html = embedded_html(source, mode, None)?;
@@ -4254,7 +4254,7 @@ fn formatted_revision_substitutes_surrounding_text_as_one_value() -> Result<(), 
             ),
         ] {
             let source = format!(
-                ":fmt: pass:q[(C)]\n:x: {{fmt}} {value}\n= T\nJane Doe\n:revremark: {{x}}\n\n\
+                ":fmt: pass:q[(C)]\n:x: {{fmt}} {value}\n= T\nJane Doe\nv1, D: {{x}}\n\n\
                  [subs=\"{subs}\"]\nText {{x}} / {{revremark}}"
             );
             let html = embedded_html(&source, mode, Some(&format!("caller={caller}")))?;
@@ -4284,7 +4284,7 @@ fn formatted_revision_restores_split_character_references() -> Result<(), Box<dy
             let source = format!(
                 ":a: {start}\n:f: pass:normal[ok]\n:part: pass:[l]\n:last: pass:[t;]\n\
                  :tail: lt;\n:suffix: pass:q,a[{{tail}} _rest_]\n:x: {{a}}{end} {{f}}\n\
-                 = T\nJane Doe\n:revremark: {{x}}\n\n\
+                 = T\nJane Doe\nv1, D: {{x}}\n\n\
                  [subs=\"attributes,specialchars,replacements\"]\nText {{x}} / {{revremark}}\n\n\
                  [subs=\"attributes,specialchars,replacements\"]\n----\nCode {{x}} / {{revremark}}\n----"
             );
@@ -4304,7 +4304,7 @@ fn formatted_revision_restores_split_character_references() -> Result<(), Box<dy
 #[test]
 fn formatted_revision_keeps_text_only_replacements() -> Result<(), Box<dyn Error>> {
     let source = ":literal: pass:c[&lt; (C)]\n:begin: pass:c[&]\n:fmt: pass:q[(C)]\n\
-                  :alias: {literal} {begin}lt; {fmt}\n= T\nJane Doe\n:revremark: {alias}\n\n\
+                  :alias: {literal} {begin}lt; {fmt}\n= T\nJane Doe\nv1, D: {alias}\n\n\
                   Direct {literal} {fmt}\n\nMixed {alias} / {revremark}\n\n\
                   [subs=\"attributes,replacements\"]\nReplace {revremark}\n\n\
                   [subs=\"attributes\"]\nLiteral {revremark}\n\n\
@@ -4329,7 +4329,7 @@ fn formatted_revision_keeps_text_only_replacements() -> Result<(), Box<dyn Error
 fn formatted_revision_keeps_text_only_links_and_escaping() -> Result<(), Box<dyn Error>> {
     let source = ":text: (C) &lt;\n:double: pass:a,c[{text}]\n\
                   :single: pass:c[https://example.org image:doc.svg[View] footnote:[Note] ->]\n\
-                  :fmt: pass:q[(C)]\n= Title\nJane Doe\n:revremark: {double} {single} {fmt}\n\n\
+                  :fmt: pass:q[(C)]\n= Title\nJane Doe\nv1, D: {double} {single} {fmt}\n\n\
                   Direct {double} {single} {fmt}\n\nRevision {revremark}\n\n\
                   [subs=\"attributes\"]\nLiteral {revremark}";
     for mode in ["asciidoctor", "draft"] {
@@ -4354,7 +4354,7 @@ fn formatted_revision_keeps_text_only_links_and_escaping() -> Result<(), Box<dyn
 #[test]
 fn formatted_revision_keeps_raw_fragments_literal() -> Result<(), Box<dyn Error>> {
     let source = ":v: pass:[link:index.adoc[Read] (C) <kbd>K</kbd>]\n:f: pass:q[(C)]\n\
-                  :alias: {v} {f}\n= T\nJane Doe\n:revremark: {alias}\n\n\
+                  :alias: {v} {f}\n= T\nJane Doe\nv1, D: {alias}\n\n\
                   Alias {alias}\n\nRevision {revremark}\n\nInline pass:[(C)]";
     for mode in ["asciidoctor", "draft"] {
         let html = embedded_html(source, mode, None)?;
@@ -4376,7 +4376,7 @@ fn formatted_revision_keeps_raw_fragments_literal() -> Result<(), Box<dyn Error>
 fn formatted_revision_preserves_formatting_after_an_ampersand() -> Result<(), Box<dyn Error>> {
     let source = ":dept: pass:q[_D_]\n:term: pass:q[#D#]\n\
                   :alias: R{amp}{dept}; R&{term}; Finance\n\
-                  = Title\nJane Doe\n:revremark: R{amp}{dept}; R&{term}; Finance\n\n\
+                  = Title\nJane Doe\nv1, D: R{amp}{dept}; R&{term}; Finance\n\n\
                   {alias}\n\n{revremark}\n\n[subs=\"attributes,replacements\"]\n{revremark}";
     for mode in ["asciidoctor", "draft"] {
         let html = embedded_html(source, mode, None)?;
@@ -4395,7 +4395,7 @@ fn formatted_revision_preserves_formatting_after_an_ampersand() -> Result<(), Bo
 fn formatted_revision_keeps_markup_after_bare_urls_and_inside_stem() -> Result<(), Box<dyn Error>> {
     let source = ":stem:\n:part: pass:q[_name_]\n:plain: pass:q[path]\n\
                   :alias: https://example.org/{part} and stem:[{part}]\n\
-                  = Title\nJane Doe\n:revremark: {alias} and https://example.org/{plain}\n\n\
+                  = Title\nJane Doe\nv1, D: {alias} and https://example.org/{plain}\n\n\
                   {alias}\n\n{revremark}";
     for mode in ["asciidoctor", "draft"] {
         let html = embedded_html(source, mode, None)?;
@@ -4411,12 +4411,158 @@ fn formatted_revision_keeps_markup_after_bare_urls_and_inside_stem() -> Result<(
 
 #[cfg(feature = "html")]
 #[test]
+fn formatted_revision_supplies_anchor_and_footnote_ids() -> Result<(), Box<dyn Error>> {
+    let source = ":key: pass:q[intro]\n:ascii: pass:q[first_middle_last]\n:season: pass:q[été]\n\
+                  = T\nJane Doe\n{key}, {season}: {ascii}\n\n\
+                  See [[{revnumber}]] and <<{revnumber},Go>>.\n\n\
+                  Look anchor:{revdate}[] and <<{revdate},Read>>.\n\n\
+                  Note anchor:{revremark}[] and <<{revremark},Full>>.\n\n\
+                  Check footnote:{revremark}[Text] or footnote:{revremark}[].\n\n\
+                  Write {revremark}@example.org or mailto:{revremark}@example.org[Go].";
+    for mode in ["asciidoctor", "draft"] {
+        let output = run_acdc(
+            &[
+                "convert",
+                "--stdin",
+                "-e",
+                "-o",
+                "-",
+                "--fail-on-warnings",
+                "--compatibility-mode",
+                mode,
+            ],
+            Some(source),
+        )?;
+        assert!(output.status.success(), "{}", output_text(&output.stderr));
+        let html = output_text(&output.stdout);
+        for (id, label) in [
+            ("intro", "Go"),
+            ("été", "Read"),
+            ("first_middle_last", "Full"),
+        ] {
+            assert!(
+                html.contains(&format!(
+                    r##"<a id="{id}"></a> and <a href="#{id}">{label}</a>"##
+                )),
+                "{mode}: {html}"
+            );
+        }
+        assert!(
+            html.contains(r#"id="_footnote_first_middle_last""#),
+            "{mode}: {html}"
+        );
+        assert_eq!(
+            html.matches(r##"href="#_footnotedef_1""##).count(),
+            2,
+            "{mode}: {html}"
+        );
+        assert_eq!(
+            html.matches(r#"href="mailto:first_middle_last@example.org""#)
+                .count(),
+            2,
+            "{mode}: {html}"
+        );
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_revision_separates_roles_and_protects_ui_labels() -> Result<(), Box<dyn Error>> {
+    let source = ":experimental:\n:choice: pass:q[Ctrl+S]\n:roles: pass:q[blue.bold]\n\
+                  :list: pass:q[File, Save]\n= T\nJane Doe\n{choice}, {roles}: {list}\n\n\
+                  Press kbd:[{revnumber}].\n\nSee [.{revdate}]#Title#.\n\nUse menu:File[{revremark}].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        assert!(html.contains("<kbd>Ctrl+S</kbd>"), "{mode}: {html}");
+        assert!(
+            html.contains(r#"<span class="blue bold">Title</span>"#),
+            "{mode}: {html}"
+        );
+        assert!(
+            html.contains(r#"<b class="menuitem">File, Save</b>"#),
+            "{mode}: {html}"
+        );
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_revision_distinguishes_url_queries_and_sentence_punctuation()
+-> Result<(), Box<dyn Error>> {
+    let source = ":address: pass:q[https://example.org]\n:path: pass:q[name)]\n\
+                  :invalid: pass:q[my team@intranet]\n= T\nJane Doe\n{address}, {path}: {invalid}\n\n\
+                  See link:{revnumber}?x=1[Read] and image:{revnumber}?x=1[Photo].\n\n\
+                  See https://example.org/{revdate}.\n\nLook mailto:{revremark}[Go].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            r#"<a href="https://example.org?x=1">Read</a>"#,
+            r#"<img src="https://example.org?x=1" alt="Photo">"#,
+            "https://example.org/name</a>).",
+            "Look mailto:my team@intranet[Go].",
+        ] {
+            assert!(html.contains(expected), "{mode}: {expected} in {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_revision_splits_arguments_only_before_macros() -> Result<(), Box<dyn Error>> {
+    let header = ":label: pass:q[Read,role=blue]\n:settings: pass:q[Picture,120,90]\n\
+                  = T\nJane Doe\nv1, {settings}: {label}\n\n[[sec]]\n== Heading";
+    let body = "See link:index.html[{revremark}] or xref:sec[{revremark}] or \
+                https://example.org/[{revremark}]. Show image:photo.png[{revdate}].";
+    for mode in ["asciidoctor", "draft"] {
+        for subs in ["normal", "attributes,macros", "macros,attributes"] {
+            let source = format!("{header}\n\n[subs=\"{subs}\"]\n{body}");
+            let html = embedded_html(&source, mode, None)?;
+            let (label, image) = if subs == "macros,attributes" {
+                (">Read,role=blue</a>", r#"alt="Picture,120,90">"#)
+            } else {
+                (
+                    r#"class="blue">Read</a>"#,
+                    r#"alt="Picture" width="120" height="90">"#,
+                )
+            };
+            assert_eq!(html.matches(label).count(), 3, "{mode} {subs}: {html}");
+            assert!(html.contains(image), "{mode} {subs}: {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_revision_keeps_spaces_and_late_mailbox_parts() -> Result<(), Box<dyn Error>> {
+    let source = ":formula: pass:q[Na + ]\n:version: pass:q[1.2.3-beta]\n= Doc\nJane\n\
+                  v1, {formula}: {version}\n\nSee _{revdate}_ and #{revdate}#.\n\n\
+                  [subs=\"macros,attributes\"]\nSee mailto:pkg@{revremark}[Help].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        assert!(
+            html.contains("See <em>Na + </em> and <mark>Na + </mark>."),
+            "{mode}: {html}"
+        );
+        assert!(
+            html.contains(r#"<a href="mailto:pkg@1.2.3-beta">Help</a>"#),
+            "{mode}: {html}"
+        );
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
 fn formatted_revision_keeps_expanded_macros_out_of_shorthand_ids() -> Result<(), Box<dyn Error>> {
     for mode in ["asciidoctor", "draft"] {
         for profile in ["m", "normal"] {
             let source = format!(
                 ":target: pass:{profile}[link:guide.html[See]]\n:alias: {{target}}\n\
-                 = Doc\nJane\n:revremark: {{target}}\n\n\
+                 = Doc\nJane\nv1, D: {{target}}\n\n\
                  See <<{{target}},Read>> and <<{{alias}},Read>> and <<{{revremark}},Read>>."
             );
             let html = embedded_html(&source, mode, None)?;
@@ -4428,7 +4574,7 @@ fn formatted_revision_keeps_expanded_macros_out_of_shorthand_ids() -> Result<(),
             );
         }
         let source = ":note: pass:m[footnote:[Note]]\n:picture: pass:m[image:photo.png[Photo]]\n\
-                      = Doc\nJane\n:revremark: {note}\n\n\
+                      = Doc\nJane\nv1, D: {note}\n\n\
                       See <<{revremark},Read>> and <<{picture},Alt>>. See footnote:[Later].";
         let html = embedded_html(source, mode, None)?;
         assert!(html.contains(r#"&lt;&lt;<span class="image"><img src="photo.png" alt="Photo"></span>,Alt&gt;&gt;"#), "{mode}: {html}");
@@ -4452,7 +4598,7 @@ fn formatted_revision_keeps_expanded_macros_out_of_shorthand_ids() -> Result<(),
 fn formatted_revision_only_excludes_recognized_macros_from_ids() -> Result<(), Box<dyn Error>> {
     let source = ":literal: pass:m[debug[raw]]\n:unknown: pass:m[foo:bar[title]]\n\
                   :open: pass:m[link:bad[unclosed]\n:key: pass:m[kbd:[S]]\n\
-                  = Doc\nJane\n:revremark: {key}\n\n\
+                  = Doc\nJane\nv1, D: {key}\n\n\
                   See <<{literal},A>> and <<{unknown},B>> or <<{open},C>>. Use <<{revremark},key>>.";
     for mode in ["asciidoctor", "draft"] {
         let html = embedded_html(source, mode, None)?;
@@ -4476,7 +4622,7 @@ fn formatted_revision_only_excludes_recognized_macros_from_ids() -> Result<(), B
 fn formatted_revision_keeps_shorthand_macros_out_of_ids() -> Result<(), Box<dyn Error>> {
     let source = ":experimental:\n:target: pass:normal[see <<in,Label>>]\n:alias: {target}\n\
                   :mark: pass:m[a[[id]]]\n:term: pass:normal[a ((term))]\n\
-                  :menu: pass:m[see \"File &gt; Save\"]\n= Doc\nJane\n:revremark: {target}\n\n\
+                  :menu: pass:m[see \"File &gt; Save\"]\n= Doc\nJane\nv1, D: {target}\n\n\
                   [[in]]\nHere.\n\n\
                   See <<{target},Read>> and <<{alias},Read>> and <<{revremark},Read>>.\n\n\
                   Use <<{mark},A>>, <<{term},B>> or <<{menu},C>>.";
@@ -4544,7 +4690,7 @@ fn formatted_revision_keeps_a_footnote_out_of_the_target() -> Result<(), Box<dyn
             ("xref:dir/", "revremark", ".adoc[Guide]"),
         ] {
             let source = format!(
-                ":note: pass:m[footnote:[Note]]\n:alias: {{note}}\n= Doc\nJane\n:revremark: {{note}}\n\n\
+                ":note: pass:m[footnote:[Note]]\n:alias: {{note}}\n= Doc\nJane\nv1, D: {{note}}\n\n\
                  See {prefix}{{{field}}}{suffix} and footnote:[Later]."
             );
             let html = embedded_html(&source, mode, None)?;
@@ -4576,6 +4722,106 @@ fn formatted_revision_keeps_a_footnote_out_of_the_target() -> Result<(), Box<dyn
 
 #[cfg(feature = "html")]
 #[test]
+fn formatted_revision_distinguishes_macros_from_path_text() -> Result<(), Box<dyn Error>> {
+    let source = ":page: pass:m[link:guide[Guide]]\n:graphic: pass:m[image:engine.svg[Engine]]\n\
+                  :file: pass:q[my art]\n:site: pass:m[https://example.org]\n\
+                  = Doc\nJane\nv1, {page}: {graphic}\n\n\
+                  Visit link:{revdate}.html[Read] or link:{revremark}.html[Image].\n\n\
+                  See image:{file}.png[Art] and link:{site}/guide[Site].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            r#"Visit link:<a href="guide">Guide</a>.html[Read]"#,
+            r#"link:<span class="image"><img src="engine.svg" alt="Engine"></span>.html[Image]"#,
+            r#"<img src="my%20art.png" alt="Art">"#,
+            r#"<a href="https://example.org/guide">Site</a>"#,
+        ] {
+            assert!(html.contains(expected), "{mode}: {expected}\n{html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_revision_uses_the_declared_order_for_nested_targets() -> Result<(), Box<dyn Error>> {
+    let source = ":part: _title_\n:early: pass:q,a[{part}]\n:late: pass:a,q[{part}]\n\
+                  :inside: pass:m[pass:q[_title_]]\n= Doc\nJane\nv1, {early}: {late}\n\n\
+                  :part: changed\n\n\
+                  See link:{revdate}.html[Early], link:{revremark}.html[Late] and link:{inside}.html[Inner].\n\n\
+                  See icon:{revremark}[] and image:{inside}.svg[Icon].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        assert!(
+            html.contains(r#"<a href="_title_.html">Early</a>, link:<em>title</em>.html[Late] and link:<em>title</em>.html[Inner]"#),
+            "{mode}: {html}"
+        );
+        assert!(
+            html.contains("icon:<em>title</em>[] and image:<em>title</em>.svg[Icon]"),
+            "{mode}: {html}"
+        );
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_revision_distinguishes_nested_emphasis_from_literal_underscores()
+-> Result<(), Box<dyn Error>> {
+    let source = ":inner: pass:q[_title_]\n:name: pass:a,m[a{inner}z]\n\
+                  :tag: pass:q[foo_bar_baz]\n:user: pass:a,m[a{tag}z]\n\
+                  = Doc\nJane\nv1, {user}: {name}\n\n:inner: changed\n:tag: changed\n\n\
+                  See {revremark}@example.org and {revdate}@example.org.\n\n\
+                  See [[id-{name}]] and anchor:sec-{revremark}[] and xref:dir/{revremark}.adoc[Guide].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        assert!(
+            html.contains(
+                r#"a<em>title</em>z@example.org and <a href="mailto:afoo_bar_bazz@example.org""#
+            ),
+            "{mode}: {html}"
+        );
+        assert!(
+            html.contains("[[id-a<em>title</em>z]] and anchor:sec-a<em>title</em>z[] and xref:dir/a<em>title</em>z.adoc[Guide]"),
+            "{mode}: {html}"
+        );
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_revision_accepts_icon_names_and_registers_nested_notes_once()
+-> Result<(), Box<dyn Error>> {
+    let source = ":note: pass:m[footnote:[Note]]\n:part: pass:q,a[{note}]\n:name: pass:q[Intro Here]\n\
+                  = Doc\nJane\nv1, {name}: {part}\n\nSee icon:{name}[] and icon:{revdate}[].\n\n\
+                  See link:{revremark}.html[Read] and footnote:[Later].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        assert_eq!(
+            html.matches(r#"<span class="icon">[Intro Here]</span>"#)
+                .count(),
+            2,
+            "{mode}: {html}"
+        );
+        assert!(
+            html.contains(r#"link:<sup class="footnote">"#),
+            "{mode}: {html}"
+        );
+        assert!(html.contains("</sup>.html[Read]"), "{mode}: {html}");
+        assert_eq!(
+            html.matches(r#"id="_footnotedef_"#).count(),
+            2,
+            "{mode}: {html}"
+        );
+        assert!(html.contains(">1</a>. Note</div>"), "{mode}: {html}");
+        assert!(html.contains(">2</a>. Later</div>"), "{mode}: {html}");
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
 fn formatted_revision_distinguishes_literal_and_completed_references() -> Result<(), Box<dyn Error>>
 {
     for mode in ["asciidoctor", "draft"] {
@@ -4583,7 +4829,7 @@ fn formatted_revision_distinguishes_literal_and_completed_references() -> Result
             let source = format!(
                 ":raw: Press <Enter> & wait\n:word: A&copy\n:full: A&copy;\n\
                  :value: pass:{profile}[{{raw}}]\n:short: pass:{profile}[{{word}}]\n\
-                 :entity: pass:{profile}[{{full}}]\n:end: ;\n= Doc\nJane\n:revremark: {{value}}\n\n\
+                 :entity: pass:{profile}[{{full}}]\n:end: ;\n= Doc\nJane\nMarch 2026: {{value}}\n\n\
                  :raw: Changed\n:word: Later\n\nNote: {{revremark}}.\n\n\
                  {{short}} and {{short}}; / {{entity}} / {{short}}{{end}}\n\n\
                  [subs=attributes]\n{{short}} and {{short}}; / {{entity}} / {{short}}{{end}}"
@@ -4611,7 +4857,7 @@ fn formatted_revision_completes_references_after_emphasis() -> Result<(), Box<dy
         for profile in ["a,q", "q,a", "a,q,m"] {
             let source = format!(
                 ":word: &copy\n:part: pass:{profile}[_x_ {{word}}]\n:empty:\n:end: ;\n\
-                 = Doc\nJane\n:revremark: {{part}}\n\n:word: Changed\n\n\
+                 = Doc\nJane\nv2, 2026: {{part}}\n\n:word: Changed\n\n\
                  {{part}}; and {{revremark}}{{empty}}{{end}}\n\n\
                  {{revremark}}/path\n\n[subs=attributes]\n{{part}}; and {{revremark}};"
             );
@@ -4626,6 +4872,36 @@ fn formatted_revision_completes_references_after_emphasis() -> Result<(), Box<dy
                     "{mode} {profile}: {expected} in {html}"
                 );
             }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_revision_joins_reference_parts_inside_a_declaration() -> Result<(), Box<dyn Error>> {
+    for mode in ["asciidoctor", "draft"] {
+        for profile in ["a,q", "q,a", "a,m", "m,a", "a,q,m"] {
+            let source = format!(
+                ":word: &copy\n:num: &#169\n:start: &co\n:tail: y;low\n:end: ;\n\
+                 :first: pass:{profile}[{{word}};]\n:second: pass:{profile}[{{num}}{{end}}]\n\
+                 :third: pass:{profile}[{{start}}p{{tail}}]\n:span: pass:a,q[_{{word}};_]\n\
+                 = Doc\nJane\n{{first}}, {{second}}: {{third}}\n\n\
+                 {{first}} / {{second}} / {{third}} / {{span}}\n\n\
+                 {{revnumber}} / {{revdate}} / {{revremark}}\n\n\
+                 [subs=attributes]\n{{revnumber}} / {{revdate}} / {{revremark}}"
+            );
+            let html = embedded_html(&source, mode, None)?;
+            assert_eq!(
+                html.matches("&copy; / &#169; / &copy;low").count(),
+                2,
+                "{mode} {profile}: {html}"
+            );
+            assert!(html.contains("<em>&copy;</em>"), "{mode} {profile}: {html}");
+            assert!(
+                html.contains("&amp;copy; / &amp;#169; / &amp;copy;low"),
+                "{mode} {profile}: {html}"
+            );
         }
     }
     Ok(())
@@ -4664,7 +4940,7 @@ fn formatted_revision_uses_the_mode_for_split_character_references() -> Result<(
     let source = ":head: &na\n:ampersand: &\n:escaped: \\&co\n\
                   :first: pass:a,q[_x_ {head}-me;]\n:second: pass:a,q[_x_ {head}]\n\
                   :number: pass:a,q[_x_ {ampersand}]\n:literal: pass:a,q[_x_ {escaped}]\n\
-                  = Doc\nJane\n:revremark: {second}\n\n\
+                  = Doc\nJane\nv2, 2026: {second}\n\n\
                   {first} / {second}-me; / {revremark}·me;\n\n\
                   {number}#169; / {literal}py; / {revremark}._x_;\n\n\
                   [subs=attributes]\n{first} / {revremark}-me;";
@@ -4691,11 +4967,283 @@ fn formatted_revision_uses_the_mode_for_split_character_references() -> Result<(
 
 #[cfg(feature = "html")]
 #[test]
+fn formatted_revision_can_supply_a_target_with_arguments() -> Result<(), Box<dyn Error>> {
+    let source = ":page: pass:q[guide.html[_Read guide_,role=red]]\n\
+                  :photo: pass:m[photo.jpg[Logo,32,62]]\n:label: pass:m[[Guide^]]\n\
+                  :site: pass:q[https://docs.org/help[Help]]\n:file: pass:q[C:/docs/a.adoc[Page]]\n\
+                  = Doc\nJane\nv1, {photo}: {page}\n\nSee https://example.org/{revremark}.\n\n\
+                  See link:{revremark} and xref:{revremark}.\n\n\
+                  See image:{revdate} and https://example.org/{label}.\n\n\
+                  See link:{site} and xref:{file}.\n\n\
+                  [subs=attributes]\nSee link:{revremark}.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        assert_eq!(
+            html.matches(r#"href="guide.html" class="red"><em>Read guide</em></a>"#)
+                .count(),
+            2,
+            "{mode}: {html}"
+        );
+        for expected in [
+            r#"href="https://example.org/guide.html" class="red"><em>Read guide</em></a>"#,
+            r#"<img src="photo.jpg" alt="Logo" width="32" height="62">"#,
+            r#"href="https://example.org/" target="_blank" rel="noopener">Guide</a>"#,
+            r#"href="https://docs.org/help">Help</a>"#,
+            r#"href="C:/docs/a.html">Page</a>"#,
+            "See link:guide.html[<em>Read guide</em>,role=red].",
+        ] {
+            assert!(html.contains(expected), "{mode}: {expected} in {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_revision_keeps_punctuation_in_labeled_file_targets() -> Result<(), Box<dyn Error>> {
+    let source = ":page: pass:q[guide?download=1[_Read_]]\n\
+                  :photo: pass:q[report@2x.png[Chart]]\n:pair: pass:q[a+b[Alt]]\n\
+                  = Guide\nJane\nv1, Today: {page}\n\n\
+                  See \\image:{photo}[Alt], \\link:{pair}[], and \\link:{revremark}[].\n\n\
+                  See link:{page}, image:{pair}[More] and image:figs/{pair}.\n\n\
+                  [subs=attributes]\nKeep \\image:{photo}[Alt].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            "See image:report@2x.png[Chart][Alt], link:a+b[Alt][], and link:guide?download=1[<em>Read</em>][].",
+            r#"href="guide?download=1"><em>Read</em></a>"#,
+            r#"<img src="a+b" alt="Alt"></span>[More]"#,
+            r#"<img src="figs/a+b" alt="Alt">"#,
+            "Keep \\image:report@2x.png[Chart][Alt].",
+        ] {
+            assert!(html.contains(expected), "{mode}: {expected} in {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_revision_keeps_text_substitutions_in_escaped_files() -> Result<(), Box<dyn Error>> {
+    let source = ":media: pass:q[logo+2.png[_Chart_]]\n:path: pass:q[a--b[Read]]\n\
+                  :formatted: pass:q[_em_[Read]]\n:remote: pass:q[https://docs.org[Read]]\n\
+                  = Guide\nJane\n2026: {media}\n\n\
+                  See \\image:dir/{revremark}[Alt] and \\link:{path}[More].\n\n\
+                  \\link:{formatted}[Next] and \\image:assets/{remote}[Alt].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            "See image:dir/logo+2.png[<em>Chart</em>][Alt] and link:a&#8212;&#8203;b[Read][More].",
+            "link:<em>em</em>[Read][Next] and image:assets/https://docs.org[Read][Alt].",
+        ] {
+            assert!(html.contains(expected), "{mode}: {expected} in {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_revision_preserves_a_span_before_parsing_a_label() -> Result<(), Box<dyn Error>> {
+    let source = ":path: guide.html\n:v: pass:q[guide.html[#key]__go__]\n\
+                  :anchor: pass:m[[[here]]]\n:role: pass:a,q[{path}[.blue]**See it**]\n\
+                  :words: pass:q[guide.html[Read]]\n:plain: pass:q[guide.html[Read]_go_]\n\
+                  = Doc\nJane\nv1, D: {v}\n\n\
+                  See link:{revremark} and link:{path}{anchor}.\n\n\
+                  Also link:{role} and link:{plain}.\n\n\
+                  [subs=\"quotes,attributes,macros\"]\nSee link:{words}__now__.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            r#"See link:guide.html<em id="key">go</em> and link:guide.html<a id="here"></a>."#,
+            r#"Also link:guide.html<strong class="blue">See it</strong> and <a href="guide.html">Read</a><em>go</em>."#,
+            r#"See <a href="guide.html">Read</a><em>now</em>."#,
+        ] {
+            assert!(html.contains(expected), "{mode}: {expected} in {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_revision_ends_an_xref_at_an_unescaped_bracket() -> Result<(), Box<dyn Error>> {
+    let source = ":v: pass:q[A [one] B]]\n:escaped: pass:q[A [one\\] B]]\n\
+                  = Doc\nJane\nv1, D: {v}\n\n\
+                  See xref:a.adoc[{revremark}.\n\n\
+                  Also xref:a.adoc[{escaped}.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        assert!(
+            html.contains(r#"See <a href="a.html">A [one</a> B]."#),
+            "{mode}: {html}"
+        );
+        assert!(
+            html.contains(r#"Also <a href="a.html">A [one] B</a>."#),
+            "{mode}: {html}"
+        );
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_revision_closes_media_with_a_literal_open_bracket() -> Result<(), Box<dyn Error>> {
+    let source = ":v: pass:q[[a]]\n:close: pass:q[]]\n= Doc\nJane\nv1, D: {v}\n\n\
+                  See image:x[{revremark} today.\n\n\
+                  And icon:note[{v} here.\n\n\
+                  Also image:abc.png[{v}{close} end.\n\nEnd.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            r#"<img src="x" alt="[a"></span> today."#,
+            r#"<span class="icon">[note]</span> here."#,
+            r#"<img src="abc.png" alt="[a"></span>] end."#,
+            "<p>End.</p>",
+        ] {
+            assert!(html.contains(expected), "{mode}: {expected} in {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_revision_keeps_text_after_the_first_link_label() -> Result<(), Box<dyn Error>> {
+    let source = ":v: pass:q[guide.html[Read]]\n:trail: pass:q[guide.html[_Read_] _later_.]\n\
+                  :close: pass:q[guide.html[See \\] here].]\n\
+                  = Doc\nJane\nv1, D: {v} and link:next.html[More]\n\n\
+                  See link:{revremark}.\n\nSee link:{trail}[More] or link:{close} here.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            r#"href="guide.html">Read</a> and <a href="next.html">More</a>."#,
+            r#"href="guide.html"><em>Read</em></a> <em>later</em>.[More]"#,
+            r#"href="guide.html">See ] here</a>. here."#,
+        ] {
+            assert!(html.contains(expected), "{mode}: {expected} in {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_revision_keeps_mail_arguments_after_the_first_link_label() -> Result<(), Box<dyn Error>>
+{
+    let source = ":v: pass:q[jane@example.org[Help]]\n\
+                  :team: pass:q[dev+jane@example.org[_Ask_,New Issue,Body] today.]\n\
+                  = Doc\nJane\nv1, D: {v}\n\nSee mailto:{revremark} and mailto:{revremark}[More].\n\n\
+                  See mailto:{team} or \\mailto:{v}[Next].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            r#"href="mailto:jane@example.org">Help</a> and <a href="mailto:jane@example.org">Help</a>[More]."#,
+            r#"href="mailto:dev+jane@example.org?subject=New%20Issue&amp;body=Body"><em>Ask</em></a> today."#,
+            "or mailto:jane@example.org[Help][Next].",
+        ] {
+            assert!(html.contains(expected), "{mode}: {expected} in {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_revision_keeps_media_and_xrefs_before_the_suffix() -> Result<(), Box<dyn Error>> {
+    let source = ":v: pass:q[a+b.svg[Chart,32,12]]\n:x: pass:q[guide.adoc[Read].]\n\
+                  = Doc\nJane\nv1, D: {v}.\n\nSee image:{revremark}[More].\n\n\
+                  See xref:{x} and \\xref:{x}[Next].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            r#"<img src="a+b.svg" alt="Chart" width="32" height="12"></span>.[More]."#,
+            r#"href="guide.html">Read</a>. and xref:guide.adoc[Read].[Next]."#,
+        ] {
+            assert!(html.contains(expected), "{mode}: {expected} in {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_revision_can_supply_either_label_bracket() -> Result<(), Box<dyn Error>> {
+    for (field, body, tail) in [
+        ("[{v}]", "{revremark}", ""),
+        ("[{v}", "{revremark}]", ""),
+        ("{v}]", "[{revremark}", ""),
+        ("{v}] now", "[{revremark}", " now"),
+        ("{v}][More]", "[{revremark}", "[More]"),
+    ] {
+        let source = format!(
+            ":v: pass:q[_Read_]\n= Doc\nJane\nv1, D: {field}\n\n\
+             See link:guide.html{body} and mailto:jane@example.org{body}."
+        );
+        for mode in ["asciidoctor", "draft"] {
+            let html = embedded_html(&source, mode, None)?;
+            for url in ["guide.html", "mailto:jane@example.org"] {
+                let expected = format!(r#"href="{url}"><em>Read</em></a>{tail}"#);
+                assert!(html.contains(&expected), "{mode}: {source} in {html}");
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_revision_can_close_a_label_after_authored_words() -> Result<(), Box<dyn Error>> {
+    let source = ":v: pass:q[Read]\n:lead: [Please {v}\n= Doc\nJane\nv1, D: {v}] now\n\n\
+                  See link:guide.html[Please {revremark}.\n\n\
+                  See mailto:jane@example.org[Please {revremark}.\n\n\
+                  See https://docs.org/[Please {revremark}.\n\n\
+                  See image:logo.svg[Please {revremark}.\n\n\
+                  See link:guide.html{lead} and {revremark} or mailto:jane@example.org{lead} and {revremark}.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            r#"href="guide.html">Please Read</a> now."#,
+            r#"href="mailto:jane@example.org">Please Read</a> now."#,
+            r#"href="https://docs.org/">Please Read</a> now."#,
+            r#"src="logo.svg" alt="Please Read"></span> now."#,
+            r#"href="guide.html">Please Read and Read</a> now"#,
+            r#"href="mailto:jane@example.org">Please Read and Read</a> now."#,
+        ] {
+            assert!(html.contains(expected), "{mode}: {expected} in {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_revision_ends_a_bare_url_before_a_closing_bracket() -> Result<(), Box<dyn Error>> {
+    let source = ":part: pass:q[guide]\n:alias: {part}]\n= Doc\nJane\nv1, D: {part}] more\n\n\
+                  See https://x.org/{revremark} and https://x.org/{alias}.\n\n\
+                  See xref:{alias}b.adoc[Page].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        let link = r#"<a href="https://x.org/guide" class="bare">https://x.org/guide</a>]"#;
+        assert!(
+            html.contains(&format!("See {link} more and {link}.")),
+            "{mode}: {html}"
+        );
+        assert!(
+            html.contains(r#"href="guide]b.html">Page</a>"#),
+            "{mode}: {html}"
+        );
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
 fn formatted_revision_keeps_separate_path_and_label_values() -> Result<(), Box<dyn Error>> {
     let source = ":stem-name: pass:q[notes]\n:label: pass:q[_Details_]\n\
                   :ref: {stem-name}.html[See {label},role=more]\n\
                   :path: {label}.html[Read]\n:note: pass:m[footnote:[Note]]\n\
-                  = Doc\nJane\n:revremark: {ref}\n\n:label: Changed\n\n\
+                  = Doc\nJane\nv1, D: {ref}\n\n:label: Changed\n\n\
                   See link:{revremark} and https://docs.org/{ref}.\n\n\
                   See link:{path} and https://docs.org/{note}.";
     for mode in ["asciidoctor", "draft"] {
@@ -4729,7 +5277,7 @@ fn formatted_revision_keeps_the_escaping_order_across_reference_parts() -> Resul
             let source = format!(
                 ":word: &co\n:number: &#16\n:part: pass:{profile}[{{word}}]\n\
                  :full: pass:{profile}[{{word}}py;]\n:digits: pass:{profile}[{{number}}]\n\
-                 :alias: {{part}}\n= Doc\nJane\n:revremark: {{part}}\n\n:word: changed\n\n\
+                 :alias: {{part}}\n= Doc\nJane\n2026: {{part}}\n\n:word: changed\n\n\
                  {line}\n\n[subs=attributes]\n{line}"
             );
             let html = embedded_html(&source, mode, None)?;
@@ -4863,7 +5411,7 @@ fn formatted_revision_distinguishes_raw_and_escaped_mailbox_prefixes() -> Result
 #[test]
 fn formatted_revision_retains_literal_braces_in_labeled_paths() -> Result<(), Box<dyn Error>> {
     let source = ":attribute-missing: warn\n:file: guide.html\n:ref: pass:q[{file}[Read]]\n\
-                  :literal: pass:q[{gone}[Read]]\n= Doc\nJane\n:revremark: {ref}\n\n\
+                  :literal: pass:q[{gone}[Read]]\n= Doc\nJane\nv2, 2026: {ref}\n\n\
                   :file: other.html\n\nSee link:{ref}, link:{revremark}, and https://docs.org/{ref}.\n\n\
                   See link:{literal} and image:{literal}.\n\n[subs=attributes]\nSee link:{ref}.";
     for mode in ["asciidoctor", "draft"] {
@@ -4907,7 +5455,7 @@ fn formatted_revision_retains_literal_braces_in_labeled_paths() -> Result<(), Bo
 fn formatted_revision_unescapes_brackets_only_in_the_label() -> Result<(), Box<dyn Error>> {
     let source = ":ref: pass:q[guide.html[_Read_\\]]]\n:label: [See \\] here]\n\
                   :alias: pass:q,a[{label}]\n:pair: pass:q[docs.html[See [_one_\\][_two_\\]]]\n\
-                  = Doc\nJane\n:revremark: {ref}\n\n\
+                  = Doc\nJane\nv2, 2026: {ref}\n\n\
                   See link:{ref}, xref:{ref}, and https://docs.org/{revremark}.\n\n\
                   See link:guide.html{alias} and link:{pair}.\n\n[subs=attributes]\nSee link:{ref}.";
     for mode in ["asciidoctor", "draft"] {
@@ -4958,9 +5506,37 @@ fn nested_profile_break_consumes_only_an_ordinary_newline() -> Result<(), Box<dy
 
 #[cfg(feature = "html")]
 #[test]
+fn nested_profile_break_survives_text_on_either_side() -> Result<(), Box<dyn Error>> {
+    let source = ":v: pass:p[x +]\n:normal: pass:normal[y +]\n:quoted: pass:q[z +]\n\
+                  :a: prefix {v} suffix\n:b: prefix {normal}\n:c: {v} suffix\n\
+                  :literal: prefix {quoted} suffix\n= Book\nJane\n2026: prefix {v} suffix\n\n\
+                  See {a} now. See {revremark} now.\n\n\
+                  See {b} now. See {c} now.\n\nSee {literal} now.\n\n\
+                  [subs=attributes]\nSee {a} now.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        assert_eq!(
+            html.matches("See prefix x<br>\n suffix now.").count(),
+            3,
+            "{mode}: {html}"
+        );
+        assert!(
+            html.contains("See prefix y<br>\n now. See x<br>\n suffix now."),
+            "{mode}: {html}"
+        );
+        assert!(
+            html.contains("See prefix z + suffix now."),
+            "{mode}: {html}"
+        );
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
 fn formatted_revision_keeps_a_break_supplied_by_a_label() -> Result<(), Box<dyn Error>> {
     let source = ":simple: pass:p[Go +]\n:marked: pass:p[Go! +]\n:full: pass:normal[guide.html[Go +]]\n\
-                  = Doc\nJane\n:revremark: {simple}\n\nSee link:guide.html[{simple}], link:guide.html[{marked}].\n\n\
+                  = Doc\nJane\nv2, 2026: {simple}\n\nSee link:guide.html[{simple}], link:guide.html[{marked}].\n\n\
                   See xref:docs.adoc[{revremark}] and https://docs.org/[{simple}].\n\n\
                   See link:{full} and https://docs.org/{simple} later.\n\n\
                   [subs=attributes]\n{simple} {marked}.";
@@ -5010,7 +5586,7 @@ fn formatted_revision_keeps_links_with_an_empty_label_or_recipient() -> Result<(
         for value in ["pass:q[]", "pass:a,q[{empty}]", "pass:q,a[{empty}]"] {
             let source = format!(
                 ":empty:\n:label: {value}\n:copy: {{label}}\n:query: ?subject=test\n\
-                 = Doc\nJane\n:revremark: {{label}}\n\n[[overview]]\n== Overview\n\n\
+                 = Doc\nJane\nv2, 2026: {{label}}\n\n[[overview]]\n== Overview\n\n\
                  See <<overview,{{label}}>>, <<overview,{{copy}}>> and <<overview,{{revremark}}>>.\n\n\
                  Send mailto:{{label}}[Share,Read this,Dear reader] and mailto:{{copy}}{{query}}[Mail].\n\n\
                  Send mailto:{{revremark}}[Message] or mailto:jane@{{label}}site.org[Jane].\n\n\
@@ -5042,7 +5618,7 @@ fn formatted_revision_keeps_links_with_an_empty_label_or_recipient() -> Result<(
 #[cfg(feature = "html")]
 #[test]
 fn formatted_revision_keeps_roles_and_ids_after_macros() -> Result<(), Box<dyn Error>> {
-    let source = ":experimental:\n:p: pass:q[name]\n:e: pass:q[]\n= Doc\nJane\n:revremark: {p}\n\n\
+    let source = ":experimental:\n:p: pass:q[name]\n:e: pass:q[]\n= Doc\nJane\n2026: {p}\n\n\
                   See anchor:{p}[#key]__Email__. Go <<key>>.\n\
                   See \\anchor:{p}[.blue]**Bold**.\n\
                   See footnote:{p}[.red]**Bold** and \\footnote:{p}[.red]**Bold**.\n\
@@ -5095,7 +5671,7 @@ fn formatted_revision_uses_the_original_boundary_before_an_inline_role()
 #[cfg(feature = "html")]
 #[test]
 fn formatted_revision_cannot_create_a_formula_or_passthrough() -> Result<(), Box<dyn Error>> {
-    let source = ":e: pass:q[]\n= Doc\nJane\n:revremark: {e}\n\n\
+    let source = ":e: pass:q[]\n= Doc\nJane\n2026: {e}\n\n\
                   See stem:{e}[x] and st{e}em:[x] and latexmath:{revremark}[x].\n\
                   See asciimath:{e}[x] and p{e}ass:[x] and pass:{e}[x].\n\
                   See stem:[x] and pass:[x].";
@@ -5115,7 +5691,7 @@ fn formatted_revision_cannot_create_a_formula_or_passthrough() -> Result<(), Box
 #[cfg(feature = "html")]
 #[test]
 fn formatted_revision_keeps_email_boundaries_after_an_empty_value() -> Result<(), Box<dyn Error>> {
-    let source = ":experimental:\n:e: pass:q[]\n= Doc\nJane\n:revremark: {e}\n\n\
+    let source = ":experimental:\n:e: pass:q[]\n= Doc\nJane\n2026: {e}\n\n\
                   See files/jane{e}@example.org and jane@example{e}.org_name.\n\
                   See kbd:[X]jane@example{e}.org and link:x[x]jane{revremark}@example.org.\n\
                   See jane@example{e}.123 and jane@example{revremark}.co-uk.\n\
@@ -5181,6 +5757,70 @@ fn adjacent_italics_preserve_the_highlight_id_and_reference() -> Result<(), Box<
 
 #[cfg(feature = "html")]
 #[test]
+fn formatted_revision_uses_the_boundaries_at_the_quote_stage() -> Result<(), Box<dyn Error>> {
+    let source = ":l: [\n:c: ]\n:e:\n:k: pass:[<kbd>K</kbd>]\n:label: pass:q[[More]]\n\
+                  :last: pass:q[_end_]\n:name: pass:q[item_]\n\
+                  = T\nJane\nv1, D: {label}\n\n\
+                  [subs=\"quotes,macros,attributes\"]\nSee link:doc[{l}]__now__.\n\n\
+                  [subs=\"quotes,attributes,macros\"]\n\
+                  See {e}[x{c}more]*next*.\nSee {k}[x{c}more]_next_.\n\
+                  See \\{e}[x{c}more]#next#.\nSee [x{c}more]*next*.\n\n\
+                  [subs=\"quotes,attributes,macros\"]\n\
+                  See \\https://example.org{label}*next*.\n\
+                  See \\https://example.org{revremark}*next*.\n\
+                  See \\https://example.org{label} *next*.\n\n\
+                  [subs=\"attributes,quotes,macros\"]\n\
+                  See \\https://example.org{revremark}*next*.\n\
+                  See {last}*next* and {name}*next*.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            r#"See link:doc<em class="[">now</em>."#,
+            "See [x]more]<strong>next</strong>.",
+            "See <kbd>K</kbd>[x]more]<em>next</em>.",
+            "See {e}[x]more]<mark>next</mark>.",
+            r#"See <strong class="x]more">next</strong>."#,
+            "See https://example.org[More] <strong>next</strong>.",
+            "See https://example.org[More]<strong>next</strong>.",
+            "See <em>end</em><strong>next</strong> and item_*next*.",
+        ] {
+            assert!(html.contains(expected), "{mode}: {expected} in {html}");
+        }
+        assert_eq!(
+            html.matches("See https://example.org[More]*next*.").count(),
+            2,
+            "{mode}: {html}"
+        );
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_revision_keeps_the_anchor_after_an_escaped_address() -> Result<(), Box<dyn Error>> {
+    let source = ":host: pass:q[example.org]\n:label: [See]\n= T\nJane\nv1, D: {host}\n\n\
+                  See \\https://{host}[[key]] and <<key>>.\n\n\
+                  See \\https://{revremark}/docs[[part,Guide]] and <<part>>.\n\n\
+                  See \\mailto:m@{revremark}[[mail,Contact]] and <<mail>>.\n\n\
+                  See \\https://{host}[[k]__test__] and \\https://{host}[[k]#test#].\n\n\
+                  [subs=\"macros,attributes\"]\nSee \\mailto:a@b.org[{label}].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            r##"See https://example.org<a id="key"></a> and <a href="#key">[key]</a>."##,
+            r##"See https://example.org/docs<a id="part"></a> and <a href="#part">Guide</a>."##,
+            r##"See mailto:m@example.org<a id="mail"></a> and <a href="#mail">Contact</a>."##,
+            r#"See https://example.org<em class="[k">test</em>] and https://example.org[<span class="k">test</span>]."#,
+            "See mailto:a@b.org[[See]].",
+        ] {
+            assert!(html.contains(expected), "{mode}: {expected} in {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
 fn escaped_mailto_keeps_an_anchor_with_a_late_id_visible() -> Result<(), Box<dyn Error>> {
     let source = ":id: key\n\n[subs=\"macros,attributes\"]\n\
                   See \\mailto:u@example.org[[{id}]] and \\mailto:v@example.org[[name,See {id}]].\n\n\
@@ -5197,6 +5837,157 @@ fn escaped_mailto_keeps_an_anchor_with_a_late_id_visible() -> Result<(), Box<dyn
             html.contains(r#"See mailto:w@example.org<a id="key"></a>."#),
             "{mode}: {html}"
         );
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_revision_distinguishes_escaped_targets_from_their_labels() -> Result<(), Box<dyn Error>>
+{
+    for mode in ["asciidoctor", "draft"] {
+        for (value, target, expected) in [
+            (
+                "doc[#key]__next__",
+                "image:{revremark}[More]",
+                r#"image:doc<em id="key">next</em>[More]"#,
+            ),
+            (
+                "[.red]**Bold**",
+                "icon:{v}[More]",
+                r#"icon:<strong class="red">Bold</strong>[More]"#,
+            ),
+            (
+                "doc[#key]__next__",
+                "xref:{v}[More]",
+                r#"xref:doc<em id="key">next</em>[More]"#,
+            ),
+            (
+                "doc[#key]__next__",
+                "link:{v}[More]",
+                r#"\link:doc<em id="key">next</em>[More]"#,
+            ),
+            (
+                "_doc_[Read]",
+                "https://{revremark}",
+                "https://<em>doc</em>[Read]",
+            ),
+            ("_doc_", "https://{revremark}", r"\https://<em>doc</em>"),
+            ("team[Help]", "mailto:{v}[More]", "mailto:team[Help][More]"),
+            ("[name]", "image:{revremark}[More]", r"\image:[name][More]"),
+            (
+                "école[.red]**guide**",
+                "https://{v}",
+                r#"https://école<strong class="red">guide</strong>"#,
+            ),
+            (
+                "a__b__[_Text_]",
+                "link:{v}[]",
+                "link:a<em>b</em>[<em>Text</em>][]",
+            ),
+            (
+                "[.red]**Bold**",
+                "https://{revremark}[More]",
+                r#"\https://<strong class="red">Bold</strong>[More]"#,
+            ),
+        ] {
+            let source =
+                format!(":v: pass:q[{value}]\n= Doc\nJane\n2026: {{v}}\n\nSee \\{target}.");
+            let html = embedded_html(&source, mode, None)?;
+            assert!(
+                html.contains(&format!("See {expected}.</p>")),
+                "{mode}: {source} in {html}"
+            );
+        }
+        let source = ":v: pass:m[doc[[token]]]\n:u: pass:m[http://x.org[Name]]\n\n\
+                      See \\xref:{v}[More] and \\https://{u}.";
+        let html = embedded_html(source, mode, None)?;
+        assert!(html.contains(r#"See xref:doc<a id="token"></a>[More] and \https://<a href="http://x.org">Name</a>."#), "{mode}: {html}");
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_labels_keep_late_bracket_escapes_inside_spans() -> Result<(), Box<dyn Error>> {
+    let source = ":name: pass:q[]\n:value: pass:q[one *bold \\] two*]\n= Book\nJane\n2026: {value}\n\n\
+                  [subs=\"macros,attributes,quotes\"]\n\
+                  See link:doc[{revremark}] and \\image:logo[{name}]__next__.\n\n\
+                  [subs=\"macros,attributes,quotes\"]\nSee \\link:doc[red{name}]__now__.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        assert!(html.contains(r#"See <a href="doc">one <strong>bold \] two</strong></a> and image:logo[]<em>next</em>."#), "{mode}: {html}");
+        assert!(
+            html.contains(r#"See link:doc<em class="red">now</em>."#),
+            "{mode}: {html}"
+        );
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_labels_preserve_brackets_at_the_quote_and_macro_stages() -> Result<(), Box<dyn Error>>
+{
+    let source = ":v: pass:q[doc]\n:t: pass:q[hello \\] ok]\n= Book\nJane\n2026: {t}\n\n\
+                  [subs=\"attributes,quotes,macros\"]\n\
+                  See \\link:{v}[{t}]__tail__ and link:{v}[{revremark}]__tail__.\n\n\
+                  [subs=\"attributes,quotes,macros\"]\n\
+                  See \\image:{v}[{t}]__now__ and \\xref:{v}[{t}]__now__.\n\n\
+                  [subs=\"macros,attributes\"]\nSee link:doc[{revremark}] and image:logo[{t}].\n\n\
+                  [subs=\"attributes,macros\"]\nSee link:doc[{revremark}] and image:logo[{t}].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            r#"See link:doc[hello \] ok]<em>tail</em> and <a href="doc">hello ] ok</a><em>tail</em>."#,
+            r"See image:doc[hello \] ok]<em>now</em> and xref:doc[hello \] ok]<em>now</em>.",
+            r#"See <a href="doc">hello \] ok</a> and <span class="image"><img src="logo" alt="hello \] ok"></span>."#,
+            r#"See <a href="doc">hello ] ok</a> and <span class="image"><img src="logo" alt="hello ] ok"></span>."#,
+        ] {
+            assert!(html.contains(expected), "{mode}: {expected} in {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn escaped_label_checks_url_angles_at_the_macro_stage() -> Result<(), Box<dyn Error>> {
+    let source = ":host: pass:q[guide.org]\n= Book\nJane\n2026: {host}\n\n\
+                  [subs=\"macros\"]\nSee \\link:doc[<https://ex.org>] and \\image:logo[<ftp://ex.org>].\n\n\
+                  [subs=\"macros,specialchars\"]\nSee \\icon:bell[<https://ex.org[Site]>].\n\n\
+                  [subs=\"specialchars,macros\"]\nSee \\image:logo[<https://ex.org>] and \\link:doc[<https://ex.org].\n\n\
+                  See \\image:logo[\\<https://ex.org>] and \\https://{revremark}[<https://ex.org>].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            "See link:doc[<https://ex.org>] and image:logo[<ftp://ex.org>].",
+            "See icon:bell[&lt;https://ex.org[Site]&gt;].",
+            r#"See image:logo[<a href="https://ex.org" class="bare">https://ex.org</a>] and link:doc[&lt;https://ex.org]."#,
+            "See image:logo[&lt;https://ex.org&gt;] and https://guide.org[&lt;https://ex.org&gt;].",
+        ] {
+            assert!(html.contains(expected), "{mode}: {expected} in {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn escaped_formatted_targets_leave_their_labels_in_the_paragraph() -> Result<(), Box<dyn Error>> {
+    let source = ":v: pass:q[*hello*]\n= Book\nJane\n2026: {v}\n\n\
+                  See \\image:{v}[Hi \\] *now*] and \\icon:{revremark}[Hi \\] _there_].\n\n\
+                  See \\link:{v}[*now*] and \\mailto:{v}[Hi \\] *now*].\n\n\
+                  See \\image:{v}[Hi \\] image:pic[Alt]] and \\image:{v}[Hi \\] link:guide[Go]].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            r"See image:<strong>hello</strong>[Hi \] <strong>now</strong>] and icon:<strong>hello</strong>[Hi \] <em>there</em>].",
+            r"See link:<strong>hello</strong>[<strong>now</strong>] and mailto:<strong>hello</strong>[Hi \] <strong>now</strong>].",
+            r#"See image:<strong>hello</strong>[Hi \] image:pic[Alt]] and image:<strong>hello</strong>[Hi \] <a href="guide">Go</a>]."#,
+        ] {
+            assert!(html.contains(expected), "{mode}: {expected} in {html}");
+        }
     }
     Ok(())
 }
@@ -5295,6 +6086,27 @@ See link:page[See [part\]] now.";
 
 #[cfg(feature = "html")]
 #[test]
+fn escaped_media_labels_keep_quotes_and_later_links() -> Result<(), Box<dyn Error>> {
+    let source = ":tag: ]\n:file: pass:q[logo]\n= Notes\nJane\n2026: {file}\n\n\
+                  See \\image:logo[Hello \\] *bold*] and \\icon:bell[Hi \\] _there_].\n\n\
+                  [subs=\"quotes,macros,attributes\"]\n\
+                  See \\icon:{file}[Hello {tag} *bold*] and \\image:{revremark}[Hi {tag} _there_].\n\n\
+                  See \\image:logo[Hi \\] link:guide[Go]] and \\icon:bell[Hi \\] image:pic[Alt]].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            r"See image:logo[Hello \] <strong>bold</strong>] and icon:bell[Hi \] <em>there</em>].",
+            "See icon:logo[Hello ] <strong>bold</strong>] and image:logo[Hi ] <em>there</em>].",
+            r#"See image:logo[Hi \] <a href="guide">Go</a>] and icon:bell[Hi \] image:pic[Alt]]."#,
+        ] {
+            assert!(html.contains(expected), "{mode}: {expected} in {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
 fn formatted_labels_preserve_the_outer_macro_escape() -> Result<(), Box<dyn Error>> {
     let input = "[[key]]\nTarget.\n\n\
                  See \\image:logo[*image:icon[Alt]*] and \\icon:bell[__icon:x[]__].\n\n\
@@ -5312,6 +6124,135 @@ fn formatted_labels_preserve_the_outer_macro_escape() -> Result<(), Box<dyn Erro
             "See link:doc[&lt;&lt;key,Read&gt;&gt;].",
         ] {
             assert!(html.contains(expected), "{mode}: {expected} in {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn incomplete_mailto_keeps_the_next_macro() -> Result<(), Box<dyn Error>> {
+    let source = ":experimental:\n:mail: pass:q[jane.doe@docs.org]\n:alias: {mail}\n\
+                  = Book\nJane\n2026: {mail}\n\n\
+                  See mailto:{mail}.image:logo[Hi].\n\n\
+                  See mailto:{revremark}link:https://b.org[Read].\n\n\
+                  See \\mailto:{alias}kbd:[Esc].\n\n\
+                  [subs=\"macros,attributes\"]\nSee mailto:{mail}image:logo[Hi].\n\n\
+                  See mailto:{mail}image:logo[.\n\n\
+                  See {mail}image:logo[Hi].\n\n\
+                  See mailto:{mail}[Write].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            r#"mailto:jane.doe@docs.org.<span class="image">"#,
+            r#"mailto:jane.doe@docs.org<a href="https://b.org">Read</a>"#,
+            r"\mailto:jane.doe@docs.org<kbd>Esc</kbd>",
+            r#"mailto:jane.doe@docs.org<span class="image">"#,
+            "mailto:jane.doe@docs.orgimage:logo[.",
+            r#"href="mailto:jane.doe@docs.org" class="bare">jane.doe@docs.org</a><span class="image">"#,
+            r#"<a href="mailto:jane.doe@docs.org">Write</a>"#,
+        ] {
+            assert!(html.contains(expected), "{mode}: {html}");
+        }
+        assert_eq!(html.matches(r#"<img src="logo" alt="Hi">"#).count(), 3);
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn automatic_email_suffixes_exclude_version_numbers() -> Result<(), Box<dyn Error>> {
+    let source = ":part: pass:q[a b]\n= Book\nJane\n2026: {part}\n\n\
+                  See \\https://docs.org/{part}(jane@docs.org123).\n\n\
+                  See \\https://docs.org/{revremark}(pkg@1.2.3-beta).\n\n\
+                  See pkg@1.2 and jane@docs.1org.\n\n\
+                  See jane@docs.42.net, jane@docs.museum and mailto:pkg@1.2[Version].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            "See https://docs.org/a b(jane@docs.org123).",
+            "See https://docs.org/a b(pkg@1.2.3-beta).",
+            "See pkg@1.2 and jane@docs.1org.",
+            r#"href="mailto:jane@docs.42.net""#,
+            r#"href="mailto:jane@docs.museum""#,
+            r#"<a href="mailto:pkg@1.2">Version</a>"#,
+        ] {
+            assert!(html.contains(expected), "{mode}: {html}");
+        }
+        assert_eq!(html.matches("mailto:").count(), 3);
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn quote_markers_inside_adjacent_attributes_do_not_close_the_span() -> Result<(), Box<dyn Error>> {
+    let source = ":prefix: ENV_\n:name: HOME\n:star: file.*\n:lang: C#\n:empty:\n\
+                  = Book\nJane\nv1, Today: {prefix}\n\n\
+                  See _{prefix}{name}_ and _{revremark}{name}_.\n\n\
+                  See *{star}{empty}* and #{lang}{empty}#.\n\n\
+                  [subs=\"quotes,attributes\"]\nSee __{prefix}{empty}__ and **{star}{name}**.\n\n\
+                  [subs=\"attributes,quotes\"]\nSee _{prefix}{name}_.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            "See <em>ENV_HOME</em> and <em>ENV_HOME</em>.",
+            "See <strong>file.*</strong> and <mark>C#</mark>.",
+            "See <em>ENV_</em> and <strong>file.*HOME</strong>.",
+            "See <em>ENV_HOME</em>.",
+        ] {
+            assert!(html.contains(expected), "{mode}: {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn label_brackets_inside_a_formatted_value_keep_the_outer_link() -> Result<(), Box<dyn Error>> {
+    let source = ":experimental:\n:style: pass:q[[.blue]*Guide*]\n:mark: pass:q[[#key]_Intro_]\n\
+                  :supplied: pass:q[guide.html[[.blue]*Guide*]\n:photo: pass:m[image:logo.png[Guide]]\n:keycap: pass:m[kbd:[Esc]]\n\
+                  :middle: pass:q[*B* [literal] *C*]\n:mix: pass:q[[.blue]*Guide* [raw] end]\n\
+                  :alias: pass:q,a[{style}]\n= Book\nJane\n2026: {style}\n\n\
+                  See link:guide.html[{revremark}] and xref:guide.adoc[{alias}].\n\n\
+                  See mailto:jane@docs.org[{style}] and https://docs.org[{style}].\n\n\
+                  See link:doc[{mark}] and <<key>>.\n\n\
+                  See link:doc[{photo}] and link:doc[{keycap}].\n\n\
+                  See link:doc[{middle}] and link:doc[{mix}].\n\nSee link:{supplied}] after.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            r#"See <a href="guide.html"><strong class="blue">Guide</strong></a> and <a href="guide.html"><strong class="blue">Guide</strong></a>."#,
+            r#"See <a href="mailto:jane@docs.org"><strong class="blue">Guide</strong></a> and <a href="https://docs.org"><strong class="blue">Guide</strong></a>."#,
+            r##"See <a href="doc"><em id="key">Intro</em></a> and <a href="#key">[key]</a>."##,
+            r#"See <a href="doc"><span class="image"><img src="logo.png" alt="Guide"></span></a> and <a href="doc"><kbd>Esc</kbd></a>."#,
+            r#"See <a href="doc"><strong>B</strong> [literal</a> <strong>C</strong>] and <a href="doc"><strong class="blue">Guide</strong> [raw</a> end]."#,
+            r#"See <a href="guide.html"><strong class="blue">Guide</strong></a> after."#,
+        ] {
+            assert!(html.contains(expected), "{mode}: {expected} in {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn empty_prefix_keeps_an_escaped_attribute_target_literal() -> Result<(), Box<dyn Error>> {
+    let source = ":gap: pass:q[]\n:name: pass:q[*here*]\n:bad: pass:q[:bad]\n\
+                  = Book\nJane\n2026: {name}\n\n\
+                  See \\image:{gap}{name}[Hi] and \\icon:{gap}{gap}{revremark}[Hi].\n\n\
+                  See \\link:{gap}{name}link:page[Go].\n\n\
+                  See \\image:{gap}{gap}[Hi] and \\image:{gap}{bad}[Hi].\n\n\
+                  See \\image:{gap} {name}[Hi] and \\xref:{gap}{name}[Hi].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            "See image:<strong>here</strong>[Hi] and icon:<strong>here</strong>[Hi].",
+            "See link:<strong>here</strong>link:page[Go].",
+            r"See \image:[Hi] and \image::bad[Hi].",
+            r"See \image: <strong>here</strong>[Hi] and \xref:<strong>here</strong>[Hi].",
+        ] {
+            assert!(html.contains(expected), "{mode}: {html}");
         }
     }
     Ok(())
@@ -5341,6 +6282,296 @@ fn rejected_media_urls_leave_complete_paths_and_labels_intact() -> Result<(), Bo
             r#"See image: and <span class="image"><img src="logo%20photo.jpg" alt="One"></span>."#,
         ] {
             assert!(html.contains(expected), "{mode}: {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn escaped_target_keeps_a_following_footnote_and_later_mail() -> Result<(), Box<dyn Error>> {
+    let source = ":p: pass:q[*here*]\n= Book\nJane\n2026: {p}\n\n\
+                  See \\mailto:{revremark}footnote:[First].\n\n\
+                  See \\link:{p}footnote:n[Second] and footnote:n[].\n\n\
+                  [subs=\"macros,attributes\"]\nSee \\mailto:{p}.x@ex.org?footnote:[Third].\n\n\
+                  See \\mailto:{p}footnote:[] and \\mailto:{p}footnote:[open.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            r#"See mailto:<strong>here</strong><sup class="footnote">"#,
+            r#"See link:<strong>here</strong><sup class="footnote" id="_footnote_n">"#,
+            r#"and <sup class="footnoteref">"#,
+            r#".<a href="mailto:x@ex.org" class="bare">x@ex.org</a>?<sup class="footnote">"#,
+            r"See mailto:<strong>here</strong>footnote:[] and \mailto:<strong>here</strong>footnote:[open.",
+            "1</a>. First",
+            "2</a>. Second",
+            "3</a>. Third",
+        ] {
+            assert!(html.contains(expected), "{mode}: {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn link_before_an_earlier_macro_checks_the_name_before_expansion() -> Result<(), Box<dyn Error>> {
+    let source = ":experimental:\n:path: pass:q[my file]\n:end: ge\n:gap:\n\
+                  = Book\nJane\n2026: {path}\n\n\
+                  [subs=\"macros,attributes\"]\n\
+                  See link:{revremark}image:logo[Hi] and \\link:{path}kbd:[Esc].\n\
+                  Use link:ima{end}:logo[One], link:im{gap}age:logo[Two], \
+                  link:image{gap}:logo[Three] and link:urn:example[Read].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            r#"See link:my file<span class="image"><img src="logo" alt="Hi"></span>"#,
+            r"and \link:my file<kbd>Esc</kbd>.",
+            r#"<a href="image:logo">One</a>"#,
+            r#"<a href="image:logo">Two</a>"#,
+            r#"<a href="image:logo">Three</a>"#,
+            r#"<a href="urn:example">Read</a>"#,
+        ] {
+            assert!(html.contains(expected), "{mode}: {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn literal_underscore_keeps_the_xref_label() -> Result<(), Box<dyn Error>> {
+    let source = ":id: pass:q[ENV_]\n:i: pass:q[_yes_]\n= T\nJane Doe\nv1, D: {id}\n\n\
+                  [[ENV_]]\nThe target.\n\n\
+                  [subs=\"attributes,quotes,macros\"]\nSee xref:{revremark}[Read]*next*.\n\n\
+                  [subs=\"attributes,quotes,macros\"]\nAlso xref:{id}[Read]_next_.\n\n\
+                  [subs=\"attributes,quotes,macros\"]\nKeep {id}[Read]*next* and {i}[Read]*next*.\n\n\
+                  [subs=\"attributes,quotes,macros\"]\nSee \\xref:{revremark}[Read]*next*.\n\n\
+                  See xref:{revremark}[Read]*next*.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        assert_eq!(
+            html.matches(r##"See <a href="#ENV_">Read</a><strong>next</strong>."##)
+                .count(),
+            2,
+            "{mode}: {html}"
+        );
+        for expected in [
+            r##"Also <a href="#ENV_">Read</a><em>next</em>."##,
+            r#"Keep ENV_[Read]<strong>next</strong> and <em>yes</em><strong class="Read">next</strong>."#,
+            "See xref:ENV_[Read]<strong>next</strong>.",
+        ] {
+            assert!(html.contains(expected), "{mode}: {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn adjacent_macro_stays_out_of_the_email_domain() -> Result<(), Box<dyn Error>> {
+    let source = ":mail: pass:q[jane@ex.org]\n:part: pass:q[jane@docs.org]\n:label: [Next]\n\
+                  = Doc\nJane\n2026: {mail}\n\n\
+                  See {mail}xref:book.adoc[Guide] and {revremark}footnote:[Note].\n\n\
+                  See {mail}anchor:key[Label] and <<key>>.\n\n\
+                  See {part}image:logo[Hi] or jane@docs.museum.\n\n\
+                  See jane@docs.xref:book.adoc[Read] and jane@docs.cxref:book.adoc[Read].\n\n\
+                  [subs=\"macros,attributes\"]\n\
+                  See jane@ex.orgxref:book.adoc{label} and jane@ex.orgfootnote:{label}.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            r#"See jane@ex.org<a href="book.html">Guide</a> and jane@ex.org<sup class="footnote">"#,
+            r##"See jane@ex.org<a id="key"></a> and <a href="#key">Label</a>."##,
+            r#"jane@docs.org</a><span class="image"><img src="logo" alt="Hi">"#,
+            r#"href="mailto:jane@docs.museum""#,
+            "jane@docs.xref</a>:book.adoc[Read]",
+            "jane@docs.cxref</a>:book.adoc[Read]",
+            "jane@ex.orgxref</a>:book.adoc[Next]",
+            "jane@ex.orgfootnote</a>:[Next]",
+            "1</a>. Note",
+        ] {
+            assert!(html.contains(expected), "{mode}: {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn adjacent_expanded_url_keeps_its_own_opening_boundary() -> Result<(), Box<dyn Error>> {
+    let source = ":addr: pass:q[https://docs.org]\n:plain: https://b.org\n:ready: https://c.org[Full]\n:empty:\n= Doc\nJane\n2026: {addr}\n\n\
+                  See https://a.org[Hi]{addr}[[key,Label]] and <<key>>.\n\n\
+                  See link:https://a.org[Hi]{revremark}footnote:[Note].\n\n\
+                  See https://a.org[Hi]{empty}{addr}[Plain].\n\n\
+                  See link:page[Go]{addr}[Local].\n\n\
+                  See https://a.org[Hi] {revremark}[Space].\n\n\
+                  See https://a.org[One]{plain}[From attribute].\n\n\
+                  See https://a.org[One]{ready}.\n\n\
+                  See https://a.org[One]https://b.org[Two].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            r##">Hi</a>https://docs.org<a id="key"></a> and <a href="#key">Label</a>."##,
+            r#">Hi</a>https://docs.org<sup class="footnote">"#,
+            "1</a>. Note",
+            ">Hi</a>https://docs.org[Plain].",
+            r#">Go</a><a href="https://docs.org">Local</a>."#,
+            r#">Hi</a> <a href="https://docs.org">Space</a>."#,
+            r#">One</a><a href="https://b.org">From attribute</a>."#,
+            r#">One</a><a href="https://c.org">Full</a>."#,
+            r#">One</a><a href="https://b.org">Two</a>."#,
+        ] {
+            assert!(html.contains(expected), "{mode}: {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn expanded_url_before_a_span_respects_the_substitution_order() -> Result<(), Box<dyn Error>> {
+    let source = ":addr: pass:q[https://docs.org]\n:tag: __more__\n= Doc\nJane\n2026: {addr}\n\n\
+                  See {addr}__today__ and {revremark}##now## and {addr}~2~.\n\n\
+                  See {addr}_one_ and {addr}__open.\n\n\
+                  [subs=\"attributes,macros\"]\nSee {addr}__plain__.\n\n\
+                  [subs=\"attributes,quotes,macros\"]\nSee {addr}{tag}.\n\n\
+                  [subs=\"quotes,attributes,macros\"]\nSee {addr}{tag}.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            ">https://docs.org</a><em>today</em>",
+            ">https://docs.org</a><mark>now</mark>",
+            ">https://docs.org</a><sub>2</sub>",
+            r#"href="https://docs.org_one_""#,
+            r#"href="https://docs.org__open""#,
+            r#"href="https://docs.org__plain__""#,
+            ">https://docs.org</a><em>more</em>",
+            r#"href="https://docs.org__more__""#,
+        ] {
+            assert!(html.contains(expected), "{mode}: {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn anchor_after_a_formatted_url_is_separate_from_a_link_label() -> Result<(), Box<dyn Error>> {
+    let source = ":addr: pass:q[https://docs.org]\n= Book\nJane\n2026: {addr}\n\n\
+                  See {addr}[[key,Label]] and <<key>>.\n\n\
+                  See {revremark}/page[[next,_More_]] and <<next>>.\n\n\
+                  See {addr}[[Part] One] and {addr}[Read][[ref,Here]] and <<ref>>.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            r##"See https://docs.org<a id="key"></a> and <a href="#key">Label</a>."##,
+            r##">https://docs.org/page</a><a id="next"></a> and <a href="#next"><em>More</em></a>."##,
+            r#"<a href="https://docs.org">[Part] One</a>"#,
+            r##">Read</a><a id="ref"></a> and <a href="#ref">Here</a>."##,
+        ] {
+            assert!(html.contains(expected), "{mode}: {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn email_after_an_escaped_url_checks_the_next_word_character() -> Result<(), Box<dyn Error>> {
+    let source = ":p: pass:q[a b]\n:q: pass:q[docs.org[Read]]\n:tail: pass:q[_tag]\n:blank:\n\
+                  = Book\nJane\n2026: {p}\n\n\
+                  See \\https://docs.org/{p}(jane@docs.org_tag).\n\n\
+                  See \\https://{q}jane@docs.org_ and jane@docs.orgé.\n\n\
+                  See \\https://docs.org/{revremark}(jane@docs.org__now__).\n\n\
+                  [subs=\"macros,attributes\"]\n\
+                  See \\https://docs.org/{p}(jane@docs.org{tail}) and jane@docs.org{blank}_.\n\n\
+                  [subs=\"attributes,macros\"]\n\
+                  See \\https://docs.org/{p}(jane@docs.org{tail}) and jane@docs.org{blank}_.";
+    let link = r#"<a href="mailto:jane@docs.org" class="bare">jane@docs.org</a>"#;
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        assert_eq!(html.matches(link).count(), 3, "{mode}: {html}");
+        for expected in [
+            "See https://docs.org/a b(jane@docs.org_tag).",
+            "See https://docs.org[Read]jane@docs.org_ and jane@docs.orgé.",
+            &format!("({link}<em>now</em>)"),
+            &format!("({link}_tag) and {link}_."),
+            "(jane@docs.org_tag) and jane@docs.org_.",
+        ] {
+            assert!(html.contains(expected), "{mode}: {expected} in {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn email_after_an_escaped_url_keeps_the_whole_recipient() -> Result<(), Box<dyn Error>> {
+    let source = ":part: pass:q[a b]\n:word: pass:q[a *bold*]\n= Notes\nJane\n2026: {part}\n\n\
+                  See \\https://docs.org/{part}/jane@ex.org and \\https://docs.org/{revremark}:jane@ex.org.\n\n\
+                  See \\https://docs.org/{word}jane@ex.org and \\https://docs.org/{word} jane@ex.org.\n\n\
+                  See \\https://docs.org/{revremark}jane@ex.org.\n\n\
+                  [subs=\"attributes,macros\"]\nSee \\https://docs.org/{part}(jane@ex.org__now__).";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            "See https://docs.org/a b/jane@ex.org and https://docs.org/a b:jane@ex.org.",
+            "See https://docs.org/a <strong>bold</strong>jane@ex.org and https://docs.org/a <strong>bold</strong> <a href=\"mailto:jane@ex.org\"",
+            "See https://docs.org/a <a href=\"mailto:bjane@ex.org\"",
+            "See https://docs.org/a b(jane@ex.org__now__).",
+        ] {
+            assert!(html.contains(expected), "{mode}: {expected} in {html}");
+        }
+        assert_eq!(html.matches("mailto:").count(), 2, "{mode}: {html}");
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn url_after_an_escaped_target_uses_the_brackets_at_the_macro_step() -> Result<(), Box<dyn Error>> {
+    let source = ":part: pass:q[a[Go]]\n:path: pass:q[a b]\n:late: a[Go]\n= Notes\nJane\n2026: {part}\n\n\
+                  See \\https://docs.org/{part}https://b.co[Read] and \\https://docs.org/{revremark}\\https://b.co.\n\n\
+                  See \\https://docs.org/{part} https://b.co[Read] and [Go]https://b.co[Read].\n\n\
+                  See \\https://docs.org/{part}[Extra]https://b.co[Read].\n\n\
+                  [subs=\"quotes,macros,attributes\"]\nSee \\https://docs.org/{path}__hi__https://b.co[Read].\n\n\
+                  [subs=\"macros,attributes\"]\nSee \\https://docs.org/{late}]https://b.co[Read].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        let link = r#"<a href="https://b.co">Read</a>"#;
+        for expected in [
+            r"See https://docs.org/a[Go]https://b.co[Read] and https://docs.org/a[Go]\https://b.co.".to_string(),
+            format!("See https://docs.org/a[Go] {link} and [Go]{link}."),
+            format!("See https://docs.org/a[Go][Extra]{link}."),
+            format!("See https://docs.org/a b<em>hi</em>{link}."),
+            format!("See https://docs.org/a[Go]]{link}."),
+        ] {
+            assert!(html.contains(&expected), "{mode}: {expected} in {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn escaped_named_link_leaves_the_label_with_the_first_macro() -> Result<(), Box<dyn Error>> {
+    let source = ":experimental:\n:p: pass:q[*here*]\n= Book\nJane\n2026: {p}\n\n\
+                  See \\mailto:{p}https://b.org[Two] and \\link:{revremark}ftp://b.co[OK].\n\n\
+                  See \\mailto:{revremark}image:logo[Hi] and \\mailto:{p}kbd:[Esc].\n\n\
+                  See \\mailto:{p}[Two] and \\mailto:{p}link:page[Go].\n\n\
+                  See \\mailto:{p}foohttps://b.org[Two].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            r#"\mailto:<strong>here</strong><a href="https://b.org">Two</a>"#,
+            r#"\link:<strong>here</strong><a href="ftp://b.co">OK</a>"#,
+            r#"\mailto:<strong>here</strong><span class="image"><img src="logo" alt="Hi">"#,
+            r"\mailto:<strong>here</strong><kbd>Esc</kbd>",
+            "See mailto:<strong>here</strong>[Two] and mailto:<strong>here</strong>link:page[Go].",
+            "See mailto:<strong>here</strong>foohttps://b.org[Two].",
+        ] {
+            assert!(html.contains(expected), "{mode}: {expected} in {html}");
         }
     }
     Ok(())
@@ -5394,6 +6625,222 @@ fn escaped_target_at_paragraph_start_keeps_the_following_anchor() -> Result<(), 
 
 #[cfg(feature = "html")]
 #[test]
+fn escaped_media_target_leaves_earlier_and_later_macros_active() -> Result<(), Box<dyn Error>> {
+    let source = ":experimental:\n:part: pass:q[my photo.jpg]\n:late: pass:q[file[Alt]]\n\
+                  = Book\nJane\n2026: {part}\n\n\
+                  See \\image:{revremark} and stem:[x].\n\n\
+                  See \\icon:{part} and btn:[Help].\n\n\
+                  See \\image:{part} and link:page[Go].\n\n\
+                  See \\image:{revremark} and anchor:ref[Here] and <<ref>>.\n\n\
+                  See \\image:{part} and jane@ex.org[Ask].\n\n\
+                  See \\image:{part} and image:smile[Happy].\n\n\
+                  See \\image:{part} and stem:[x] and kbd:[Esc].\n\n\
+                  See \\image:{part} and stem:[a] and stem:[b].\n\n\
+                  See \\image:{part} and stem:[x] and file[Image].\n\n\
+                  [subs=\"quotes,macros,attributes\"]\nSee \\image:dir/{late} and __word__[Go].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            r"See \image:my photo.jpg and \$x\$.",
+            r#"See \icon:my photo.jpg and <b class="button">Help</b>."#,
+            r#"See image:my photo.jpg and <a href="page">Go</a>."#,
+            r##"See image:my photo.jpg and <a id="ref"></a> and <a href="#ref">Here</a>."##,
+            r#"See image:my photo.jpg and <a href="mailto:jane@ex.org" class="bare">jane@ex.org</a>[Ask]."#,
+            "See image:my photo.jpg and image:smile[Happy].",
+            r"See \image:my photo.jpg and \$x\$ and <kbd>Esc</kbd>.",
+            r"See \image:my photo.jpg and \$a\$ and \$b\$.",
+            r"See image:my photo.jpg and \$x\$ and file[Image].",
+            "See image:dir/file[Alt] and <em>word</em>[Go].",
+        ] {
+            assert!(html.contains(expected), "{mode}: {expected} in {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn invalid_media_label_leaves_the_anchor_and_escape_visible() -> Result<(), Box<dyn Error>> {
+    let source = ":part: pass:q[my file.jpg [Caption]]\n:dir: pass:q[my ]\n\
+                  = Book\nJane\n2026: {part}\n\n\
+                  See icon:{part}/[[key,Hi]] and <<key>>.\n\n\
+                  See \\icon:{revremark}/[[next,Guide]] and <<next>>.\n\n\
+                  See image:dir/{revremark}/part[Logo].\n\n\
+                  See \\image:{part}other.png[More].\n\n\
+                  See image:{dir}photo.jpg[Logo].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            r##"See icon:my file.jpg [Caption]/<a id="key"></a> and <a href="#key">Hi</a>."##,
+            r##"See \icon:my file.jpg [Caption]/<a id="next"></a> and <a href="#next">Guide</a>."##,
+            "See image:dir/my file.jpg [Caption]/part[Logo].",
+            r"See \image:my file.jpg [Caption]other.png[More].",
+            r#"src="my%20photo.jpg" alt="Logo""#,
+        ] {
+            assert!(html.contains(expected), "{mode}: {expected} in {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn escaped_url_stops_before_authored_formatting_and_macros() -> Result<(), Box<dyn Error>> {
+    let source = ":part: pass:q[a b]\n:label: pass:q[[More]]\n:file: pass:q[doc[.red]__word__]\n\
+                  = Notes\nJane\n2026: {part}\n\n\
+                  See \\https://docs.org/{revremark}__yes__ and \\https://docs.org/{part}**now**.\n\n\
+                  See \\https://docs.org/{revremark}link:page[Go] and \\https://docs.org/{part}##here##.\n\n\
+                  [subs=\"macros,quotes,attributes\"]\nSee \\https://docs.org{label}__yes__.\n\n\
+                  [subs=\"macros,attributes\"]\nSee \\https://docs.org/{part}__literal__.\n\n\
+                  See \\https://{file}doe@example.org.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            "See https://docs.org/a b<em>yes</em> and https://docs.org/a b<strong>now</strong>.",
+            r#"See https://docs.org/a b<a href="page">Go</a> and https://docs.org/a b<mark>here</mark>."#,
+            "See https://docs.org[More]<em>yes</em>.",
+            "See https://docs.org/a b__literal__.",
+            r#"See https://doc<em class="red">word</em>doe@example.org."#,
+        ] {
+            assert!(html.contains(expected), "{mode}: {expected} in {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_filenames_keep_tabs_inside_cross_references() -> Result<(), Box<dyn Error>> {
+    let source = ":page: pass:q[my\tguide.adoc]\n:alias: {page}\n\
+                  :part: pass:q[my\tguide.adoc[Read]]\n:gap: pass:q[\tguide.adoc]\n\
+                  = Notes\nJane\n2026: {page}\n\n\
+                  See xref:{page}[Guide] and xref:docs/{alias}#tip[Tip].\n\n\
+                  See xref:{revremark}[Remark] and xref:{part}[After].\n\n\
+                  See \\xref:{revremark}[Text] and xref:{gap}[Literal].\n\n\
+                  See <<{page}#tip,Title>> and link:{page}[Read].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            "<a href=\"my\tguide.html\">Guide</a>",
+            "<a href=\"docs/my\tguide.html#tip\">Tip</a>",
+            "<a href=\"my\tguide.html\">Remark</a>",
+            "<a href=\"my\tguide.html\">Read</a>[After]",
+            "See xref:my\tguide.adoc[Text] and xref:\tguide.adoc[Literal].",
+            "<a href=\"my\tguide.html#tip\">Title</a> and link:my\tguide.adoc[Read].",
+        ] {
+            assert!(html.contains(expected), "{mode}: {expected:?} in {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn spaced_filename_and_label_do_not_consume_a_second_label() -> Result<(), Box<dyn Error>> {
+    let source = ":photo: pass:q[my photo.jpg[Caption]]\n:page: pass:q[my guide.adoc[Read]]\n\
+                  :thumb: pass:q[photo 2.jpg[Hi,10,20]]\n\
+                  :gap: pass:q[ photo.jpg[Caption]]\n:tail: pass:q[photo.jpg [Caption]]\n\
+                  = Notes\nJane\n2026: {photo}\n\n\
+                  See image:{revremark} and image:folder/{photo}[After].\n\n\
+                  See image:{thumb} or \\image:{revremark}.\n\n\
+                  See xref:{page}[After] and link:{page}.\n\n\
+                  See image:{gap}[After] and image:{tail}[After].\n\n\
+                  See image:folder/{gap}.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            r#"<img src="my%20photo.jpg" alt="Caption">"#,
+            r#"<img src="folder/my%20photo.jpg" alt="Caption"></span>[After]."#,
+            r#"<img src="photo%202.jpg" alt="Hi" width="10" height="20"></span> or image:my photo.jpg[Caption]."#,
+            r#"<a href="my guide.html">Read</a>[After] and link:my guide.adoc[Read]."#,
+            "See image: photo.jpg[Caption][After] and image:photo.jpg [Caption][After].",
+            r#"<img src="folder/%20photo.jpg" alt="Caption">"#,
+        ] {
+            assert!(html.contains(expected), "{mode}: {expected} in {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn xref_leaves_earlier_macros_and_their_brackets_intact() -> Result<(), Box<dyn Error>> {
+    let source = ":page: pass:q[my guide.adoc]\n= Notes\nJane\n2026: {page}\n\n\
+                  See xref:{revremark}[[key,Hi]] and <<key>>.\n\n\
+                  See \\xref:{page}[[other,Later]] and <<other>>.\n\n\
+                  See \\xref:{revremark} or link:page[Go].\n\n\
+                  See xref:{page}image:logo[Hi].\n\n\
+                  See xref:{page}[Read] and xref:{page}[[unfinished].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            r##"See xref:my guide.adoc<a id="key"></a> and <a href="#key">Hi</a>."##,
+            r##"See \xref:my guide.adoc<a id="other"></a> and <a href="#other">Later</a>."##,
+            r#"See \xref:my guide.adoc or <a href="page">Go</a>."#,
+            r#"See xref:my guide.adoc<span class="image"><img src="logo" alt="Hi"></span>."#,
+            r#"See <a href="my guide.html">Read</a> and <a href="my guide.html">[unfinished</a>."#,
+        ] {
+            assert!(html.contains(expected), "{mode}: {expected} in {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_revision_keeps_quotes_in_an_escaped_url_label() -> Result<(), Box<dyn Error>> {
+    let source = ":host: pass:q[example.org]\n= Doc\nJane\nv1, D: {host}\n\n\
+                  See \\https://{revremark}[*hot*] and \\https://{host}/path[Read _here_].\n\n\
+                  See \\https://{host}[https://other.org].\n\n\
+                  See \\https://{host}[*hot* and https://other.org] and https://next.org[Next].\n\n\
+                  See \\https://{host}[[id]#test#].\n\n\
+                  See \\mailto:a@b.org[link:doc[body]] and link:other[Next].\n\n\
+                  [subs=\"attributes,macros\"]\nSee \\https://{host}[*literal*].\n\n\
+                  [subs=\"quotes,attributes,macros\"]\nSee \\https://{host}[**bold**].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            "See https://example.org[<strong>hot</strong>] and https://example.org/path[Read <em>here</em>].",
+            "See https://example.org[https://other.org].",
+            r#"See https://example.org[<strong>hot</strong> and https://other.org] and <a href="https://next.org">Next</a>."#,
+            r#"See https://example.org[<span class="id">test</span>]."#,
+            r#"See mailto:a@b.org[link:doc[body]] and <a href="other">Next</a>."#,
+            "See https://example.org[*literal*].",
+            "See https://example.org[<strong>bold</strong>].",
+        ] {
+            assert!(html.contains(expected), "{mode}: {expected} in {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_revision_uses_the_mail_label_visible_at_the_macro_stage() -> Result<(), Box<dyn Error>>
+{
+    let source = ":c: ]\n:b: [\n= Doc\nJane\nv1, D: {c}\n\n\
+                  [subs=\"macros,attributes\"]\nSee \\mailto:a@b.org[Read{c}more] and mailto:a@b.org[Read{revremark}more].\n\n\
+                  [subs=\"macros,attributes\"]\nSee \\mailto:a@b.org[Read{c}\n\n\
+                  [subs=\"macros,attributes\"]\nSee mailto:[Ask{b}here] and mailto:a@b.org[Ask{b}here].\n\n\
+                  [subs=\"quotes,attributes,macros\"]\nSee mailto:[Read{c}more]__here__.\n\n\
+                  [subs=\"attributes,macros\"]\nSee mailto:a@b.org[Read{c}more].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            r#"See mailto:a@b.org[Read]more] and <a href="mailto:a@b.org">Read]more</a>."#,
+            r"See \mailto:a@b.org[Read]</p>",
+            r#"See <a href="mailto:">Ask[here</a> and <a href="mailto:a@b.org">Ask[here</a>."#,
+            r#"See mailto:<em class="Read]more">here</em>."#,
+            r#"See <a href="mailto:a@b.org">Read</a>more]."#,
+        ] {
+            assert!(html.contains(expected), "{mode}: {expected} in {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
 fn formatted_revision_keeps_a_final_reference_in_an_escaped_url() -> Result<(), Box<dyn Error>> {
     let source = ":p: pass:q[name]\n= Doc\nJane\n2026: {p}\n\n\
                   See \\https://x.org/{revremark}&copy;\n\n\
@@ -5408,6 +6855,36 @@ fn formatted_revision_keeps_a_final_reference_in_an_escaped_url() -> Result<(), 
         ] {
             assert!(html.contains(expected), "{mode}: {html}");
         }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_revision_checks_the_angle_at_the_macro_stage() -> Result<(), Box<dyn Error>> {
+    let source = ":open: pass:c[<https://ex.org/a]\n:host: pass:q[_doc_]\n\
+                  = Doc\nJane\n2026: {open}\n\n\
+                  See {open} and {revremark}.\n\n\
+                  [subs=\"attributes,specialchars,macros\"]\nSee {open} and {revremark}.\n\n\
+                  [subs=\"attributes,specialchars,replacements,macros\"]\nSee {open} and {revremark}.\n\n\
+                  See \\https://{host}.org/x[Read].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        assert_eq!(
+            html.matches("See &lt;https://ex.org/a and &lt;https://ex.org/a.")
+                .count(),
+            2,
+            "{mode}: {html}"
+        );
+        assert_eq!(
+            html.matches("&amp;lt;<a href=\"https://ex.org/a\"").count(),
+            2,
+            "{mode}: {html}"
+        );
+        assert!(
+            html.contains("https://<em>doc</em>.org/x[Read]"),
+            "{mode}: {html}"
+        );
     }
     Ok(())
 }
@@ -5468,9 +6945,101 @@ fn formatted_revision_needs_a_space_after_a_ui_macro_for_email() -> Result<(), B
 
 #[cfg(feature = "html")]
 #[test]
+fn formatted_revision_checks_when_each_label_bracket_appeared() -> Result<(), Box<dyn Error>> {
+    let source = ":x: link:guide.html[Read]\n:im: image:logo.png[Logo]\n\
+                  :doc: xref:docs.adoc[Guide]\n:mail: mailto:me@example.com[Email]\n\
+                  :url: https://example.org[Read]\n:page: guide.html\n:label: Read\n\
+                  = Doc\nJane\n2026: {x}\n\n{x}__now__\n\n\
+                  [subs=\"quotes,attributes,macros\"]\n\
+                  {revremark}**next** and {im}__now__ and {doc}__now__.\n\
+                  {mail}__now__ and {url}__now__ and link:{page}[{label}]__now__.\n\n\
+                  [subs=\"attributes,quotes,macros\"]\n{x}__early__";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        let default = if mode == "draft" {
+            r#"<p>link:guide.html<em class="Read">now</em></p>"#
+        } else {
+            r#"<p><a href="guide.html">Read</a><em>now</em></p>"#
+        };
+        for expected in [
+            default,
+            r#"<a href="guide.html">Read</a><strong>next</strong>"#,
+            r#"<img src="logo.png" alt="Logo"></span><em>now</em>"#,
+            r#"<a href="docs.html">Guide</a><em>now</em>"#,
+            r#"<a href="mailto:me@example.com">Email</a><em>now</em>"#,
+            r#"<a href="https://example.org">Read</a><em>now</em>"#,
+            r#"and link:guide.html<em class="Read">now</em>."#,
+            r#"link:guide.html<em class="Read">early</em>"#,
+        ] {
+            assert!(html.contains(expected), "{mode}: {expected} in {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn mailto_keeps_later_brackets_in_the_recipient() -> Result<(), Box<dyn Error>> {
+    let input = ":query: ?subject=[INFO]\n:more: [Read more]\n:open: [\n:c: pass:q[]]\n:e:\n= Notes\nJane\n2026: {query}\n\n\
+                 [subs=\"macros,attributes\"]\n\
+                 See mailto:u@example.org{query}[Write] and \\mailto:u@example.org{query}[Write].\n\
+                 See mailto:m@b.org{more}[Info] and \\mailto:v@b.org{revremark}[Ask].\n\
+                 See \\mailto:{more}me@b.org[Write].\n\
+                 See mailto:{e}me@b.org.\n\
+                 See \\mailto:x@y.org{open}End] and \\mailto:z@y.org{query}.\n\n\
+                 [subs=\"attributes,macros\"]\nSee mailto:u@example.org{query}[Write].\n\n\
+                 [subs=\"macros,attributes,quotes\"]\nSee \\mailto:u@example.org{query}[.r]__Go__.\n\
+                 See \\mailto:a@b.org[Read{c}more]__here__.\n\n\
+                 [subs=\"macros,quotes,attributes\"]\nSee \\mailto:c@d.org[Read{c}more]__here__.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(input, mode, None)?;
+        for expected in [
+            r#"See <a href="mailto:u@example.org?subject=[INFO]">Write</a> and mailto:u@example.org?subject=[INFO][Write]."#,
+            r#"See <a href="mailto:m@b.org[Read more]">Info</a> and mailto:v@b.org?subject=[INFO][Ask]."#,
+            r#"See mailto:[Read more]<a href="mailto:me@b.org" class="bare">me@b.org</a>[Write]."#,
+            r#"See mailto:<a href="mailto:me@b.org" class="bare">me@b.org</a>."#,
+            r"See \mailto:x@y.org[End] and \mailto:z@y.org?subject=[INFO].",
+            r#"See <a href="mailto:u@example.org?subject=">INFO</a>[Write]."#,
+            r#"See mailto:u@example.org?subject=[INFO]<em class="r">Go</em>."#,
+            "See mailto:a@b.org[Read]more]<em>here</em>.",
+            r#"See mailto:c@d.org<em class="Read]more">here</em>."#,
+        ] {
+            assert!(html.contains(expected), "{mode}: {expected} in {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_revision_cannot_supply_mailto_brackets_after_macros() -> Result<(), Box<dyn Error>> {
+    let input = ":open: [\n:close: ]\n:label: Ask\n= Doc\nJane\n2026: [Ask]\n\n\
+                 [subs=\"macros,attributes,quotes\"]\n\
+                 See mailto:{revremark}__now__ and \\mailto:{revremark}.\n\
+                 See mailto:[{label}] and mailto:{open}Ask] and mailto:[Ask{close}.\n\n\
+                 [subs=\"quotes,macros,attributes\"]\n\
+                 See mailto:me@example.com{revremark}__now__ and me@example.com{revremark}.\n\n\
+                 [subs=\"quotes,attributes\"]\n\
+                 See {revremark}__now__ and [{label}]__early__.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(input, mode, None)?;
+        for expected in [
+            r#"See mailto:<em class="Ask">now</em> and \mailto:[Ask]."#,
+            r#"See <a href="mailto:">Ask</a> and mailto:[Ask] and mailto:[Ask]."#,
+            r#"See mailto:me@example.com[Ask]<em>now</em> and <a href="mailto:me@example.com""#,
+            r#"See [Ask]<em>now</em> and <em class="Ask">early</em>."#,
+        ] {
+            assert!(html.contains(expected), "{mode}: {expected} in {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
 fn formatted_revision_keeps_quote_attributes_after_an_empty_recipient() -> Result<(), Box<dyn Error>>
 {
-    let source = ":recipient:\n:empty: pass:q[]\n= Doc\nJane\n:revremark: {empty}\n\n\
+    let source = ":recipient:\n:empty: pass:q[]\n= Doc\nJane\n2026: {empty}\n\n\
                   See mailto:[#key]__Email__. Go <<key>>.\n\
                   See mailto:{recipient}[.red]**Bold** and mailto:{empty}[.blue]##Mark##.\n\
                   See mailto:{revremark}[Share] and mailto:[Share]*Word*.\n\n\
@@ -5486,6 +7055,71 @@ fn formatted_revision_keeps_quote_attributes_after_an_empty_recipient() -> Resul
             assert!(html.contains(expected), "{mode}: {html}");
         }
     }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_revision_leaves_an_anchor_before_footnote_substitution() -> Result<(), Box<dyn Error>>
+{
+    let source = ":name: pass:q[doc]\n= T\nJane\n2026: {name}\n\n\
+                  See footnote:{revremark}[[a,Guide]] and <<a>>.\n\
+                  See \\footnote:{name}[[b]] and <<b>>.\n\
+                  See footnote:{name}[Body] and footnote:{revremark}[].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            "footnote:doc<a id=\"a\"></a> and <a href=\"#a\">Guide</a>",
+            "\\footnote:doc<a id=\"b\"></a> and <a href=\"#b\">[b]</a>",
+            "id=\"_footnote_doc\"",
+            "Body",
+        ] {
+            assert!(html.contains(expected), "{mode}: {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn passthrough_uses_only_the_brackets_present_before_expansion() -> Result<(), Box<dyn Error>> {
+    let source = ":meta: pass:q[#key.red]\n:gap:\n:label: pass:q[[.blue]]\n\
+                  = Book\nJane\n2026: {label}\n\n\
+                  [subs=\"attributes,quotes,macros\"]\n\
+                  See link:doc{revremark}++now++ and link:doc[Text]{gap}++more++ \
+                  and link:page[{meta}]++read++.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        assert!(
+            html.contains(r#"See <a href="doc">.blue</a>now and <a href="doc">Text</a>more"#),
+            "{mode}: {html}"
+        );
+        let expected = if mode == "asciidoctor" {
+            r#"link:page<span id="key" class="red">read</span>."#
+        } else {
+            r#"<a href="page">#key.red</a>read."#
+        };
+        assert!(html.contains(expected), "{mode}: {html}");
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_revision_keeps_passthrough_ids_after_an_escaped_url() -> Result<(), Box<dyn Error>> {
+    let source = ":host: pass:q[docs.org]\n= Book\nJane\n2026: {host}\n\n\
+                  See \\https://{revremark}[#key]++A++ and \\https://{host}[Label].";
+    let compatible = embedded_html(source, "asciidoctor", None)?;
+    assert!(
+        compatible
+            .contains("https://docs.org<span id=\"key\">A</span> and https://docs.org[Label]"),
+        "{compatible}"
+    );
+    let draft = embedded_html(source, "draft", None)?;
+    assert!(
+        draft.contains("https://docs.org[#key]A and https://docs.org[Label]"),
+        "{draft}"
+    );
     Ok(())
 }
 
@@ -5519,7 +7153,7 @@ fn formatted_revision_leaves_the_following_role_or_anchor_on_the_span() -> Resul
 #[cfg(feature = "html")]
 #[test]
 fn formatted_revision_in_an_escaped_target_keeps_its_emphasis() -> Result<(), Box<dyn Error>> {
-    let source = ":p: pass:q[_doc_]\n:space: pass:q[my file]\n= Doc\nJane\n:revremark: {p}\n\n\
+    let source = ":p: pass:q[_doc_]\n:space: pass:q[my file]\n= Doc\nJane\n2026: {p}\n\n\
                   See \\link:{p}[Read] and \\mailto:{revremark}[Mail].\n\
                   See \\image:my folder/{revremark}.png[Album] and \\icon:{p}[Doc].\n\
                   See \\xref:{p}[Read], \\xref:path/{p}[Read], and \\link:{space}[Read].";
@@ -5540,7 +7174,7 @@ fn formatted_revision_in_an_escaped_target_keeps_its_emphasis() -> Result<(), Bo
 #[test]
 fn formatted_revision_checks_the_text_after_an_empty_value() -> Result<(), Box<dyn Error>> {
     let source = ":pair: A&copy;B&noteworthy\n:note: pass:q,a,r[{pair}]\n:empty:\n\
-                  = Doc\nJane\n:revremark: {note}\n\n\
+                  = Doc\nJane\nMarch 2026: {note}\n\n\
                   {note}{empty}/path and {revremark}{empty}/path\n\n\
                   {revremark}; and {revremark}{empty};";
     for mode in ["asciidoctor", "draft"] {
@@ -5555,6 +7189,150 @@ fn formatted_revision_checks_the_text_after_an_empty_value() -> Result<(), Box<d
             2,
             "{mode}: {html}"
         );
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_revision_keeps_each_nested_escape_in_an_exposed_word() -> Result<(), Box<dyn Error>> {
+    for mode in ["asciidoctor", "draft"] {
+        for profile in ["q,a", "m,a"] {
+            let source = format!(
+                ":raw: A&copy\n:name: B&noteworthy\n:tag: pass:{profile}[{{raw}}]\n\
+                 :mix: pass:{profile}[{{raw}}-{{amp}}copy-{{name}}]\n:alias: {{tag}} and {{mix}}\n\
+                 = Doc\nJane\n{{tag}}, {{mix}}: {{alias}}\n\n:raw: Changed\n:name: Later\n\n\
+                 _{{tag}}_ and {{tag}}/path\n\n_{{revnumber}}_ and {{revnumber}}/path\n\n\
+                 {{revdate}}/path\n\n{{revremark}}\n\n{{alias}}\n\n\
+                 [subs=\"attributes,specialchars\"]\n{{revdate}}."
+            );
+            let html = embedded_html(&source, mode, None)?;
+            for (expected, count) in [
+                ("<em>A&amp;copy</em> and A&amp;copy/path", 2),
+                ("A&amp;copy-&copy-B&amp;noteworthy/path", 1),
+                ("A&amp;copy and A&amp;copy-&copy-B&amp;noteworthy", 2),
+                ("A&amp;amp;copy-&amp;copy-B&amp;amp;noteworthy.", 1),
+            ] {
+                assert_eq!(
+                    html.matches(expected).count(),
+                    count,
+                    "{mode} {profile}: {expected} in {html}"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_revision_can_end_one_link_and_start_another() -> Result<(), Box<dyn Error>> {
+    let source = ":front: guide\n:back: jane\n:name: guide jane\n:words: pass:q,a[{name}]\n\
+                  :pair: pass:q[guide jane]\n:long: pass:q,a[{front} _or_ {back}]\n:empty:\n\
+                  = Doc\nJane\n{words}, {pair}: {long}\n\n:name: Later\n:back: other\n\n\
+                  https://host.org/{revnumber}@site.org\n\nhttps://host.org/{revdate}{empty}@site.org\n\n\
+                  https://host.org/{revremark}@site.org\n\njane@doc.{words}@site.org\n\n\
+                  [subs=attributes]\nhttps://host.org/{revdate}@site.org.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        assert_eq!(
+            html.matches(r#"href="https://host.org/guide""#).count(),
+            3,
+            "{mode}: {html}"
+        );
+        assert_eq!(
+            html.matches(r#"href="mailto:jane@site.org""#).count(),
+            4,
+            "{mode}: {html}"
+        );
+        for expected in [
+            r#">https://host.org/guide</a> <em>or</em> <a href="mailto:jane@site.org""#,
+            r#">jane@doc.guide</a> <a href="mailto:jane@site.org""#,
+            "<p>https://host.org/guide jane@site.org.</p>",
+        ] {
+            assert!(html.contains(expected), "{mode}: {expected} in {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_revision_preserves_whitespace_beside_an_address() -> Result<(), Box<dyn Error>> {
+    let source = ":empty:\n:symbol: pass:r[(C) jane]\n:domain: pass:r[example.org -- contact]\n\
+                  :words: pass:normal[foo + bar]\n:part: Here\n:line: pass:q,a[{part} +]\n\
+                  = Doc\nJane\n{symbol}, {domain}: {words}\n\n{revnumber}{empty}@site.org\n\n\
+                  jane@{revdate}\n\n{revremark}@site.org\n\n{line}\n\n{line} now\n\n\
+                  [subs=attributes]\n{line}\n\n{line}{empty}\nNext.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            r#"&#169; <a href="mailto:jane@site.org""#,
+            ">jane@example.org</a>&thinsp;&mdash;&thinsp;contact",
+            r#"foo + <a href="mailto:bar@site.org""#,
+            "<p>Here<br>\n</p>",
+            "<p>Here + now</p>",
+            "<p>Here +</p>",
+            "<p>Here<br>\nNext.</p>",
+        ] {
+            assert!(html.contains(expected), "{mode}: {expected} in {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_revision_uses_the_nested_text_at_link_boundaries() -> Result<(), Box<dyn Error>> {
+    for mode in ["asciidoctor", "draft"] {
+        for profile in ["q,a", "m,a"] {
+            let source = format!(
+                ":site: https://example.org\n:owner: _title_\n:contact: Contact: jane\n\
+                 :url: pass:{profile}[{{site}}]\n:mail: pass:{profile}[{{owner}}]\n\
+                 :words: pass:{profile}[{{contact}}]\n= Doc\nJane\n{{url}}, {{mail}}: {{words}}\n\n\
+                 :site: changed\n:owner: changed\n:contact: changed\n\n\
+                 See {{revnumber}}[Read] and {{revnumber}}/guide.\n\n\
+                 To {{revdate}}@example.org or mailto:{{revdate}}@example.org[Read].\n\n\
+                 Use https://example.org/{{revremark}} or {{revremark}}@example.org.\n\n\
+                 [subs=attributes]\n{{revnumber}}/guide and {{revdate}}@example.org."
+            );
+            let html = embedded_html(&source, mode, None)?;
+            for expected in [
+                r#"<a href="https://example.org">Read</a>"#,
+                r#"href="https://example.org/guide""#,
+                r#"href="mailto:_title_@example.org">Read</a>"#,
+                ">_title_@example.org</a>",
+                r#"href="https://example.org/Contact""#,
+                r#">https://example.org/Contact</a>: jane or Contact: <a href="mailto:jane@example.org""#,
+                "<p>https://example.org/guide and _title_@example.org.</p>",
+            ] {
+                assert!(
+                    html.contains(expected),
+                    "{mode} {profile}: {expected} in {html}"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_revision_applies_quotes_once_to_an_address_after_text() -> Result<(), Box<dyn Error>> {
+    let source = ":name: Contact: _jane_\n:plain: pass:q,a[{name}]\n:em: pass:a,q[{name}]\n\
+                  = Doc\nJane\nv1, {plain}: {em}\n\n:name: changed\n\n\
+                  To {revdate}@example.org or {revremark}@example.org.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        assert!(
+            html.contains(r#"Contact: <a href="mailto:_jane_@example.org""#),
+            "{mode}: {html}"
+        );
+        assert!(
+            html.contains("or Contact: <em>jane</em>@example.org."),
+            "{mode}: {html}"
+        );
+        assert_eq!(html.matches("mailto:").count(), 1, "{mode}: {html}");
     }
     Ok(())
 }
@@ -5585,9 +7363,120 @@ fn formatted_revision_uses_a_nested_plus_at_a_line_boundary() -> Result<(), Box<
 
 #[cfg(feature = "html")]
 #[test]
+fn formatted_revision_keeps_rendered_nodes_out_of_ids() -> Result<(), Box<dyn Error>> {
+    let source = ":mail: pass:m[jane@example.org]\n:name: pass:r[name...]\n:em: pass:q[_name_]\n\
+                  = Doc\nJane\n{mail}, {name}: {em}\n\nSee <<{revnumber},Go>>.\n\n\
+                  Look [[{revdate}]] and anchor:{revdate}[].\n\n\
+                  Read [[{revremark}]] and <<{revremark},Go>> and xref:{revremark}[Go].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        assert!(
+            html.contains(r#"&lt;&lt;<a href="mailto:jane@example.org""#),
+            "{mode}: {html}"
+        );
+        assert!(
+            html.contains("[[name&#8230;&#8203;]] and anchor:name&#8230;&#8203;[]"),
+            "{mode}: {html}"
+        );
+        assert!(
+            html.contains(
+                "[[<em>name</em>]] and &lt;&lt;<em>name</em>,Go&gt;&gt; and xref:<em>name</em>[Go]"
+            ),
+            "{mode}: {html}"
+        );
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_revision_distinguishes_escaped_and_literal_mailbox_prefixes()
+-> Result<(), Box<dyn Error>> {
+    let source = ":ordinary: Help>sam\n:escaped: pass:c[Help>jane]\n:literal: pass:q[Help>kim]\n\
+                  = T\nJane Doe\nv1, {literal}: {escaped}\n\n\
+                  [subs=\"attributes,macros\"]\n\
+                  Use {ordinary}@example.org or {escaped}@example.org or {revremark}@example.net.\n\n\
+                  [subs=\"attributes,macros\"]\n\
+                  Use {literal}@example.org or {revdate}@example.net.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for address in ["sam@example.org", "jane@example.org", "jane@example.net"] {
+            assert!(
+                html.contains(&format!(r#"Help&gt;<a href="mailto:{address}""#)),
+                "{mode}: {html}"
+            );
+        }
+        assert!(
+            html.contains("Use Help>kim@example.org or Help>kim@example.net."),
+            "{mode}: {html}"
+        );
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_revision_retains_literal_punctuation_in_targets() -> Result<(), Box<dyn Error>> {
+    let source = ":path: pass:r[cli/--help.adoc]\n:guide: pass:r[users' guide.adoc]\n\
+                  :item: pass:normal[item--]\n= T\nJane Doe\n{path}, {guide}: {item}\n\n\
+                  See xref:{path}[Direct] and xref:{revnumber}[Read].\n\n\
+                  See xref:{guide}[Explicit] and xref:{revdate}[Date].\n\n\
+                  Here [[{revremark}]] and <<{item},Help>> or xref:{revremark}[Remark].\n\n\
+                  [subs=\"attributes,macros\"]\nSee <<sec-{item},Short>>.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for href in ["cli/--help.html", "users' guide.html", "#item--"] {
+            assert_eq!(
+                html.matches(&format!("href=\"{href}\"")).count(),
+                2,
+                "{mode}: {html}"
+            );
+        }
+        assert!(
+            html.contains(r#"Here <a id="item--"></a>"#),
+            "{mode}: {html}"
+        );
+        assert!(html.contains("See <<sec-item--,Short>>."), "{mode}: {html}");
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_revision_honors_macro_boundaries_before_attributes() -> Result<(), Box<dyn Error>> {
+    let source = ":path: pass:q[my guide.adoc]\n:name: pass:q[foo]\n:team: pass:r[a--b]\n\
+                  = T\nJane Doe\n{name}, {path}: {team}\n\n\
+                  [subs=\"macros,attributes\"]\n\
+                  See link:{path}[Read] or https://e.org/{revdate}[Open].\n\n\
+                  [subs=\"macros,attributes\"]\n\
+                  See footnote:x{revnumber}[abc] and footnote:x{name}[abc].\n\n\
+                  [subs=\"macros,attributes\"]\n\
+                  See {team}@example.org or {revremark}@example.org.\n\n\
+                  [subs=\"macros,attributes\"]\n\
+                  Use mailto:{name}@example.org[Send] or mailto:dev@{name}.net[Help].\n\n\
+                  See link:{path}[Early] or https://e.org/{revdate}[Quick].\n\n\
+                  See footnote:x{revnumber}[abc].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            r#"See <a href="my guide.adoc">Read</a> or <a href="https://e.org/my guide.adoc">Open</a>."#,
+            "See footnote:xfoo[abc] and footnote:xfoo[abc].",
+            "See a&#8212;&#8203;b@example.org or a&#8212;&#8203;b@example.org.",
+            r#"Use <a href="mailto:foo@example.org">Send</a> or <a href="mailto:dev@foo.net">Help</a>."#,
+            r#"See link:my guide.adoc[Early] or <a href="https://e.org/my" class="bare">https://e.org/my</a> guide.adoc[Quick]."#,
+            r#"See <sup class="footnote" id="_footnote_xfoo">"#,
+        ] {
+            assert!(html.contains(expected), "{mode}: {expected} in {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
 fn formatted_revision_keeps_the_id_and_following_role() -> Result<(), Box<dyn Error>> {
     let source = ":key: pass:q[foo+bar]\n:alias: {key}\n:part: pass:q[one#two]\n:space: pass:q[two words]\n\
-                  = T\nJane Doe\n:revremark: {alias}\n\n\
+                  = T\nJane Doe\nv1, D: {alias}\n\n\
                   [#{key}.red]#Read# and [.blue#pre{revremark}.red]#Review#\n\n\
                   [#{space}.red]#Words# and [#pre{part}.red]#Hash#";
     for mode in ["asciidoctor", "draft"] {
@@ -5614,6 +7503,54 @@ fn formatted_revision_keeps_the_id_and_following_role() -> Result<(), Box<dyn Er
 
 #[cfg(feature = "html")]
 #[test]
+fn formatted_revision_keeps_a_closing_bracket_in_xref_filenames() -> Result<(), Box<dyn Error>> {
+    let source = ":name: a]b.adoc\n:file: pass:q,a[{name}]\n\
+                  :tail: pass:q[abc:xyz[_Read_]]\n:middle: pass:q[a__b__[Read]]\n\
+                  = Doc\nJane\n2026: {file}\n\n\
+                  See xref:{file}[See] and xref:docs/{revremark}[More].\n\n\
+                  \\xref:{revremark}[See].\n\n\
+                  \\xref:{tail}[More] and \\xref:{middle}[More].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        assert!(
+            html.contains(
+                r#"See <a href="a]b.html">See</a> and <a href="docs/a]b.html">More</a>."#
+            ) && html.contains("<p>xref:a]b.adoc[See].</p>")
+                && html.contains(
+                    "xref:abc:xyz[<em>Read</em>][More] and xref:a<em>b</em>[Read][More]."
+                ),
+            "{mode}: {html}"
+        );
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_revision_preserves_explicit_xref_sources() -> Result<(), Box<dyn Error>> {
+    let source = ":topic: pass:q[intro]\n:ref: pass:m[https://example.org]\n\
+                  = Doc\nJane\nv1, {ref}: {topic}\n\n[[intro]]\n== Intro\n\n\
+                  See <<{revremark},Go>>.\n\nSee xref:{revdate}[Site].\n\n\
+                  [subs=\"attributes,macros\"]\n\
+                  See <<{revremark},Plain>> or xref:{revremark}[Other].\n\n\
+                  [subs=\"attributes,specialchars,macros\"]\n\
+                  See <<{revremark},Escaped>>.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            r##"See <a href="#intro">Go</a>."##,
+            r#"See <a href="https://example.org">Site</a>."#,
+            r##"See <<intro,Plain>> or <a href="#intro">Other</a>."##,
+            r##"See <a href="#intro">Escaped</a>."##,
+        ] {
+            assert!(html.contains(expected), "{mode}: {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
 fn formatted_revision_keeps_literal_quotes_inside_an_xref() -> Result<(), Box<dyn Error>> {
     let source = ":part: pass:q['draft']\n= T\nJane\nv1, D: {part}\n\n\
                   See xref:dir/{part}.adoc[Guide] and xref:dir/{revremark}.adoc[Revision].\n\n\
@@ -5630,6 +7567,116 @@ fn formatted_revision_keeps_literal_quotes_inside_an_xref() -> Result<(), Box<dy
         ] {
             assert!(html.contains(expected), "{mode}: {html}");
         }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_mail_and_url_boundaries_follow_the_macro_order() -> Result<(), Box<dyn Error>> {
+    let source = ":user: pass:q[jane@ex.org]\n:path: pass:q[https://ex.org]\n\
+                  :empty: pass:q[]\n:linked: pass:m[jane@ex.org]\n= Book\nJane\n2026: {user}\n\n\
+                  [subs=\"attributes,macros,quotes\"]\nSee _{revremark}_ and __{user}__.\n\n\
+                  [subs=\"attributes,macros,quotes\"]\nSee _{path}_ok_ and *{path}/a*.\n\n\
+                  [subs=\"attributes,macros,quotes\"]\nSee *{path}[Read]* and __#Hi#__.\n\n\
+                  [subs=\"attributes,macros,quotes\"]\nSee a@ex.org{empty}*Hello*.\n\n\
+                  [subs=\"attributes,macros,quotes\"]\nSee {linked}_ok_ and \\_{linked}_ok_.\n\n\
+                  [subs=\"macros,attributes,quotes\"]\nSee a@ex.org{empty}*Hi*.\n\n\
+                  [subs=\"macros,quotes,attributes\"]\nSee a@ex.org{empty}_Hi_.\n\n\
+                  [subs=\"quotes,attributes,macros\"]\nSee *{path}/a*.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            "See <em>jane@ex.org</em> and <em>jane@ex.org</em>.",
+            "See <em>https://ex.org_ok</em> and <strong>https://ex.org/a</strong>.",
+            "See <strong>https://ex.org[Read]</strong> and <em><mark>Hi</mark></em>.",
+            "a@ex.org</a><strong>Hello</strong>.",
+            "jane@ex.org</a><em>ok</em> and _<a href=\"mailto:jane@ex.org\"",
+            "jane@ex.org</a>_ok_.",
+            "a@ex.org</a><strong>Hi</strong>.",
+            "a@ex.org</a>_Hi_.",
+            "<strong><a href=\"https://ex.org/a\"",
+        ] {
+            assert!(html.contains(expected), "{mode}: {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn email_after_an_inline_passthrough_ignores_unrelated_references() -> Result<(), Box<dyn Error>> {
+    let source = ":x: pass:q[here]\n= Doc\nJane\nv1, Today: {x}\n\n\
+                  See {revremark} pass:[doc]-a@example.org.\n\n\
+                  See link:doc[Help]pass:[x]-a@example.org.\n\n\
+                  [subs=\"quotes,attributes,macros\"]\n\
+                  See pass:q[*here*].a@example.org {x}.\n\n\
+                  See {x}-a@example.org.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for prefix in ["See here doc-", ">Help</a>x-", "<strong>here</strong>."] {
+            let expected = format!("{prefix}<a href=\"mailto:a@example.org\"");
+            assert!(html.contains(&expected), "{mode}: {html}");
+        }
+        assert!(
+            html.contains("href=\"mailto:here-a@example.org\""),
+            "{mode}: {html}"
+        );
+        assert_eq!(html.matches("mailto:").count(), 4, "{mode}: {html}");
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn late_host_validation_keeps_the_text_and_the_next_link() -> Result<(), Box<dyn Error>> {
+    let source = ":user: pass:q[##tomorrow##]\n:ok: pass:q[reader]\n= Book\nJane\n2026: {user}\n\n\
+                  [subs=\"macros,attributes,quotes\"]\n\
+                  See \\link:https://{revremark}@ex.org[Help] and link:doc[Next].\n\n\
+                  [subs=\"macros,attributes,quotes\"]\n\
+                  See \\link:https://{ok}@ex.org[Guide].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        assert!(
+            html.contains(
+                "link:https://<mark>tomorrow</mark>@ex.org[Help] and <a href=\"doc\">Next</a>."
+            ),
+            "{mode}: {html}"
+        );
+        assert!(
+            html.contains("See \\<a href=\"https://reader@ex.org\">Guide</a>."),
+            "{mode}: {html}"
+        );
+        assert_eq!(html.matches("<a ").count(), 2, "{mode}: {html}");
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn backslash_before_a_named_uri_stays_outside_the_link() -> Result<(), Box<dyn Error>> {
+    let source = ":host: pass:q[docs.org]\n= Book\nJane\n2026: {host}\n\n\
+                  [subs=\"macros,attributes,quotes\"]\n\
+                  See \\link:https://{revremark}[Help].\n\n\
+                  [subs=\"macros,quotes,attributes\"]\n\
+                  See \\\\link:https://{host}/a[Next].\n\n\
+                  [subs=\"macros,attributes,quotes\"]\n\
+                  See \\link:{host}[Local] and \\https://{host}[Site].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        assert!(
+            html.contains("See \\<a href=\"https://docs.org\">Help</a>."),
+            "{mode}: {html}"
+        );
+        assert!(
+            html.contains("See \\\\<a href=\"https://docs.org/a\">Next</a>."),
+            "{mode}: {html}"
+        );
+        assert!(
+            html.contains("See link:docs.org[Local] and https://docs.org[Site]."),
+            "{mode}: {html}"
+        );
+        assert_eq!(html.matches("<a ").count(), 2, "{mode}: {html}");
     }
     Ok(())
 }
@@ -5662,6 +7709,187 @@ fn punctuation_before_a_label_remains_in_an_escaped_url() -> Result<(), Box<dyn 
 
 #[cfg(feature = "html")]
 #[test]
+fn escaped_formatted_host_respects_the_order_of_role_attributes() -> Result<(), Box<dyn Error>> {
+    let source = ":code: pass:q[*here*]\n= Book\nJane\n2026: {code}\n\n\
+                  [subs=\"attributes,macros,quotes\"]\n\
+                  See \\https://{code}[.blue]__new__.\n\n\
+                  [subs=\"attributes,macros,quotes\"]\n\
+                  See \\\\https://{code}__now__[.blue]__new__.\n\n\
+                  [subs=\"attributes,quotes,macros\"]\n\
+                  See \\https://{revremark}[.blue]__new__.\n\n\
+                  [subs=\"attributes,macros,quotes\"]\n\
+                  See \\https://{code} and \\https://{code}[Site].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        assert!(
+            html.contains(
+                "See \\\\https://<strong>here</strong><em>now</em><em class=\"blue\">new</em>."
+            ),
+            "{mode}: {html}"
+        );
+        let marked = "https://<strong>here</strong><em class=\"blue\">new</em>.";
+        assert!(html.contains(&format!("See {marked}")), "{mode}: {html}");
+        assert!(html.contains(&format!("See \\{marked}")), "{mode}: {html}");
+        assert!(
+            html.contains(
+                "See \\https://<strong>here</strong> and https://<strong>here</strong>[Site]."
+            ),
+            "{mode}: {html}"
+        );
+        assert!(!html.contains("<a "), "{mode}: {html}");
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn passthrough_after_a_formatted_host_does_not_supply_a_url_label() -> Result<(), Box<dyn Error>> {
+    let source = ":code: pass:q[*here*]\n:g: pass:q[-]\n= Book\nJane\n2026: {code}\n\n\
+                  [subs=\"attributes,quotes,macros\"]\n\
+                  See \\https://{revremark}{g}[.r]++raw++.";
+    let html = embedded_html(source, "asciidoctor", None)?;
+    assert!(
+        html.contains("See \\https://<strong>here</strong>-<span class=\"r\">raw</span>."),
+        "{html}"
+    );
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn adjacent_italics_do_not_turn_a_role_into_a_link_label() -> Result<(), Box<dyn Error>> {
+    let source = ":host: pass:q[docs.org]\n:code: pass:q[*here*]\n:empty:\n= Book\nJane\n2026: {host}\n\n\
+                  See \\link:https://{revremark}__now__[.b]_item_.\n\n\
+                  [subs=\"attributes,quotes,macros\"]\n\
+                  See link:{host}__now__{empty}[#key]_more_.\n\n\
+                  [subs=\"attributes,quotes,macros\"]\n\
+                  See \\link:{code}_now_[.b]#item#.\n\n\
+                  See https://{revremark}/p__1____2__[.b]_item_.\n\n\
+                  See https://{host}__open[.blue]__next__.\n\n\
+                  See link:https://{host}__open[Label] and link:guide[Next].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        assert!(
+            html.contains("See \\link:https://docs.org<em>now</em><em class=\"b\">item</em>."),
+            "{mode}: {html}"
+        );
+        assert!(
+            html.contains("See link:docs.org<em>now</em><em id=\"key\">more</em>."),
+            "{mode}: {html}"
+        );
+        assert!(
+            html.contains(
+                "See \\link:<strong>here</strong><em>now</em><span class=\"b\">item</span>."
+            ),
+            "{mode}: {html}"
+        );
+        assert!(
+            html.contains(
+                "<a href=\"https://docs.org__open\">Label</a> and <a href=\"guide\">Next</a>."
+            ),
+            "{mode}: {html}"
+        );
+        assert!(
+            html.contains("href=\"https://docs.org/p\" class=\"bare\">https://docs.org/p</a><em>1</em><em>2</em><em class=\"b\">item</em>."),
+            "{mode}: {html}"
+        );
+        assert!(
+            html.contains("href=\"https://docs.org__open\" class=\"bare\">https://docs.org__open</a><em class=\"blue\">next</em>."),
+            "{mode}: {html}"
+        );
+        assert_eq!(html.matches("<a ").count(), 4, "{mode}: {html}");
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn escaped_scheme_without_a_host_observes_quote_order() -> Result<(), Box<dyn Error>> {
+    let source = ":empty:\n:gap: pass:q[]\n= Notes\nJane\n2026: {gap}\n\n\
+                  See \\https://{empty}**here**.\n\n\
+                  See \\https://{revremark}__now__.\n\n\
+                  See \\https://{empty}**here**[Go].\n\n\
+                  See \\https://{gap}^2^[Label].\n\n\
+                  [subs=\"attributes,quotes,macros\"]\nSee \\https://{empty}*span*[Label].\n\n\
+                  [subs=\"attributes,macros,quotes\"]\nSee \\https://{empty}**later**.\n\n\
+                  [subs=\"attributes,macros\"]\nSee \\https://{empty}**literal**.\n\n\
+                  See \\https://{empty}**unfinished.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for text in [
+            r"See \https://<strong>here</strong>.",
+            r"See \https://<em>now</em>.",
+            "See https://<strong>here</strong>[Go].",
+            "See https://<sup>2</sup>[Label].",
+            "See https://<strong>span</strong>[Label].",
+            "See https://<strong>later</strong>.",
+            "See https://**literal**.",
+            "See https://**unfinished.",
+        ] {
+            assert!(html.contains(text), "{mode}: {text} in {html}");
+        }
+        assert!(!html.contains("<a "), "{mode}: {html}");
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn bracket_ownership_after_a_named_url_respects_escapes_and_substitutions()
+-> Result<(), Box<dyn Error>> {
+    let source = ":experimental:\n:host: pass:q[docs.org]\n:addr: pass:q[https://docs.org]\n\
+                  = Notes\nJane\n2026: {host}\n\n\
+                  See link:https://{host}/kbd:[].\n\n\
+                  See link:{addr}/link:https://docs.org[Hi].\n\n\
+                  See link:https://{host}/\\image:dir/my icon.svg[Hi].\n\n\
+                  See \\https://{host}#akbd:[].\n\n\
+                  [subs=\"quotes,macros,attributes\"]\n\
+                  See link:https://{revremark}/aimage:dir/my icon.svg[.red]__new__.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for text in [
+            r#"<a href="https://docs.org/kbd:" class="bare">https://docs.org/kbd:</a>"#,
+            r#"<a href="https://docs.org/link:https://docs.org">Hi</a>"#,
+            "See link:https://docs.org/image:dir/my icon.svg[Hi].",
+            "See https://docs.org#akbd:[].",
+            r#"See link:https://docs.org/aimage:dir/my icon.svg<em class="red">new</em>."#,
+        ] {
+            assert!(html.contains(text), "{mode}: {text} in {html}");
+        }
+        assert_eq!(html.matches("<a ").count(), 2, "{mode}: {html}");
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn earlier_macros_keep_their_own_brackets_after_a_named_url() -> Result<(), Box<dyn Error>> {
+    let source = ":experimental:\n:host: pass:q[docs.org]\n= Notes\nJane\n2026: {host}\n\n\
+                  See link:https://{host}/image:logo[Hi].\n\n\
+                  See link:https://{revremark}/kbd:[Ctrl].\n\n\
+                  See \\link:https://{host}/btn:[Click].\n\n\
+                  See link:https://{host}/image[Read].\n\n\
+                  See link:https://{host}/footnote:[Note].\n\n\
+                  See link:https://{host}/link:page[Go].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for text in [
+            r#"See link:https://docs.org/<span class="image"><img src="logo" alt="Hi"></span>."#,
+            "See link:https://docs.org/<kbd>Ctrl</kbd>.",
+            r#"See \link:https://docs.org/<b class="button">Click</b>."#,
+            r#"<a href="https://docs.org/image">Read</a>"#,
+            r#"<a href="https://docs.org/footnote:">Note</a>"#,
+            r#"<a href="https://docs.org/link:page">Go</a>"#,
+        ] {
+            assert!(html.contains(text), "{mode}: {text} in {html}");
+        }
+        assert_eq!(html.matches("<a ").count(), 3, "{mode}: {html}");
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
 fn dotted_names_respect_the_first_complete_domain_and_substitution_order()
 -> Result<(), Box<dyn Error>> {
     let source = ":user: pass:q[Q]\n:host: pass:q[docs.org]\n:empty:\n\n\
@@ -5688,6 +7916,32 @@ fn dotted_names_respect_the_first_complete_domain_and_substitution_order()
 
 #[cfg(feature = "html")]
 #[test]
+fn rejected_domain_can_start_the_next_mailbox() -> Result<(), Box<dyn Error>> {
+    let source = ":user: pass:q[Q]\n:gap: pass:q[]\n:host: pass:q[docs.org]\n\
+                  = Book\nJane\n2026: {user}\n\n\
+                  See {user}@docs.org_test@example.org.\n\n\
+                  See jane@{gap}docs.org_test@example.org.\n\n\
+                  See {revremark}@docs.org__mark__@example.org.\n\n\
+                  See {user}@docs.org_test.\n\n\
+                  [subs=\"macros,attributes\"]\nSee {user}@{host}_test@example.org.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for text in [
+            r#"See Q@<a href="mailto:docs.org_test@example.org""#,
+            r#"See jane@<a href="mailto:docs.org_test@example.org""#,
+            ">Q@docs.org</a><em>mark</em>@example.org.",
+            "See Q@docs.org_test.",
+            r#"See Q@docs.org<a href="mailto:_test@example.org""#,
+        ] {
+            assert!(html.contains(text), "{mode}: {text} in {html}");
+        }
+        assert_eq!(html.matches("mailto:").count(), 4, "{mode}: {html}");
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
 fn email_in_an_unfinished_named_url_preserves_the_first_valid_recipient()
 -> Result<(), Box<dyn Error>> {
     let source = ":host: pass:q[docs.org]\n\n\
@@ -5708,6 +7962,34 @@ fn email_in_an_unfinished_named_url_preserves_the_first_valid_recipient()
             assert!(html.contains(text), "{mode}: {text} in {html}");
         }
         assert_eq!(html.matches("mailto:").count(), 4, "{mode}: {html}");
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn email_in_an_unfinished_named_url_respects_path_and_quote_boundaries()
+-> Result<(), Box<dyn Error>> {
+    let source = ":host: pass:q[docs.org]\n:bad: pass:q[@]\n= Book\nJane\n2026: {host}\n\n\
+                  See link:https://{host}/~name@ex.org.\n\n\
+                  See link:https://{revremark}/a@ex.org.\n\n\
+                  See link:https://{host}/~name__x__@ex.org.\n\n\
+                  See link:https://{host}/~name@ex.org[Read].\n\n\
+                  [subs=\"attributes,macros\"]\nSee link:https://{bad}__x__@ex.org.\n\n\
+                  [subs=\"attributes,macros\"]\nSee link:https://{host}/#section__x__@ex.org.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for text in [
+            r#"See link:https://docs.org/~<a href="mailto:name@ex.org""#,
+            "See link:https://docs.org/a@ex.org.",
+            "See link:https://docs.org/~name<em>x</em>@ex.org.",
+            r#"See <a href="https://docs.org/~name@ex.org">Read</a>."#,
+            r#"See link:https://@<a href="mailto:__x__@ex.org""#,
+            r#"See link:https://docs.org/#<a href="mailto:section__x__@ex.org""#,
+        ] {
+            assert!(html.contains(text), "{mode}: {text} in {html}");
+        }
+        assert_eq!(html.matches("<a ").count(), 4, "{mode}: {html}");
     }
     Ok(())
 }
@@ -5881,6 +8163,56 @@ fn escaped_empty_host_label_can_follow_a_path_or_another_span() -> Result<(), Bo
 
 #[cfg(feature = "html")]
 #[test]
+fn late_empty_host_leaves_an_invalid_url_as_text() -> Result<(), Box<dyn Error>> {
+    let source = ":host: docs.org\n= Book\nJane Doe\nv1, 2026:\n\n\
+                  [subs=\"macros,attributes\"]\nSee https://{revremark}/[Read] and link:doc[Next].\n\n\
+                  [subs=\"macros,attributes\"]\nSee https://{revremark}/ and link:doc[Next].\n\n\
+                  [subs=\"macros,attributes\"]\nSee https://{host}/[Read].\n\n\
+                  [subs=\"macros,attributes\"]\nSee \\https://{revremark}:80[Read].\n\n\
+                  [subs=\"macros,attributes\"]\nSee \\https://{revremark}?a[Go].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for text in [
+            r#"See https:///[Read] and <a href="doc">Next</a>."#,
+            r#"See https:/// and <a href="doc">Next</a>."#,
+            r#"See <a href="https://docs.org/">Read</a>."#,
+            "See https://:80[Read].",
+            "See https://?a[Go].",
+        ] {
+            assert!(html.contains(text), "{mode}: {text} in {html}");
+        }
+        assert_eq!(html.matches("<a ").count(), 3, "{mode}: {html}");
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn quoted_revision_url_opens_a_link_only_with_a_complete_label() -> Result<(), Box<dyn Error>> {
+    let source = ":host: pass:q[docs.org]\n= Book\nJane\n2026: {host}\n\n\
+                  [subs=\"macros,attributes,quotes\"]\nSee \"https://{revremark}[Read here]\".\n\n\
+                  [subs=\"macros,attributes,quotes\"]\nSee \"https://{revremark}\".\n\n\
+                  [subs=\"macros,attributes,quotes\"]\nSee \"https://{revremark}[Open and link:doc[Next].\n\n\
+                  [subs=\"macros,attributes\"]\nSee <https://{revremark}[Raw].\n\n\
+                  [subs=\"specialchars,macros,attributes\"]\nSee <https://{revremark}[Encoded].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for text in [
+            r#"See "<a href="https://docs.org">Read here</a>"."#,
+            r#"See "https://docs.org"."#,
+            r#"See "https://docs.org[Open and <a href="doc">Next</a>."#,
+            "See <https://docs.org[Raw].",
+            r#"See &lt;<a href="https://docs.org">Encoded</a>."#,
+        ] {
+            assert!(html.contains(text), "{mode}: {text} in {html}");
+        }
+        assert_eq!(html.matches("<a ").count(), 3, "{mode}: {html}");
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
 fn unclosed_angle_url_does_not_take_a_nested_closing_bracket() -> Result<(), Box<dyn Error>> {
     let source = ":host: docs.org\n\n\
                   See <https://{host}[Open and link:doc[Next].\n\n\
@@ -5962,6 +8294,32 @@ fn escaped_url_with_an_empty_host_keeps_the_label_in_the_paragraph() -> Result<(
 
 #[cfg(feature = "html")]
 #[test]
+fn escaped_url_punctuation_keeps_earlier_replacements_and_roles() -> Result<(), Box<dyn Error>> {
+    let source = ":host: pass:q[docs.org]\n:gap: pass:q[]\n= Notes\nJane\n2026: {host}\n\n\
+                  See \\https://{revremark}...[Read] now.\n\n\
+                  [subs=\"attributes,macros\"]\n\
+                  See \\https://{revremark}...[Read] now.\n\n\
+                  See \\https://{gap}:[.r]__now__ here.\n\n\
+                  See \\https://{gap};[.r]__now__ here.\n\n\
+                  See \\https://{gap}?[.r]__now__ here.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for text in [
+            "See https://docs.org&#8230;&#8203;[Read] now.",
+            "See https://docs.org...[Read] now.",
+            r#"See https://:<em class="r">now</em> here."#,
+            r#"See https://;<em class="r">now</em> here."#,
+            r#"See \https://?<em class="r">now</em> here."#,
+        ] {
+            assert!(html.contains(text), "{mode}: {text} in {html}");
+        }
+        assert!(!html.contains("<a "), "{mode}: {html}");
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
 fn escaped_url_punctuation_preserves_macro_order_after_a_parenthesis() -> Result<(), Box<dyn Error>>
 {
     let source = ":gap: pass:q[]\n:path: pass:q[user]\n\n\
@@ -5985,6 +8343,101 @@ fn escaped_url_punctuation_preserves_macro_order_after_a_parenthesis() -> Result
             assert!(html.contains(text), "{mode}: {text} in {html}");
         }
         assert_eq!(html.matches("<a ").count(), 1, "{mode}: {html}");
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn empty_host_in_an_unfinished_link_keeps_emphasis() -> Result<(), Box<dyn Error>> {
+    let source = ":gap: pass:q[]\n= Notes\nJane\n2026: {gap}\n\n\
+                  See link:https://{gap}__now__ and link:doc[Next].\n\n\
+                  See link:https://{revremark}docs.org**today**.\n\n\
+                  [subs=\"attributes,macros\"]\nSee link:https://{gap}__later__.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        assert!(
+            html.contains("link:https://<em>now</em> and <a href=\"doc\">Next</a>"),
+            "{mode}: {html}"
+        );
+        assert!(
+            html.contains("link:https://docs.org<strong>today</strong>."),
+            "{mode}: {html}"
+        );
+        assert!(html.contains("link:https://__later__."), "{mode}: {html}");
+        assert_eq!(html.matches("<a ").count(), 1);
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn unfinished_link_keeps_quotes_and_the_next_link() -> Result<(), Box<dyn Error>> {
+    let source = ":host: pass:q[docs.org]\n:more: next\n= Book\nJane\n2026: {host}\n\n\
+                  See link:https://{host}__now__ and link:doc[Next].\n\n\
+                  See link:https://{host}/a__x__@example.org.\n\n\
+                  See link:https://docs.org__{more}__[.blue]__new__.\n\n\
+                  See link:https://{revremark}\\__now__.\n\n\
+                  See link:https://{host}__now and link:https://{host}[Read].\n\n\
+                  [subs=\"attributes,macros\"]\n\
+                  See link:https://{host}__now__.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        assert!(
+            html.contains("link:https://docs.org<em>now</em> and <a href=\"doc\">Next</a>"),
+            "{mode}: {html}"
+        );
+        assert!(
+            html.contains("docs.org/a<em>x</em>@example.org."),
+            "{mode}: {html}"
+        );
+        assert!(
+            html.contains("docs.org<em>next</em><em class=\"blue\">new</em>."),
+            "{mode}: {html}"
+        );
+        assert_eq!(
+            html.matches("link:https://docs.org__now__.").count(),
+            2,
+            "{mode}: {html}"
+        );
+        assert!(
+            html.contains("link:https://docs.org__now and <a href=\"https://docs.org\">Read</a>"),
+            "{mode}: {html}"
+        );
+        assert_eq!(html.matches("<a ").count(), 2, "{mode}: {html}");
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn rejected_recipient_has_italics_but_no_partial_link() -> Result<(), Box<dyn Error>> {
+    let source = ":host: pass:q[example.org]\n= Book\nJane\n2026: {host}\n\n\
+                  [subs=\"attributes,macros,quotes\"]\n\
+                  See link:doc[Help]__doc__-a.b@{host} and next@example.org.\n\n\
+                  [subs=\"attributes,macros\"]\n\
+                  See link:doc[Help]__doc__-a.b@{host}.\n\n\
+                  [subs=\"attributes,macros,quotes\"]\n\
+                  See link:doc[Help] a.b@{revremark}.\n\n\
+                  [subs=\"attributes,quotes,macros\"]\n\
+                  See link:doc[Help]_doc_-a.b@{host}.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        assert!(
+            html.contains("Help</a><em>doc</em>-a.b@example.org and "),
+            "{mode}: {html}"
+        );
+        assert!(
+            html.contains("Help</a>__doc__-a.b@example.org."),
+            "{mode}: {html}"
+        );
+        assert_eq!(
+            html.matches("href=\"mailto:a.b@example.org\"").count(),
+            2,
+            "{mode}: {html}"
+        );
+        assert_eq!(html.matches("href=\"mailto:next@example.org\"").count(), 1);
+        assert_eq!(html.matches("mailto:").count(), 3, "{mode}: {html}");
     }
     Ok(())
 }
@@ -6016,10 +8469,310 @@ fn punctuation_after_escaped_media_is_outside_the_address() -> Result<(), Box<dy
 
 #[cfg(feature = "html")]
 #[test]
+fn quote_before_an_earlier_macro_needs_a_complete_match() -> Result<(), Box<dyn Error>> {
+    let source = ":gap: pass:q[]\n= Book\nJane\n2026: {gap}\n\n\
+                  [subs=\"attributes,macros,quotes\"]\n*See*{gap}link:doc[Hi] and _Go_{revremark}image:logo[Hi].\n\n\
+                  [subs=\"attributes,macros,quotes\"]\n*See*{gap}link:doc[open\n\n\
+                  [subs=\"attributes,quotes,macros\"]\n*See*{gap}link:doc[Hi]\n\n\
+                  [subs=\"attributes,quotes\"]\n*See*{gap}link:doc[Hi]\n\n\
+                  [subs=\"attributes,quotes,macros\"]\n*See*{gap}stem:[x] and #Hi#{gap}_now_ and #Hi#{gap}_word.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            "<strong>See</strong><a href=\"doc\">Hi</a>",
+            "<em>Go</em><span class=\"image\">",
+            "*See*link:doc[open",
+            "*See*<a href=\"doc\">Hi</a>",
+            "*See*link:doc[Hi]",
+            r"<strong>See</strong>\$x\$ and <mark>Hi</mark><em>now</em> and #Hi#_word.",
+        ] {
+            assert!(html.contains(expected), "{mode}: {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn automatic_url_after_a_character_reference_respects_angle_syntax() -> Result<(), Box<dyn Error>> {
+    let source = ":amp: pass:q[&amp;]\n:copy: pass:q[&copy;]\n:lt: pass:q[&lt;]\n:gap: pass:q[]\n\
+                  = Book\nJane\n2026: {amp}\n\n\
+                  [subs=\"attributes,specialchars,replacements,macros\"]\n\
+                  See {amp}{gap}https://docs.org and {revremark}https://other.org and {copy}ftp://site.org/file.\n\n\
+                  [subs=\"attributes,specialchars,replacements,macros\"]\n\
+                  See {lt}{gap}https://docs.org and {lt}https://other.org[Label].";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            r#"&amp;<a href="https://docs.org""#,
+            r#"&amp;<a href="https://other.org""#,
+            r#"&copy;<a href="ftp://site.org/file""#,
+            r#"See &lt;https://docs.org and &lt;<a href="https://other.org">Label</a>."#,
+        ] {
+            assert!(html.contains(expected), "{mode}: {html}");
+        }
+        assert_eq!(html.matches("<a ").count(), 4, "{mode}: {html}");
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn later_empty_reference_keeps_a_link_label_out_of_the_role_list() -> Result<(), Box<dyn Error>> {
+    let source = ":doc: pass:q[doc]\n:gap: pass:q[]\n= Notes\nJane\n2026: {gap}\n\n\
+                  [subs=\"quotes,attributes,macros\"]\n\
+                  See link:{doc}[.red]{revremark}__yes__ and link:{doc}[#key]{gap}**so** now.\n\n\
+                  [subs=\"attributes,quotes,macros\"]\nSee link:{doc}[.red]{revremark}__yes__ now.\n\n\
+                  [subs=\"attributes,macros,quotes\"]\nSee link:{doc}[.red]{gap}__next__ now.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            r#"<a href="doc">.red</a><em>yes</em> and <a href="doc">#key</a><strong>so</strong>"#,
+            r#"link:doc<em class="red">yes</em>"#,
+            r#"<a href="doc">.red</a><em>next</em>"#,
+        ] {
+            assert!(html.contains(expected), "{mode}: {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn email_name_spans_empty_references_at_the_macro_stage() -> Result<(), Box<dyn Error>> {
+    let source = ":v: pass:q[x]\n:tail: pass:q[*Guide* jane]\n:e:\n:g: pass:q[]\n:a: pass:q[a]\n\
+                  :alias: {tail}.{g}doe\n= Book\nJane\n2026: {v}\n\n\
+                  See {revremark}.{e}a@b.co and {v}.{g}{a}@b.co.\n\n\
+                  See {alias}@example.org and {tail}+tag@example.org.\n\n\
+                  [subs=\"macros,attributes\"]\nSee {revremark}.{e}a@b.co.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        assert_eq!(
+            html.matches(r#"<a href="mailto:x.a@b.co" class="bare">x.a@b.co</a>"#)
+                .count(),
+            2,
+            "{mode}: {html}"
+        );
+        for expected in [
+            r#"<strong>Guide</strong> <a href="mailto:jane.doe@example.org" class="bare">jane.doe@example.org</a>"#,
+            r#"<strong>Guide</strong> <a href="mailto:jane+tag@example.org" class="bare">jane+tag@example.org</a>"#,
+            r#"See x.<a href="mailto:a@b.co" class="bare">a@b.co</a>."#,
+        ] {
+            assert!(html.contains(expected), "{mode}: {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn email_name_uses_the_punctuation_present_when_macros_run() -> Result<(), Box<dyn Error>> {
+    let source = ":v: pass:q[j_ane]\n:a: {v}\n:last: pass:q[j_ane_]\n:e:\n:g: pass:q[]\n= Notes\nJane\n2026: {v}\n\n\
+                  [subs=\"macros,attributes\"]\nSee {revremark}.a@b.co and {v}-a@b.co or {a}+a@b.co.\n\n\
+                  [subs=\"attributes,quotes,macros\"]\nSee {revremark}_{e}a@b.co and {v}_a@b.co or {a}_{g}a@b.co.\n\n\
+                  [subs=\"attributes,macros\"]\nSee {revremark}.+a@b.co and {v}-a@b.co or {a}+a@b.co.\n\n\
+                  [subs=\"attributes,quotes,macros\"]\nSee {last}_{e}a@b.co_.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        assert!(html.contains("See j_ane__a@b.co_."), "{mode}: {html}");
+        for separator in [".", "-", "+"] {
+            assert!(
+                html.contains(&format!(r#"j_ane{separator}<a href="mailto:a@b.co""#)),
+                "{mode}: {html}"
+            );
+        }
+        for (name, count) in [
+            ("j_ane_a", 3),
+            ("j_ane.+a", 1),
+            ("j_ane-a", 1),
+            ("j_ane+a", 1),
+        ] {
+            assert_eq!(
+                html.matches(&format!(r#"href="mailto:{name}@b.co""#))
+                    .count(),
+                count,
+                "{mode}: {html}"
+            );
+        }
+        assert_eq!(html.matches("mailto:").count(), 9, "{mode}: {html}");
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn email_name_keeps_literal_underscores_on_either_edge() -> Result<(), Box<dyn Error>> {
+    let source = ":v: pass:q[j_ane]\n:last: pass:q[j_ane_]\n:e:\n:a: {v}\n\
+                  = Notes\nJane\n2026: {v}\n\n\
+                  See _{revremark}a@b.co and _{v}a@b.co and _{a}a@b.co.\n\n\
+                  See {last}_a@b.co or {last}_{e}a@b.co.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for (name, count) in [("_j_anea", 3), ("j_ane__a", 2)] {
+            let link = format!(r#"<a href="mailto:{name}@b.co" class="bare">{name}@b.co</a>"#);
+            assert_eq!(html.matches(&link).count(), count, "{mode}: {html}");
+        }
+        assert!(!html.contains("<em>"), "{mode}: {html}");
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn expanded_email_checks_underscores_at_the_macro_stage() -> Result<(), Box<dyn Error>> {
+    let source = ":name: pass:q[jane]\n:email: jane@example.org\n:u: pass:q[_]\n\
+                  :f: pass:q[*x*]\n:z: pass:q[]\n= Book\nJane\n2026: {email}\n\n\
+                  See {email}__now__ and {revremark}__next__.\n\n\
+                  See {name}@example.org{u} and {name}@example.org\\__later__.\n\n\
+                  See {f}-{z}a@b.co and {f}a@b.co.\n\n\
+                  [subs=\"attributes,macros,quotes\"]\nSee {email}__later__.\n\n\
+                  [subs=\"attributes,macros\"]\nSee {email}__literal__.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            "jane@example.org</a><em>now</em>",
+            "jane@example.org</a><em>next</em>",
+            "See jane@example.org_ and jane@example.org__later__.",
+            "<strong>x</strong>-<a href=\"mailto:a@b.co\"",
+            "and <strong>x</strong>a@b.co.",
+            "See jane@example.org<em>later</em>.",
+            "See jane@example.org__literal__.",
+        ] {
+            assert!(html.contains(expected), "{mode}: {html}");
+        }
+        assert_eq!(html.matches("mailto:").count(), 3, "{mode}: {html}");
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_revision_separates_addresses_after_a_complete_domain() -> Result<(), Box<dyn Error>> {
+    let source = ":v: pass:q[-]\n:dot: pass:q[.]\n:name: pass:q[b]\n:host: pass:q[docs.org]\n\
+                  = Book\nJane\n2026: {v}\n\n\
+                  See a@docs.org{revremark}b@docs.org and a@{host}{dot}{name}@docs.org.\n\n\
+                  [subs=\"attributes,macros\"]\n\
+                  See a@site.co.uk{v}bob+tag@docs.org and a@docs{v}test.org.\n\n\
+                  See dev{v}team@docs.org and me@{host}{dot}uk.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            "a@docs.org</a>-<a href=\"mailto:b@docs.org\"",
+            "a@docs.org</a>.<a href=\"mailto:b@docs.org\"",
+            "a@site.co.uk</a>-<a href=\"mailto:bob+tag@docs.org\"",
+            "href=\"mailto:a@docs-test.org\"",
+            "href=\"mailto:dev-team@docs.org\"",
+            "href=\"mailto:me@docs.org.uk\"",
+        ] {
+            assert!(html.contains(expected), "{mode}: {html}");
+        }
+        assert_eq!(html.matches("mailto:").count(), 9, "{mode}: {html}");
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_mail_separators_keep_the_next_name_intact() -> Result<(), Box<dyn Error>> {
+    let source = ":blank: pass:q[]\n:dept: pass:q[R&]\n:dash: pass:q[-next]\n\
+                  :first: pass:m[jane@ex.org]\n= Book\nJane\n2026: {blank}\n\n\
+                  See a@ex.org.{blank}b and a@ex.org.{dept}b@docs.org.\n\n\
+                  See a@ex.org{dash}b@docs.org and <a@ex.org>{revremark}b@docs.org.\n\n\
+                  See <https://ex.org>{blank}b@docs.org and José.+b@ex.org.\n\n\
+                  [subs=\"attributes,macros,quotes\"]\nSee _{first}+tag@ex.org_ now.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            "a@ex.org</a>.b and",
+            "a@ex.org</a>.R&<a href=\"mailto:b@docs.org\"",
+            "a@ex.org</a>-<a href=\"mailto:nextb@docs.org\"",
+            "a@ex.org</a>&gt;<a href=\"mailto:b@docs.org\"",
+            "https://ex.org</a>b@docs.org and José.+b@ex.org",
+            "jane@ex.org</a>+tag@ex.org</em> now.",
+        ] {
+            assert!(html.contains(expected), "{mode}: {html}");
+        }
+        assert_eq!(html.matches("mailto:").count(), 8, "{mode}: {html}");
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_revision_closes_spans_at_the_quote_stage() -> Result<(), Box<dyn Error>> {
+    let source = ":v: pass:q[D]\n:a: {v}\n:part: pass:q[one *bold*]\n:word: pass:q[Été]\n\
+                  :stop: pass:q[.]\n:next: pass:q[_now_]\n:name: pass:q[_file]\n\
+                  :none: pass:q[]\n:plus: pass:q[+]\n\
+                  = Doc\nJane\n2026: {v}\n\n\
+                  [subs=\"attributes,quotes,macros\"]\nSee *Strong*{revremark}a@docs.org.\n\n\
+                  [subs=\"quotes,attributes,macros\"]\nSee *Strong*{revremark}a@docs.org.\n\n\
+                  [subs=\"attributes,macros,quotes\"]\nSee *Strong*{revremark}a@docs.org.\n\n\
+                  [subs=\"attributes,quotes\"]\nSee _A_{a} #B#{word} `C`{part}.\n\n\
+                  [subs=\"attributes,quotes\"]\nSee *D*{stop} *E*{next} *F*{name}.\n\n\
+                  [subs=\"quotes,attributes,macros\"]\nSee *Before*{none}word and _ID_{plus}a@docs.org.\n\n\
+                  [subs=\"attributes,quotes,macros\"]\nSee *Before*{none}word and _Strong_{v}a@docs.org.\n\n\
+                  [subs=\"attributes,macros,quotes\"]\nSee *Stop*{none}a@docs.org.\n\n\
+                  [subs=\"attributes,quotes\"]\nSee *A*{v} later* and _B_{v} later_.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            r#"See *Strong*<a href="mailto:Da@docs.org""#,
+            "See <strong>Strong</strong>Da@docs.org.",
+            r#"See <strong>Strong</strong><a href="mailto:Da@docs.org""#,
+            "See _A_D #B#Été `C`one <strong>bold</strong>.",
+            "See <strong>D</strong>. <strong>E</strong><em>now</em> *F*_file.",
+            r#"See <strong>Before</strong>word and <em>ID</em>+<a href="mailto:a@docs.org""#,
+            r#"See *Before*word and <a href="mailto:_Strong_Da@docs.org""#,
+            r#"See <strong>Stop</strong><a href="mailto:a@docs.org""#,
+            "See <strong>A*D later</strong> and <em>B_D later</em>.",
+        ] {
+            assert!(html.contains(expected), "{mode}: {expected} in {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_mail_separators_respect_substitution_order() -> Result<(), Box<dyn Error>> {
+    let source = ":p: pass:q[R&]\n:a: {p}\n:dept: pass:c[R&]\n:plus: pass:q[+]\n\
+                  :stop: pass:q[.]\n:percent: pass:q[%]\n:host: pass:q[docs.org]\n\
+                  = Doc\nJane\n2026: {p}\n\n\
+                  See {plus}a@docs.org and *Strong*{percent}b@docs.org.\n\n\
+                  See \\+{plus}team@docs.org and \\u@{host}.\n\n\
+                  See link:doc[Label]{stop}c@docs.org and dev{plus}team@docs.org.\n\n\
+                  See {p}@docs.org and {revremark}D@docs.org.\n\n\
+                  See {dept}D@docs.org and José{stop}Silva@docs.org.\n\n\
+                  [subs=\"attributes,macros\"]\nSee {a}E@docs.org.\n\n\
+                  [subs=\"attributes,specialchars,macros\"]\nSee {p}F@docs.org.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            r#"See +<a href="mailto:a@docs.org""#,
+            r#"See \++<a href="mailto:team@docs.org""#,
+            "and u@docs.org.",
+            r#"</strong>%<a href="mailto:b@docs.org""#,
+            r#"</a>.<a href="mailto:c@docs.org""#,
+            r#"href="mailto:dev+team@docs.org""#,
+            r#"See R&@docs.org and R&<a href="mailto:D@docs.org""#,
+            r#"See <a href="mailto:R&amp;D@docs.org""#,
+            "and José.Silva@docs.org.",
+            r#"See R&<a href="mailto:E@docs.org""#,
+            r#"See <a href="mailto:R&amp;F@docs.org""#,
+        ] {
+            assert!(html.contains(expected), "{mode}: {html}");
+        }
+        assert_eq!(html.matches("mailto:").count(), 9, "{mode}: {html}");
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
 fn formatted_revision_keeps_the_whole_mailbox() -> Result<(), Box<dyn Error>> {
     let source = ":dash: pass:q[--help]\n:literal: pass:r[_x_]\n:prefix: pass:q[bugs+]\n\
                   :styled: pass:q[_draft_]\n:alias: bugs+{literal}@example.org\n\
-                  = Doc\nJane\n:revremark: {dash}\n\n\
+                  = Doc\nJane\nv1, D: {dash}\n\n\
                   mailto:bugs+{revremark}@example.org[Report] and {prefix}{dash}@example.org\n\n\
                   bugs+{revremark}@example.org and bugs+{revremark}-team@example.org\n\n\
                   {alias} and {dash}@example.org.\n\n\
@@ -6072,6 +8825,29 @@ fn formatted_revision_checks_the_edges_of_link_and_image_paths() -> Result<(), B
 
 #[cfg(feature = "html")]
 #[test]
+fn split_character_reference_ignores_empty_formatted_values() -> Result<(), Box<dyn Error>> {
+    let source = ":v: pass:q[&]\n:gap: pass:q[]\n:alias: {gap}\n:tail: pass:q[copy;X]\n\
+                  = Notes\nJane\n2026: {v}\n\n\
+                  [subs=\"attributes,specialchars,replacements\"]\n\
+                  See {v}{gap}copy; / {revremark}{gap}{gap}{tail} / &co{alias}py;.\n\n\
+                  [subs=\"attributes,specialchars,replacements\"]\n\
+                  Incomplete {v}{gap}copy.\n\n\
+                  [subs=\"attributes,specialchars\"]\n\
+                  Literal {v}{gap}copy;.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        assert!(
+            html.contains("See &copy; / &copy;X / &copy;."),
+            "{mode}: {html}"
+        );
+        assert!(html.contains("Incomplete &amp;copy."), "{mode}: {html}");
+        assert!(html.contains("Literal &amp;copy;."), "{mode}: {html}");
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
 fn split_character_reference_uses_plain_name_fragments() -> Result<(), Box<dyn Error>> {
     let source = ":head: pass:q[&na]\n:last: pass:q[-me;X]\n:id: pass:q[_id;Y]\n\
                   :style: pass:q[._x_;]\n:mark: pass:q[&na._x_]\n:end: pass:q[;X]\n\n\
@@ -6085,6 +8861,75 @@ fn split_character_reference_uses_plain_name_fragments() -> Result<(), Box<dyn E
             )),
             "{mode}: {html}"
         );
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn split_character_reference_keeps_the_rest_of_the_declaration() -> Result<(), Box<dyn Error>> {
+    let source = ":v: pass:q[&copy]\n:b: pass:q[;X]\n:empty:\n:alias: {v}\n\
+                  :start: pass:q[&co]\n:finish: pass:q[py;_ok_ and *yes*]\n\
+                  :mark: pass:q[py;<tag> R&D]\n:cut: pass:q[&a]\n:mp: pass:q[mp;]\n\
+                  :more: pass:q[copy;X]\n:late: pass:r[&amp;amp;]\n\
+                  :quoted: pass:q[&amp;amp;]\n:prior: pass:r,c[&amp;amp;]\n\
+                  = Book\nJane\n2026: {v}\n\n\
+                  [subs=\"attributes,specialchars,replacements\"]\n\
+                  See {v}{b}, {alias}{empty}{b}, {revremark}{b}.\n\n\
+                  [subs=\"attributes,specialchars,replacements\"]\n\
+                  Marks {start}{mark} / {start}py.\n\n\
+                  [subs=\"attributes,replacements\"]\n\
+                  After {start}{finish} / {late}{more} / {cut}{mp}{more}.\n\n\
+                  [subs=\"attributes,replacements,specialchars\"]\n\
+                  Later {late}copy; / {quoted}copy; / {prior}copy;.\n\n\
+                  [subs=\"attributes,specialchars\"]\n\
+                  No replacements {v}{b} / {start}{mark}.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            "See &copy;X, &copy;X, &copy;X.",
+            "Marks &copy;&lt;tag&gt; R&amp;D / &amp;copy.",
+            "After &copy;_ok_ and <strong>yes</strong> / &copy;X / &copy;X.",
+            "Later &amp;copy; / &amp;amp;copy; / &amp;amp;copy;.",
+            "No replacements &amp;copy;X / &amp;copy;&lt;tag&gt; R&amp;D.",
+        ] {
+            assert!(html.contains(expected), "{mode}: {expected} in {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn split_character_reference_uses_the_escape_depth_at_replacements() -> Result<(), Box<dyn Error>> {
+    let source = ":v: pass:q[&]\n:name: pass:q[&copy]\n:escaped: pass:c[&]\n:tail: copy;\n\
+                  :early: pass:normal[&amp;copy]\n:once: pass:c,r[&amp;copy]\n:late: pass:r,c[&amp;copy]\n\
+                  = Notes\nJane\n2026: {v}\n\n\
+                  [subs=\"attributes,specialchars,replacements\"]\n\
+                  Restored {v}copy; / {name}; / {v}{tail} / {v}#169; / {revremark}#xA9;.\n\n\
+                  [subs=\"attributes,specialchars\"]\nLiteral {v}copy; / {name};.\n\n\
+                  [subs=\"attributes,replacements,specialchars\"]\nLater {v}copy; / {name};.\n\n\
+                  [subs=\"attributes,specialchars,replacements\"]\n\
+                  Escaped {escaped}copy; / {v}copy / {v}#xZZ;.\n\n\
+                  [subs=\"attributes,specialchars,replacements\"]\n\
+                  First {early}; / {once}; / {late};.\n\n\
+                  [subs=\"attributes,replacements,specialchars\"]\n\
+                  Last {early}; / {once}; / {late};.\n\n\
+                  [subs=\"attributes,replacements\"]\n\
+                  Only {early}; / {once}; / {late};.";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, None)?;
+        for expected in [
+            "Restored &copy; / &copy; / &copy; / &#169; / &#169;.",
+            "Literal &amp;copy; / &amp;copy;.",
+            "Later &amp;copy; / &amp;copy;.",
+            "Escaped &amp;copy; / &amp;copy / &amp;#xZZ;.",
+            "First &amp;copy; / &amp;copy; / &amp;amp;copy;.",
+            "Last &amp;copy; / &amp;copy; / &amp;amp;copy;.",
+            "Only &copy; / &copy; / &amp;copy;.",
+        ] {
+            assert!(html.contains(expected), "{mode}: {expected} in {html}");
+        }
     }
     Ok(())
 }
@@ -6114,7 +8959,7 @@ fn formatted_revision_completes_character_references() -> Result<(), Box<dyn Err
 #[cfg(feature = "html")]
 #[test]
 fn formatted_revision_can_close_an_angle_bracket_url() -> Result<(), Box<dyn Error>> {
-    let source = ":tail: pass:normal[docs>]\n:raw: pass:q[docs>]\n= Doc\nJane\n:revremark: {tail}\n\n\
+    let source = ":tail: pass:normal[docs>]\n:raw: pass:q[docs>]\n= Doc\nJane\nv1, D: {tail}\n\n\
                   See <https://example.org/{revremark}.\n\n\
                   See https://example.org/{revremark}[Read].\n\n\
                   [subs=\"attributes,specialchars,macros\"]\nEnd <https://example.org/{raw}.";
@@ -6193,7 +9038,7 @@ fn formatted_revision_recognizes_partial_urls_and_mailboxes() -> Result<(), Box<
 #[test]
 fn formatted_revision_keeps_complete_mail_profiles_inside_spans() -> Result<(), Box<dyn Error>> {
     let source = ":mail: pass:q[jane@example.org]\n:linked: pass:m[jane@example.org]\n\
-                  :alias: {mail}\n= T\nJane Doe\n:revremark: {alias}\n\n\
+                  :alias: {mail}\n= T\nJane Doe\nv1, D: {alias}\n\n\
                   See _Contact {mail}_ or #Contact {revremark}# or __Contact {alias}__.\n\n\
                   See _Contact {linked}_ or #Contact {linked}#.\n\n\
                   See {revremark}.uk and dev+{revremark} and {mail}?Help.\n\n\
@@ -6227,7 +9072,7 @@ fn formatted_revision_distinguishes_address_prefixes_from_url_parameters()
 -> Result<(), Box<dyn Error>> {
     let source = ":mail: pass:q[jane@example.org]\n:alias: {mail}\n\
                   :params: contact={mail} / id#{mail} / name@{mail}\n\
-                  :site: https://example.org/?q={mail}\n= T\nJane Doe\n:revremark: {alias}\n\n\
+                  :site: https://example.org/?q={mail}\n= T\nJane Doe\nv1, D: {alias}\n\n\
                   See contact={mail} / id#{alias} / name@{revremark}.\n\n\
                   See {params}.\n\n\
                   See https://example.org/?q={revremark} and {site}.\n\n\
@@ -6523,7 +9368,7 @@ fn formatted_revision_skips_empty_references_inside_a_domain_label() -> Result<(
 #[test]
 fn formatted_revision_keeps_a_filename_after_an_xref_drive_or_scheme() -> Result<(), Box<dyn Error>>
 {
-    let source = ":file: pass:q[my guide.adoc]\n:drive: pass:q[C]\n= T\nJane Doe\n:revremark: {file}\n\n\
+    let source = ":file: pass:q[my guide.adoc]\n:drive: pass:q[C]\n= T\nJane Doe\nv1, D: {file}\n\n\
                   See xref:C:/docs/{file}[Drive] and xref:https://example.org/docs/{revremark}[Web].\n\n\
                   See xref:{drive}:/docs/{revremark}[Alias] and xref:https://example.org:8080/a/{file}[Port].";
     for mode in ["asciidoctor", "draft"] {
@@ -6652,7 +9497,7 @@ fn formatted_revision_extends_a_quote_only_url() -> Result<(), Box<dyn Error>> {
             "https://cdn.org/a_b_c",
         ] {
             let source = format!(
-                ":url: pass:q[{url}]\n:suffix: pass:q[/docs]\n= Doc\nJane\n:revremark: {{url}}\n\n\
+                ":url: pass:q[{url}]\n:suffix: pass:q[/docs]\n= Doc\nJane\nv1, D: {{url}}\n\n\
                  See {{revremark}}[Read] and {{revremark}}/a and {{revremark}}/jane@example.org[Profile].\n\n\
                  See {{revremark}}{{empty}}{{empty}}[Label] and {{url}}{{suffix}}[Guide].\n\n\
                  See {{revremark}}.\n\n[subs=attributes]\nSee {{revremark}}[Read]."
@@ -6702,7 +9547,7 @@ fn formatted_revision_extends_a_url_with_an_adjacent_reference() -> Result<(), B
 #[cfg(feature = "html")]
 #[test]
 fn formatted_revision_distinguishes_a_fragment_from_closing_markup() -> Result<(), Box<dyn Error>> {
-    let source = ":url: pass:q[https://example.org]\n= Doc\nJane\n:revremark: {url}\n\n\
+    let source = ":url: pass:q[https://example.org]\n= Doc\nJane\nv1, D: {url}\n\n\
                   See _{revremark}_ and #Contact {url}# and __<{revremark}__.\n\n\
                   [subs=\"attributes,macros,quotes\"]\nSee ##{revremark}##.\n\n\
                   See {url}? Try {revremark}#guide and {url}?id=3.";
@@ -6732,7 +9577,7 @@ fn formatted_revision_keeps_a_url_id_separate_from_the_role() -> Result<(), Box<
     for mode in ["asciidoctor", "draft"] {
         for reference in ["{site}", "{revremark}"] {
             let source = format!(
-                ":site: pass:q[https://example.org]\n= Doc\nJane\n:revremark: {{site}}\n\n\
+                ":site: pass:q[https://example.org]\n= Doc\nJane\nv1, D: {{site}}\n\n\
                  [#{reference}.red]#Read# and {reference}.uk[Page]."
             );
             let html = embedded_html(&source, mode, None)?;
@@ -6749,7 +9594,7 @@ fn formatted_revision_keeps_a_url_id_separate_from_the_role() -> Result<(), Box<
 #[test]
 fn formatted_revision_keeps_the_profile_outside_a_url() -> Result<(), Box<dyn Error>> {
     let source = ":url: pass:q[https://cdn.org]\n:path: pass:r[https://cdn.org/q--c]\n\
-                  = Doc\nJane\n:revremark: {url}\n\n\
+                  = Doc\nJane\nv1, D: {url}\n\n\
                   See {revremark}:8080/a[Read].\n\n\
                   [subs=\"attributes,macros\"]\nSee label:{path}/a and <{revremark}/a>.";
     for mode in ["asciidoctor", "draft"] {
@@ -6792,7 +9637,7 @@ fn formatted_revision_joins_url_delimiters_and_values_across_references()
     let source = ":site: pass:q[https://example.org]\n:port: 8080\n:punct: pass:q[:]\n\
                   :query: ?\n:hash: #\n:country: pass:q[uk]\n:blank:\n\
                   :search: pass:q[https://example.org?a=1]\n:path: pass:q[https://example.org/start]\n\
-                  = Doc\nJane Doe\n:revremark: {site}\n\n\
+                  = Doc\nJane Doe\nv1, D: {site}\n\n\
                   See {revremark}:{port}/help[Read] and {revremark}{punct}{blank}{port}/help[Guide].\n\n\
                   See {revremark}:{missing}{port}/help[Port] and {revremark}.{country}[Site].\n\n\
                   See {revremark}{query}id=3[Query] and {revremark}{hash}top[Jump].\n\n\
@@ -6854,7 +9699,7 @@ fn formatted_revision_keeps_url_wildcards_literal() -> Result<(), Box<dyn Error>
 fn formatted_revision_respects_complete_link_profiles() -> Result<(), Box<dyn Error>> {
     let source = ":plain: pass:q[jane@example.org]\n:linked: pass:m[jane@example.org]\n\
                   :url: pass:q[https://example.org]\n= T\nJane Doe\n\
-                  :revremark: {plain} {linked} {url} https://example.org/{plain}\n\nSee {revremark}.";
+                  v1, D: {plain} {linked} {url} https://example.org/{plain}\n\nSee {revremark}.";
     for mode in ["asciidoctor", "draft"] {
         let html = embedded_html(source, mode, None)?;
         assert!(
@@ -6884,7 +9729,7 @@ fn formatted_attributes_keep_complete_link_and_image_targets() -> Result<(), Box
             "a&b.svg",
         ] {
             let source = format!(
-                ":target: pass:q[{target}]\n:alias: {{target}}\n= Doc\nJane Doe\n:revremark: {{alias}}\n\n\
+                ":target: pass:q[{target}]\n:alias: {{target}}\n= Doc\nJane Doe\nv1, D: {{alias}}\n\n\
                  See link:{{target}}[Read]. image:{{target}}[Logo]\n\n\
                  See link:{{alias}}[Read]. image:{{alias}}[Logo]\n\n\
                  See link:{{revremark}}[Read]. image:{{revremark}}[Logo]\n\n\
@@ -6911,7 +9756,7 @@ fn formatted_attributes_keep_complete_link_and_image_targets() -> Result<(), Box
 #[test]
 fn formatted_attributes_can_supply_a_path_segment() -> Result<(), Box<dyn Error>> {
     let source = ":query: pass:q[?view=full]\n:name: pass:q[lib+test]\n:page: pass:q[guide.svg?lang=en]\n\
-                  = Doc\nJane Doe\n:revremark: {page}\n\n\
+                  = Doc\nJane Doe\nv1, D: {page}\n\n\
                   See link:guide.html{query}[Read]. image:guide.svg{query}[Logo].\n\n\
                   See link:{name}.html[Info]. image:{name}.svg[Icon].\n\n\
                   See link:docs/{revremark}[Page]. image:docs/{revremark}[Guide].";
@@ -6935,7 +9780,7 @@ fn formatted_attributes_can_supply_a_path_segment() -> Result<(), Box<dyn Error>
 #[test]
 fn formatted_revision_keeps_composed_file_targets() -> Result<(), Box<dyn Error>> {
     let source = ":dir: pass:q[docs/]\n:file: pass:q[lib+test.svg]\n:query: {file}?view=read\n\
-                  :pair: {file} {file}\n= Doc\nJane Doe\n:revremark: {query}\n\n\
+                  :pair: {file} {file}\n= Doc\nJane Doe\nv1, D: {query}\n\n\
                   See link:{dir}{revremark}[Read]. image:{dir}{query}[Logo].\n\n\
                   See link:{pair}[Read]. image:{pair}[Pair]. link:file#{pair}[Jump].";
     for mode in ["asciidoctor", "draft"] {
@@ -6993,7 +9838,7 @@ fn formatted_revision_observes_the_mailbox_substitution_order() -> Result<(), Bo
 #[test]
 fn formatted_revision_handles_spaces_in_file_targets() -> Result<(), Box<dyn Error>> {
     let source = ":part: pass:q[logo.svg?v=2]\n:page: pass:q[my guide.adoc]\n:alias: {page}\n\
-                  = Doc\nJane Doe\n:revremark: {page}\n\n\
+                  = Doc\nJane Doe\nv1, D: {page}\n\n\
                   See image:my {part}[Logo] and image:my photos/{part}[Folder].\n\n\
                   See xref:{page}[Guide] and xref:{alias}[Alias].\n\n\
                   See xref:docs/{revremark}#pg[Title] and link:{revremark}[Read].";
@@ -7018,7 +9863,7 @@ fn formatted_revision_handles_spaces_in_file_targets() -> Result<(), Box<dyn Err
 fn formatted_revision_keeps_spaces_in_embedded_file_targets() -> Result<(), Box<dyn Error>> {
     let source = ":part: pass:q[logo.svg?v=2]\n:page: pass:q[my guide.adoc]\n\
                   :alias: xref:{page}[Guide] and image:my {part}[Logo]\n\
-                  = Doc\nJane Doe\n:revremark: xref:{page}[Guide] and image:my {part}[Logo]\n\n\
+                  = Doc\nJane Doe\nv1, D: xref:{page}[Guide] and image:my {part}[Logo]\n\n\
                   See {alias}. See {revremark}.";
     for mode in ["asciidoctor", "draft"] {
         let html = embedded_html(source, mode, None)?;
@@ -7039,7 +9884,7 @@ fn formatted_revision_keeps_spaces_in_embedded_file_targets() -> Result<(), Box<
 #[cfg(feature = "html")]
 #[test]
 fn formatted_revision_preserves_a_trailing_underscore_in_emphasis() -> Result<(), Box<dyn Error>> {
-    let source = ":word: pass:q[foo_]\n:alias: {word}\n= Doc\nJane Doe\n:revremark: {word}\n\n\
+    let source = ":word: pass:q[foo_]\n:alias: {word}\n= Doc\nJane Doe\nv1, D: {word}\n\n\
                   See __{word}__, __{alias}__, __{revremark}__.\n\n\
                   See _{word}_.\n\n[subs=attributes]\nSee __{word}__.";
     for mode in ["asciidoctor", "draft"] {
@@ -7077,7 +9922,7 @@ fn formatted_revision_never_links_a_mailbox_suffix() -> Result<(), Box<dyn Error
 #[test]
 fn formatted_revision_keeps_quote_characters_inside_the_value() -> Result<(), Box<dyn Error>> {
     let source = ":lang: pass:q[C#]\n:word: pass:q[user~]\n:plus: pass:q[Na +]\n\
-                  = Doc\nJane Doe\n:revremark: {lang}\n\n\
+                  = Doc\nJane Doe\nv1, D: {lang}\n\n\
                   See #{lang} sample# and ##{revremark}##.\n\n\
                   See ~{word}x~. See ^{plus}^ and ~{plus}~.";
     for mode in ["asciidoctor", "draft"] {
@@ -7178,7 +10023,7 @@ fn formatted_revision_separates_a_url_path_from_the_next_word() -> Result<(), Bo
 #[cfg(feature = "html")]
 #[test]
 fn formatted_revision_keeps_an_inserted_plus_inside_a_span() -> Result<(), Box<dyn Error>> {
-    let source = ":v: pass:q[Na +]\n:a: Use {v}\n= Doc\nJane\n:revremark: Use {v}\n\n\
+    let source = ":v: pass:q[Na +]\n:a: Use {v}\n= Doc\nJane\nv1, D: Use {v}\n\n\
                   See ^{a}^, ~{revremark}x~.\n\n\
                   See _{a}_ or **{revremark}**.\n\n\
                   See ^{v}x^, ~pre{v}~.";
@@ -7200,7 +10045,7 @@ fn formatted_revision_keeps_an_inserted_plus_inside_a_span() -> Result<(), Box<d
 fn formatted_revision_distinguishes_filenames_from_spans() -> Result<(), Box<dyn Error>> {
     let source = ":name: pass:q[my file (new).adoc]\n:term: pass:q[_my guide_]\n\
                   :path: pass:m[_my guide_]\n:part: pass:q[x_ and y]\n\
-                  = Doc\nJane\n:revremark: {term}\n\n\
+                  = Doc\nJane\nv1, D: {term}\n\n\
                   See xref:{name}[Guide].\n\n\
                   See xref:{revremark}[Title] and https://example.org/{term}[Guide].\n\n\
                   See https://example.org/{path}[Read] and https://example.org/{part}/.";
@@ -7249,7 +10094,7 @@ fn formatted_revision_leaves_literal_underscores_in_an_invalid_link() -> Result<
         for profile in ["m", "r"] {
             let source = format!(
                 ":word: pass:{profile}[_my guide_]\n:doc: docs/{{word}}\n\
-                 = Doc\nJane\n:revremark: {{doc}}\n\n\
+                 = Doc\nJane\nv1, D: {{doc}}\n\n\
                  See link:{{doc}}[A] or link:my {{revremark}}[B]."
             );
             let html = embedded_html(&source, mode, None)?;
@@ -7303,7 +10148,7 @@ fn formatted_revision_distinguishes_arrows_from_mailbox_prefixes() -> Result<(),
 #[cfg(feature = "html")]
 #[test]
 fn formatted_revision_preserves_a_measurement_inside_a_span() -> Result<(), Box<dyn Error>> {
-    let source = ":rate: pass:q[2 m]\n:unit: {rate}\n= Doc\nJane\n:revremark: {rate}\n\n\
+    let source = ":rate: pass:q[2 m]\n:unit: {rate}\n= Doc\nJane\nv1, D: {rate}\n\n\
                   ^x={rate}^ and ~x={rate}~.\n\n\
                   v^2/{unit}^, ~a{revremark}b~, ^n:{revremark}^.\n\n\
                   ^x=2 m^ and ~x=2 m~.\n\n\
@@ -7330,7 +10175,7 @@ fn formatted_revision_preserves_a_measurement_inside_a_span() -> Result<(), Box<
 #[cfg(feature = "html")]
 #[test]
 fn formatted_revision_keeps_the_whole_department_address() -> Result<(), Box<dyn Error>> {
-    let source = ":dept: pass:normal[R&D]\n:alias: {dept}\n= Doc\nJane\n:revremark: {dept}\n\n\
+    let source = ":dept: pass:normal[R&D]\n:alias: {dept}\n= Doc\nJane\nv1, D: {dept}\n\n\
                   *{dept}@example.org* and *{revremark}@example.org*.\n\n\
                   Contact {alias}@example.org or {revremark}@example.org.";
     for mode in ["asciidoctor", "draft"] {
@@ -7418,7 +10263,7 @@ fn formatted_revision_keeps_unpaired_underscores_in_a_recipient() -> Result<(), 
 #[cfg(feature = "html")]
 #[test]
 fn formatted_revision_checks_italics_inside_a_recipient() -> Result<(), Box<dyn Error>> {
-    let source = ":user: pass:q[jane]\n:alias: {user}\n= Doc\nJane\n:revremark: {user}\n\n\
+    let source = ":user: pass:q[jane]\n:alias: {user}\n= Doc\nJane\nv1, D: {user}\n\n\
                   See dept__ops__{user}@example.org or a__b__c{alias}@example.org.\n\n\
                   See dept._ops_{revremark}@example.org.\n\n\
                   [subs=\"attributes,macros\"]\nSee dept__ops__{user}@example.org.\n\n\
@@ -7461,7 +10306,7 @@ fn formatted_revision_checks_italics_inside_a_recipient() -> Result<(), Box<dyn 
 fn formatted_revision_keeps_the_mailto_recipient_beside_empty_references()
 -> Result<(), Box<dyn Error>> {
     let source = ":recipient: pass:q[jane@intranet]\n:alias: {recipient}\n:e:\n:blank: pass:q[]\n\
-                  :query: ?subject=test\n:suffix: pass:q[.org]\n= Doc\nJane Doe\n:revremark: {recipient}\n\n\
+                  :query: ?subject=test\n:suffix: pass:q[.org]\n= Doc\nJane Doe\nv1, D: {recipient}\n\n\
                   See mailto:{recipient}{e}[Office] or mailto:{empty}{alias}[Help].\n\n\
                   [subs=\"attributes,macros\"]\n\
                   Use mailto:{e}{revremark}{blank}[Support] and mailto:{missing}{recipient}{query}[Query].\n\n\
@@ -7497,7 +10342,7 @@ fn formatted_revision_keeps_the_mailto_recipient_beside_empty_references()
 #[test]
 fn formatted_revision_distinguishes_mailto_from_a_version() -> Result<(), Box<dyn Error>> {
     let source = ":recipient: pass:q[helpdesk@intranet]\n:version: pass:q[1.2]\n:user: jane\n\
-                  :link: mailto:{recipient}[Office]\n= Doc\nJane\n:revremark: {recipient}\n\n\
+                  :link: mailto:{recipient}[Office]\n= Doc\nJane\nv1, D: {recipient}\n\n\
                   mailto:{recipient}[Support] and mailto:{revremark}[Help].\n\n\
                   See {link} or package@{version}.\n\n\
                   Contact {recipient} or {revremark}.\n\n\
@@ -7648,7 +10493,7 @@ fn formatted_revision_can_supply_the_macro_name() -> Result<(), Box<dyn Error>> 
 #[test]
 fn formatted_revision_retains_unicode_in_each_path() -> Result<(), Box<dyn Error>> {
     let source = ":v: pass:q[étude]\n= Doc\nJane Doe\n\
-                  :revremark: https://example.org/{v} and https://example.org/{v}/go\n\nSee {revremark}.";
+                  v1, D: https://example.org/{v} and https://example.org/{v}/go\n\nSee {revremark}.";
     for mode in ["asciidoctor", "draft"] {
         let html = embedded_html(source, mode, None)?;
         for path in ["étude", "étude/go"] {
@@ -7851,7 +10696,7 @@ fn formatted_plus_inside_a_field_stays_on_the_same_line() -> Result<(), Box<dyn 
         for (value, rendered) in [("x +", "x"), ("_x_ +", "<em>x</em>")] {
             let source = format!(
                 ":v: pass:q[{value}]\n:alias: Add {{v}} item\n:period: Add {{v}} y.\n\
-                 = Doc\nJane Doe\n:revremark: Add {{v}} item\n\nSee {{period}}\n\n\
+                 = Doc\nJane Doe\nv1, D: Add {{v}} item\n\nSee {{period}}\n\n\
                  See {{revremark}}s.\n\nSee {{alias}}s.\n\nSee {{revremark}}.\n\n\
                  See {{revremark}}@example.org."
             );
@@ -7906,7 +10751,7 @@ fn formatted_revision_uses_word_context_at_either_edge() -> Result<(), Box<dyn E
             ),
         ] {
             let source = format!(
-                ":v: pass:r[{value}]\n:alias: {remark}\n= T\nJane Doe\n:revremark: {remark}\n\n\
+                ":v: pass:r[{value}]\n:alias: {remark}\n= T\nJane Doe\nv1, D: {remark}\n\n\
                  See {body}.\n\nSee {}.\n\nSee {}.\n\n[subs=attributes]\nSee {body}.",
                 body.replace("{revremark}", "{alias}"),
                 body.replace("{revremark}", remark)
@@ -7963,7 +10808,7 @@ fn formatted_revision_checks_the_line_after_an_inserted_plus() -> Result<(), Box
             let source = format!(
                 ":term: pass:q[x]\n:em: pass:q[_x_]\n:plus: pass:q[+]\n:label: Read {{plus}}\n\
                  :space: pass:q[x ]\n:both: pass:q[x +]\n\
-                 = T\nJane Doe\n:revremark: {remark}\n\nSee {{revremark}} y.\n\nSee {{label}} y.\n\n\
+                 = T\nJane Doe\nv1, D: {remark}\n\nSee {{revremark}} y.\n\nSee {{label}} y.\n\n\
                  See {{revremark}}\ny.\n\nSee {{revremark}}\n\n\
                  [subs=attributes]\nSee {{revremark}}\ny.\n\n\
                  [subs=\"attributes,post_replacements\"]\nSee {{revremark}}\ny."
@@ -7985,6 +10830,76 @@ fn formatted_revision_checks_the_line_after_an_inserted_plus() -> Result<(), Box
                 2,
                 "{mode}: {source} in {html}"
             );
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn formatted_revision_can_complete_a_replacement_across_the_reference() -> Result<(), Box<dyn Error>>
+{
+    for mode in ["asciidoctor", "draft"] {
+        for (remark, body, normal, attributes) in [
+            (
+                "{v} <",
+                "{revremark}-",
+                "<em>X</em> &#8592;",
+                "<em>X</em> &lt;-",
+            ),
+            (
+                "{v} <",
+                "{revremark}=",
+                "<em>X</em> &#8656;",
+                "<em>X</em> &lt;=",
+            ),
+            (
+                "{v} &l",
+                "{revremark}t;",
+                "<em>X</em> &lt;",
+                "<em>X</em> &amp;lt;",
+            ),
+            (
+                "{v} &#16",
+                "{revremark}9;",
+                "<em>X</em> &#169;",
+                "<em>X</em> &amp;#169;",
+            ),
+            (
+                "> {v}",
+                "-{revremark}",
+                "&#8594; <em>X</em>",
+                "-&gt; <em>X</em>",
+            ),
+            (
+                "C) {v}",
+                "({revremark}",
+                "&#169; <em>X</em>",
+                "(C) <em>X</em>",
+            ),
+            (
+                "t; {v}",
+                "&l{revremark}",
+                "&lt; <em>X</em>",
+                "&lt; <em>X</em>",
+            ),
+            (
+                "{v} \\",
+                "{revremark}(C)",
+                "<em>X</em> (C)",
+                "<em>X</em> \\(C)",
+            ),
+        ] {
+            let source = format!(
+                ":v: pass:q[_X_]\n= Doc\nJane Doe\nv1, D: {remark}\n\nSee {body}.\n\n[subs=attributes]\nSee {body}."
+            );
+            let html = embedded_html(&source, mode, None)?;
+            for expected in [normal, attributes] {
+                assert!(
+                    html.contains(&format!("<p>See {expected}.</p>")),
+                    "{mode}: {source} in {html}"
+                );
+            }
         }
     }
     Ok(())
@@ -8032,9 +10947,8 @@ fn formatted_revision_uses_the_surrounding_text_for_replacements() -> Result<(),
                     format!("{rendered} &#8482; 2026."),
                 ),
             ] {
-                let source = format!(
-                    ":v: pass:q[{value}]\n= T\nJane Doe\n:revremark: {{v}}{ending}\n\n{body}"
-                );
+                let source =
+                    format!(":v: pass:q[{value}]\n= T\nJane Doe\nv1, D: {{v}}{ending}\n\n{body}");
                 let html = embedded_html(&source, mode, None)?;
                 assert!(
                     html.contains(&format!("<p>{expected}</p>")),
@@ -8050,7 +10964,7 @@ fn formatted_revision_uses_the_surrounding_text_for_replacements() -> Result<(),
 #[test]
 fn formatted_revision_keeps_substitutions_before_a_word_suffix() -> Result<(), Box<dyn Error>> {
     let source = ":name: pass:q[a__b__]\n:sub: pass:q[x~i~]\n:contact: pass:m[jane@example.org]\n\
-                  :ampersand: pass:q[a&b]\n= T\nJane Doe\n:revremark: A{name} A{sub} {ampersand} {contact}\n\n\
+                  :ampersand: pass:q[a&b]\n= T\nJane Doe\nv1, D: A{name} A{sub} {ampersand} {contact}\n\n\
                   See {revremark}s.\n\n[subs=attributes]\nSee {revremark}s.";
     for mode in ["asciidoctor", "draft"] {
         let html = embedded_html(source, mode, None)?;
@@ -8096,7 +11010,7 @@ fn formatted_revision_keeps_each_ampersand_in_its_own_context() -> Result<(), Bo
 #[test]
 fn formatted_revision_separates_a_link_from_adjacent_emphasis() -> Result<(), Box<dyn Error>> {
     let source = ":v: pass:q[guide _or_ jane]\n:alias: https://example.org/{v}@example.org\n\
-                  = Doc\nJane Doe\n:revremark: https://example.org/{v}@example.org\n\n\
+                  = Doc\nJane Doe\nv1, D: https://example.org/{v}@example.org\n\n\
                   See {revremark}.\n\nSee {alias}.\n\nSee https://example.org/{v}@example.org.\n\n\
                   [subs=attributes]\nSee {revremark}.";
     for mode in ["asciidoctor", "draft"] {
@@ -8296,7 +11210,7 @@ fn check_revision_link(
     target: &str,
 ) -> Result<(), Box<dyn Error>> {
     let source = format!(
-        ":v: pass:q[{value}]\n:alias: {remark}\n:page: hello\n= T\nJane Doe\n:revremark: {remark}\n\n{body}\n\n{}\n\n[subs=attributes]\n{body}",
+        ":v: pass:q[{value}]\n:alias: {remark}\n:page: hello\n= T\nJane Doe\nv1, D: {remark}\n\n{body}\n\n{}\n\n[subs=attributes]\n{body}",
         body.replace("{revremark}", "{alias}")
     );
     let html = embedded_html(&source, mode, None)?;
@@ -8326,7 +11240,7 @@ fn formatted_revision_keeps_text_after_an_invalid_expanded_url() -> Result<(), B
             ("*Note* after", "<strong>Note</strong> after"),
         ] {
             let source = format!(
-                ":host: pass:q[{host}]\n= Doc\nJane Doe\n:revremark: {{host}}.org\n\n\
+                ":host: pass:q[{host}]\n= Doc\nJane Doe\nv1, D: {{host}}.org\n\n\
                  See https://{{revremark}}[Read]. link:doc.html[Go]\n\n\
                  See https://{{revremark}}/more. link:doc.html[Go]"
             );
@@ -8361,7 +11275,7 @@ fn formatted_revision_preserves_a_complete_address_and_a_path() -> Result<(), Bo
             ),
         ] {
             let source = format!(
-                ":v: pass:q[{value}]\n:page: hello\n= T\nJane Doe\n:revremark: {{v}}\n\nSee {body}."
+                ":v: pass:q[{value}]\n:page: hello\n= T\nJane Doe\nv1, D: {{v}}\n\nSee {body}."
             );
             let html = embedded_html(&source, mode, None)?;
             assert!(
@@ -8379,7 +11293,7 @@ fn formatted_revision_preserves_the_escape_depth_of_an_address() -> Result<(), B
     for mode in ["asciidoctor", "draft"] {
         for dept in ["R&D", "pass:c[R&D]", "pass:normal[R&D]"] {
             let source = format!(
-                ":dept: {dept}\n:raw: pass:q[R&D]\n= Doc\nJane\n:revremark: {{dept}}\n\n\
+                ":dept: {dept}\n:raw: pass:q[R&D]\n= Doc\nJane\nv1, D: {{dept}}\n\n\
                  [subs=\"attributes,specialchars,macros\"]\n\
                  See {{dept}}@example.org and <{{revremark}}@example.org> and {{dept}}.\n\n\
                  [subs=\"attributes,specialchars,replacements,macros\"]\n\
@@ -8430,7 +11344,7 @@ fn formatted_revision_keeps_mailbox_punctuation() -> Result<(), Box<dyn Error>> 
 fn formatted_revision_keeps_unicode_menu_and_host_names() -> Result<(), Box<dyn Error>> {
     let source = ":experimental:\n:menu: pass:q[Édition]\n:host: pass:q[bücher]\n\
                   :ascii: pass:q[xn--bcher-kva]\n= Doc\nJane Doe\n\
-                  :revremark: \"{menu} > Save\" https://{host}.org/page[Read] \
+                  v1, D: \"{menu} > Save\" https://{host}.org/page[Read] \
                   https://{ascii}.org/page[More] link:doc.html[Go]\n\nSee {revremark}.";
     for mode in ["asciidoctor", "draft"] {
         let html = embedded_html(source, mode, None)?;
@@ -8477,7 +11391,7 @@ fn formatted_revision_distinguishes_literal_and_formatted_anchor_ids() -> Result
 {
     let source = ":v: pass:q[_name_]\n:pair: pass:q[__]\n\
                   :alias: anchor:key-{v}[] [[k-{pair}]]\n= Doc\nJane Doe\n\
-                  :revremark: anchor:key-{v}[] [[k-{pair}]]\n\nSee {revremark}.\n\nAlso {alias}.";
+                  v1, D: anchor:key-{v}[] [[k-{pair}]]\n\nSee {revremark}.\n\nAlso {alias}.";
     for mode in ["asciidoctor", "draft"] {
         let html = embedded_html(source, mode, None)?;
         assert_eq!(
@@ -8494,7 +11408,7 @@ fn formatted_revision_distinguishes_literal_and_formatted_anchor_ids() -> Result
 #[test]
 fn formatted_revision_keeps_the_link_after_an_invalid_host() -> Result<(), Box<dyn Error>> {
     let source = ":host: pass:q[docs:sec]\n= Doc\nJane Doe\n\
-                  :revremark: https://{host}/page[Read] and https://{host}/page link:doc.html[Go]\n\n\
+                  v1, D: https://{host}/page[Read] and https://{host}/page link:doc.html[Go]\n\n\
                   See {revremark}.";
     for mode in ["asciidoctor", "draft"] {
         let html = embedded_html(source, mode, None)?;
@@ -8512,7 +11426,7 @@ fn formatted_revision_keeps_the_link_after_an_invalid_host() -> Result<(), Box<d
 #[test]
 fn formatted_revision_distinguishes_markup_from_an_id() -> Result<(), Box<dyn Error>> {
     let source = ":part: pass:q[_name_]\n:name: pass:q[été]\n= Doc\nJane Doe\n\
-                  :revremark: [[key-{part}]] <<{part},Read>> xref:{part}[Read] \
+                  v1, D: [[key-{part}]] <<{part},Read>> xref:{part}[Read] \
                   https://example.org/{name} link:file.html#{name}[Go]\n\nSee {revremark} here.";
     for mode in ["asciidoctor", "draft"] {
         let html = embedded_html(source, mode, None)?;
@@ -8563,7 +11477,7 @@ fn formatted_revision_recognizes_names_and_url_boundaries() -> Result<(), Box<dy
 #[test]
 fn formatted_revision_menu_separators_use_their_own_escaping() -> Result<(), Box<dyn Error>> {
     let source = ":experimental:\n:fmt: pass:q[_File_]\n:item: pass:q[Open > Save]\n\
-                  = Doc\nJane Doe\n:revremark: {fmt} menu:A[Open > Save] menu:B[Open &gt; Save] \
+                  = Doc\nJane Doe\nv1, D: {fmt} menu:A[Open > Save] menu:B[Open &gt; Save] \
                   menu:C[Open {gt} Save] menu:D[{item}]\n\n";
     for mode in ["asciidoctor", "draft"] {
         for (subs, split) in [
@@ -8593,7 +11507,7 @@ fn formatted_revision_menu_separators_use_their_own_escaping() -> Result<(), Box
 #[test]
 fn formatted_revision_keeps_split_references_beside_links() -> Result<(), Box<dyn Error>> {
     let source = ":fmt: pass:q[_ok_]\n:raw: pass:[&]\n:end: pass:q[lt; *B*]\n\
-                  = T\nJane Doe\n:revremark: link:guide.html[{fmt}] {raw}lt; {raw}{end} {amp}{end}\n\n\
+                  = T\nJane Doe\nv1, D: link:guide.html[{fmt}] {raw}lt; {raw}{end} {amp}{end}\n\n\
                   {revremark}\n\n[subs=\"attributes,specialchars,replacements,macros\"]\n{revremark}";
     for mode in ["asciidoctor", "draft"] {
         let html = embedded_html(source, mode, None)?;
@@ -8607,7 +11521,7 @@ fn formatted_revision_keeps_split_references_beside_links() -> Result<(), Box<dy
 #[test]
 fn formatted_revision_preserves_literal_placeholder_text() -> Result<(), Box<dyn Error>> {
     let source = ":fmt: pass:q[_ok_]\n= T\nJane Doe\n\
-                  :revremark: link:guide.html[{fmt}] ���0��� then ���1��� and {fmt}\n\n{revremark}";
+                  v1, D: link:guide.html[{fmt}] ���0��� then ���1��� and {fmt}\n\n{revremark}";
     for mode in ["asciidoctor", "draft"] {
         let html = embedded_html(source, mode, None)?;
         assert!(html.contains(
@@ -8621,7 +11535,7 @@ fn formatted_revision_preserves_literal_placeholder_text() -> Result<(), Box<dyn
 #[test]
 fn formatted_revision_rejects_spaces_in_link_targets() -> Result<(), Box<dyn Error>> {
     let source = ":fmt: pass:q[*A* *B*]\n= T\nJane Doe\n\
-                  :revremark: link:guide.html#{fmt}[Go] link:{fmt}.html[Go] https://example.org/{fmt}[Go]\n\n\
+                  v1, D: link:guide.html#{fmt}[Go] link:{fmt}.html[Go] https://example.org/{fmt}[Go]\n\n\
                   {revremark}";
     for mode in ["asciidoctor", "draft"] {
         let html = embedded_html(source, mode, None)?;
@@ -8646,7 +11560,7 @@ fn formatted_revision_rejects_spaces_in_link_targets() -> Result<(), Box<dyn Err
 #[test]
 fn formatted_revision_keeps_macros_around_a_formatted_fragment() -> Result<(), Box<dyn Error>> {
     let source = ":fmt: pass:q[_ok_]\n:name: pass:q[guide]\n\
-                  = T\nJane Doe\n:revremark: link:guide.html[{fmt}] \
+                  = T\nJane Doe\nv1, D: link:guide.html[{fmt}] \
                   image:doc.svg[{fmt}] xref:sec[{fmt}] footnote:[{fmt}] \
                   https://example.org/{name}[Go] image:{name}.svg[View] \
                   mailto:{name}@example.net[Email]\n\n[[sec]]\n== First\n\n{revremark}";
@@ -8692,7 +11606,7 @@ fn formatted_revision_preserves_neighboring_text() -> Result<(), Box<dyn Error>>
 #[test]
 fn formatted_revision_preserves_shorthand_xref_delimiters() -> Result<(), Box<dyn Error>> {
     let source = ":fmt: pass:q[ok]\n:ref: pass:c[<<sec,Declared>>]\n\
-                  = T\nJane Doe\n:revremark: {fmt} <<sec,Read>> {ref} {lt}{lt}sec,Literal{gt}{gt}\n\n\
+                  = T\nJane Doe\nv1, D: {fmt} <<sec,Read>> {ref} {lt}{lt}sec,Literal{gt}{gt}\n\n\
                   [[sec]]\n== Heading\n\n{revremark}";
     for mode in ["asciidoctor", "draft"] {
         let html = embedded_html(source, mode, None)?;
@@ -8711,7 +11625,7 @@ fn formatted_revision_preserves_shorthand_xref_delimiters() -> Result<(), Box<dy
 #[test]
 fn formatted_revision_keeps_inserted_pass_syntax_literal() -> Result<(), Box<dyn Error>> {
     let source = ":fmt: pass:q[_ok_]\n:text: pass:[<T>] end\n:alias: {fmt} {text}\n\
-                  = T\nJane Doe\n:revremark: {fmt} pass:[<T>] end\n\n\
+                  = T\nJane Doe\nv1, D: {fmt} pass:[<T>] end\n\n\
                   Direct {fmt} {text}\n\nAlias {alias}\n\nRevision {revremark}\n\n\
                   [subs=\"attributes,specialchars,replacements,macros\"]\nAgain {revremark}\n\n\
                   Actual pass:[<kbd>K</kbd>]";
@@ -8742,7 +11656,7 @@ fn formatted_revision_link_fragments_use_declared_values() -> Result<(), Box<dyn
                  link:guide.html#{{key}}[First] link:{{file}}#part-{{key}}-2[Part] \
                  link:guide.html#pass:[intro][Nested] link:pass:[guide]-more.html#intro[Path] \
                  link:guide.html#pass:a[{{key}}][Last]]\n\
-                 :key: later\n:file: other.html\n= T\nJane Doe\n:revremark: {{entry}}\n\n\
+                 :key: later\n:file: other.html\n= T\nJane Doe\nv1, D: {{entry}}\n\n\
                  [subs=\"attributes\"]\n{{entry}} / {{revremark}}"
             );
             let html = embedded_html(&source, mode, None)?;
@@ -8772,7 +11686,7 @@ fn formatted_revision_accepts_url_prefixes_in_media_and_links() -> Result<(), Bo
                   image:{site}/logo.svg?v=3[Logo] image:{site}/icons.svg#{key}[Intro] \
                   image:{site}/my logo.svg?v=3[Space] \
                   image:pass:[https://example.org]/logo.svg?v=4[Nested]]\n\
-                  :site: https://later.org\n:key: later\n= T\nJane Doe\n:revremark: {entry}\n\n\
+                  :site: https://later.org\n:key: later\n= T\nJane Doe\nv1, D: {entry}\n\n\
                   [subs=\"attributes\"]\n{entry} / {revremark}";
     for mode in ["asciidoctor", "draft"] {
         let html = embedded_html(source, mode, None)?;
@@ -8796,7 +11710,7 @@ fn formatted_revision_accepts_partial_mailbox_values() -> Result<(), Box<dyn Err
                   :entry: pass:m,a[mailto:\"joe\"@{host}[Quoted] \
                   mailto:pass:[joe]@{host}[Local] mailto:{owner}@pass:[example.org][Domain] \
                   mailto:{host}[Invalid]]\n\
-                  :host: later.org\n:owner: later\n= T\nJane Doe\n:revremark: {entry}\n\n\
+                  :host: later.org\n:owner: later\n= T\nJane Doe\nv1, D: {entry}\n\n\
                   [subs=\"attributes\"]\n{entry} / {revremark}";
     for mode in ["asciidoctor", "draft"] {
         let html = embedded_html(source, mode, None)?;
@@ -8819,7 +11733,7 @@ fn formatted_revision_expands_mailbox_and_uri_query() -> Result<(), Box<dyn Erro
                   :entry: pass:m,a[mailto:{owner}@example.org[Email] mailto:info@{domain}[Info] \
                   mailto:{address}[Jane] mailto:info@example.org?subject={owner}[Subject]]\n\
                   :owner: other\n:domain: later.org\n:address: john@example.org\n\
-                  = Title\nJane Doe\n:revremark: {entry}\n\n\
+                  = Title\nJane Doe\nv1, D: {entry}\n\n\
                   [subs=\"attributes\"]\n{entry} / {revremark}";
     for mode in ["asciidoctor", "draft"] {
         let html = embedded_html(source, mode, None)?;
@@ -8842,7 +11756,7 @@ fn formatted_revision_keeps_scalar_attributes_in_their_slots() -> Result<(), Box
                   :entry: pass:m,a[image:doc.svg[Guide,{width},{height},link={url},role={who}] \
                   link:help.html[Go,role={who}] xref:sec[Here,role={who}]]\n\
                   :url: changed\n:who: later\n:width: 500\n\
-                  = Title\nJane Doe\n:revremark: {entry}\n\n[[sec]]\n== Section\n\n\
+                  = Title\nJane Doe\nv1, D: {entry}\n\n[[sec]]\n== Section\n\n\
                   [subs=\"attributes\"]\n{entry} / {revremark}";
     for mode in ["asciidoctor", "draft"] {
         let html = embedded_html(source, mode, None)?;
@@ -8866,7 +11780,7 @@ fn formatted_revision_retains_span_roles_and_ids() -> Result<(), Box<dyn Error>>
         for profile in ["q,a", "q,m,a", "normal"] {
             let source = format!(
                 ":role: docs\n:key: intro\n:entry: pass:{profile}[[.{{role}}]#Doc# [#{{key}}]#Intro#]\n\
-                 :role: later\n:key: later\n= T\nJane Doe\n:revremark: {{entry}}\n\n{{revremark}}"
+                 :role: later\n:key: later\n= T\nJane Doe\nv1, D: {{entry}}\n\n{{revremark}}"
             );
             let html = embedded_html(&source, mode, None)?;
             assert!(
@@ -8886,7 +11800,7 @@ fn formatted_revision_targets_accept_either_escaped_brace() -> Result<(), Box<dy
             let source = format!(
                 ":key: original\n:entry: pass:m,a[link:https://x/{literal}[Go] \
                  image:{literal}.svg[View] xref:{literal}[Here] https://x/{literal}[Read]]\n\
-                 :key: later\n= T\nJane Doe\n:revremark: {{entry}}\n\n{{revremark}}"
+                 :key: later\n= T\nJane Doe\nv1, D: {{entry}}\n\n{{revremark}}"
             );
             let html = embedded_html(&source, mode, None)?;
             for expected in [
@@ -8930,6 +11844,29 @@ fn formatted_revision_uses_declared_target_text_without_pass_markers() -> Result
 
 #[cfg(feature = "html")]
 #[test]
+fn formatted_attribute_targets_keep_their_declared_values() -> Result<(), Box<dyn Error>> {
+    let source = ":path: early\n:word: First\n\
+                  :link: pass:m,a[link:https://example.org/{path}[{word}]]\n\
+                  :image: pass:q,m,a[image:{path}.svg[{word}]]\n\
+                  :key: pass:q,a[_ok_ {lt} {caller}]\n\
+                  :word: Second\n:path: later\n:caller: changed\n\
+                  = Title\nJane Doe\nv1, Day: {link} {image} {key}\n\n\
+                  {revremark}\n\n{link} {image} {key}";
+    for mode in ["asciidoctor", "draft"] {
+        let html = embedded_html(source, mode, Some("caller=<kbd>K</kbd>@"))?;
+        for expected in [
+            r#"<a href="https://example.org/early">First</a>"#,
+            r#"<img src="early.svg" alt="First">"#,
+            "<em>ok</em> < <kbd>K</kbd>",
+        ] {
+            assert_eq!(html.matches(expected).count(), 2, "{mode}: {html}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
 fn formatted_attribute_references_keep_heading_links() -> Result<(), Box<dyn Error>> {
     for mode in ["asciidoctor", "draft"] {
         for (value, label) in [
@@ -8940,7 +11877,7 @@ fn formatted_attribute_references_keep_heading_links() -> Result<(), Box<dyn Err
         ] {
             for name in ["x", "revremark"] {
                 let source = format!(
-                    ":f: pass:q[_ok_]\n:x: {value}\n= T\nJane Doe\n:revremark: {{x}}\n\n\
+                    ":f: pass:q[_ok_]\n:x: {value}\n= T\nJane Doe\nv1, D: {{x}}\n\n\
                      == {{{name}}}\n\nSee <<_ok>>."
                 );
                 let html = embedded_html(&source, mode, Some("caller=&lt;"))?;
@@ -8980,7 +11917,7 @@ fn formatted_attributes_honor_the_order_of_escaping_and_replacements() -> Result
                 ("attributes,specialchars", twice),
             ] {
                 let source = format!(
-                    ":x: {value}\n= T\nJane Doe\n:revremark: {{x}}\n\n\
+                    ":x: {value}\n= T\nJane Doe\nv1, D: {{x}}\n\n\
                      [subs=\"{subs}\"]\nText {{x}} / {{revremark}}\n\n\
                      [subs=\"{subs}\"]\n----\nCode {{x}} / {{revremark}}\n----"
                 );
@@ -9002,7 +11939,7 @@ fn formatted_attributes_honor_the_order_of_escaping_and_replacements() -> Result
 fn formatted_revision_text_keeps_later_escaping() -> Result<(), Box<dyn Error>> {
     let source = ":raw: pass:[<kbd>T</kbd>]\n\
                   :fmt: pass:q[_ok_]\n\
-                  = Title\nJane Doe\n:revremark: {raw} {fmt} & <X>\n\n\
+                  = Title\nJane Doe\nv1, D: {raw} {fmt} & <X>\n\n\
                   [subs=\"attributes,specialchars\"]\nText {revremark}\n\n\
                   [subs=\"attributes,specialchars\"]\n----\nCode {revremark}\n----";
     for mode in ["asciidoctor", "draft"] {
