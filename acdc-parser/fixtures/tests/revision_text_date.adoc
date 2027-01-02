@@ -1,0 +1,6 @@
+= Release
+Jane Doe
+March 2026
+:published: {revdate}
+
+{published}

@@ -1,0 +1,93 @@
+{
+  "name": "document",
+  "type": "block",
+  "header": {
+    "title": [
+      {
+        "name": "text",
+        "type": "string",
+        "value": "Release",
+        "location": [
+          {
+            "line": 3,
+            "col": 3
+          },
+          {
+            "line": 3,
+            "col": 9
+          }
+        ]
+      }
+    ],
+    "authors": [
+      {
+        "firstname": "Jane",
+        "lastname": "Doe",
+        "initials": "JD"
+      }
+    ],
+    "location": [
+      {
+        "line": 1,
+        "col": 1
+      },
+      {
+        "line": 5,
+        "col": 27
+      }
+    ]
+  },
+  "attributes": {
+    "author": "Jane Doe",
+    "authorcount": "1",
+    "authorinitials": "JD",
+    "authors": "Jane Doe",
+    "firstname": "Jane",
+    "lastname": "Doe",
+    "revdate": "2026",
+    "revremark": "Released in 2026"
+  },
+  "blocks": [
+    {
+      "name": "paragraph",
+      "type": "block",
+      "inlines": [
+        {
+          "name": "text",
+          "type": "string",
+          "value": "Released in 2026",
+          "location": [
+            {
+              "line": 7,
+              "col": 1
+            },
+            {
+              "line": 7,
+              "col": 11
+            }
+          ]
+        }
+      ],
+      "location": [
+        {
+          "line": 7,
+          "col": 1
+        },
+        {
+          "line": 7,
+          "col": 11
+        }
+      ]
+    }
+  ],
+  "location": [
+    {
+      "line": 1,
+      "col": 1
+    },
+    {
+      "line": 7,
+      "col": 11
+    }
+  ]
+}

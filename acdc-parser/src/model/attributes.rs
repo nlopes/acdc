@@ -969,6 +969,10 @@ impl<'a> DocumentAttributes<'a> {
         self.set_entry(name, assignment, state);
     }
 
+    pub(crate) fn attribute_value_limit(&self) -> Option<usize> {
+        self.max_attribute_value_size
+    }
+
     pub(crate) fn prepare_attribute_limit(&mut self, safe_mode: crate::SafeMode) {
         self.max_attribute_value_size = self
             .get("max-attribute-value-size")

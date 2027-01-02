@@ -1,0 +1,23 @@
+{
+  "recovery": null,
+  "warnings": [
+    {
+      "location": {
+        "absolute_end": 63,
+        "absolute_start": 55,
+        "file": "revision_inline_warning.adoc",
+        "location": [
+          {
+            "col": 18,
+            "line": 4
+          },
+          {
+            "col": 26,
+            "line": 4
+          }
+        ]
+      },
+      "message": "skipping reference to missing attribute: unknown"
+    }
+  ]
+}

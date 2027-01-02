@@ -180,6 +180,23 @@ fn attribute_declaration_benchmark(c: &mut Criterion) {
             });
         }
     }
+    for (name, body) in [
+        ("revision_warnings", "ifndef::skip[ok]\n"),
+        ("revision_warnings_plain", "ok\n"),
+    ] {
+        for count in [500, 1000, 2000] {
+            let input = format!(
+                ":attribute-missing: warn\n= Title\nJane Doe\nv1, Today: {}\n\n{}",
+                "{x}".repeat(count),
+                body.repeat(count)
+            );
+            let options = Options::default();
+            assert!(parse(&input, &options).is_ok_and(|doc| doc.warnings().len() == count));
+            group.bench_with_input(BenchmarkId::new(name, count), &input, |b, input| {
+                b.iter(|| black_box(parse(black_box(input), &options)));
+            });
+        }
+    }
     for (name, span) in [("bold", "*abc* "), ("bold_passthrough", "*pass:[x]* ")] {
         for count in [512, 1024, 2048] {
             let input = format!(":x: pass:normal[{}]\n\n{{x}}", span.repeat(count));
@@ -194,6 +211,28 @@ fn attribute_declaration_benchmark(c: &mut Criterion) {
         .build()
         .expect("valid benchmark options");
     attribute_alias_benchmarks(&mut group, &options);
+    for (name, later) in [
+        ("revision_frozen", "other"),
+        ("revision_unchanged", "first"),
+    ] {
+        for count in [512, 1024, 2048] {
+            let input = format!(
+                ":x: first\n:f: pass:q,a[_ok_ {{x}}]\n:x: {later}\n= T\nJane Doe\nv1, D: {}\n\nBody {{revremark}}",
+                "{f} ".repeat(count)
+            );
+            assert!(parse(&input, &options).is_ok_and(|parsed| {
+                parsed
+                    .document()
+                    .attributes()
+                    .get("revremark")
+                    .and_then(|value| value.text())
+                    .is_some_and(|text| text.matches("_ok_ first").count() == count)
+            }));
+            group.bench_with_input(BenchmarkId::new(name, count), &input, |b, input| {
+                b.iter(|| black_box(parse(black_box(input), &options)));
+            });
+        }
+    }
     group.finish();
 }
 

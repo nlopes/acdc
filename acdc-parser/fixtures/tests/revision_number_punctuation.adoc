@@ -1,0 +1,6 @@
+:tag: v2.0, beta: candidate
+= Release
+Jane Doe
+{tag}, January 2025
+
+Version {revnumber} on {revdate}

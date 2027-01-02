@@ -1,0 +1,6 @@
+:attribute-missing: drop-line
+= Release
+Jane Doe
+v2, {unknown}: By {author}
+
+Version {revnumber} ({revdate}) {revremark}

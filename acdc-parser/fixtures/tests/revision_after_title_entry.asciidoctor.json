@@ -1,0 +1,93 @@
+{
+  "name": "document",
+  "type": "block",
+  "header": {
+    "title": [
+      {
+        "name": "text",
+        "type": "string",
+        "value": "Doc",
+        "location": [
+          {
+            "line": 1,
+            "col": 3
+          },
+          {
+            "line": 1,
+            "col": 5
+          }
+        ]
+      }
+    ],
+    "authors": [
+      {
+        "firstname": "First",
+        "lastname": "paragraph",
+        "initials": "Fp"
+      }
+    ],
+    "location": [
+      {
+        "line": 1,
+        "col": 1
+      },
+      {
+        "line": 4,
+        "col": 11
+      }
+    ]
+  },
+  "attributes": {
+    "author": "First paragraph",
+    "authorcount": "1",
+    "authorinitials": "Fp",
+    "authors": "First paragraph",
+    "firstname": "First",
+    "lastname": "paragraph",
+    "revdate": "Second line",
+    "toc": true
+  },
+  "blocks": [
+    {
+      "name": "paragraph",
+      "type": "block",
+      "inlines": [
+        {
+          "name": "text",
+          "type": "string",
+          "value": "Body.",
+          "location": [
+            {
+              "line": 6,
+              "col": 1
+            },
+            {
+              "line": 6,
+              "col": 5
+            }
+          ]
+        }
+      ],
+      "location": [
+        {
+          "line": 6,
+          "col": 1
+        },
+        {
+          "line": 6,
+          "col": 5
+        }
+      ]
+    }
+  ],
+  "location": [
+    {
+      "line": 1,
+      "col": 1
+    },
+    {
+      "line": 6,
+      "col": 5
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+:version: v2.4, beta
+= Release
+Jane Doe
+{version}, Build {revnumber}: Published {revdate}
+:summary: {revremark}
+
+{summary}

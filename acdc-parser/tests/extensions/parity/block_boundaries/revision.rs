@@ -1,10 +1,10 @@
 use acdc_parser::{
     CompatibilityMode::{self, Asciidoctor, Draft},
-    WarningKind,
+    Options, SafeMode, Substitution, WarningKind,
     ast::{InlineKind, InlineRef},
 };
 
-use super::{TestResult, assert_streamed_parity};
+use super::{super::assert_streamed_parity_with, TestResult, assert_streamed_parity};
 
 #[rstest::rstest]
 fn formatted_revision_link_keeps_the_label_and_use_site(
@@ -389,6 +389,401 @@ fn formatted_revision_distinguishes_character_references_from_passthroughs(
 }
 
 #[rstest::rstest]
+fn revision_remembers_caller_markup_before_a_document_override(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+    #[values(true, false)] locked: bool,
+) -> TestResult {
+    let builder = Options::builder().with_compatibility_mode(mode);
+    let options = if locked {
+        builder.with_attribute("key", "<K>")
+    } else {
+        builder.with_default_attribute("key", "<K>")
+    }
+    .build()?;
+    let source = ":early: {key}\n:key: <New>\n= Doc\nJane Doe\nv1, D: {early} {key}\n\nBody.";
+    let parsed = assert_streamed_parity_with(source, &options)?;
+    let remark = parsed
+        .document()
+        .attributes()
+        .get("revremark")
+        .ok_or("missing remark")?;
+    let parts: Vec<_> = remark
+        .parts()
+        .map(|part| (part.text(), part.substitutions().count()))
+        .collect();
+    if locked {
+        assert_eq!(parts, [("<K>", 0), (" ", 1), ("<K>", 0)]);
+    } else {
+        assert_eq!(parts, [("<K>", 0), (" <New>", 1)]);
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn revision_field_fragments_follow_their_text(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = ":raw: pass:[<é>]\n:release: v2, Day {raw}: Use {raw}\n= T\nJane Doe\n{release} & {revdate}\n:copy: {revremark}\n\nBody.";
+    let parsed = assert_streamed_parity(source, mode)?;
+    let attrs = parsed.document().attributes();
+    for key in ["revremark", "copy"] {
+        let value = attrs.get(key).ok_or("missing remark")?;
+        assert_eq!(value.text(), Some("Use <é> & Day <é>"));
+        let actual: Vec<_> = value
+            .parts()
+            .map(|part| (part.text(), part.substitutions().collect::<Vec<_>>()))
+            .collect();
+        assert_eq!(
+            actual,
+            [
+                ("Use ", vec![Substitution::SpecialChars]),
+                ("<é>", vec![]),
+                (" & Day ", vec![Substitution::SpecialChars]),
+                ("<é>", vec![]),
+            ]
+        );
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn revision_field_fragments_respect_the_byte_limit(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let options = Options::builder()
+        .with_compatibility_mode(mode)
+        .with_attribute("max-attribute-value-size", "5")
+        .build()?;
+    let parsed = assert_streamed_parity_with(
+        ":raw: pass:[éé]\n= T\nA B\nv1, D: X {raw} later\n\nBody.",
+        &options,
+    )?;
+    let value = parsed
+        .document()
+        .attributes()
+        .get("revremark")
+        .ok_or("missing remark")?;
+    let parts: Vec<_> = value
+        .parts()
+        .map(|part| (part.text(), part.substitutions().count()))
+        .collect();
+    assert_eq!(parts, [("X ", 1), ("é", 0)]);
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("Wed 31.12.2025, 12:34")]
+#[case("Wed 12.31.2025, 12:34")]
+#[case("02.14.2026, 9:05")]
+#[case("Wed 31.12.25, 12:34")]
+#[case("31.12.2025, Wed 12:34")]
+#[case("2025.02.03, Tue 9:34")]
+#[case("Wednesday 2025.12.31, 9:34")]
+#[case("Miércoles 31.12.2025, 12:34:56")]
+fn weekday_timestamp_stays_in_the_date(
+    #[case] stamp: &str,
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = format!(
+        ":stamp: {stamp}\n= T\nJane Doe\n{{stamp}}: Published\n:copy: {{revdate}}\n\nifeval::[\"{{revdate}}\" == \"{stamp}\"]\nSelected\nendif::[]"
+    );
+    let parsed = assert_streamed_parity(&source, mode)?;
+    let attrs = parsed.document().attributes();
+    assert!(!attrs.contains("revnumber"));
+    for key in ["revdate", "copy"] {
+        assert_eq!(attrs.get(key).and_then(|v| v.text()), Some(stamp));
+    }
+    assert_eq!(
+        attrs.get("revremark").and_then(|v| v.text()),
+        Some("Published")
+    );
+    assert_eq!(
+        parsed.preprocessed_source().contains("Selected"),
+        mode == Asciidoctor
+    );
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("v31.12.2025, 12:34", "31.12.2025")]
+#[case("v12.31.2025, 12:34", "12.31.2025")]
+#[case("Version 2025.12.31, 9:34", "2025.12.31")]
+#[case("Release 2.4.1, 12:34", "2.4.1")]
+#[case("Release 2.4.10, 12:34", "2.4.10")]
+#[case("v31.12.25, 12:34", "31.12.25")]
+#[case("0.3.15, 12:34", "0.3.15")]
+#[case("2.14.27, 12:34", "2.14.27")]
+fn explicit_version_can_look_like_a_timestamp(
+    #[case] value: &str,
+    #[case] number: &str,
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = format!(":release: {value}\n= T\nJane Doe\n{{release}}\n\nBody");
+    let parsed = assert_streamed_parity(&source, mode)?;
+    let attrs = parsed.document().attributes();
+    assert_eq!(attrs.get("revnumber").and_then(|v| v.text()), Some(number));
+    assert_eq!(attrs.get("revremark").and_then(|v| v.text()), Some("34"));
+    Ok(())
+}
+
+#[rstest::rstest]
+fn revision_recognition_respects_body_metadata(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = include_str!("../../../../fixtures/tests/revision_body_anchor.adoc");
+    let parsed = assert_streamed_parity(source, mode)?;
+    let document = parsed.document();
+    assert_eq!(document.references().contains("r1"), mode == Draft);
+    assert_eq!(
+        document.attributes().contains("revnumber"),
+        mode == Asciidoctor
+    );
+    let table = "= Doc\nJane Doe\n[cols=\"1,2\"]\n|===\n|a |b\n|===";
+    let parsed = assert_streamed_parity(table, mode)?;
+    assert_eq!(
+        parsed.document().attributes().contains("revnumber"),
+        mode == Asciidoctor
+    );
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("Today: released", None, Some("Today"), Some("released"))]
+#[case(" ,:Released", None, None, Some("Released"))]
+#[case(",:Released", None, Some(","), Some("Released"))]
+#[case("vnext", Some("next"), None, None)]
+#[case(
+    "v1, \u{a0}May\u{a0}: \u{a0}Ready\u{a0}",
+    Some("1"),
+    Some("\u{a0}May\u{a0}"),
+    Some("\u{a0}Ready\u{a0}")
+)]
+#[case("v1.0, 2020\u{a0}", Some("1.0"), Some("2020\u{a0}"), None)]
+#[case("v1, {revnumber}: {revdate}", Some("1"), Some("1"), Some("1"))]
+#[case("{release}", Some("2.0"), None, None)]
+#[case("{release},:a, b", Some("v2.0,:a"), Some("b"), None)]
+#[case("{release}: tested", Some("2.0"), None, Some("tested"))]
+#[case("{rc}, Today", Some("v1.0-rc.2, Today: ready"), Some("Today"), None)]
+#[case("{rc}, {release}", Some("v1.0-rc.2, Today: ready"), Some("v2.0"), None)]
+#[case("{rc}", Some("1.0-rc.2"), Some("Today"), Some("ready"))]
+#[case("{calendar}: sent", None, Some("2025.02.01, 12:30"), Some("sent"))]
+#[case("{stamp}: sent", None, Some("1, July 2025 10:00"), Some("sent"))]
+#[case("{release}, Today", Some("v2.0"), Some("Today"), None)]
+#[case("{release} beta, Today", Some("v2.0 beta"), Some("Today"), None)]
+#[case("Release, 2025", Some(""), Some("2025"), None)]
+#[case("v{version}", Some("v1.2"), None, None)]
+#[case("v1.0-rc.2: tested", Some("1.0-rc.2"), None, Some("tested"))]
+#[case("2025-01-01 10:00", None, Some("2025-01-01 10"), Some("00"))]
+#[case("Version 2.3,: tested", None, Some("Version 2.3"), Some("tested"))]
+#[case("1.2: testing, docs", Some("1.2: testing"), Some("docs"), None)]
+#[case(
+    "v1.2, 2025,: test, docs",
+    Some("1.2"),
+    Some("2025"),
+    Some("test, docs")
+)]
+fn revision_boundaries_are_decided_before_field_substitution(
+    #[case] revision: &str,
+    #[case] number: Option<&str>,
+    #[case] date: Option<&str>,
+    #[case] remark: Option<&str>,
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = format!(
+        ":version: v1.2\n:release: v2.0\n:rc: v1.0-rc.2, Today: ready\n:stamp: 1, July 2025 10:00\n:calendar: 2025.02.01, 12:30\n= Doc\nJane Doe\n{revision}\n:after: OK\n\nBody"
+    );
+    let parsed = assert_streamed_parity(&source, mode)?;
+    let attrs = parsed.document().attributes();
+    for (name, value) in [
+        ("revnumber", number),
+        ("revdate", date),
+        ("revremark", remark),
+        ("after", Some("OK")),
+    ] {
+        assert_eq!(
+            attrs.get(name).and_then(|v| v.text()),
+            value,
+            "{name} in {revision}"
+        );
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn a_date_reference_keeps_its_own_separators(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = include_str!("../../../../fixtures/tests/revision_date_reference.adoc");
+    let parsed = assert_streamed_parity(source, mode)?;
+    let attrs = parsed.document().attributes();
+    assert!(!attrs.contains("revnumber"));
+    for key in ["revdate", "published"] {
+        assert_eq!(
+            attrs.get(key).and_then(|v| v.text()),
+            Some("July 1, 2025 10:00")
+        );
+    }
+    assert_eq!(
+        attrs.get("revremark").and_then(|v| v.text()),
+        Some("Published")
+    );
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("[.role]")]
+#[case("[[intro]]")]
+#[case("[]")]
+#[case(".Phase 1, part 2")]
+fn body_metadata_cannot_introduce_a_draft_revision(
+    #[case] metadata: &str,
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = format!("= Title\n// comment\n{metadata}\nDetail 1, part 2\n");
+    let parsed = assert_streamed_parity(&source, mode)?;
+    let doc = parsed.document();
+    assert_eq!(doc.attributes().contains("author"), mode == Asciidoctor);
+    assert_eq!(doc.attributes().contains("revnumber"), mode == Asciidoctor);
+    assert_eq!(doc.blocks().count(), usize::from(mode == Draft));
+    Ok(())
+}
+
+#[rstest::rstest]
+fn revision_fields_use_the_effective_number(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = ":revnumber: 7\n= T\nJane Doe\nv1, Day {revnumber}: {revdate}\n:copy: {revremark}\n\nifeval::[\"{revremark}\" == \"Day 7\"]\nSelected\nendif::[]";
+    let parsed = assert_streamed_parity(source, mode)?;
+    let attrs = parsed.document().attributes();
+    for key in ["revdate", "revremark", "copy"] {
+        assert_eq!(attrs.get(key).and_then(|v| v.text()), Some("Day 7"));
+    }
+    assert_eq!(
+        parsed.preprocessed_source().contains("Selected"),
+        mode == Asciidoctor
+    );
+    let [warning] = parsed.warnings() else {
+        return Err(format!("{:?}", parsed.warnings()).into());
+    };
+    assert_eq!(
+        warning.source_location().map(|loc| loc.location.start.line),
+        Some(4)
+    );
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case(
+    "v2.0:beta, candidate",
+    "{tag}, Today: sent",
+    "v2.0:beta, candidate",
+    "Today",
+    "sent"
+)]
+#[case(
+    "v2.0, beta: candidate",
+    "{tag}, Today: sent",
+    "v2.0, beta: candidate",
+    "Today",
+    "sent"
+)]
+#[case("v2, Today: Ready", "  {tag}", "2", "Today", "Ready")]
+#[case("v1, Today", "{tag},:Ready", "1", "Today", "Ready")]
+#[case("1.2, 2025 10:00", "{tag}", "1.2", "2025 10", "00")]
+#[case(
+    "v2, Today: Done",
+    "{tag}, by {author_2}",
+    "2",
+    "Today",
+    "Done, by Grace Hopper"
+)]
+#[case(
+    "1.2.2026, 2026-01-03 12:00",
+    "{tag}",
+    "1.2.2026",
+    "2026-01-03 12",
+    "00"
+)]
+#[case("Version 2, Today: sent", "{tag}", "2", "Today", "sent")]
+#[case("v1, Today", "{tag}: by Jane, Doe", "1", "Today", "by Jane, Doe")]
+#[case(
+    "v1, Today: déjà \\{name}",
+    "{tag}, by {name}",
+    "1",
+    "Today",
+    "déjà {name}, by Zoë"
+)]
+fn revision_reference_and_authored_suffix(
+    #[case] value: &str,
+    #[case] line: &str,
+    #[case] number: &str,
+    #[case] date: &str,
+    #[case] remark: &str,
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = format!(":tag: {value}\n:name: Zoë\n= T\nJane Doe; Grace Hopper\n{line}\n\nBody");
+    let parsed = assert_streamed_parity(&source, mode)?;
+    let attrs = parsed.document().attributes();
+    for (name, value) in [
+        ("revnumber", number),
+        ("revdate", date),
+        ("revremark", remark),
+    ] {
+        assert_eq!(
+            attrs.get(name).and_then(|v| v.text()),
+            Some(value),
+            "{name} in {line}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn revision_text_cannot_open_a_body_scope() -> TestResult {
+    for revision in ["----", "|===", "....", "[source,1,rust]"] {
+        let source =
+            format!("= Title\nJane Doe\n{revision}\n:ready: yes\n\nifdef::ready[Selected]\n");
+        let parsed = assert_streamed_parity(&source, Asciidoctor)?;
+        assert!(
+            parsed.document().attributes().contains("revdate"),
+            "{revision}"
+        );
+        assert!(
+            parsed.preprocessed_source().contains("Selected"),
+            "{revision}"
+        );
+    }
+    let source = "= Title\nJane Doe\n[comment,r1,n]\n--\nifdef::revdate[Selected]\n--\n";
+    let parsed = assert_streamed_parity(source, Asciidoctor)?;
+    assert!(parsed.preprocessed_source().contains("\nSelected\n"));
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case(include_str!("../../../../fixtures/tests/revision_timestamp_reference.adoc"), None, Some("31.12.2025, 12:34"), Some("Published"))]
+#[case(include_str!("../../../../fixtures/tests/revision_unset.adoc"), None, Some("2026"), Some("Released in 2026"))]
+#[case(include_str!("../../../../fixtures/tests/revision_missing_fields.adoc"), Some("2"), Some(""), Some("By Jane Doe"))]
+#[case(include_str!("../../../../fixtures/tests/revision_number_punctuation.adoc"), Some("v2.0, beta: candidate"), Some("January 2025"), None)]
+fn revision_source_precedence(
+    #[case] source: &str,
+    #[case] number: Option<&str>,
+    #[case] date: Option<&str>,
+    #[case] remark: Option<&str>,
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let parsed = assert_streamed_parity(source, mode)?;
+    let attrs = parsed.document().attributes();
+    for (name, value) in [
+        ("revnumber", number),
+        ("revdate", date),
+        ("revremark", remark),
+    ] {
+        assert_eq!(attrs.get(name).and_then(|v| v.text()), value, "{name}");
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
 #[case("Ada", "lastname")]
 #[case("Ada Lovelace; Grace", "lastname_2")]
 fn revision_uses_the_same_missing_surname_as_the_reader(
@@ -397,7 +792,7 @@ fn revision_uses_the_same_missing_surname_as_the_reader(
     #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
 ) -> TestResult {
     let source = format!(
-        "= T\n{author}\n:revremark: {{{field}}}\n\nifeval::[\"{{revremark}}\" == \"\"]\nEmpty\nendif::[]"
+        "= T\n{author}\n2026: {{{field}}}\n\nifeval::[\"{{revremark}}\" == \"\"]\nEmpty\nendif::[]"
     );
     let parsed = assert_streamed_parity(&source, mode)?;
     let attrs = parsed.document().attributes();
@@ -409,6 +804,161 @@ fn revision_uses_the_same_missing_surname_as_the_reader(
     assert_eq!(attrs.get(field).and_then(|v| v.text()), Some(""));
     if mode == Asciidoctor {
         assert!(!parsed.preprocessed_source().contains("Empty"));
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case("drop", "By  and {absent}")]
+#[case("drop-line", "")]
+#[case("skip", "By {missing} and {absent}")]
+#[case("warn", "By {missing} and {absent}")]
+fn revision_missing_policy_applies_only_to_source(
+    #[case] policy: &str,
+    #[case] expected: &str,
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let source = format!(
+        ":release: v2, Noël\n:attribute-missing: {policy}\n= T\nJane Doe\n{{release}}: By {{missing}} and \\{{absent}}\n\nBody"
+    );
+    let parsed = assert_streamed_parity(&source, mode)?;
+    let attrs = parsed.document().attributes();
+    assert_eq!(
+        attrs.get("revremark").and_then(|v| v.text()),
+        Some(expected)
+    );
+    if policy == "warn" {
+        let [warning] = parsed.warnings() else {
+            return Err(format!("{:?}", parsed.warnings()).into());
+        };
+        assert!(
+            matches!(&warning.kind, WarningKind::MissingAttribute { name } if name == "missing")
+        );
+        let loc = &warning.source_location().ok_or("missing source")?.location;
+        assert_eq!(
+            (loc.start.line, loc.start.column, loc.end.column),
+            (5, 15, 23)
+        );
+    } else {
+        assert_eq!(parsed.warnings(), []);
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn revision_preserves_the_spelling_of_typed_attributes(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let builder = Options::builder().with_compatibility_mode(mode);
+    for (options, expected) in [
+        (builder.clone(), "64"),
+        (
+            builder.clone().with_attribute("max-include-depth", true),
+            "",
+        ),
+        (
+            builder.clone().with_attribute("max-include-depth", "0"),
+            "0",
+        ),
+        (builder.with_attribute("max-include-depth", "004"), "004"),
+    ] {
+        let parsed = assert_streamed_parity_with(
+            "= T\nJane Doe\nv1, {max-include-depth}: {revdate}\n\nBody",
+            &options.build()?,
+        )?;
+        let attrs = parsed.document().attributes();
+        for key in ["revdate", "revremark"] {
+            assert_eq!(attrs.get(key).and_then(|v| v.text()), Some(expected));
+        }
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn revision_limit_applies_before_the_next_field(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    for (limit, expected) in [("0", ""), ("5", "éé"), ("8", "éééé")] {
+        let options = Options::builder()
+            .with_compatibility_mode(mode)
+            .with_attribute("max-attribute-value-size", limit)
+            .build()?;
+        let source = "= T\nJane Doe\nv1, ééééé: {revdate}{revdate}X\n\nBody";
+        let parsed = assert_streamed_parity_with(source, &options)?;
+        let attrs = parsed.document().attributes();
+        for name in ["revdate", "revremark"] {
+            assert_eq!(
+                attrs.get(name).and_then(|v| v.text()),
+                Some(expected),
+                "{limit} {name}"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn revision_respects_locked_and_soft_unsets(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+    #[values(true, false)] locked: bool,
+) -> TestResult {
+    let builder = Options::builder().with_compatibility_mode(mode);
+    let options = if locked {
+        builder.with_attribute("revdate", false)
+    } else {
+        builder.with_default_attribute("revdate", false)
+    }
+    .build()?;
+    let parsed = assert_streamed_parity_with(
+        "= T\nJane Doe\n2026: Published\n\nifdef::revdate[Selected]",
+        &options,
+    )?;
+    assert_eq!(parsed.document().attributes().contains("revdate"), !locked);
+    assert_eq!(
+        parsed.preprocessed_source().contains("Selected"),
+        !locked && mode == Asciidoctor
+    );
+    Ok(())
+}
+
+#[rstest::rstest]
+fn revision_warning_ends_on_last_character(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+    #[values("", "\n\nBody")] tail: &str,
+) -> TestResult {
+    let source = format!(":revdate: custom\n= T\nJane Doe\n2026: Café{tail}");
+    let parsed = assert_streamed_parity(&source, mode)?;
+    let [warning] = parsed.warnings() else {
+        return Err(format!("{:?}", parsed.warnings()).into());
+    };
+    let loc = &warning.source_location().ok_or("missing source")?.location;
+    assert_eq!((loc.start.line, loc.end.line, loc.end.column), (4, 4, 10));
+    Ok(())
+}
+
+#[rstest::rstest]
+fn secure_revision_fields_are_limited_individually(
+    #[values(Asciidoctor, Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let options = Options::builder()
+        .with_compatibility_mode(mode)
+        .with_safe_mode(SafeMode::Secure)
+        .build()?;
+    let number = "1".repeat(4095);
+    let source =
+        format!("= Doc\nJane Doe\nv{number}é, {{revnumber}}{{revnumber}}: {{revdate}}x\n\nBody");
+    let parsed = assert_streamed_parity_with(&source, &options)?;
+    for (name, len) in [("revnumber", 4095), ("revdate", 4096), ("revremark", 4096)] {
+        assert_eq!(
+            parsed
+                .document()
+                .attributes()
+                .get(name)
+                .and_then(|v| v.text())
+                .map(str::len),
+            Some(len),
+            "{name}"
+        );
     }
     Ok(())
 }

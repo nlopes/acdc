@@ -1,0 +1,7 @@
+:stamp: 31.12.2025, 12:34
+= Release
+Jane Doe
+{stamp}: Published
+:captured: {revdate}
+
+{captured} ({revremark})

@@ -4081,6 +4081,113 @@ fn embedded_html(source: &str, mode: &str, setting: Option<&str>) -> io::Result<
 
 #[cfg(feature = "html")]
 #[test]
+fn revision_references_preserve_escaping() -> Result<(), Box<dyn Error>> {
+    for mode in ["asciidoctor", "draft"] {
+        for (line, body, expected) in [
+            (
+                "2026: Press <Enter> & wait",
+                "{revremark}",
+                "Press &lt;Enter&gt; &amp; wait",
+            ),
+            (
+                "March 2026: Press <Enter> & wait",
+                "{revremark}",
+                "Press &lt;Enter&gt; &amp; wait",
+            ),
+            (
+                "1<A>&, Day <B>: {revnumber} {revdate}",
+                "{revnumber} / {revdate} / {revremark}",
+                "1&lt;A&gt;&amp; / Day &lt;B&gt; / 1&lt;A&gt;&amp; Day &lt;B&gt;",
+            ),
+            (
+                "v1, {day}: {raw} & {caller}",
+                "{revdate} / {revremark}",
+                "Day &lt;B&gt; / <kbd>X</kbd> &amp; <i>Y</i>",
+            ),
+            (
+                "v1, {day}: {alias} & <Key>",
+                "{revremark}",
+                "<i>Y</i> <kbd>X</kbd> &amp; &lt;Key&gt;",
+            ),
+            (
+                "{release}",
+                "{revremark}",
+                "Use <kbd>X</kbd> &amp; &lt;Enter&gt;",
+            ),
+            (
+                "2026: <Key> {raw} {styled} & wait",
+                "{revremark}",
+                "&lt;Key&gt; <kbd>X</kbd> <em>bold</em> &amp; wait",
+            ),
+            (
+                "2026: {LT}K{gt} & <Enter>",
+                "{revremark}",
+                "<K> &amp; &lt;Enter&gt;",
+            ),
+            (
+                "{frozen}",
+                "{revdate} / {revremark}",
+                "{late} / <em>Done</em>",
+            ),
+            (
+                "{prepared}",
+                "{prepared} / {revremark}",
+                "v2, Day: <i>Y</i> <K> &lt;Key&gt; / <i>Y</i> <K> &lt;Key&gt;",
+            ),
+        ] {
+            let source = format!(
+                ":raw: pass:[<kbd>X</kbd>]\n\
+                 :styled: pass:q[_bold_]\n\
+                 :alias: {{caller}} {{lt}}kbd{{gt}}X{{lt}}/kbd{{gt}}\n\
+                 :day: Day <B>\n\
+                 :release: v2, Today: Use {{raw}} & <Enter>\n\
+                 :key: <Key>\n\
+                 :prepared: pass:q,a[v2, Day: {{caller}} {{lt}}K{{gt}} {{key}}]\n\
+                 :frozen: pass:q,a[v2, \\{{late}}: _Done_]\n\
+                 :late: Changed\n\
+                 = T\nJane Doe\n{line}\n\nNote: {body}"
+            );
+            let html = embedded_html(&source, mode, Some("caller=<i>Y</i>"))?;
+            assert!(
+                html.contains(&format!("<p>Note: {expected}</p>")),
+                "{mode}: {line}\n{html}"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn aliases_and_revisions_escape_authored_text_between_raw_characters() -> Result<(), Box<dyn Error>>
+{
+    for mode in ["asciidoctor", "draft"] {
+        for (value, expected) in [
+            ("{lt} <Enter> {gt}", "< &lt;Enter&gt; >"),
+            ("{lt}K>", "<K&gt;"),
+            ("{lt}A & B{gt}", "<A &amp; B>"),
+            ("{lt}K & {amp} & {gt}", "<K &amp; & &amp; >"),
+            ("{lt}kbd title=\"x & y\"{gt}", "<kbd title=\"x &amp; y\">"),
+            ("{lt}![CDATA[<Enter>]]{gt}", "<![CDATA[&lt;Enter&gt;]]>"),
+            ("{caller} café <É> {gt}", "< café &lt;É&gt; >"),
+            ("{lt}K{gt}", "<K>"),
+            ("{lt}x {amp} y{gt}", "<x & y>"),
+        ] {
+            let source = format!(
+                ":x: {value}\n:alias: {{x}}\n= Doc\nJane Doe\nv1, D: {value}\n\nHere {{alias}} / {{revremark}} there."
+            );
+            let html = embedded_html(&source, mode, Some("caller=<"))?;
+            assert!(
+                html.contains(&format!("<p>Here {expected} / {expected} there.</p>")),
+                "{mode}: {value}\n{html}"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
 fn aliases_keep_caller_and_intrinsic_text_next_to_formatting() -> Result<(), Box<dyn Error>> {
     let source = ":fmt: pass:q[_ok_]\n\
                   :alias: {caller} {lt}kbd{gt}\n\
@@ -8907,6 +9014,85 @@ fn formatted_revision_text_keeps_later_escaping() -> Result<(), Box<dyn Error>> 
                 )),
                 "{mode}: {html}"
             );
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn revision_slices_keep_the_declared_substitution_order() -> Result<(), Box<dyn Error>> {
+    for mode in ["asciidoctor", "draft"] {
+        for (setup, line, limit, expected) in [
+            (
+                ":mark: pass:[<kbd>OK</kbd>]\n:tag: pass:normal[v1, Day: {mark}]",
+                "{tag}",
+                "128",
+                "<kbd>OK</kbd>",
+            ),
+            (
+                ":mark: pass:[v1, Day: <kbd>OK</kbd>]\n:tag: pass:normal[{mark}]",
+                "{tag}",
+                "128",
+                "<kbd>OK</kbd>",
+            ),
+            (
+                ":tag: pass:normal[pass:[v1, Day: <kbd>É</kbd>]]",
+                "{tag}",
+                "128",
+                "<kbd>É</kbd>",
+            ),
+            (
+                ":mark: _em_\n:tag: pass:a,q[v1, Day: {mark}]\n:mark: Later",
+                "{tag}",
+                "128",
+                "<em>em</em>",
+            ),
+            (
+                ":mark: _em_\n:tag: pass:q,a[v1, Day: {mark}]\n:mark: Later",
+                "{tag}",
+                "128",
+                "_em_",
+            ),
+            (
+                ":mark: _em_\n:tag: pass:q,a[{mark} abc]",
+                "v1, Day: X {tag}",
+                "8",
+                "X _em_ a",
+            ),
+        ] {
+            let source = format!("{setup}\n= T\nJane Doe\n{line}\n\nNote: {{revremark}}");
+            let html = embedded_html(
+                &source,
+                mode,
+                Some(&format!("max-attribute-value-size={limit}")),
+            )?;
+            assert!(
+                html.contains(&format!("<p>Note: {expected}</p>")),
+                "{mode}: {source}\n{html}"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn revision_fields_respect_caller_settings() -> Result<(), Box<dyn Error>> {
+    for mode in ["asciidoctor", "draft"] {
+        for (setting, expected) in [
+            ("revdate!", "{revdate} / {revdate}"),
+            ("!revdate=@", "2026 / 2026"),
+            ("revdate=locked", "locked / locked"),
+            ("revdate=default@", "default / default"),
+            ("max-attribute-value-size=3", "202 / 202"),
+        ] {
+            let html = embedded_html(
+                "= T\nJane Doe\n2026: {revdate}\n\n{revdate} / {revremark}",
+                mode,
+                Some(setting),
+            )?;
+            assert!(html.contains(expected), "{setting} {mode}: {html}");
         }
     }
     Ok(())

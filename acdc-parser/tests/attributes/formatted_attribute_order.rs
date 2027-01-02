@@ -1423,7 +1423,7 @@ fn escaped_macro_separates_the_attribute_from_following_text(
     #[values("{name}", "{revremark}")] reference: &str,
 ) -> Result<(), Error> {
     let source = format!(
-        ":name: pass:q[&]\n= Doc\nJane\n:revremark: {{name}}\n\nSee \\link:doc[{reference}<Enter>]."
+        ":name: pass:q[&]\n= Doc\nJane\n2026: {{name}}\n\nSee \\link:doc[{reference}<Enter>]."
     );
     let parsed = parse(
         &source,

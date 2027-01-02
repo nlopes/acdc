@@ -51,10 +51,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   value of each spelling before the CLI resolves case and modifiers. Both
   `-a !name=@` and `-a name!=@` supply a soft unset.
 
-- In HTML, aliases preserve text such as `<Enter>`
+- Use `-a max-attribute-value-size=4096` to limit each revision field to
+  4096 bytes. Use `-a 'revdate!'` to suppress the revision date or
+  `-a '!revdate=@'` to let the revision line supply it.
+- In HTML, revision fields and aliases preserve text such as `<Enter>`
   and `A&copy`. A soft default such as `-a 'key=<kbd>K</kbd>@'` keeps
   its markup until the document replaces the value.
-- With `:v: pass:q[jane@example.org[Help]]`,
+- Write `{revremark}` to display a link, cross-reference, footnote, or menu.
+  A URL in the remark can take a label or path from the body, as in
+  `{revremark}[Read]` or `{revremark}/more`. To link to an ID from the
+  remark, use `<<{revremark},Read>>`. Use `icon:{revremark}[]` for an
+  icon name with spaces. If the remark contains `guide.html[Read]`,
+  write `link:{revremark}` to display the link. Text after the label
+  stays outside the link. With `:v: pass:q[jane@example.org[Help]]`,
   `mailto:{v}` links the word Help. If `{label}` is empty,
   `<<overview,{label}>>` uses the target's default text. Use
   `mailto:[Share,Read this]` to set a subject without a recipient.
@@ -95,6 +104,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   With `:label: pass:q[[.blue]*Guide*]`, `link:guide.html[{label}]`
   keeps the `blue` role on the bold label. A label can also include
   an inline image or a keyboard shortcut.
+  When `pass:q[...]` supplies the URL in a revision field, use a space
+  after a preceding URL, as in `https://example.org[Site] {revremark}[Guide]`.
+  Without the space, the field stays plain and a following anchor or
+  footnote keeps its label.
+  With quotes before macros, `{revremark}__today__` links the URL and
+  italicizes `today`. A single underscore stays in the URL.
   In `link:https://{host}/system:linux/image:logo[Hi]`, the URL stays
   plain and the image keeps its alt text. The same rule applies to icons,
   index terms, and user interface macros. A path such as `pass:normal/dir`
@@ -125,6 +140,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `blue` to the italic word `new`.
   With `quotes` before `macros`, `https://{host}__now__[.b]_item_`
   links only the URL. Both words are italic. Only `item` has the role `b`.
+  In `{revremark}[[key,Label]]`, `<<key>>` resolves to `Label`. Use
+  `{revremark}[Label]` to give the URL a label instead.
 - Nested attributes keep their substitution order. To preserve the
   underscores in `_jane_@example.org`, define `:user: _jane_` and
   `:name: pass:q,a[{user}]`, then use `{name}@example.org`. A trailing
@@ -144,6 +161,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   With `:name: pass:q[*Guide* jane]`, `{name}+tag@example.org` shows
   Guide in bold and links `jane+tag@example.org`. An empty attribute
   between parts of an address keeps them in the same link.
+  To include a prefix such as `j_ane` in `{revremark}_a@example.org`,
+  run `attributes` before `macros`. With `subs="macros,attributes"`,
+  `{revremark}.a@example.org` links only `a@example.org`.
   A separate `+`, `%`, `-` or `.` from an attribute can precede an address.
   With `:sep: pass:q[-]`, `a@docs.org{sep}b@docs.org` links each address
   separately. In `\image:a[A \] B]-a@b.co` or `pass:[doc]-a@b.co`,
@@ -170,6 +190,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the backslash and the bold word here. The URL links the word Two.
   In `\mailto:{p}footnote:[Note]`, the word here stays bold and the
   footnote appears after it.
+  With `subs="macros,attributes"`, the image in
+  `link:{revremark}image:logo[Hi]` keeps its label. If an attribute
+  supplies part of the word `image`, the link keeps the label.
   In `mailto:{mail}.image:logo[Hi]`, the address stays plain and the
   image keeps its label. Use `mailto:{mail}[Write]` to link the address.
   In `{mail}xref:book.adoc[Guide]`, the address stays plain and Guide
@@ -212,6 +235,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   An incomplete `anchor:` also leaves images and links visible.
   In `<https://{host}[Open and link:doc[Next]`, the incomplete URL
   stays visible and Next links to `doc`.
+  A complete label can follow a formatted revision field in a quoted URL.
 - With `:label: pass:q[one \] two]`, `link:doc[{label}]` displays
   `one ] two` when `attributes` precedes `macros`. Reverse the order
   in `subs` to keep the backslash.
@@ -242,6 +266,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `{site}` supplies all or part of a URL.
   Long paragraphs with many unfinished cross-references or footnotes
   also parse faster.
+- To set image dimensions from a revision field, use a value such as
+  `Picture,120,90` with `image:photo.png[{revremark}]`. Run `attributes`
+  before `macros` for the commas to separate the width and height.
 
 - With `--compatibility-mode draft`, a target on `ifeval` produces an
   informational message that does not trigger `--fail-on-warnings`.
