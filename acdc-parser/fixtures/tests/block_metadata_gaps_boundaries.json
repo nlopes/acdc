@@ -180,7 +180,7 @@
                 {
                   "name": "text",
                   "type": "string",
-                  "value": "Item\n",
+                  "value": "Item",
                   "location": [
                     {
                       "line": 13,
@@ -188,22 +188,7 @@
                     },
                     {
                       "line": 13,
-                      "col": 7
-                    }
-                  ]
-                },
-                {
-                  "name": "anchor",
-                  "type": "inline",
-                  "id": "unordered-section",
-                  "location": [
-                    {
-                      "line": 14,
-                      "col": 1
-                    },
-                    {
-                      "line": 14,
-                      "col": 21
+                      "col": 6
                     }
                   ]
                 }
@@ -214,8 +199,8 @@
                   "col": 1
                 },
                 {
-                  "line": 14,
-                  "col": 21
+                  "line": 13,
+                  "col": 6
                 }
               ]
             }
@@ -226,8 +211,8 @@
               "col": 1
             },
             {
-              "line": 14,
-              "col": 21
+              "line": 13,
+              "col": 6
             }
           ]
         },
@@ -325,7 +310,7 @@
                 {
                   "name": "text",
                   "type": "string",
-                  "value": "Item\n",
+                  "value": "Item",
                   "location": [
                     {
                       "line": 22,
@@ -333,22 +318,7 @@
                     },
                     {
                       "line": 22,
-                      "col": 7
-                    }
-                  ]
-                },
-                {
-                  "name": "anchor",
-                  "type": "inline",
-                  "id": "ordered-section",
-                  "location": [
-                    {
-                      "line": 23,
-                      "col": 1
-                    },
-                    {
-                      "line": 23,
-                      "col": 19
+                      "col": 6
                     }
                   ]
                 }
@@ -359,8 +329,8 @@
                   "col": 1
                 },
                 {
-                  "line": 23,
-                  "col": 19
+                  "line": 22,
+                  "col": 6
                 }
               ]
             }
@@ -371,8 +341,8 @@
               "col": 1
             },
             {
-              "line": 23,
-              "col": 19
+              "line": 22,
+              "col": 6
             }
           ]
         },
@@ -746,26 +716,9 @@
               ]
             }
           ],
-          "metadata": {
-            "anchors": [
-              {
-                "id": "continuation-section",
-                "location": [
-                  {
-                    "line": 43,
-                    "col": 1
-                  },
-                  {
-                    "line": 43,
-                    "col": 25
-                  }
-                ]
-              }
-            ]
-          },
           "location": [
             {
-              "line": 43,
+              "line": 45,
               "col": 1
             },
             {

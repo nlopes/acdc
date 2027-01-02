@@ -1,0 +1,8 @@
+* One
+[[before]]
++
+[[after]]
+// note
+----
+Text
+----

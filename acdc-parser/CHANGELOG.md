@@ -490,6 +490,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Unused attributes before the next list item no longer restart numbering
+  or appear in the text. An ordinary item can supply attributes and anchors
+  to a block attached with `+`. When a blank line returns the continuation
+  to the parent, put the parent block's attributes after the `+`.
+  An ID or role between the first line of an item and `+` no longer
+  creates a separate paragraph for ordinary text. Put the ID, role
+  and any `.Title` after `+` to attach a separate paragraph.
+  If the text starts with a space or tab, an adjacent list marker can
+  start a nested list. Leave a blank line before the marker to
+  continue the parent list. A delimiter after unindented text ends
+  the list. A comment after the attributes can end the item.
+- Consecutive `+` lines leave one literal `+` before paragraph text.
+  A later `+` no longer attaches a separate delimited block.
+  Indented text directly after `+` stays on the child item even when
+  a blank line precedes the `+`. This also applies to callout lists.
+- If several paragraphs in a nested list each follow a blank line and
+  `+`, the outermost item gets the last paragraph. Each preceding
+  paragraph goes one level deeper until it reaches the innermost item.
+- A blank line between callouts in a nested list ends that list.
+  The next callout starts a separate list and keeps its own attributes.
+- A paragraph style before `+` applies to the first adjacent paragraph
+  even if it starts with quote or image syntax.
+- An anchor after a standalone description list stays with the following
+  paragraph. A blank line before a comment separates lists even after a
+  quote or a nested item.
+- A line comment between `+` and an opening delimiter ends the list.
+  An unused `[comment]` style on a list item, including a callout, no longer
+  hides the next open block or prevents its directives from running.
+  After an attached block, line comments before `[comment]` and `+`
+  no longer expose conditional text from the next comment block.
+  If the outermost list is a description list, `[comment]` after a
+  line comment still hides the separate block that follows.
+  A single blank line after `+` can precede the attached block's metadata.
+  A blank line after a comment separates two groups of list attributes.
+- A blank line after a line comment separates a pending description term
+  from the next unindented paragraph. An indented continuation stops at
+  the next term in the same list in Asciidoctor mode.
+  A quote returned from a nested list stays with its definition.
 - A document attribute entry directly after a `>` quote or a quoted
   paragraph with an attribution stays in the text. Leave a blank line
   before the entry to set the attribute.

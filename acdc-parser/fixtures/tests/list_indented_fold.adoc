@@ -1,0 +1,42 @@
+* One
+[.red]
++
+  hello
+* Two
+* Three
+
+* Four
+[[unused]]
++
+  more
+// note
+[[nested]]
+* Five
+
+Outside.
+
+. First
+[.blue]
++
+  continued
+. Second
++
+Attached.
+
+Outside.
+
+* Parent
+. Child
+[.role]
++
+  text
+* Nested
+
+Outside.
+
+* Before
+[.red]
++
+// comment
+  normal
+* Sibling

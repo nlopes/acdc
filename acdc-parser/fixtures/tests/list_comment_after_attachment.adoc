@@ -1,0 +1,25 @@
+* A
++
+----
+x
+----
+// note
+[comment]
++
+--
+ifdef::missing[Private]
+Visible
+--
+
+. Second
++
+image::cat.png[]
+// first
+// second
+[comment]
+
++
+--
+ifdef::missing[Private]
+Visible
+--

@@ -1,0 +1,25 @@
+* First
+Term::
+
+[comment]
+--
+ifdef::missing[Private]
+Visible
+--
+
+Outside.
+
+. First
+Term::
+
+[.unused]
+. Second
+
+Outside.
+
+* Parent
+Term::
+
+// note
+[[after-term]]
+Text after the term.

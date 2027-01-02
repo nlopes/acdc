@@ -1,0 +1,22 @@
+* First
+[.red]
++
+.Title
+  text
+* Child
+
+* Second
++
+[.red]
+.Title
+Body
+
+A separate paragraph.
+
+<1> Note
+[comment]
++
+.Title
+** Hidden
+
+Outside.

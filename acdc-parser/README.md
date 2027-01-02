@@ -422,13 +422,38 @@ settings such as doctype and hard breaks still work in both modes.
 Sibling and nested list items interrupt principal text in both modes. In an
 attached paragraph, Asciidoctor lets a sibling or ancestor of the same list
 family and numbering form start the next item. Draft keeps that line as text
-until a blank line or another paragraph boundary. A standalone `+` interrupts ordinary
-paragraphs in both modes. Unordered and ordered markers alone do not.
-Metadata before a nested list keeps it attached to the current item.
+until a blank line or another paragraph boundary, as required by SDR-8.
+A standalone `+` interrupts ordinary paragraphs in both modes.
+Unordered and ordered markers alone do not.
+An ordinary list item can supply attributes and anchors to a nested list
+or to a block attached with `+`. When a blank line returns the continuation
+to the parent, put the parent block's attributes after the `+`.
+If the line immediately after the `+` starts an indented paragraph, it
+stays with the child item even when a blank line precedes the `+`.
+If an ID or role directly follows the first line of an item and precedes
+a `+`, ordinary text after the `+` continues the item without the ID or role.
+If that text starts with a space or tab, an adjacent marker can start a
+nested list even when it matches the parent marker. Insert a blank line
+before the marker to continue the parent list.
+To attach a separate paragraph with an ID or role, put the attributes
+after the `+`. Put `.Title` after those attributes to give the paragraph
+a title. If the attributes precede the `+`, the first paragraph can
+include `.Title` as text.
+After a multiline item paragraph, an ID or role on a line of its own
+applies to the next paragraph, including an indented paragraph.
+Unused attributes before a sibling do not restart the list.
+A blank line before a line comment separates the lists.
+In both modes, a line comment between `+` and the opening delimiter
+ends the list. Omit the comment to attach the block to the item.
 Description lists nest under ordinary items with or without a blank line or `+`.
 A term on the same line as the ordinary marker remains principal text.
-A blank line before `+` returns an attachment to the ordinary parent;
-without that blank line, the attachment belongs to the description definition.
+A blank line before `+` returns an attachment to the ordinary parent.
+Without that blank line, the attachment belongs to the definition.
+If the outermost list is a description list, leave a blank line before
+`+` to return a quote or paragraph from a nested list to the definition.
+If several paragraphs each start with a blank line and `+`, the last
+paragraph goes to the outermost item. Each preceding paragraph goes
+one level deeper until it reaches the innermost item.
 A description-list term and its marker must appear on the same line. A marker
 on a later line does not turn an ordinary paragraph into a description list.
 
@@ -436,8 +461,11 @@ Consecutive description terms share one optional definition. Read all terms with
 `item.terms()` and read their definition with `item.definition()`. Each term owns
 its content, anchors, delimiter, and source span. The definition owns optional
 `principal()` content and attached `blocks()`. An absent principal differs from
-one that was authored but expands to empty. Blank lines and line comments keep a
-pending term group; a delimited comment block ends the list.
+one that was authored but expands to empty. Blank lines and line comments can
+separate terms in a group. A delimited comment block ends the list.
+In both modes, a blank line after a line comment separates a pending
+term from the next unindented paragraph. Indent the definition or omit
+the blank line to keep the definition with the term.
 
 Structural traversal visits the group, its terms in order, then the definition
 and its blocks once.

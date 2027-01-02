@@ -1,0 +1,21 @@
+* First
+[.red]
++
+text
+[[attached]]
+[.blue]
+more
+* Second
+[.red]
++
+// comment
++
+continued
+* Third
+[.red]
++
+text
+[.unused]
+----
+separate
+----

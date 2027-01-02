@@ -1,0 +1,20 @@
+Term::
+* One
+[comment]
+[.red]
+> Hidden
+1. Hidden too
+
+* Next
++
+[comment]
+"Hidden"
+-- Author
+
+[NOTE]
+> Visible
+
+[comment]
+____
+Visible
+____

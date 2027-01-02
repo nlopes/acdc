@@ -1,0 +1,48 @@
+* First
+[comment]
++
+// note
+
++
+--
+ifdef::missing[Private]
+Hidden
+--
+
+* Second
+** Child
+[comment]
++
+// note
+
++
+--
+ifdef::missing[Private]
+Visible
+--
+
+Outside.
+
+* Third
+Term::
+// note
++
+  definition
+[comment]
+--
+ifdef::missing[Private]
+Hidden
+--
+
+Outside again.
+
+Term:: Description
++
+[.role]
+
++
+[comment]
+--
+ifdef::missing[Private]
+Hidden
+--

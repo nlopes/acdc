@@ -1,0 +1,40 @@
+* One
+[comment]
++
+Hidden
++
+*Visible*
+* Two
+[.red]
++
+[comment]
+--
+Hidden too
+--
++
+After the comment
+
+Outside.
+
+. First
++
+[comment]
+Hidden
++
+Ordinary attachment
+. Second
+[comment]
++
+Hidden
++
+[source]
+example
+
+Outside.
+
+<1> First
+[comment]
++
+Hidden
+[.blue]
+More

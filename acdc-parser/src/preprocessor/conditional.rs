@@ -148,8 +148,8 @@ impl<'input> Conditional<'input> {
         if negate { !result } else { result }
     }
 
-    pub(super) fn is_true(&self, attributes: &DocumentAttributes, content: &mut String) -> bool {
-        let is_true = match &self.condition {
+    pub(super) fn evaluate(&self, attributes: &DocumentAttributes) -> bool {
+        match &self.condition {
             Condition::Ifdef(condition) => Self::evaluate_attributes(
                 &condition.attributes,
                 condition.operation.as_ref(),
@@ -165,7 +165,11 @@ impl<'input> Conditional<'input> {
             Condition::AsciidoctorEval(expression) => expression.evaluate(attributes),
             Condition::Ifeval(ifeval) => ifeval.evaluate(attributes),
             Condition::Unevaluable(_) => false,
-        };
+        }
+    }
+
+    pub(super) fn is_true(&self, attributes: &DocumentAttributes, content: &mut String) -> bool {
+        let is_true = self.evaluate(attributes);
         if is_true && let Some(if_content) = &self.content {
             content.push_str(if_content);
         }
@@ -174,6 +178,10 @@ impl<'input> Conditional<'input> {
 
     pub(super) fn has_inline_content(&self) -> bool {
         self.content.is_some()
+    }
+
+    pub(super) fn inline_content(&self) -> Option<&'input str> {
+        self.content
     }
 
     /// The include directive held by a single-line conditional. Asciidoctor runs

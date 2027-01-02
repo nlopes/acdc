@@ -1,0 +1,6 @@
+Term:: First
+[[target]]
++
+Other:: Second
+
+See <<target>>.

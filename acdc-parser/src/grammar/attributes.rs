@@ -437,6 +437,16 @@ pub(crate) fn block_attribute_style(
     attributes: &DocumentAttributes<'_>,
     mode: CompatibilityMode,
 ) -> Option<String> {
+    // Long metadata runs often contain only roles, IDs or options. A
+    // single shorthand name cannot change the pending paragraph style.
+    if source.strip_prefix(['.', '#', '%']).is_some_and(|name| {
+        !name.is_empty()
+            && name
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+    }) {
+        return None;
+    }
     if source.starts_with('[')
         && (mode == CompatibilityMode::Asciidoctor || source.starts_with("[["))
     {

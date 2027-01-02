@@ -3,6 +3,7 @@
 use std::{
     borrow::Cow,
     cell::{Cell, RefCell},
+    ops::Range,
     rc::Rc,
 };
 
@@ -22,7 +23,8 @@ use super::{
     delimited::DelimitedKind,
     document_parser,
     input::{BlockInput, ReadRequest},
-    lists::{ListKind, ListPhase, OrdinaryListKind},
+    lists::{ListItemScope, ListKind, ListMarker, ListPhase, OrdinaryListKind},
+    paragraph::ParagraphEnd,
 };
 
 pub(crate) type Assignments<'a> = Vec<(Cow<'a, str>, DocumentAttributeAssignment<'a>)>;
@@ -306,7 +308,7 @@ impl<'a> SourceInput<'a> {
         let Some(unit) = self.block_start(start, request, state)? else {
             return Ok(self.available_end());
         };
-        let offset = unit.offset + unit.line.len();
+        let mut offset = unit.offset + unit.line.len();
         if self.closes_body(unit.line, state) {
             return Ok(offset);
         }
@@ -379,11 +381,9 @@ impl<'a> SourceInput<'a> {
                     return self.principal_end(start..offset, (kind, marker, empty), state);
                 }
                 SourceLine::Quoted => {
-                    if let Some(end) = self.quoted_end(start, &unit, state)? {
-                        // The grammar needs the remainder of the paragraph
-                        // to decide whether the last line is an attribution.
-                        return self.paragraph_end(end, unit.line, false, request, state);
-                    }
+                    // Resume after the quote so the grammar can check the
+                    // last line of the paragraph for an attribution.
+                    offset = self.quoted_end(start, &unit, state)?.unwrap_or(offset);
                 }
                 SourceLine::Markdown
                 | SourceLine::Blank
@@ -393,7 +393,13 @@ impl<'a> SourceInput<'a> {
                 | SourceLine::Delimited { .. } => {}
             }
         }
-        self.paragraph_end(unit.offset, unit.line, unit.verbatim, request, state)
+        self.paragraph_end(
+            unit.offset..offset,
+            unit.line,
+            unit.verbatim,
+            request,
+            state,
+        )
     }
 
     fn block_start(
@@ -408,8 +414,11 @@ impl<'a> SourceInput<'a> {
         let mut attached = false;
         let control = matches!(
             request,
-            ReadRequest::ListNext(_, _, ListPhase::Attachments | ListPhase::Sibling)
-                | ReadRequest::ListEnd
+            ReadRequest::ListNext(
+                _,
+                _,
+                ListPhase::Attachments | ListPhase::AfterChild | ListPhase::Sibling
+            ) | ReadRequest::ListEnd
         );
         loop {
             let Some(line) = self.line(offset, state)? else {
@@ -560,6 +569,7 @@ impl<'a> SourceInput<'a> {
         mut offset: usize,
         state: &mut ParserState<'a>,
     ) -> Result<usize, Error> {
+        let mut continuation = false;
         while let Some(ahead) = self.line(offset, state)? {
             offset += ahead.len();
             match Self::kind(ahead, state) {
@@ -570,6 +580,16 @@ impl<'a> SourceInput<'a> {
                     kind: _,
                 } => {
                     offset = self.delimited_end(offset, delimiter, table, state)?;
+                }
+                SourceLine::Continuation if !continuation => {
+                    continuation = true;
+                    // The last plus can fold into the principal. Its target
+                    // determines whether to keep it or drop the entire run.
+                    while let Some(line) = self.line(offset, state)?
+                        && (line.trim_end() == "+" || line == "\n")
+                    {
+                        offset += line.len();
+                    }
                 }
                 SourceLine::Metadata | SourceLine::Comment | SourceLine::Blank => {}
                 SourceLine::Attribute => {
@@ -591,21 +611,34 @@ impl<'a> SourceInput<'a> {
 
     fn principal_end(
         &mut self,
-        range: std::ops::Range<usize>,
+        range: Range<usize>,
         principal: (ListKind<'a>, &'a str, bool),
         state: &mut ParserState<'a>,
     ) -> Result<usize, Error> {
         let (kind, marker, empty) = principal;
         let mut offset = range.end;
         let mut missing_principal = empty && matches!(kind, ListKind::Description);
+        let mut after_comment = false;
         let mut metadata_end = 0;
         while let Some(next) = self.line(offset, state)? {
             let next_start = offset;
             let next_form = Self::kind(next, state);
             offset += next.len();
+            // A comment and a continuation can introduce indented
+            // definition text. Look through the marker before committing.
+            if matches!(kind, ListKind::Description) && matches!(next_form, SourceLine::Comment) {
+                after_comment = true;
+                continue;
+            }
+            if after_comment && matches!(next_form, SourceLine::Continuation) {
+                missing_principal = true;
+                after_comment = false;
+                continue;
+            }
             if missing_principal && matches!(next_form, SourceLine::Blank) {
                 continue;
             }
+            after_comment = false;
             missing_principal = false;
             let mut probe = next;
             if matches!(next_form, SourceLine::Metadata) {
@@ -622,12 +655,13 @@ impl<'a> SourceInput<'a> {
                     source_error(state, next_start, "missing list metadata lookahead")
                 })?;
             }
-            if document_parser::source_principal_line(probe, state, next_start, kind, marker)
-                .is_err()
-            {
+            let Ok(consumed) =
+                document_parser::source_principal_line(probe, state, next_start, kind, marker)
+            else {
                 offset = offset.max(metadata_end);
                 break;
-            }
+            };
+            offset = next_start + consumed;
         }
         Ok(offset.min(self.index.len()))
     }
@@ -666,33 +700,33 @@ impl<'a> SourceInput<'a> {
 
     fn paragraph_end(
         &mut self,
-        start: usize,
+        range: Range<usize>,
         line: &'a str,
         verbatim: bool,
         request: ReadRequest<'a>,
         state: &mut ParserState<'a>,
     ) -> Result<usize, Error> {
         let parent = match request {
-            _ if state.options.compatibility_mode == CompatibilityMode::Asciidoctor
-                && line.starts_with([' ', '\t']) =>
-            {
-                None
-            }
             ReadRequest::ListNext(ListKind::Unordered(_), marker, _) => {
-                Some(super::lists::ListMarker::Unordered(marker))
+                Some(ListMarker::Unordered(marker))
             }
             ReadRequest::ListNext(ListKind::Ordered(_), marker, _) => {
-                Some(super::lists::ListMarker::Ordered(marker))
+                Some(ListMarker::Ordered(marker))
             }
             ReadRequest::ListNext(ListKind::Description, marker, _) => {
-                Some(super::lists::ListMarker::Description(marker))
+                Some(ListMarker::Description(marker))
             }
-            ReadRequest::Block
-            | ReadRequest::ListHead(_)
-            | ReadRequest::ListNext(ListKind::Callout, ..)
-            | ReadRequest::ListEnd => None,
+            ReadRequest::ListNext(ListKind::Callout, ..) => Some(ListMarker::Callout),
+            ReadRequest::Block | ReadRequest::ListHead(_) | ReadRequest::ListEnd => None,
         };
-        let mut offset = start + line.len();
+        let mut offset = range.end;
+        let boundary = ParagraphEnd::for_attachment(
+            state.options.compatibility_mode,
+            false,
+            parent,
+            None,
+            line.starts_with([' ', '\t']),
+        );
         let mut first = true;
         while let Some(next) = self.line(offset, state)? {
             let next_start = offset;
@@ -702,13 +736,16 @@ impl<'a> SourceInput<'a> {
             }
             if first
                 && !verbatim
-                && !matches!(request, ReadRequest::ListNext(_, _, ListPhase::Attachments))
+                && !matches!(
+                    request,
+                    ReadRequest::ListNext(_, _, ListPhase::Attachments | ListPhase::AfterChild)
+                )
                 && setext::is_title(line.trim_end_matches('\n'))
                 && document_parser::source_setext_underline(
                     next,
                     state,
                     setext::source_title_width(line, state.raw_cell_separator),
-                    start,
+                    range.start,
                 )
                 .is_ok()
             {
@@ -722,7 +759,8 @@ impl<'a> SourceInput<'a> {
                 )
             } else {
                 let probe = self.body_line_probe(next_start, next, state)?;
-                document_parser::source_paragraph_boundary(probe, state, next_start, parent).is_ok()
+                document_parser::source_paragraph_boundary(probe, state, next_start, boundary)
+                    .is_ok()
             };
             if boundary {
                 break;
@@ -1054,6 +1092,47 @@ impl<'a> SourceInput<'a> {
         None
     }
 
+    // The next detached plus can lie beyond the current block's window.
+    // Inspect its position without advancing the preprocessor through a
+    // compound block or a table whose extensions have not executed yet.
+    fn probe_continuation(&self, start: usize, state: &mut ParserState<'a>) {
+        let (Some(reader), Some(mut scope)) = (&self.reader, state.list_item_scope) else {
+            return;
+        };
+        let levels = scope.ancestor_count(state, scope.offset);
+        if levels == 0
+            || !self
+                .index
+                .tail(start)
+                .is_some_and(|tail| tail.starts_with('\n'))
+        {
+            return;
+        }
+        let mut lines = self
+            .index
+            .chunks_in(start..self.available_end())
+            .flat_map(str::lines);
+        let mut marker = start;
+        for line in lines.by_ref() {
+            if line.is_empty() {
+                marker += 1;
+            } else if line == "+" {
+                if ListItemScope::has_later_continuations(
+                    lines.chain(reader.remaining_lines()),
+                    levels,
+                    state,
+                    scope.offset,
+                ) {
+                    scope.earlier_continuation = Some(marker);
+                    state.list_item_scope = Some(scope);
+                }
+                return;
+            } else {
+                return;
+            }
+        }
+    }
+
     fn prepare_window(
         &mut self,
         cursor: &mut BlockCursor,
@@ -1062,6 +1141,12 @@ impl<'a> SourceInput<'a> {
     ) -> Result<&'a str, Error> {
         let start = cursor.base_offset + cursor.offset;
         let end = self.scan(start, request, state)?;
+        if matches!(
+            request,
+            ReadRequest::ListNext(_, _, ListPhase::Attachments | ListPhase::AfterChild)
+        ) {
+            self.probe_continuation(start, state);
+        }
         if let Some(origin) = state.input_origin.as_ref().filter(|origin| {
             !self.stream_open
                 && !self.stream_table

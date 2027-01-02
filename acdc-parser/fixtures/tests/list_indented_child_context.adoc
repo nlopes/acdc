@@ -1,0 +1,54 @@
+* One
+[.red]
++
+  fold
+* Child
+[comment]
+--
+ifdef::missing[Private]
+Visible
+--
+
+Outside.
+
+* Two
++
+  literal
+[.child]
+. Child
+[comment]
+--
+ifdef::missing[Private]
+Visible
+--
+
+Outside.
+
+* Three
+[.role]
++
+  fold
+Term::
+
+[.separate]
+Outside.
+
+* Four
+[.role]
++
+  fold
+Term::
+* Definition
+
+* Returned
+
+Outside.
+
+* Five
+[.role]
++
+  fold
+<1> Callout
+* Child
+
+* Returned

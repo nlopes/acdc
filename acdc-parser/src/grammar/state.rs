@@ -23,7 +23,7 @@ use crate::{
     },
     grammar::{
         LineMap, ProcessedContent,
-        document::lists::{DescriptionListScope, OrdinaryListScope},
+        document::lists::{CalloutListScope, DescriptionListScope, ListBoundary, ListItemScope},
         source::{self, LineOrigin, SourceView, WindowOrigin},
         utf8_utils::{self, RoundDirection},
     },
@@ -172,11 +172,14 @@ pub(crate) struct ParserState<'a> {
     block_depth: Option<&'a Cell<usize>>,
     // Retain the first error across PEG alternatives and local content recovery.
     pub(super) block_nesting_error: Option<Box<Error>>,
-    /// Base offset of the input containing the active callout list.
+    /// The next line can introduce text-only content or a new attached block.
+    pub(super) list_boundary: Option<ListBoundary>,
+    /// Parent and input scope of the active callout list.
     /// Reparsed delimited-block content must not terminate that list.
-    pub(super) callout_list_offset: Option<usize>,
-    // Description-list children must leave sibling markers for these parents.
-    pub(super) ordinary_list_scope: Option<OrdinaryListScope<'a>>,
+    pub(super) callout_list_scope: Option<CalloutListScope>,
+    // Ordinary items and callouts share continuation rules. A definition
+    // within either can return a continuation to its enclosing item.
+    pub(super) list_item_scope: Option<ListItemScope<'a>>,
     pub(super) description_list_scope: Option<DescriptionListScope<'a>>,
     pub(super) returned_description: Option<usize>,
     /// Verbatim callout references collected since the previous callout list.
@@ -1116,8 +1119,9 @@ impl<'a> ParserState<'a> {
             block_context: BlockContext::Document,
             block_depth: None,
             block_nesting_error: None,
-            callout_list_offset: None,
-            ordinary_list_scope: None,
+            list_boundary: None,
+            callout_list_scope: None,
+            list_item_scope: None,
             description_list_scope: None,
             returned_description: None,
             pending_callouts: Vec::new(),
@@ -1224,8 +1228,9 @@ impl<'a> ParserState<'a> {
             block_context: BlockContext::Document,
             block_depth: None,
             block_nesting_error: None,
-            callout_list_offset: None,
-            ordinary_list_scope: None,
+            list_boundary: None,
+            callout_list_scope: None,
+            list_item_scope: None,
             description_list_scope: None,
             returned_description: None,
             pending_callouts: Vec::new(),
@@ -1373,8 +1378,9 @@ impl<'a> ParserState<'a> {
             block_context: BlockContext::Document,
             block_depth: None,
             block_nesting_error: None,
-            callout_list_offset: None,
-            ordinary_list_scope: None,
+            list_boundary: None,
+            callout_list_scope: None,
+            list_item_scope: None,
             description_list_scope: None,
             returned_description: None,
             pending_callouts: Vec::new(),

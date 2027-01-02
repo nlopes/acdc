@@ -1,0 +1,20 @@
+* One
++
+> Quote
++
++
+** Child
++
+
+Outside
+
+* Two
++
++
+Text
++
+[comment]
+--
+ifdef::missing[Private]
+Visible
+--

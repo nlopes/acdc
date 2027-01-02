@@ -1,4 +1,8 @@
-use std::{borrow::Cow, iter::Peekable, str::SplitTerminator};
+use std::{
+    borrow::Cow,
+    iter::{Peekable, once},
+    str::SplitTerminator,
+};
 
 use bumpalo::Bump;
 
@@ -7,6 +11,7 @@ use crate::{Error, Options, model::LeveloffsetRange};
 use super::{
     CommentScanner, ConditionalFrame, ConditionalLine, DirectiveContext, Preprocessor,
     PreprocessorResult, PreprocessorState, SkimmedFrontMatter, SourceLineOrigin, SourceOrigin,
+    conditional::{self, Conditional},
     consume_front_matter, has_attribute_driven_styles, has_conditional_prefix,
     has_include_directive_shape,
     include::{IncludeInput, IncludeResult, IncludeScope},
@@ -185,6 +190,61 @@ impl<'input> InputCursor<'input> {
         } else {
             self.scanner.begin_table(delimiter);
         }
+    }
+
+    pub(super) fn remaining_lines(&self, options: &Options) -> impl Iterator<Item = &'input str> {
+        let mut parents = Vec::new();
+        let mut cursor = self;
+        while let Some(include) = &cursor.include {
+            parents.push(cursor);
+            cursor = &include.cursor;
+        }
+        once(cursor)
+            .chain(parents.into_iter().rev())
+            .flat_map(move |input| input.preview_lines(options))
+    }
+
+    // Excluded lines cannot supply a continuation. Evaluate against the
+    // current attributes without emitting content, diagnostics or events.
+    fn preview_lines(&self, options: &Options) -> impl Iterator<Item = &'input str> {
+        let mut open = self.conditionals.as_slice();
+        let mut pending = Vec::<(Conditional<'input>, bool)>::new();
+        self.lines
+            .clone()
+            .enumerate()
+            .filter_map(move |(number, line)| {
+                let line = super::trim_line_end(line, options.compatibility_mode);
+                let active = pending.last().map_or_else(
+                    || open.last().is_none_or(|frame| frame.active),
+                    |(_, active)| *active,
+                );
+                if !has_conditional_prefix(line) {
+                    return active.then_some(line);
+                }
+                let number = self.line_number + number;
+                if line.starts_with("endif::") {
+                    let end = conditional::parse_endif(line, number, 0, None).ok()?;
+                    if let Some((branch, _)) = pending.last() {
+                        if end.closes(branch) {
+                            pending.pop();
+                        }
+                    } else if let Some((frame, rest)) = open.split_last()
+                        && end.closes(&frame.conditional)
+                    {
+                        open = rest;
+                    }
+                    return None;
+                }
+                let branch =
+                    conditional::parse_line(options.compatibility_mode, line, number, 0, None)
+                        .ok()?;
+                let active = active && branch.evaluate(&options.document_attributes);
+                if let Some(content) = branch.inline_content() {
+                    return active.then_some(content);
+                }
+                pending.push((branch, active));
+                None
+            })
     }
 
     pub(super) fn table_header_lookahead(&self) -> Vec<&'input str> {

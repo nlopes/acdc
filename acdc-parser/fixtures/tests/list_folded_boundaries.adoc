@@ -1,0 +1,37 @@
+* First
+[.red]
++
+text
+----
+code
+----
+
+. Second
+[[unused]]
++
+more
+// note
+continued
+|===
+|cell
+|===
+
+----
+line <1>
+----
+<1> Callout
+[.role]
++
+explained
+////
+hidden
+////
+
+* Parent
+** Child
+[.role]
++
+text
+--
+outside
+--

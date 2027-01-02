@@ -11,6 +11,7 @@ use crate::{
         document::{
             callouts::resolve_verbatim_callouts,
             lines::Prose,
+            lists::ListMarker,
             verbatim::{get_literal_paragraph, resolve_verbatim_inlines, verbatim_substitutions},
         },
         helpers::BlockParsingMetadata,
@@ -20,6 +21,57 @@ use crate::{
     },
     model::Substitution,
 };
+
+#[derive(Clone, Copy)]
+pub(super) enum ParagraphEnd<'a> {
+    Normal,
+    Attached(ListMarker<'a>),
+    ListItem(Option<ListMarker<'a>>),
+    IndentedDefinition,
+}
+
+impl<'a> ParagraphEnd<'a> {
+    pub(super) fn attached(parent: Option<ListMarker<'a>>) -> Self {
+        parent.map_or(Self::Normal, Self::Attached)
+    }
+
+    pub(super) fn parent(self) -> Option<ListMarker<'a>> {
+        match self {
+            Self::Attached(marker) => Some(marker),
+            Self::ListItem(parent) => parent,
+            Self::Normal | Self::IndentedDefinition => None,
+        }
+    }
+
+    // When metadata starts the attachment, Asciidoctor also stops at
+    // child markers. After an explicit plus it only stops at open lists.
+    pub(super) fn for_attachment(
+        mode: CompatibilityMode,
+        adjacent_metadata: bool,
+        parent: Option<ListMarker<'a>>,
+        style: Option<&str>,
+        indented: bool,
+    ) -> Self {
+        // A literal continuation collects even an open list's markers.
+        // The next term of the enclosing definition is the exception.
+        if indented
+            && !adjacent_metadata
+            && mode == CompatibilityMode::Asciidoctor
+            && matches!(parent, Some(ListMarker::Description(_)))
+        {
+            return Self::IndentedDefinition;
+        }
+        let parent = if indented { None } else { parent };
+        if adjacent_metadata
+            && mode == CompatibilityMode::Asciidoctor
+            && !paragraph_style(mode, style)
+        {
+            Self::ListItem(parent)
+        } else {
+            Self::attached(parent)
+        }
+    }
+}
 
 /// Scan mid-line text up to a line boundary or possible anchor.
 /// The grammar checks the line start against the outer source and its offset.
@@ -113,8 +165,11 @@ fn process_normal_indented<'a>(
 }
 
 pub(super) fn common_indent(content: &str) -> usize {
-    content
-        .lines()
+    line_indent(content.lines())
+}
+
+pub(super) fn line_indent<'a>(lines: impl Iterator<Item = &'a str>) -> usize {
+    lines
         .filter(|line| !line.trim().is_empty())
         .map(|line| {
             line.bytes()

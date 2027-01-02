@@ -1,0 +1,316 @@
+{
+  "name": "document",
+  "type": "block",
+  "blocks": [
+    {
+      "name": "dlist",
+      "type": "block",
+      "items": [
+        {
+          "terms": [
+            {
+              "content": [
+                {
+                  "name": "text",
+                  "type": "string",
+                  "value": "Term",
+                  "location": [
+                    {
+                      "line": 1,
+                      "col": 1
+                    },
+                    {
+                      "line": 1,
+                      "col": 4
+                    }
+                  ]
+                }
+              ],
+              "delimiter": "::",
+              "location": [
+                {
+                  "line": 1,
+                  "col": 1
+                },
+                {
+                  "line": 1,
+                  "col": 6
+                }
+              ]
+            }
+          ],
+          "definition": {
+            "blocks": [
+              {
+                "name": "list",
+                "type": "block",
+                "variant": "callout",
+                "items": [
+                  {
+                    "name": "listItem",
+                    "type": "block",
+                    "callout": {
+                      "name": "callout_reference",
+                      "type": "inline",
+                      "variant": "explicit",
+                      "number": 1,
+                      "location": [
+                        {
+                          "line": 2,
+                          "col": 1
+                        },
+                        {
+                          "line": 2,
+                          "col": 3
+                        }
+                      ]
+                    },
+                    "principal": [
+                      {
+                        "name": "text",
+                        "type": "string",
+                        "value": "One",
+                        "location": [
+                          {
+                            "line": 2,
+                            "col": 5
+                          },
+                          {
+                            "line": 2,
+                            "col": 7
+                          }
+                        ]
+                      }
+                    ],
+                    "blocks": [
+                      {
+                        "name": "paragraph",
+                        "type": "block",
+                        "inlines": [
+                          {
+                            "name": "text",
+                            "type": "string",
+                            "value": "Word",
+                            "location": [
+                              {
+                                "line": 4,
+                                "col": 1
+                              },
+                              {
+                                "line": 4,
+                                "col": 4
+                              }
+                            ]
+                          }
+                        ],
+                        "location": [
+                          {
+                            "line": 4,
+                            "col": 1
+                          },
+                          {
+                            "line": 4,
+                            "col": 4
+                          }
+                        ]
+                      }
+                    ],
+                    "location": [
+                      {
+                        "line": 2,
+                        "col": 1
+                      },
+                      {
+                        "line": 4,
+                        "col": 4
+                      }
+                    ]
+                  }
+                ],
+                "location": [
+                  {
+                    "line": 2,
+                    "col": 1
+                  },
+                  {
+                    "line": 4,
+                    "col": 4
+                  }
+                ]
+              },
+              {
+                "name": "comment",
+                "type": "block",
+                "content": " note",
+                "location": [
+                  {
+                    "line": 7,
+                    "col": 1
+                  },
+                  {
+                    "line": 7,
+                    "col": 8
+                  }
+                ]
+              },
+              {
+                "name": "list",
+                "type": "block",
+                "variant": "unordered",
+                "marker": "*",
+                "items": [
+                  {
+                    "name": "listItem",
+                    "type": "block",
+                    "marker": "*",
+                    "principal": [
+                      {
+                        "name": "text",
+                        "type": "string",
+                        "value": "Second",
+                        "location": [
+                          {
+                            "line": 8,
+                            "col": 3
+                          },
+                          {
+                            "line": 8,
+                            "col": 8
+                          }
+                        ]
+                      }
+                    ],
+                    "location": [
+                      {
+                        "line": 8,
+                        "col": 1
+                      },
+                      {
+                        "line": 8,
+                        "col": 8
+                      }
+                    ]
+                  }
+                ],
+                "location": [
+                  {
+                    "line": 8,
+                    "col": 1
+                  },
+                  {
+                    "line": 8,
+                    "col": 8
+                  }
+                ]
+              }
+            ],
+            "location": [
+              {
+                "line": 2,
+                "col": 1
+              },
+              {
+                "line": 8,
+                "col": 8
+              }
+            ]
+          },
+          "location": [
+            {
+              "line": 1,
+              "col": 1
+            },
+            {
+              "line": 8,
+              "col": 8
+            }
+          ]
+        }
+      ],
+      "location": [
+        {
+          "line": 1,
+          "col": 1
+        },
+        {
+          "line": 8,
+          "col": 8
+        }
+      ]
+    },
+    {
+      "name": "comment",
+      "type": "block",
+      "form": "delimited",
+      "delimiter": "--",
+      "blocks": [
+        {
+          "name": "text",
+          "type": "string",
+          "value": "Hidden",
+          "location": [
+            {
+              "line": 14,
+              "col": 1
+            },
+            {
+              "line": 14,
+              "col": 6
+            }
+          ]
+        }
+      ],
+      "location": [
+        {
+          "line": 11,
+          "col": 1
+        },
+        {
+          "line": 15,
+          "col": 2
+        }
+      ]
+    },
+    {
+      "name": "paragraph",
+      "type": "block",
+      "inlines": [
+        {
+          "name": "text",
+          "type": "string",
+          "value": "Outside.",
+          "location": [
+            {
+              "line": 17,
+              "col": 1
+            },
+            {
+              "line": 17,
+              "col": 8
+            }
+          ]
+        }
+      ],
+      "location": [
+        {
+          "line": 17,
+          "col": 1
+        },
+        {
+          "line": 17,
+          "col": 8
+        }
+      ]
+    }
+  ],
+  "location": [
+    {
+      "line": 1,
+      "col": 1
+    },
+    {
+      "line": 17,
+      "col": 8
+    }
+  ]
+}

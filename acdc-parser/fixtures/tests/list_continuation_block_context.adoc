@@ -1,0 +1,40 @@
+* First
++
+// consumed
+  literal
+[comment]
+--
+ifdef::missing[Private]
+Visible
+--
+
+* Second
++
+> Quote
+[.blue]
+More
+[comment]
+--
+ifdef::missing[Private]
+Visible
+--
+
+* Third
++
+  literal
+[.blue]
+More
+[comment]
+--
+Hidden
+--
+
+* Fourth
+Term::
+
+definition
+[comment]
+--
+ifdef::missing[Private]
+Visible
+--
