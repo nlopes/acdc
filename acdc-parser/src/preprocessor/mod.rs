@@ -427,18 +427,44 @@ impl SourceLineOrigin {
     }
 }
 
-// A directive emits part of one line. Keep its prefix on that range alone,
-// so selected include lines need no extra storage before preprocessing.
-fn map_directive_content(range: &mut SourceRange, line: &str) {
+/// A generated include can be longer or shorter than the directive. Its
+/// trailing line break belongs to the source line, outside any conditional.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct IncludeFallback {
+    pub(crate) generated_len: usize,
+    pub(crate) directive_end: (usize, u32),
+    pub(crate) line_break: (usize, u32),
+}
+
+// An inline conditional can itself issue an include. Map its prefix
+// before recording the extent of the directive that produced the fallback.
+fn map_directive_content(range: &mut SourceRange, line: &str, include: Option<&str>) {
     let prefix = if line.starts_with('\\') {
         "\\"
-    } else if let Some(open) = line.find('[') {
+    } else if has_conditional_prefix(line)
+        && let Some(open) = line.find('[')
+    {
         &line[..=open]
     } else {
-        return;
+        ""
     };
     range.source_start_offset += prefix.len();
     range.prefix_columns = u32::try_from(prefix.chars().count()).unwrap_or(u32::MAX);
+    if let Some(directive) = include {
+        let rest = line[prefix.len()..].lines().next().unwrap_or_default();
+        range.include_fallback = Some(Box::new(IncludeFallback {
+            // Both readers still include the line separator at this point.
+            generated_len: range.end_offset - range.start_offset - 1,
+            directive_end: (
+                range.source_start_offset + directive.len().saturating_sub(1),
+                u32::try_from(directive.chars().count()).unwrap_or(u32::MAX),
+            ),
+            line_break: (
+                range.source_start_offset + rest.len(),
+                u32::try_from(rest.chars().count() + 1).unwrap_or(u32::MAX),
+            ),
+        }));
+    }
 }
 
 /// Make a path absolute and collapse `.` and `..` without resolving symlinks.
@@ -701,7 +727,7 @@ impl<'input> PreprocessorState<'input> {
         origin: SourceLineOrigin,
     ) {
         self.source_ranges.push(SourceRange {
-            include_fallback: false,
+            include_fallback: None,
             start_offset,
             end_offset,
             file,
@@ -731,11 +757,16 @@ impl<'input> PreprocessorState<'input> {
         }
     }
 
-    fn push_directive_content(&mut self, content: Cow<'input, str>, input_line: usize) {
+    fn push_directive_content(
+        &mut self,
+        content: Cow<'input, str>,
+        input_line: usize,
+        include: Option<&str>,
+    ) {
         let source = &self.input[self.src_offset_of_line(input_line)..];
         self.push_chunk(content, input_line);
         if let Some(range) = self.source_ranges.last_mut() {
-            map_directive_content(range, source);
+            map_directive_content(range, source, include);
         }
     }
 
@@ -1220,34 +1251,8 @@ impl Preprocessor {
         None
     }
 
-    /// Handle the result of processing an include directive.
-    /// Records leveloffset and source ranges, and extends output with included lines.
-    ///
-    /// This also merges nested ranges from included files, adjusting their byte offsets
-    /// to be relative to the current output position. This enables proper accumulation
-    /// through arbitrarily deep include nesting.
-    fn handle_include_result(
-        include_result: IncludeResult,
-        state: &mut PreprocessorState<'_>,
-        input_line: usize,
-    ) {
-        if include_result.synthetic {
-            state.push_chunk(Cow::Owned(include_result.content), input_line);
-            if let Some(range) = state.source_ranges.last_mut() {
-                range.include_fallback = true;
-            }
-            return;
-        }
-
-        Self::handle_regular_include_result(include_result, state);
-    }
-
-    /// Record and emit content read from an include, plus link fallbacks that
-    /// have no source mapping of their own.
-    fn handle_regular_include_result(
-        include_result: IncludeResult,
-        state: &mut PreprocessorState<'_>,
-    ) {
+    /// Merge the included file's source ranges and level offsets into the parent.
+    fn handle_include_result(include_result: IncludeResult, state: &mut PreprocessorState<'_>) {
         state.included_files.extend(include_result.included_files);
         state.conditionals.extend(include_result.conditionals);
         state.flush_borrowed_run();
@@ -1404,7 +1409,7 @@ impl Preprocessor {
             } else if active {
                 scanner.record_expansion(&content, options, |_, _| {})?;
                 out.record_leveloffset(options);
-                out.push_directive_content(Cow::Owned(content), ctx.input_line);
+                out.push_directive_content(Cow::Owned(content), ctx.input_line, None);
             }
             return Ok(ConditionalLine::Handled);
         }
@@ -1768,7 +1773,7 @@ mod tests {
                 conditionals: Vec::new(),
                 input: None,
             };
-            Preprocessor::handle_regular_include_result(included, &mut state);
+            Preprocessor::handle_include_result(included, &mut state);
             assert_eq!(state.byte_offset, following_offset, "{content:?}");
             assert_eq!(
                 state

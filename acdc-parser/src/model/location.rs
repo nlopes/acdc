@@ -5,6 +5,8 @@ use serde::{
     ser::{SerializeMap, SerializeSeq, Serializer},
 };
 
+use crate::preprocessor::IncludeFallback;
+
 /// A range where a specific leveloffset value applies.
 ///
 /// When include directives use `leveloffset=+N`, we track the byte ranges where
@@ -76,8 +78,8 @@ pub(crate) fn calculate_leveloffset_at(ranges: &[LeveloffsetRange], byte_offset:
 /// `LineMap::source_line` (one shared primitive for the remap and diagnostics).
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct SourceRange {
-    /// The preprocessor already diagnosed references in this include fallback.
-    pub(crate) include_fallback: bool,
+    /// Only generated recovery messages and secure-mode links need this mapping.
+    pub(crate) include_fallback: Option<Box<IncludeFallback>>,
     /// Byte offset where this source range begins (inclusive), in the preprocessed buffer.
     pub(crate) start_offset: usize,
     /// Byte offset where this source range ends (exclusive), in the preprocessed buffer.

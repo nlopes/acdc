@@ -45,14 +45,12 @@ struct CompleteInclude {
     source_origin: SourceOrigin,
     line_origins: Vec<SourceLineOrigin>,
     front_matter: Option<SkimmedFrontMatter>,
-    input_line: usize,
     scope: Option<IncludeScope>,
 }
 
 struct IncludeFrame<'input> {
     result: IncludeResult,
     cursor: Box<InputCursor<'input>>,
-    input_line: usize,
     scope: Option<IncludeScope>,
     pending_blank: Option<Emission<'input>>,
     prefix_emitted: bool,
@@ -265,7 +263,7 @@ impl<'input> InputCursor<'input> {
             .collect();
         if source_ranges.is_empty() {
             source_ranges.push(crate::model::SourceRange {
-                include_fallback: false,
+                include_fallback: None,
                 start_offset: start,
                 end_offset: end,
                 file: self.out.source_file.as_deref().cloned(),
@@ -346,13 +344,7 @@ impl<'input> InputCursor<'input> {
                 let start = self.out.byte_offset;
                 let scope_count = self.out.leveloffset_scopes.len();
                 let scoped = include.scope.is_some();
-                self.finish_include(
-                    include.result,
-                    result,
-                    include.input_line,
-                    include.scope,
-                    options,
-                )?;
+                self.finish_include(include.result, result, include.scope, options)?;
                 let mut emissions = Vec::new();
                 if scoped
                     && let Some(text) = self
@@ -487,13 +479,7 @@ impl<'input> InputCursor<'input> {
                 self.include = Some(include);
             } else {
                 let result = include.cursor.read_all(options)?;
-                self.finish_include(
-                    include.result,
-                    result,
-                    include.input_line,
-                    include.scope,
-                    options,
-                )?;
+                self.finish_include(include.result, result, include.scope, options)?;
             }
             return Ok(true);
         }
@@ -595,7 +581,7 @@ impl<'input> InputCursor<'input> {
             self.out.push_source_line(line, self.line_number);
         } else {
             self.out
-                .push_directive_content(Cow::Borrowed(line), self.line_number);
+                .push_directive_content(Cow::Borrowed(line), self.line_number, None);
         }
         Ok(())
     }
@@ -646,7 +632,15 @@ impl<'input> InputCursor<'input> {
         } else {
             self.scanner
                 .record_expansion(&included.content, options, |_, _| {})?;
-            Preprocessor::handle_include_result(included, &mut self.out, self.line_number);
+            if included.synthetic {
+                self.out.push_directive_content(
+                    Cow::Owned(included.content),
+                    self.line_number,
+                    Some(line),
+                );
+            } else {
+                Preprocessor::handle_include_result(included, &mut self.out);
+            }
         }
         Ok(())
     }
@@ -680,7 +674,7 @@ impl<'input> InputCursor<'input> {
         // or close the compound, so check the lines as they are emitted.
         self.prefix_pending = pause && needs_body_parse;
         let result = out.into_result_with_text(text, None, scanner.block_context());
-        self.finish_include(included, result, self.line_number, input.scope, options)
+        self.finish_include(included, result, input.scope, options)
     }
 
     fn start_include(
@@ -730,7 +724,7 @@ impl<'input> InputCursor<'input> {
             };
             self.scanner
                 .record_preprocessed(&included.content, scanner.block_context());
-            Preprocessor::handle_include_result(included, &mut self.out, self.line_number);
+            Preprocessor::handle_include_result(included, &mut self.out);
             return;
         }
         if let ReadMode::Drain { pending, pause } = mode
@@ -742,7 +736,6 @@ impl<'input> InputCursor<'input> {
                 source_origin: input.source_origin,
                 line_origins: input.line_origins,
                 front_matter,
-                input_line: self.line_number,
                 scope: input.scope,
             }));
             return;
@@ -760,7 +753,6 @@ impl<'input> InputCursor<'input> {
         self.include = Some(IncludeFrame {
             result: included,
             cursor: Box::new(cursor),
-            input_line: self.line_number,
             pending_blank: None,
             scope: input.scope,
             prefix_emitted: false,
@@ -772,7 +764,6 @@ impl<'input> InputCursor<'input> {
         &mut self,
         mut included: IncludeResult,
         mut result: PreprocessorResult<'_>,
-        line: usize,
         scope: Option<IncludeScope>,
         options: &mut Options,
     ) -> Result<(), Error> {
@@ -787,7 +778,7 @@ impl<'input> InputCursor<'input> {
         included.conditionals = result.conditionals;
         self.scanner
             .record_preprocessed(&included.content, result.comment_context);
-        Preprocessor::handle_include_result(included, &mut self.out, line);
+        Preprocessor::handle_include_result(included, &mut self.out);
         Ok(())
     }
 
@@ -833,13 +824,7 @@ impl<'input> InputCursor<'input> {
                     return Ok(false);
                 }
                 let result = include.cursor.read_all(options)?;
-                self.finish_include(
-                    include.result,
-                    result,
-                    include.input_line,
-                    include.scope,
-                    options,
-                )?;
+                self.finish_include(include.result, result, include.scope, options)?;
             } else {
                 if pause
                     && self
@@ -874,13 +859,7 @@ impl<'input> InputCursor<'input> {
                         self.arena,
                     )
                     .read_all(options)?;
-                    self.finish_include(
-                        include.result,
-                        result,
-                        include.input_line,
-                        include.scope,
-                        options,
-                    )?;
+                    self.finish_include(include.result, result, include.scope, options)?;
                 }
             }
         }

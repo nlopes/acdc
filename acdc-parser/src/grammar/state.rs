@@ -1502,7 +1502,7 @@ impl<'a> ParserState<'a> {
 
     fn attach_reference_source(location: &mut Location, range: &SourceRange) -> bool {
         // Recovery text repeats a directive the preprocessor already diagnosed.
-        if range.include_fallback {
+        if range.include_fallback.is_some() {
             return false;
         }
         // A reference cannot span multiple include targets.
@@ -1956,7 +1956,7 @@ mod tests {
         let mut state = ParserState::new_for_test(input);
         state.current_file = Some(PathBuf::from("main.adoc").into());
         state.source_ranges.push(SourceRange {
-            include_fallback: false,
+            include_fallback: None,
             start_offset: 6, // "inc_line1\n..." starts at byte 6
             end_offset: 25,
             file: Some(PathBuf::from("/tmp/included.adoc")),
@@ -2000,7 +2000,7 @@ mod tests {
         ] {
             let mut state = ParserState::new_for_test(input);
             state.source_ranges.push(SourceRange {
-                include_fallback: false,
+                include_fallback: None,
                 start_offset: 0,
                 end_offset: input.len(),
                 file: Some(PathBuf::from("inner.adoc")),
@@ -2031,7 +2031,7 @@ mod tests {
         let mut state = ParserState::new_for_test(input);
         state.source_ranges = vec![
             SourceRange {
-                include_fallback: false,
+                include_fallback: None,
                 start_offset: 0,
                 end_offset: 4,
                 file: file.map(PathBuf::from),
@@ -2042,7 +2042,7 @@ mod tests {
                 column_shift: 0,
             },
             SourceRange {
-                include_fallback: false,
+                include_fallback: None,
                 start_offset: 4,
                 end_offset: 8,
                 file: Some(PathBuf::from("b.adoc")),

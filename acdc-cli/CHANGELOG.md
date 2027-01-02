@@ -54,6 +54,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Use `-a max-attribute-value-size=4096` to limit each revision field to
   4096 bytes. Use `-a 'revdate!'` to suppress the revision date or
   `-a '!revdate=@'` to let the revision line supply it.
+- For a missing or blocked include, `acdc parse` reports the source
+  columns of the original directive in the header, body and warnings
+  about overridden revision fields. In Asciidoctor mode, this also
+  applies to an include inside `ifdef::` or `ifndef::`.
 - In HTML, revision fields and aliases preserve text such as `<Enter>`
   and `A&copy`. A soft default such as `-a 'key=<kbd>K</kbd>@'` keeps
   its markup until the document replaces the value.
