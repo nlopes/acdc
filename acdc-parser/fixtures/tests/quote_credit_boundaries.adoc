@@ -1,0 +1,21 @@
+"One"
+// author follows
+-- Doe,Jane, My Book
+
+> Two
+> -- Doe,Jane
+
+* First
++
+> Quote
+-- Writer
+// note
+
+* Second
+
+Outside.
+
+"Not a quote"
+-- Writer
+more
+[.unused]

@@ -1,9 +1,9 @@
 //! Delimited block construction and delimiter recovery.
 
 use crate::{
-    Admonition, AdmonitionForm, AdmonitionVariant, Block, CompatibilityMode, DelimitedComment,
-    Error, Example, InlineNode, Location, Open, Passthrough, Plain, Quote, Raw, Sidebar,
-    SourceLocation, StemBlock, StemNotation, Substitution, Verse, Warning, WarningKind,
+    Admonition, AdmonitionForm, AdmonitionVariant, Block, DelimitedComment, Error, Example,
+    InlineNode, Location, Open, Passthrough, Plain, Quote, Raw, Sidebar, SourceLocation, StemBlock,
+    StemNotation, Substitution, Verse, Warning, WarningKind,
     grammar::{
         ParserState,
         document::{lines::Prose, verbatim::build_delimited_verbatim},
@@ -603,24 +603,7 @@ fn build_delimited_quote<'input>(
     shell.metadata.move_positional_attributes_to_attributes();
 
     if shell.metadata.style.as_deref() == Some("verse") {
-        let mut body = p.content;
-        let mut start = p.content_start + p.offset;
-        let verse = if state.options.compatibility_mode == CompatibilityMode::Draft
-            && p.open_delim != "--"
-        {
-            // In Draft the opening fence is adjacent to the first line.
-            while let Some(line) = body.split('\n').next()
-                && crate::preprocessor::is_line_comment(line)
-                && !crate::preprocessor::is_tag_directive_line(line)
-            {
-                let consumed = (line.len() + 1).min(body.len());
-                start += consumed;
-                body = &body[consumed..];
-            }
-            Prose::enclosed(state, body, start)
-        } else {
-            Prose::unfiltered(body, start)
-        };
+        let verse = Prose::unfiltered(p.content, p.content_start + p.offset);
         let inlines = verse.inlines(state, block_metadata)?;
         Ok(Block::DelimitedVerse(Verse(
             shell.with_body(inlines.into()),

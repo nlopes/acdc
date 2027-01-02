@@ -399,8 +399,15 @@ Both modes support Markdown-style hash headings, `>` blockquotes, and fenced
 code blocks. acdc accepts fences of three or more backticks with a matching
 closing length; Asciidoctor recognizes three-backtick fences. Both modes also
 support nestable open blocks with four or more tildes, as proposed by https://gitlab.eclipse.org/eclipse/asciidoc-lang/asciidoc-lang/-/blob/main/spec/sdrs/sdr-001-open-block-delimiter.adoc[SDR-1].
-These shared extensions do not require Draft mode. The legacy `--` open-block
-form stays available in both modes without a deprecation warning.
+A matching Setext underline takes precedence over a tilde fence in
+Asciidoctor mode. The legacy `--` open-block form stays available in both modes
+without a deprecation warning.
+
+In both modes, a `>` quote continues to the end of the paragraph.
+A line that starts with `-- ` must end the paragraph to supply an attribution.
+Leave a blank line before a document attribute entry to keep it outside the quote.
+An explicit paragraph style such as `[comment]` or `[NOTE]` takes precedence
+over `>` and quoted paragraph syntax.
 
 `[float]` remains an alias for `[discrete]` in both modes and reports
 `WarningKind::LegacyFloatDiscreteHeading`; use `[discrete]` for new documents.
@@ -1004,10 +1011,12 @@ normal substitutions; verse can contain inline formatting.
 After the first content line, `//` lines and `////` lines remain part of the
 paragraph. Callouts in code comments work normally, and include and conditional
 directives still run. Comments before the content starts are discarded.
-These Asciidoctor-mode rules also apply across includes. In Draft mode, styles
-do not change structural boundaries or protect adjacent line comments. Table buffering
-removes adjacent line comments before interpreting cell styles, as in
-Asciidoctor; a styled paragraph in an AsciiDoc table cell does not preserve them.
+These Asciidoctor-mode rules also apply across includes. In Draft mode, a
+paragraph style does not change structural boundaries or protect adjacent
+line comments. Both modes keep `//` lines in delimited verse.
+
+Table buffering removes adjacent line comments before interpreting cell styles.
+A styled paragraph in an AsciiDoc table cell does not preserve them.
 
 == Conditional expressions
 
