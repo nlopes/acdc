@@ -109,7 +109,7 @@ pub(super) fn is_valid_bibliography_id(id: &str) -> bool {
 /// - `\=>` → `=>` (right double arrow escape)
 /// - `\<=` → `<=` (left double arrow escape)
 /// - `\--` → `--` (em-dash escape)
-fn strip_url_backslash_escapes(text: &str) -> Cow<'_, str> {
+pub(super) fn strip_url_backslash_escapes(text: &str) -> Cow<'_, str> {
     if !text.contains('\\') {
         return Cow::Borrowed(text);
     }

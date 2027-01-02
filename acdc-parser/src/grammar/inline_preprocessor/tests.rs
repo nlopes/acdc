@@ -1,7 +1,5 @@
 type Error = Box<dyn std::error::Error>;
 
-use std::rc::Rc;
-
 use super::*;
 use crate::{AttributeValue, DocumentAttributes};
 
@@ -25,28 +23,10 @@ fn setup_attributes() -> DocumentAttributes<'static> {
     attributes
 }
 
-fn setup_state(content: &str) -> InlinePreprocessorParserState<'_> {
+fn setup_state(content: &str) -> InlinePreprocessorParserState<'_, '_> {
     // Leak a per-call arena so test states have the required lifetime.
     let arena: &'static Bump = Box::leak(Box::new(Bump::new()));
-    InlinePreprocessorParserState {
-        pass_found_count: Cell::new(0),
-        passthroughs: RefCell::new(Vec::new()),
-        current_offset: Cell::new(0),
-        source: SourceView {
-            input: content,
-            line_map: Rc::new(crate::grammar::LineMap::new(content)),
-            origin: None,
-        },
-        arena,
-        source_map: RefCell::new(SourceMap::default()),
-        input: RefCell::new(content),
-        substring_start_offset: Cell::new(0),
-        warnings: RefCell::default(),
-        macros_enabled: true,
-        attributes_enabled: Cell::new(true),
-        defer_monospace: true,
-        attribute_value_ranges: Vec::new(),
-    }
+    InlinePreprocessorParserState::new_all_enabled(content, SourceView::local(content), arena)
 }
 
 #[test]
@@ -204,6 +184,97 @@ fn dense_escaped_passthroughs_finalize_source_map_in_order() -> Result<(), Error
                 replacements[0].absolute_start <= replacements[1].absolute_start
             })
     );
+    Ok(())
+}
+
+#[test]
+fn attribute_windows_preserve_complete_spans_and_skip_empty_values() {
+    let mut map = SourceMap::default();
+    for index in 0..12 {
+        let start = 10 + index * 16;
+        map.add_replacement(start, start + 3, 5, ProcessedKind::Attribute);
+        map.add_replacement(start + 3, start + 6, 0, ProcessedKind::Attribute);
+        map.add_replacement(start + 6, start + 9, 8, ProcessedKind::AttributePassthrough);
+        map.add_replacement(start + 9, start + 12, 1, ProcessedKind::Attribute);
+    }
+    let sequential = map.clone();
+    map.finish("", &mut Cow::Borrowed(""), 0);
+    for base in [0, 10, 26] {
+        let all = sequential.attribute_value_ranges(base);
+        for start in 0..240 {
+            for length in [0, 1, 6, 30] {
+                let end = start + length;
+                let expected: Vec<_> = all
+                    .iter()
+                    .filter(|span| start < end && span.start < end && span.end > start)
+                    .cloned()
+                    .collect();
+                for source in [&map, &sequential] {
+                    let actual: Vec<_> = source
+                        .attribute_values_in(base, start..end)
+                        .map(|part| part.range)
+                        .collect();
+                    assert_eq!(actual, expected, "base {base}, {start}..{end}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn indexed_source_map_preserves_boundaries_and_empty_reference_bias() -> Result<(), Error> {
+    let mut map = SourceMap::default();
+    for index in 0..64 {
+        let start = 10 + index * 24;
+        map.add_replacement(start, start + 5, 9, ProcessedKind::Attribute);
+        map.add_replacement(start + 5, start + 8, 0, ProcessedKind::Attribute);
+        map.add_replacement(start + 8, start + 11, 0, ProcessedKind::Attribute);
+        map.add_replacement(start + 11, start + 13, 1, ProcessedKind::Escape);
+        map.add_replacement(
+            start + 13,
+            start + 17,
+            7,
+            ProcessedKind::AttributePassthrough,
+        );
+        map.add_replacement(start + 17, start + 21, 0, ProcessedKind::DroppedLine);
+        map.add_replacement(start + 21, start + 23, 0, ProcessedKind::Indentation);
+    }
+    let sequential = map.clone();
+    map.finish("", &mut Cow::Borrowed(""), 0);
+    for position in 0..=10 + 64 * 18 {
+        assert_eq!(
+            map.map_position(position)?,
+            sequential.map_position(position)?,
+            "{position}"
+        );
+        assert_eq!(
+            map.map_end_position(position)?,
+            sequential.map_end_position(position)?,
+            "{position}"
+        );
+        assert_eq!(
+            map.map_token_position(position)?,
+            sequential.map_token_position(position)?,
+            "{position}"
+        );
+    }
+    for position in 0..=10 + 64 * 24 {
+        let span = |rep: &Replacement| rep.absolute_start..rep.absolute_end;
+        assert_eq!(
+            map.attribute_at(position).map(span),
+            sequential.attribute_at(position).map(span),
+            "{position}"
+        );
+    }
+    let last_source = 10 + 63 * 24;
+    let last_processed = 10 + 63 * 18;
+    assert_eq!(map.map_position(last_processed + 9)?, last_source + 5);
+    assert_eq!(
+        map.map_token_position(last_processed + 9)?,
+        last_source + 11
+    );
+    assert_eq!(map.map_end_position(last_processed + 16)?, last_source + 16);
+    assert_eq!(map.map_position(last_processed + 17)?, last_source + 23);
     Ok(())
 }
 
@@ -757,27 +828,9 @@ fn test_distinct_counter_references_produce_separate_warnings() -> Result<(), Er
     Ok(())
 }
 
-fn setup_state_macros_disabled(content: &str) -> InlinePreprocessorParserState<'_> {
+fn setup_state_macros_disabled(content: &str) -> InlinePreprocessorParserState<'_, '_> {
     let arena: &'static Bump = Box::leak(Box::new(Bump::new()));
-    InlinePreprocessorParserState {
-        pass_found_count: Cell::new(0),
-        passthroughs: RefCell::new(Vec::new()),
-        current_offset: Cell::new(0),
-        source: SourceView {
-            input: content,
-            line_map: Rc::new(crate::grammar::LineMap::new(content)),
-            origin: None,
-        },
-        arena,
-        source_map: RefCell::new(SourceMap::default()),
-        input: RefCell::new(content),
-        substring_start_offset: Cell::new(0),
-        warnings: RefCell::default(),
-        macros_enabled: false,
-        attributes_enabled: Cell::new(true),
-        defer_monospace: true,
-        attribute_value_ranges: Vec::new(),
-    }
+    InlinePreprocessorParserState::new(content, SourceView::local(content), arena, false, true)
 }
 
 #[test]

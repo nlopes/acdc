@@ -1,6 +1,6 @@
 use std::{
     borrow::Cow,
-    cell::{Cell, RefCell},
+    cell::{Cell, OnceCell, RefCell},
     collections::{HashMap, HashSet},
     num::NonZeroUsize,
     ops::Range,
@@ -13,11 +13,13 @@ use bitflags::bitflags;
 use bumpalo::Bump;
 
 use crate::{
-    CalloutMarker, CaptionKind, DocumentAttribute, DocumentAttributes, Error, Footnote,
-    FootnoteDefinition, InlineNode, InlinePassthrough, Location, Options, Plain, Position,
-    SourceLocation, TocEntry, Warning, WarningKind, XrefCaptionLabel, XrefSignifier,
+    CalloutMarker, CaptionKind, DocumentAttribute, DocumentAttributeValue, DocumentAttributes,
+    Error, Footnote, FootnoteDefinition, FormattingForm, InlineNode, InlinePassthrough, Location,
+    Options, Plain, Position, SourceLocation, Substitution, TocEntry, Warning, WarningKind,
+    XrefCaptionLabel, XrefSignifier,
     document_attribute::{
-        AttributeDeclaration, RawAttributeValue, is_header_only, normalize_toc_attributes,
+        AttributeDeclaration, RawAttributeValue, is_header_only, lookup_name,
+        normalize_toc_attributes,
     },
     grammar::{
         LineMap, ProcessedContent,
@@ -26,8 +28,9 @@ use crate::{
         utf8_utils::{self, RoundDirection},
     },
     model::{
-        DocumentAttributeStatus, LeveloffsetRange, REFSIG_ATTRIBUTES, SourceRange,
-        substitution::SubstitutionPlan,
+        AttributeInlineSource, DocumentAttributeStatus, LeveloffsetRange, REFSIG_ATTRIBUTES,
+        SourceRange,
+        substitution::{SubstitutionPlan, substitute_entry_scalar},
     },
     warning::WarningCollection,
 };
@@ -93,14 +96,29 @@ pub(crate) struct ParserState<'a> {
     pub(crate) hardbreaks: bool,
     /// Processed-text offsets where an empty attribute reference was removed.
     pub(super) empty_attribute_offsets: Vec<usize>,
+    /// Characters and boundaries that cannot form a link at the macro stage.
+    pub(super) inactive_link_delimiters: Vec<usize>,
+    /// Mailbox underscores preceded by an escaped attribute at the quote stage.
+    pub(super) literal_mailbox_underscores: Vec<usize>,
+    /// Positions just after an attribute's unescaped `>` at the macro stage.
+    pub(super) raw_angle_ends: Vec<usize>,
     /// Attribute-produced spans used to preserve substitution order in nested parsing.
     pub(super) attribute_value_ranges: Vec<Range<usize>>,
     /// Original references for index labels and code boundaries checked before attributes.
     pub(super) late_attribute_sources: Vec<(Range<usize>, &'a str)>,
-    /// Boundary left by the last completed inline node in this parse.
     pub(super) inline_candidates: Option<Box<super::inlines::extensions::Candidates<'a>>>,
     pub(super) retained_inline: Option<Rc<Cell<bool>>>,
+    /// Boundary left by the last completed inline node in this parse.
     pub(super) last_url_boundary: Option<InlineUrlBoundary>,
+    /// A separator after a complete address cannot join it to the next name.
+    pub(super) last_autolink_end: Option<usize>,
+    /// An automatic email link cannot start inside an accepted token.
+    pub(super) mailbox_resume: usize,
+    /// Only a completed italic span can turn its final underscore into punctuation.
+    pub(super) last_italic: Option<(usize, FormattingForm)>,
+    /// Escape recognition consumes each label for its own macro pass.
+    /// Other substitutions still see the text between the brackets.
+    pub(super) escaped_labels: EscapedLabels,
     pub(crate) line_map: Rc<LineMap>,
     /// Parse options, shared via `Rc` so the per-inline-parse
     /// `for_inline_parsing` sub-state is cheap to construct — the old
@@ -193,6 +211,9 @@ pub(crate) struct ParserState<'a> {
     pub(super) attribute_passthroughs: Rc<[InlinePassthrough<'a>]>,
     // Nested spans and labels share the declaration's scalar targets and marker indices.
     pub(super) attribute_replay: Option<Rc<ProcessedContent<'a>>>,
+    // Frozen references belong to the declaration. Replaying a fragment
+    // must not copy all the document attributes into the child parser.
+    pub(super) attribute_source: Option<Arc<AttributeInlineSource>>,
     // Resolved references cannot contribute syntax to a later stage.
     pub(super) resolved_reference_ranges: Vec<ResolvedReference>,
     /// When parsing content extracted from a constrained formatting rule, holds
@@ -200,6 +221,8 @@ pub(crate) struct ParserState<'a> {
     /// Used to correctly fail boundary checks when the outer delimiter is a
     /// word character (only `_` among the formatting delimiters).
     pub(super) outer_constrained_delimiter: Option<u8>,
+    /// Both single and doubled markers are still text when macros precede quotes.
+    pub(super) pending_quote: Option<u8>,
     /// Whether this state parses document content or a nested inline segment.
     pub(crate) scope: ParserScope,
     /// Context set before entering the PEG inline parser. These fields are
@@ -207,24 +230,105 @@ pub(crate) struct ParserState<'a> {
     /// argument-free and thus cacheable by the PEG packrat memoizer.
     pub(crate) inline_ctx: InlineContext,
     pub(super) inline_depth: usize,
+    /// Last possible italic closer when a mailbox starts with an underscore.
+    pub(super) italic_limit: OnceCell<usize>,
+    pub(super) labels: LabelSearch,
     /// Target positions that share an absent or incomplete link label.
     pub(super) failed_link_target_range: Cell<Option<(usize, usize)>>,
 }
 
-/// Character references block new tokens. A formatted value also hides
-/// its delimiters while the grammar searches for the end of an outer span.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct EscapedLabels {
+    pub(super) url: usize,
+    /// Brackets after a formatted reference can outlast the URL escape.
+    /// Their angles still follow the surrounding substitution order.
+    pub(super) url_label: usize,
+    pub(super) link: usize,
+    pub(super) media: usize,
+}
+
+impl EscapedLabels {
+    pub(super) fn relative_to(self, start: usize) -> Self {
+        Self {
+            url: self.url.saturating_sub(start),
+            url_label: self.url_label.saturating_sub(start),
+            link: self.link.saturating_sub(start),
+            media: self.media.saturating_sub(start),
+        }
+    }
+
+    pub(super) fn contains(self, position: usize) -> bool {
+        position < self.url_label.max(self.link).max(self.media)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub(super) enum LabelKind {
+    Link,
+    Media,
+    Mailto,
+    Anchor,
+    Bracket { escaped: bool },
+    Xref,
+    Quote(char),
+}
+
+/// Openers in each range share the same next delimiter.
+#[derive(Debug, Default)]
+pub(super) struct LabelSearch {
+    pub(super) target_open: Cell<Option<(usize, usize)>>,
+    pub(super) target_ends_in_space: Cell<bool>,
+    pub(super) target_profile: Cell<Option<(usize, usize)>>,
+    pub(super) escaped_path: Cell<Option<(usize, usize)>>,
+    pub(super) media_target: Cell<Option<(usize, usize)>>,
+    pub(super) quotes: Cell<Option<(usize, usize)>>,
+    pub(super) attribute_close: Cell<Option<(usize, usize)>>,
+    pub(super) macros: Cell<Option<(usize, usize)>>,
+    pub(super) anchor: Cell<Option<(usize, usize)>>,
+    pub(super) failed_mailto: Cell<Option<(usize, usize)>>,
+    pub(super) first_field: Cell<Option<(usize, usize)>>,
+    pub(super) incomplete: HashSet<(LabelKind, usize)>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum ResolvedKind {
+    /// An escaped delimiter or character reference cannot open a new token.
+    Literal,
+    /// An outer span must also skip delimiters inside a formatted value.
+    Formatted,
+    /// A literal quote marker can still be part of a URL, ID, or mailbox.
+    QuoteMarker,
+}
+
 #[derive(Debug, Clone, Copy)]
 pub(super) struct ResolvedReference {
     pub(super) start: usize,
     pub(super) end: usize,
-    pub(super) formatted: bool,
+    pub(super) kind: ResolvedKind,
 }
 
 #[derive(Debug, Clone, Copy)]
 pub(super) enum InlineUrlBoundary {
     Formatted(usize),
+    UrlMacro(usize),
     Protected(usize),
+    EncodedLessThan(usize),
     Text(usize, Option<char>),
+}
+
+impl InlineUrlBoundary {
+    // At the macro stage, an escaped greater-than sign ends in the
+    // semicolon of &gt;. A raw one can still block a bare email link.
+    pub(super) fn text(end: usize, previous: Option<char>, escaped: bool) -> Self {
+        Self::Text(
+            end,
+            if escaped && previous == Some('>') {
+                Some(';')
+            } else {
+                previous
+            },
+        )
+    }
 }
 
 /// Inline parsing context — constant within a single `inlines()` call.
@@ -268,10 +372,14 @@ bitflags! {
         const PRESERVE_BLANK_LINES = 1 << 10;
         /// Treat the outer text edges as boundaries for replacement characters.
         const ISOLATED_TEXT = 1 << 11;
+        /// Run the remaining stages on text inserted by an attribute.
+        const ATTRIBUTE_TEXT = 1 << 12;
         /// Raw angle brackets in a passthrough cannot start a shorthand xref.
         const LITERAL_ANGLES = 1 << 13;
         /// Register notes once the macro stage has selected its label nodes.
         const DEFER_FOOTNOTES = 1 << 14;
+        /// A formatted declaration applies attributes after quotes or macros.
+        const LATE_SCALAR_ATTRIBUTES = 1 << 15;
     }
 }
 
@@ -457,6 +565,29 @@ impl<'a> FootnoteTracker<'a> {
 }
 
 impl<'a> ParserState<'a> {
+    pub(super) fn inline_attribute(&self, name: &str) -> Option<&DocumentAttributeValue<'_>> {
+        if let Some(source) = &self.attribute_source
+            && let Some(index) = source.reference_index(&lookup_name(name))
+        {
+            return source.references.get(index)?.1.as_ref();
+        }
+        self.document_attributes.get(name)
+    }
+
+    // Expand targets and presentation controls only after their boundaries
+    // are known. A comma in an inserted value cannot open another slot.
+    pub(super) fn expand_inline_scalar<'s>(&self, value: &'s str) -> Cow<'s, str> {
+        if self
+            .inline_ctx
+            .rules
+            .contains(InlineRules::LATE_SCALAR_ATTRIBUTES)
+        {
+            substitute_entry_scalar(value, |name| self.inline_attribute(name))
+        } else {
+            Cow::Borrowed(value)
+        }
+    }
+
     pub(super) fn defer_section_warning(&mut self, start: usize, warning: Warning) {
         self.deferred_section_warnings.push((start, warning));
     }
@@ -949,10 +1080,17 @@ impl<'a> ParserState<'a> {
             nested_parent_attributes: None,
             hardbreaks: false,
             empty_attribute_offsets: Vec::new(),
+            inactive_link_delimiters: Vec::new(),
+            literal_mailbox_underscores: Vec::new(),
+            raw_angle_ends: Vec::new(),
             attribute_value_ranges: Vec::new(),
             late_attribute_sources: Vec::new(),
             inline_candidates: None,
             last_url_boundary: None,
+            last_autolink_end: None,
+            mailbox_resume: 0,
+            last_italic: None,
+            escaped_labels: EscapedLabels::default(),
             line_map,
             input,
             input_origin,
@@ -983,14 +1121,18 @@ impl<'a> ParserState<'a> {
             quotes_only: false,
             attribute_passthroughs: Rc::default(),
             attribute_replay: None,
+            attribute_source: None,
             resolved_reference_ranges: Vec::new(),
             outer_constrained_delimiter: None,
+            pending_quote: None,
             scope: ParserScope::Document,
             inline_depth: 0,
             inline_ctx: InlineContext {
                 substitutions,
                 ..InlineContext::default()
             },
+            italic_limit: OnceCell::new(),
+            labels: LabelSearch::default(),
             failed_link_target_range: Cell::new(None),
         };
         state.initialize_hardbreaks();
@@ -1010,26 +1152,51 @@ impl<'a> ParserState<'a> {
             document_attributes: DocumentAttributes::empty(),
             ..Options::default()
         });
-        Self {
-            retained_inline: None,
-            options: Rc::new(Options {
+        Self::isolated_inline(
+            input,
+            arena,
+            Rc::new(Options {
                 nesting_limits: limits,
                 ..EMPTY_OPTIONS.clone()
             }),
+            Rc::new(DocumentAttributes::empty()),
+            Substitution::Quotes,
+        )
+    }
+
+    // Lookahead must not register notes, anchors or warnings. The fragment
+    // also has its own byte offsets and cannot use the parent's placeholders.
+    pub(super) fn isolated_inline(
+        input: &'a str,
+        arena: &'a Bump,
+        options: Rc<Options>,
+        document_attributes: Rc<DocumentAttributes<'a>>,
+        stage: Substitution,
+    ) -> Self {
+        Self {
+            retained_inline: None,
+            options,
             attribute_sources: Rc::default(),
             reference_text_sources: Rc::default(),
             reference_text_context: None,
             header_reftext_source: None,
             body_reftext_source: None,
             untitled_header_entries: None,
-            document_attributes: Rc::new(DocumentAttributes::empty()),
+            document_attributes,
             nested_parent_attributes: None,
             hardbreaks: false,
             empty_attribute_offsets: Vec::new(),
+            inactive_link_delimiters: Vec::new(),
+            literal_mailbox_underscores: Vec::new(),
+            raw_angle_ends: Vec::new(),
             attribute_value_ranges: Vec::new(),
             late_attribute_sources: Vec::new(),
             inline_candidates: None,
             last_url_boundary: None,
+            last_autolink_end: None,
+            mailbox_resume: 0,
+            last_italic: None,
+            escaped_labels: EscapedLabels::default(),
             line_map: Rc::new(LineMap::new(input)),
             input,
             input_origin: None,
@@ -1057,17 +1224,21 @@ impl<'a> ParserState<'a> {
             raw_cell_separator: None,
             deferred_section_warnings: Vec::new(),
             warnings_start: 0,
-            quotes_only: true,
+            quotes_only: stage == Substitution::Quotes,
             attribute_passthroughs: Rc::default(),
             attribute_replay: None,
+            attribute_source: None,
             resolved_reference_ranges: Vec::new(),
             outer_constrained_delimiter: None,
+            pending_quote: None,
             scope: ParserScope::Document,
             inline_depth: 0,
             inline_ctx: InlineContext {
-                substitutions: SubstitutionPlan::only(crate::Substitution::Quotes),
+                substitutions: SubstitutionPlan::only(stage),
                 ..InlineContext::default()
             },
+            italic_limit: OnceCell::new(),
+            labels: LabelSearch::default(),
             failed_link_target_range: Cell::new(None),
         }
     }
@@ -1085,6 +1256,45 @@ impl<'a> ParserState<'a> {
         }
         depth.set(depth.get() + 1);
         Ok(BlockDepth(depth))
+    }
+
+    // An empty profile and a nested replacement both inherit the
+    // boundary before the reference, at a new position in the input.
+    pub(super) fn move_url_boundary(&self, from: usize, to: usize) -> InlineUrlBoundary {
+        match self.last_url_boundary {
+            Some(InlineUrlBoundary::Formatted(end)) if end == from => {
+                InlineUrlBoundary::Formatted(to)
+            }
+            Some(InlineUrlBoundary::UrlMacro(end)) if end == from => {
+                InlineUrlBoundary::UrlMacro(to)
+            }
+            Some(InlineUrlBoundary::Protected(end)) if end == from => {
+                InlineUrlBoundary::Protected(to)
+            }
+            Some(InlineUrlBoundary::EncodedLessThan(end)) if end == from => {
+                InlineUrlBoundary::EncodedLessThan(to)
+            }
+            Some(InlineUrlBoundary::Text(end, previous)) if end == from => {
+                InlineUrlBoundary::Text(to, previous)
+            }
+            _ if self.raw_angle_ends.binary_search(&from).is_ok() => {
+                InlineUrlBoundary::Text(to, Some('>'))
+            }
+            _ => {
+                let previous = self.input.get(..from).and_then(|s| s.chars().next_back());
+                let escaped = previous == Some('>')
+                    && (self
+                        .inline_ctx
+                        .substitutions
+                        .precedes(Substitution::SpecialChars, Substitution::Macros)
+                        || {
+                            let ranges = &self.attribute_value_ranges;
+                            let index = ranges.partition_point(|range| range.end < from);
+                            ranges.get(index).is_some_and(|range| range.start < from)
+                        });
+                InlineUrlBoundary::text(to, previous, escaped)
+            }
+        }
     }
 
     pub(super) fn resolved_references_in(
@@ -1119,10 +1329,17 @@ impl<'a> ParserState<'a> {
             nested_parent_attributes: parent.nested_parent_attributes.clone(),
             hardbreaks: parent.hardbreaks,
             empty_attribute_offsets: Vec::new(),
+            inactive_link_delimiters: Vec::new(),
+            literal_mailbox_underscores: Vec::new(),
+            raw_angle_ends: Vec::new(),
             attribute_value_ranges: Vec::new(),
             late_attribute_sources: Vec::new(),
             inline_candidates: None,
             last_url_boundary: None,
+            last_autolink_end: None,
+            mailbox_resume: 0,
+            last_italic: None,
+            escaped_labels: EscapedLabels::default(),
             line_map: if std::ptr::eq(input, parent.input) {
                 Rc::clone(&parent.line_map)
             } else {
@@ -1160,6 +1377,7 @@ impl<'a> ParserState<'a> {
             quotes_only: parent.quotes_only,
             attribute_passthroughs: Rc::clone(&parent.attribute_passthroughs),
             attribute_replay: parent.attribute_replay.clone(),
+            attribute_source: parent.attribute_source.clone(),
             resolved_reference_ranges: (input.as_ptr() as usize)
                 .checked_sub(parent.input.as_ptr() as usize)
                 .filter(|start| {
@@ -1180,9 +1398,12 @@ impl<'a> ParserState<'a> {
                         .collect()
                 }),
             outer_constrained_delimiter: parent.outer_constrained_delimiter,
+            pending_quote: None,
             scope: ParserScope::Inline,
             inline_ctx,
             inline_depth: parent.inline_depth,
+            italic_limit: OnceCell::new(),
+            labels: LabelSearch::default(),
             failed_link_target_range: Cell::new(None),
         }
     }

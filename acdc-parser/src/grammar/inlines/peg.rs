@@ -1,53 +1,58 @@
 #[cfg(test)]
-use super::tests::{BRACKET_SCANS, ROLE_SCANS};
+use super::tests::{BRACKET_SCANS, LABEL_BYTES, PATH_SPACES, ROLE_SCANS, URL_TARGET_BYTES};
 use crate::{
-    Anchor, Autolink, Button, Footnote, FormatKind, Formatted, FormattingForm, Icon, InlineNode,
-    InlinePassthrough, KeyboardShortcut, LineBreak, Link, Mailto, MenuPath, PassthroughKind, Plain,
-    Raw, Source, StandaloneCurvedApostrophe, Stem, StemNotation, UrlMacro, Warning, WarningKind,
+    Anchor, Autolink, Button, CompatibilityMode, Footnote, FormatKind, Formatted, FormattingForm,
+    Icon, InlineNode, InlinePassthrough, KeyboardShortcut, LineBreak, Link, Mailto, MenuPath,
+    PassthroughKind, Plain, Raw, Source, StandaloneCurvedApostrophe, Stem, StemNotation, UrlMacro,
+    Warning, WarningKind,
     grammar::{
         ParserState,
         attributes::AttributeQuote,
-        brackets::{bracket_end, escaped_bracket_end},
         helpers::{
             BlockParsingMetadata, PositionWithOffset, bracket_anchor_id, image_data_uri,
             is_valid_bibliography_id,
         },
-        inline_boundaries::{check_constrained_closing_at_end, check_constrained_opening_boundary},
-        inline_preprocessing,
-        inline_preprocessor::InlinePreprocessorParserState,
-        inline_processing::process_inlines,
+        inline_boundaries::{check_constrained_closing_at_end, pass_macro_open},
+        inline_processing::{plain_escaped_label, process_formatted_inlines},
         inlines::{
             attributes::{
-                InlineAttributes, Shorthand, formatted_span, parse_content, process_media_content,
+                InlineAttributes, Shorthand, formatted_span, parse_content, passthrough_metadata,
+                process_media_content,
             },
-            bare_urls::bare_url_path_end,
+            bare_urls::{bare_url_path_end, target_reference_len},
             index_terms::{
                 IndexTermForm, IndexTermSegment, expand_escaped_index_terms, parse_index_term,
                 trimmed_index_term_segment,
             },
             links::{
-                self, LinkContent, ProcessedLinkContent, process_link_content, xref_macro_text,
+                self, LinkContent, ProcessedLinkContent, TargetKind, process_link_content,
+                xref_macro_text,
             },
             recognition::{
-                autolink_start, byte_came_from_attribute, catalog_escape_allowed,
-                catalog_macro_allowed, check_code_opening_boundary, check_quote_opening_boundary,
-                code_followed_by_attribute, formatting_link_prefix, formatting_text_end,
-                has_at_sign_ahead, has_inline_line_break_prefix, index_content_present,
-                link_label_opening_ahead, macro_token_allowed, plain_text_end, plain_text_start,
-                record_url_boundary, resolved_formatting, structural_token_allowed,
-                unconstrained_pair_end, url_opening_allowed,
+                anchor_close, angle_macro_allowed, attribute_in_token, attribute_value_end,
+                autolink_start, balanced_bracket_end, byte_came_from_attribute,
+                catalog_escape_allowed, check_quote_closing_boundary, check_quote_opening_boundary,
+                finish_label, finish_quote_search, first_macro, first_reference_end,
+                first_role_field, formatting_link_prefix, formatting_text_end, has_at_sign_ahead,
+                has_inline_line_break_prefix, index_content_present, label_close,
+                label_macro_position, label_tail_available, link_label_opening_ahead,
+                macro_context_allowed, macro_token_allowed, media_macro_position,
+                passthrough_opening_boundary, plain_text_end, plain_text_start, profiled_url_end,
+                quote_followed_by_attribute, quote_may_precede_macro, record_url_boundary,
+                remember_incomplete_label, resolved_formatting, skip_quote_marker,
+                spaced_target_open, structural_token_allowed, target_italic_start,
+                unconstrained_pair_end, url_opening_allowed, visible_label_bracket,
             },
             text::{
                 parse_bracket_label, parse_footnote_content, parse_shorthand_label,
                 process_inlines_or_err, registration_source,
             },
             ui::{
-                Separator, is_implicit_menu, menu_character_separator_enabled,
-                menu_entity_separator_enabled, parse_keyboard_keys, parse_menu_items,
+                Separator, is_implicit_menu, menu_separator_enabled, parse_keyboard_keys,
+                parse_menu_items,
             },
         },
-        replace_passthrough_placeholders,
-        state::{InlineRules, InlineUrlBoundary},
+        state::{InlineRules, LabelKind},
     },
 };
 use std::ops::Range;
@@ -119,29 +124,45 @@ peg::parser! {
         = #{|_, end| crate::grammar::inlines::extensions::clip(state, start, end, node)}
 
         rule check_passthrough_attributes()
-        = {? (state.options.compatibility_mode == crate::CompatibilityMode::Asciidoctor && !state.attribute_passthroughs.is_empty()).then_some(()).ok_or("literal passthrough prefix") }
+        = {? (state.options.compatibility_mode == CompatibilityMode::Asciidoctor && !state.attribute_passthroughs.is_empty()).then_some(()).ok_or("literal passthrough prefix") }
         rule attributed_passthrough_index(start: usize) -> usize
-        = check_passthrough_attributes() "\u{FFFD}\u{FFFD}\u{FFFD}" index:$(['0'..='9']+) "\u{FFFD}\u{FFFD}\u{FFFD}"
-          {? index.parse::<usize>().ok().filter(|index| state.attribute_passthroughs.get(*index).is_some_and(|pass| matches!(pass.kind, PassthroughKind::Single | PassthroughKind::Double | PassthroughKind::Triple) && (pass.kind != PassthroughKind::Single || check_constrained_opening_boundary(start, state.input.as_bytes(), state.outer_constrained_delimiter, b'+')))).ok_or("plus passthrough") }
+        = check_passthrough_attributes() "\u{FFFD}\u{FFFD}\u{FFFD}" index:$(['0'..='9']+) "\u{FFFD}\u{FFFD}\u{FFFD}" {?
+            index.parse::<usize>().ok().filter(|index| {
+                state.attribute_passthroughs.get(*index).is_some_and(|pass| match pass.kind {
+                    PassthroughKind::Single => passthrough_opening_boundary(state, start),
+                    PassthroughKind::Double | PassthroughKind::Triple => true,
+                    PassthroughKind::Macro | PassthroughKind::AttributeRef => false,
+                })
+            }).ok_or("plus passthrough")
+        }
 
         rule check_passthrough_prefix(start: usize)
         = {? (start == 0 || state.input.as_bytes().get(start - 1) != Some(&b'\\')).then_some(()).ok_or("escaped passthrough prefix") }
 
+        // Plus passthroughs take their brackets before attribute expansion.
+        // The text between the two brackets can still come from a reference.
+        rule passthrough_attributes() -> InlineAttributes<'input>
+        = start:position!() attrs:bracket_attributes() end:position!() {?
+            (!byte_came_from_attribute(state, start) && !byte_came_from_attribute(state, end - 1)
+                && state.empty_attribute_offsets.binary_search(&end).is_err())
+                .then_some(attrs).ok_or("later passthrough attributes")
+        }
+
         rule escaped_passthrough_attributes_match()
-        = check_macros() check_passthrough_attributes() "\\" inline_attributes() &attributed_passthrough_index(0)
+        = check_macros() check_passthrough_attributes() "\\" passthrough_attributes() &attributed_passthrough_index(0)
 
         rule escaped_passthrough_attributes() -> InlineNode<'input>
-        = check_macros() check_passthrough_attributes() "\\" content:$(inline_attributes()) &attributed_passthrough_index(0) {
+        = check_macros() check_passthrough_attributes() "\\" content:$(passthrough_attributes()) &attributed_passthrough_index(0) {
             InlineNode::Plain(Plain { content: content.into(), escaped: true, location: state.create_block_location(span_start, span_end, state.inline_ctx.offset) })
         }
 
         rule attributed_passthrough_match()
-        = check_macros() check_passthrough_attributes() start:position!() inline_attributes() check_passthrough_prefix(start) attributed_passthrough_index(start)
+        = check_macros() check_passthrough_attributes() start:position!() passthrough_attributes() check_passthrough_prefix(start) attributed_passthrough_index(start)
 
         rule attributed_passthrough() -> InlineNode<'input>
-        = check_macros() check_passthrough_attributes() start:position!() attrs:inline_attributes() check_passthrough_prefix(start) index:attributed_passthrough_index(start) {?
+        = check_macros() check_passthrough_attributes() start:position!() attrs:passthrough_attributes() end:position!() check_passthrough_prefix(start) index:attributed_passthrough_index(start) {?
             let pass = state.attribute_passthroughs.get(index).ok_or("plus passthrough")?;
-            let (roles, id) = attrs;
+            let (roles, id) = passthrough_metadata(state, start..end, attrs).ok_or("invalid passthrough attributes")?;
             let roles = if roles.is_empty() {
                 crate::TokenAssignment::default()
             } else {
@@ -166,6 +187,16 @@ peg::parser! {
         }
 
         rule profiled_attribute() -> Vec<InlineNode<'input>>
+        = nodes:profiled_attribute_nodes() attribute_break_end(&nodes)? { nodes }
+
+        // A break already emitted by the declaration owns one newline,
+        // just like a space and plus written directly in the paragraph.
+        rule attribute_break_end(nodes: &[InlineNode<'input>])
+        = line_break_eol() !check_hardbreaks() {?
+            matches!(nodes.last(), Some(InlineNode::LineBreak(_))).then_some(()).ok_or("attribute line break")
+        }
+
+        rule profiled_attribute_nodes() -> Vec<InlineNode<'input>>
         = index:profiled_attribute_match() {
             let nodes = crate::grammar::passthrough_processing::process_attribute_placeholder(index, span_start, span_end, state);
             // Empty profiles keep the preceding boundary; nonempty profiles
@@ -175,15 +206,7 @@ peg::parser! {
                     && !matches!(node, InlineNode::Raw(text) if text.content.is_empty())) {
                 record_url_boundary(state, node, span_end, Substitution::Attributes);
             } else {
-                state.last_url_boundary = match state.last_url_boundary {
-                    Some(InlineUrlBoundary::Formatted(end)) if end == span_start =>
-                        Some(InlineUrlBoundary::Formatted(span_end)),
-                    Some(InlineUrlBoundary::Protected(end)) if end == span_start =>
-                        Some(InlineUrlBoundary::Protected(span_end)),
-                    Some(InlineUrlBoundary::Text(end, previous)) if end == span_start =>
-                        Some(InlineUrlBoundary::Text(span_end, previous)),
-                    _ => Some(InlineUrlBoundary::Text(span_end, state.input[..span_start].chars().next_back())),
-                };
+                state.last_url_boundary = Some(state.move_url_boundary(span_start, span_end));
             }
             nodes
         }
@@ -222,7 +245,7 @@ peg::parser! {
             / &['l'] node:link_macro() { node }
             / &['l'] node:literal_link_target() { node }
             / &['m'] node:mailto_macro() { node }
-            / &['h' | 'f'] node:url_macro() { node }
+            / &['h' | 'f' | 'i'] node:url_macro() { node }
             / check_autolinks() node:inline_autolink() { node }
         ) { node }
 
@@ -389,7 +412,7 @@ peg::parser! {
             // mailto has to come before the url_macro because url_macro calls url() which
             // also matches against mailto:
             / &['m'] check_macros() mailto_macro:mailto_macro() { mailto_macro }
-            / &['h' | 'f'] check_macros() url_macro:url_macro() { url_macro }
+            / &['h' | 'f' | 'i'] check_macros() url_macro:url_macro() { url_macro }
             / &['p'] check_macros() pass:inline_pass() { pass }
             / &['l'] check_macros() link_macro:link_macro() { link_macro }
             / &['l'] check_macros() target:literal_link_target() { target }
@@ -494,14 +517,17 @@ peg::parser! {
 
         /// Remove the escape before recognized inline syntax, keeping its text literal.
         rule escaped_syntax() -> InlineNode<'input>
-        = check_catalog_escape() escapes:$("\\"+) check_macros() content:$(url_macro_match(true) / check_autolinks() bare_url(true)) {
+        = check_catalog_escape() escapes:$("\\"+) check_macros() start:position!() bounds:escaped_url() {
             // Asciidoctor recognizes a bare URI escape only with one backslash.
             // A longer run leaves the entire URL macro literal, including the run.
             // Late attribute text also stays literal: the original reference's
             // closing brace prevents URI recognition before attributes expand.
             InlineNode::Plain(Plain {
-                content: if escapes.len() == 1 && macro_token_allowed(state, span_start, 1) {
-                    content.into()
+                content: if let Some(bounds) = bounds
+                    && escapes.len() == 1 && macro_token_allowed(state, span_start, 1)
+                {
+                    (state.escaped_labels.url, state.escaped_labels.url_label) = bounds;
+                    state.input[start..span_end].into()
                 } else {
                     std::borrow::Cow::Borrowed(&state.input[span_start..span_end])
                 },
@@ -517,9 +543,81 @@ peg::parser! {
             })
         }
 
+        // The escape suppresses one macro pass. Let the paragraph parse
+        // formatting and other macro types inside the same brackets.
+        rule escaped_labeled_macro()
+        = escaped_footnote_prefix()
+        / &"mailto:" matched:&escaped_mailto()
+          end:#{|_, _| peg::RuleResult::Matched(matched.0, matched.1)} {
+            state.escaped_labels.link = end;
+          }
+        / !named_url() start:position!() kind:(
+            "link:" link_macro_source() { TargetKind::Labeled }
+            / ("image:" media_source() / "icon:" icon_source()) { TargetKind::Media }
+            / kind:escaped_attribute_source(true) { kind }
+          ) open:position!() end:escaped_macro_label()
+          #{|_, pos| {
+              let resume = if kind == TargetKind::Media {
+                  links::escaped_media_resume(state, start, open).unwrap_or(pos)
+              } else {
+                  pos
+              };
+              peg::RuleResult::Matched(resume, ())
+          }} {
+            if kind == TargetKind::Media {
+                state.escaped_labels.media = end;
+            } else {
+                state.escaped_labels.link = end;
+            }
+          }
+
+        rule escaped_mailto() -> (usize, usize)
+        = start:position!() mailto_target() open:position!() end:escaped_macro_label()
+          resume:position!() {
+            let address = links::mail_after_reference(state, start + "mailto:".len(), open);
+            (address.unwrap_or(resume), end)
+          }
+
+        rule escaped_macro_label() -> usize
+        = open:position!() &bracket_anchor_pattern() { open }
+        / escaped_quote_label()
+        / open:position!() "[" end:escaped_label_tail() check_macro_delimiters(open, end - 1) { end }
+
+        // A later quote can reuse the brackets of an escaped macro.
+        // Leave the attributes in place for that span.
+        rule escaped_quote_label() -> usize
+        = open:position!() &quote_attributes(open) &("[" label_end(open)) {?
+            state.inline_ctx.substitutions.precedes(Substitution::Macros, Substitution::Quotes)
+                .then_some(open).ok_or("no later role list")
+          }
+
+        // Footnotes run after named links and cross-references. Resume at
+        // the footnote even when the escaped target shares its brackets.
+        rule escaped_footnote_prefix()
+        = &("xref:" / ("link:" / "mailto:") path:position!() check_link_label_opening(path))
+          start:position!() open:check_spaced_target(start, false)
+          note:#{|input, _| {
+              if let Some(at) = media_macro_position(input, start, open)
+                  && input[at..].starts_with("footnote:")
+                  && links::expanded_target(state, start, at)
+                  && (!input[start..].starts_with("mailto:")
+                      || links::mail_after_reference(state, start + "mailto:".len(), at).is_none())
+              {
+                  peg::RuleResult::Matched(start, at)
+              } else {
+                  peg::RuleResult::Failed
+              }
+          }}
+          !named_url()
+          // The domain scanner can include the word "footnote" up to its colon.
+          &(link_macro_match() / mailto_macro_match() / cross_reference_macro_match()
+              / escaped_attribute_macro() / "mailto:" email_address() ":" id()? "[")
+          #{|_, _| peg::RuleResult::Matched(note, ())} &footnote_match()
+
         // Typography escapes stay intact for the converter's replacement stage.
         rule escaped_content() -> &'input str
-        = escapable_macro_pattern()
+        = text:$(&['i' | 'l' | 'm'] check_macro_escape() check_macros() escaped_labeled_macro()) { text }
+        / escapable_macro_pattern()
         // Double backslash followed by escapable pattern: \\<thing> -> <thing>
         / "\\" inner:escapable_pattern() { inner }
         // Single backslash case: \<thing> -> <thing>
@@ -532,15 +630,214 @@ peg::parser! {
             check_index_terms() index_term_match()
             / check_macros()
             // The URI pass consumes link: before named macro escapes are handled.
-            !("link:" url_macro_syntax())
-            (cross_reference_shorthand_match() / cross_reference_macro_match()
+            !named_url()
+            (escaped_footnote_prefix() / cross_reference_shorthand_match() / cross_reference_macro_match()
             / footnote_match() / link_macro_match() / mailto_macro_match()
             // These empty forms still recognize an escape in Asciidoctor.
             / "footnote:[]" / "link:[" ("\\]" / !"]" [_])* "]"
             / inline_image_match() / inline_icon_match() / inline_stem_match()
             / inline_keyboard_match() / inline_button_match() / inline_menu_match() / inline_implicit_menu_match()
-            / inline_pass_match() / inline_anchor_match())
+            / inline_pass_match() / inline_anchor_match() / escaped_attribute_macro()
+            / escaped_angle_url() / escaped_email())
         ) { content }
+
+        // An escaped URI has no destination to validate. Parse its text
+        // through a formatted host and keep a final reference intact.
+        rule escaped_url() -> Option<(usize, usize)>
+        = check_autolinks() check_url_opening(true, true) start:position!() url_macro_scheme()
+          matched:(escaped_empty_host(start) / path:escaped_url_path(start) { Some(path) }) { matched }
+        / (url_macro_match(true) / check_autolinks() bare_url(true)) end:position!() { Some((end, end)) }
+
+        rule escaped_empty_host(start: usize) -> Option<(usize, usize)>
+        = (empty_profiled_attribute()+ / pos:position!() {?
+              state.empty_attribute_offsets.binary_search(&pos)
+                  .map(|_| ()).map_err(|_| "no empty host")
+          })
+          path:position!() bounds:(empty_host_span(start, path) / empty_host_punctuation(start, path)) { bounds }
+
+        // A span processed before macros leaves only the scheme when
+        // the host is empty. A complete label can still consume the escape.
+        rule empty_host_span(start: usize, path: usize) -> Option<(usize, usize)>
+        = &['*' | '_' | '#' | '~' | '^' | '`']
+          take_escape:&(
+            check_quotes() &(literal_link_span() / monospace_text_unconstrained_match()
+              / monospace_text_constrained_match() / superscript_text_match())
+            // The whole unbroken target can contain more spans and a path.
+            // A space, a new escape or a label for an earlier macro ends it.
+            label:((!['\\' | ']'] link_target_char())+ &"["
+                   !quote_attributes(path) !earlier_label_macro(start, TargetKind::Labeled)
+                   open:position!() "[" label_end(open))? {
+                let plan = state.inline_ctx.substitutions;
+                label.is_some() || !plan.precedes(Substitution::Attributes, Substitution::Macros)
+                    || !plan.precedes(Substitution::Quotes, Substitution::Macros)
+            }
+            / &['^' | '`'] { true }
+          ) { take_escape.then_some((path, path)) }
+
+        // An escaped URL can have only punctuation before its label.
+        // Leave the label in the paragraph for later macros and quotes.
+        rule empty_host_punctuation(start: usize, path: usize) -> Option<(usize, usize)>
+        = found:&(
+            (url_after_paren() / url_punctuation()+) &"["
+            bounds:(earlier_label_macro(start, TargetKind::Labeled) {
+                state.inline_ctx.substitutions.precedes(Substitution::Macros, Substitution::Attributes)
+                    .then_some((path, path))
+            }
+            / !earlier_span_attributes(start)
+              open:position!() "[" label_end(open) close:position!() { Some((close, close)) })
+            { bounds }
+          ) { found }
+        / end:&(
+            &")" url_punctuation()+ !empty_profiled_attribute()
+            !(check_quotes() earlier_quotes(start, path) italic_text_constrained_match())
+            &bare_url_safe_char() url_after_punctuation()* end:position!() { end }
+          ) { Some((end, end)) }
+        / take:&(
+            marks:$(url_punctuation()*)
+            angle:(">" { true } / &([' ' | '\t' | '\n' | '[' | ']'] / ![_]) { false }) {?
+                let plan = state.inline_ctx.substitutions;
+                if !plan.precedes(Substitution::Attributes, Substitution::Macros)
+                    || (!angle && marks.is_empty())
+                {
+                    return Err("no preceding empty attribute");
+                }
+                Ok(angle || marks.contains([':', ';', '*', '\''])
+                    || links::replaced_ellipsis(state, path, marks))
+            }
+          ) { take.then_some((path, path)) }
+
+        rule url_after_paren() = ")" url_after_punctuation()*
+        rule url_after_punctuation() = !"\\" (url_macro_char() / profiled_attribute_match())
+        rule url_punctuation() = ['.' | ',' | '!' | '?' | ')' | ':' | ';' | '*' | '\'']
+
+        rule escaped_url_path(start: usize) -> (usize, usize)
+        = path_start:position!()
+          unbroken_end:#{|input, path| {
+              let end = bare_url_path_end(input, path, state.inline_ctx.rules.contains(InlineRules::LATE_SCALAR_ATTRIBUTES));
+              if end > path && links::expanded_escaped_url(state, start, end) {
+                  // A bare scan can leave the last dot of an earlier ellipsis
+                  // outside the text node that owns the first two.
+                  let ellipsis = input.get(end - 2..=end)
+                      .is_some_and(|text| links::replaced_ellipsis(state, end - 2, text));
+                  let end = end + usize::from(ellipsis || input.as_bytes().get(end) == Some(&b';'));
+                  match links::escaped_url_value_end(state, &input[path..end]) {
+                      Some(len) => peg::RuleResult::Matched(path + len, Some(end)),
+                      None => peg::RuleResult::Matched(end, None),
+                  }
+              } else {
+                  peg::RuleResult::Failed
+              }
+          }}
+          // The escape covers the URL. Quotes in the label still belong
+          // to the paragraph and keep their original source positions.
+          end:position!()
+          label_end:(&bracket_anchor_pattern() { end }
+            // A bare scan stops at an unmatched parenthesis. The
+            // escaped target can continue up to a complete label.
+            / label:(escaped_quote_label()
+                / (url_after_paren() / url_macro_char()) !earlier_span_attributes(start)
+                  open:position!() "[" label_end(open) close:position!() { close })
+              #{|input, _| {
+                  let path = &input[path_start..end];
+                  let resume = if path.contains(['*', '_', '~', '#']) { path_start } else { end };
+                  peg::RuleResult::Matched(resume, ())
+              }} { label }
+            / !attributed_passthrough_match() !quote_attributes(end) "[" close:escaped_label_tail() { close })? {?
+              let path = &state.input[path_start..end];
+              let kind = if label_end.is_some() { TargetKind::Labeled } else { TargetKind::Plain };
+              if links::link_target_len(state, path, TargetKind::Plain) == 0
+                  && !links::escaped_attribute_target(state, path_start, end, kind)
+              {
+                  return Err("formatted URI without a label");
+              }
+              let label = label_end.unwrap_or(end);
+              let early = state.inline_ctx.substitutions.precedes(Substitution::Attributes, Substitution::Macros);
+              // With late attributes the complete path was still a single
+              // URL at the macro step, even if a space now splits its text.
+              let url = match unbroken_end {
+                  Some(_) if early => end,
+                  Some(path_end) => path_end.max(label),
+                  None if !early => attribute_value_end(state, end)
+                      .map_or(label, |stop| bare_url_path_end(state.input, stop, true)),
+                  None => label,
+              };
+              Ok((url, label))
+          }
+        // Keep simple labels in the original text node. For other labels,
+        // resume at their content so inline formatting keeps its source span.
+        rule escaped_label_tail() -> usize
+        = text:&(label:$(flat_label()) "]" { label })
+          end:#{|_, pos| {
+              let end = pos + text.len() + 1;
+              let resume = if plain_escaped_label(text) { end } else { pos };
+              peg::RuleResult::Matched(resume, end)
+          }} { end }
+
+        rule escaped_angle_url()
+        = check_autolinks() autolink_angle() start:position!() url() end:position!() ">" {?
+            (state.escaped_labels.contains(start) || links::expanded_target(state, start, end))
+                .then_some(()).ok_or("literal angle URL")
+        }
+
+        rule escaped_email()
+        = check_autolinks() start:position!() bare_email() end:position!() continues:mailbox_continuation() {?
+            let ellipsis = state.input[end..].get(..3)
+                .is_some_and(|text| links::replaced_ellipsis(state, end, text));
+            (!continues && (links::expanded_target(state, start, end) || ellipsis))
+                .then_some(()).ok_or("incomplete escaped address")
+        }
+
+        // Escaping suppresses the macro. A formatted attribute can remain
+        // visible here even when it cannot supply a link or image destination.
+        rule escaped_attribute_macro()
+        = escaped_attribute_source(false) open:position!() "[" label_end(open)
+
+        // The label parser can resume at an anchor. A standalone escape
+        // needs a label of its own before it can consume the backslash.
+        rule escaped_attribute_source(allow_anchor: bool) -> TargetKind
+        = check_attribute_profiles()
+          kind:(("link:" / "mailto:") path:position!() check_link_label_opening(path) { TargetKind::Labeled }
+            / ("image:" / "icon:") !empty_media_target() { TargetKind::Media }
+            / "xref:" { TargetKind::Xref })
+          start:position!() ![':' | ' '] open:check_spaced_target(start, true)
+          earlier_media_macro(kind, open)* escaped_path() end:position!()
+          &"[" ({? allow_anchor.then_some(()).ok_or("label required") } / !bracket_anchor_pattern())
+          !earlier_span_attributes(start) !earlier_label_macro(start, kind)
+          {? links::escaped_attribute_target(state, start, end, kind)
+              .then_some(kind).ok_or("invalid escaped target") }
+
+        // Every suffix of this run stops at the same delimiter. A rejected
+        // label can leave many escaped prefixes in front of it.
+        rule escaped_path()
+        = #{|_, start| {
+            if let Some((from, end)) = state.labels.escaped_path.get()
+                && from <= start && start <= end
+            {
+                peg::RuleResult::Matched(end, ())
+            } else {
+                peg::RuleResult::Failed
+            }
+        }}
+        / start:position!()
+          ([^('[' | '\r' | '\n' | '\t' | ' ')] / internal_media_path_spaces())*
+          end:position!() {
+            state.labels.escaped_path.set(Some((start, end)));
+        }
+
+        // UI macros and passthroughs take their brackets before images.
+        // Look for a label after them, without walking the whole path again.
+        rule earlier_media_macro(kind: TargetKind, open: usize)
+        = #{|input, start| {
+              if kind == TargetKind::Media
+                  && let Some(pos) = media_macro_position(input, start, open)
+              {
+                  peg::RuleResult::Matched(pos, ())
+              } else {
+                  peg::RuleResult::Failed
+              }
+          }}
+          (inline_stem_match() / inline_button_match() / inline_keyboard_match()
+            / inline_menu_match() / inline_pass_match())
 
         /// Non-macro patterns that can be escaped with a backslash.
         rule escapable_pattern() -> &'input str
@@ -571,7 +868,7 @@ peg::parser! {
         /// Match escaped syntax without consuming - for use in negative lookaheads.
         rule escaped_syntax_match() -> ()
         = check_catalog_escape() (
-            "\\"+ check_macros() (url_macro_match(true) / check_autolinks() bare_url(true))
+            "\\"+ check_macros() escaped_url()
             / "\\" (escapable_macro_pattern() / "\\"? escapable_pattern_match())
         )
 
@@ -637,8 +934,10 @@ peg::parser! {
         }
 
         rule footnote_match() -> (usize, Option<&'input str>, usize, &'input str, usize)
-        = "footnote:"
-        id:id()? "[" content_start:position!() content:escaped_balanced_bracket_content() "]"
+        = start:position!() "footnote:"
+        // Inline anchors resolve before footnotes. An actual anchor
+        // leaves the preceding footnote prefix without a body.
+        id:id()? !bracket_anchor_pattern() macro_label_open(start) content_start:position!() content:escaped_balanced_bracket_content() "]"
         {?
             (id.is_some() || !content.is_empty())
                 .then_some((span_start, id, content_start, content, span_end))
@@ -648,7 +947,7 @@ peg::parser! {
         // Nested brackets and bracket escapes stay in the captured body.
         // The owning macro consumes its own delimiter escapes.
         rule escaped_balanced_bracket_content() -> &'input str
-        = #{|input, start| match escaped_bracket_end(input, start) {
+        = #{|input, start| match balanced_bracket_end(state, start, true) {
             Some(end) => peg::RuleResult::Matched(end, &input[start..end]),
             None => peg::RuleResult::Failed,
         }}
@@ -656,10 +955,10 @@ peg::parser! {
         // Link attributes balance nested brackets before their own escape decoding.
         #[cache]
         rule balanced_bracket_content()
-        = #{|input, start| {
+        = #{|_, start| {
             #[cfg(test)]
             BRACKET_SCANS.with(|n| n.set(n.get() + 1));
-            match bracket_end(input, start) {
+            match balanced_bracket_end(state, start, false) {
                 Some(end) => peg::RuleResult::Matched(end, ()),
                 None => peg::RuleResult::Failed,
             }
@@ -686,70 +985,74 @@ peg::parser! {
         / s:$([^(']' | '\\')]+) { s }
         / "\\" { "\\" }
 
-        // Link content and inline attributes always end with `]`. Without one
-        // ahead, fail at once instead of reading the rest of the paragraph at
-        // every `[`.
-        rule closing_bracket_ahead()
-        = #{|input, start| if input.as_bytes().get(start..).is_some_and(|rest| rest.contains(&b']')) {
-            peg::RuleResult::Matched(start, ())
-        } else {
-            peg::RuleResult::Failed
+        rule to_label_close(stage: Substitution)
+        = #{|_, start| match label_close(state, start, stage) {
+            Some(end) => peg::RuleResult::Matched(end, ()),
+            None => peg::RuleResult::Failed,
         }}
 
         // Nested macro delimiters belong to their child nodes, not the outer
         // attribute list. Keep their spans relative to this bracket content.
         rule link_macro_content() -> LinkContent<'input>
-        = closing_bracket_ahead() start:position!() parts:link_macro_content_part()* end:position!() {
-            LinkContent {
-                raw: &state.input[start..end],
-                protected: parts.into_iter().flatten().map(|range| range.start - start..range.end - start).collect(),
-            }
+        = content:balanced_label(LabelKind::Link) { content }
+
+        rule balanced_label(kind: LabelKind) -> LinkContent<'input>
+        = &flat_label() parts:(check_label_tail(kind)
+            part:link_macro_content_part(kind == LabelKind::Link) { part })* {?
+            finish_label(state, kind, span_start, span_end, &parts).map(|()| LinkContent {
+                raw: &state.input[span_start..span_end],
+                protected: parts.into_iter().flatten().filter(|r| !r.is_empty())
+                    .map(|r| r.start - span_start..r.end - span_start).collect(),
+            })
         }
 
-        rule link_macro_content_part() -> Option<Range<usize>>
+        rule check_label_tail(kind: LabelKind)
+        = pos:position!() {?
+            label_tail_available(state, kind, pos).then_some(()).ok_or("incomplete label suffix")
+        }
+
+        rule link_macro_content_part(protect_icons: bool) -> Option<Range<usize>>
         = "\\]" { None }
+        / late_bracket(Substitution::Macros) { None }
+        / &"icon:" nested_label_icon(protect_icons) { Some(span_start..span_end) }
         / "[" balanced_bracket_content() "]" { Some(span_start..span_end) }
         // '(' starts shorthand; 'i' starts indexterm:/indexterm2:. Both forms
         // own their brackets, which must not terminate the enclosing link.
         / &['(' | 'i'] check_index_terms() index_term_match() { Some(span_start..span_end) }
         / &['<'] cross_reference_shorthand_match() { Some(span_start..span_end) }
-        / (!("\\]" / (&['i'] check_index_terms() index_term_match())) [^'[' | ']' | '(' | '<'])+ { None }
-        / ['[' | '(' | '<'] { None }
+        / (!("\\]" / "icon:" / (&['i'] check_index_terms() index_term_match())) [^'[' | ']' | '(' | '<'])+ { None }
+        // An unmatched opener can begin a later label. On failure,
+        // cache its suffix too. On success it protects no label text.
+        / "[" { Some(span_end..span_end) }
+        / ['(' | '<' | 'i'] { None }
+
+        // Icons run before links and anchors. Inside another media macro
+        // the same text still belongs to the outer attribute list.
+        rule nested_label_icon(protect_icons: bool)
+        = start:position!() inline_icon_match() {?
+            (protect_icons && !state.input[..start].ends_with('\\')).then_some(()).ok_or("literal icon")
+        }
 
         rule inline_pass() -> InlineNode<'input>
-        = check_pass_token() "pass:"
-        substitutions:($([^('[' | ']' | ',')]+) ** comma())
-        "["
-        content:$(("\\]" / [^']'])*)
-        "]"
+        = parts:inline_pass_match()
         {
+            let (names, content) = parts;
             tracing::debug!("Found pass inline");
             let location = state.create_block_location(span_start, span_end, state.inline_ctx.offset);
             InlineNode::Passthrough(Box::new(InlinePassthrough {
                 attribute_fragments: Box::default(),
                 text: Some(content.into()),
-                substitutions: substitutions.into_iter().filter_map(|s| parse_substitution(s.trim())).collect(),
+                substitutions: names.split_terminator(',').filter_map(parse_substitution).collect(),
                 location,
                 kind: PassthroughKind::Macro,
             }))
         }
 
-        /// Match inline pass without consuming - for use in negative lookaheads.
-        rule inline_pass_match()
-        = check_pass_token() "pass:" ([^('[' | ']' | ',')]+ ("," [^('[' | ']' | ',')]+)*)? "[" ("\\]" / [^']'])* "]"
-
-        // Whole-value pass wrappers are resolved at definition time. Substitution must
-        // not activate a wrapper that remains inside the stored attribute value.
-        rule check_pass_token()
-        = start:position!() {?
-            if let Some((names, _)) = state.input[start..].strip_prefix("pass:").and_then(|tail| tail.split_once('['))
-                && (start..start + 6 + names.len()).any(|pos| byte_came_from_attribute(state, pos))
-            {
-                Err("passthrough introduced by attribute")
-            } else {
-                Ok(())
-            }
-        }
+        // A stored attribute cannot introduce a new passthrough at the macro stage.
+        rule inline_pass_match() -> (&'input str, &'input str)
+        = start:position!() names:#{pass_macro_open} end:position!()
+          ({? (!attribute_in_token(state, start, end)).then_some(()).ok_or("passthrough introduced by attribute") })
+          content:$(("\\]" / [^']'])*) "]" { (names, content) }
 
         rule index_term_concealed() -> InlineNode<'input>
         = content:index_term_concealed_content() {?
@@ -764,13 +1067,13 @@ peg::parser! {
         }
 
         rule indexterm_macro() -> InlineNode<'input>
-        = start:position!() "indexterm:" content:index_term_macro_content() check_index_token(start, 11) {?
+        = start:position!() "indexterm:" content:index_term_macro_content(start) check_index_token(start, 11) {?
             let location = state.create_block_location(span_start, span_end, state.inline_ctx.offset);
             parse_index_term(state, content, IndexTermForm::NamedConcealed, location)
         }
 
         rule indexterm2_macro() -> InlineNode<'input>
-        = start:position!() "indexterm2:" content:index_term_macro_content() check_index_token(start, 12) {?
+        = start:position!() "indexterm2:" content:index_term_macro_content(start) check_index_token(start, 12) {?
             let location = state.create_block_location(span_start, span_end, state.inline_ctx.offset);
             parse_index_term(state, content, IndexTermForm::NamedFlow, location)
         }
@@ -858,8 +1161,8 @@ peg::parser! {
             state.input[..pos].ends_with("\\(").then_some(()).ok_or("unescaped index term")
         }
 
-        rule index_term_macro_content() -> IndexTermSegment<'input>
-        = "[" start:position!() content:index_term_macro_body() {?
+        rule index_term_macro_content(prefix: usize) -> IndexTermSegment<'input>
+        = macro_label_open(prefix) start:position!() content:index_term_macro_body() {?
             index_content_present(state, start, content)
                 .then_some(IndexTermSegment { text: content, start })
                 .ok_or("empty index term")
@@ -879,8 +1182,8 @@ peg::parser! {
         rule index_term_match() -> ()
         = index_term_concealed_content() {}
         / index_term_flow_content() {}
-        / start:position!() "indexterm:" index_term_macro_content() check_index_token(start, 11) {}
-        / start:position!() "indexterm2:" index_term_macro_content() check_index_token(start, 12) {}
+        / start:position!() "indexterm:" index_term_macro_content(start) check_index_token(start, 11) {}
+        / start:position!() "indexterm2:" index_term_macro_content(start) check_index_token(start, 12) {}
 
         pub(in crate::grammar::inlines) rule ui_separators() -> Vec<Separator>
         = separators:(
@@ -890,8 +1193,7 @@ peg::parser! {
             / "[" escaped_balanced_bracket_content() "]" { None }
             / "\\" ['[' | ']'] { None }
             / start:position!() character:(
-                "&gt;" { menu_entity_separator_enabled(state).then_some('>') }
-                / ">" { menu_character_separator_enabled(state).then_some('>') }
+                token:$("&gt;" / ">") { menu_separator_enabled(state, start, token).then_some('>') }
                 / "+" { Some('+') }
                 / "," { Some(',') }
             ) end:position!() {
@@ -901,7 +1203,7 @@ peg::parser! {
         )* { separators.into_iter().flatten().collect() }
 
         rule inline_menu() -> InlineNode<'input>
-        = check_ui_macros() "menu:" target:$([^'[']+) "[" start:position!() items:escaped_balanced_bracket_content() "]"
+        = target:menu_target() start:position!() items:escaped_balanced_bracket_content() "]"
         {?
             let target = parse_content(state, target, span_start + 5, AttributeQuote::Unquoted).map_err(|_| "invalid menu target")?;
             let items = parse_menu_items(state, items, start).map_err(|_| "invalid menu items")?;
@@ -914,7 +1216,10 @@ peg::parser! {
 
         /// Match inline menu without consuming.
         rule inline_menu_match()
-        = check_ui_macros() "menu:" [^'[']+ "[" escaped_balanced_bracket_content() "]"
+        = menu_target() escaped_balanced_bracket_content() "]"
+
+        rule menu_target() -> &'input str
+        = check_ui_macros() start:position!() "menu:" target:$([^'[']+) macro_label_open(start) { target }
 
         rule inline_implicit_menu() -> InlineNode<'input>
         = content:implicit_menu_source() {?
@@ -941,7 +1246,7 @@ peg::parser! {
         }
 
         rule inline_button() -> InlineNode<'input>
-        = check_ui_macros() "btn:[" start:position!() label:$escaped_balanced_bracket_content() "]"
+        = check_ui_macros() prefix:position!() "btn:" macro_label_open(prefix) start:position!() label:$escaped_balanced_bracket_content() "]"
         {?
             let start = start + label.len() - label.trim_start().len();
             let label = label.trim();
@@ -954,10 +1259,10 @@ peg::parser! {
 
         /// Match inline button without consuming - for use in negative lookaheads.
         rule inline_button_match()
-        = check_ui_macros() "btn:[" escaped_balanced_bracket_content() "]"
+        = check_ui_macros() prefix:position!() "btn:" macro_label_open(prefix) escaped_balanced_bracket_content() "]"
 
         rule inline_keyboard() -> InlineNode<'input>
-        = check_ui_macros() "kbd:[" start:position!() source:escaped_balanced_bracket_content() "]"
+        = check_ui_macros() prefix:position!() "kbd:" macro_label_open(prefix) start:position!() source:escaped_balanced_bracket_content() "]"
         {?
             let keys = parse_keyboard_keys(state, source, start).map_err(|_| "invalid keyboard labels")?;
             Ok(InlineNode::KeyboardShortcut(KeyboardShortcut {
@@ -968,7 +1273,7 @@ peg::parser! {
 
         /// Match inline keyboard without consuming.
         rule inline_keyboard_match()
-        = check_ui_macros() "kbd:[" escaped_balanced_bracket_content() "]"
+        = check_ui_macros() prefix:position!() "kbd:" macro_label_open(prefix) escaped_balanced_bracket_content() "]"
 
         /// Parse URL macros with attribute handling.
         ///
@@ -977,11 +1282,13 @@ peg::parser! {
         /// This is similar to link macros but the URL is directly specified rather than
         /// using the `link:` prefix.
         rule url_macro() -> InlineNode<'input>
-        = check_url_opening(false, false) target:url()
-        "["
+        = check_url_opening(false, false) start:position!() target:url()
+        !profiled_url_anchor(start, false) macro_label_open(start)
         content_start:position!() content:link_macro_content() "]"
         {?
             tracing::debug!("Found url macro");
+            let interned_target = state.intern_cow(target);
+            let target_source = Source::from_str_borrowed(interned_target).map_err(|_| "failed to parse URL target")?;
             let bm = BlockParsingMetadata {
                 substitutions: state.inline_ctx.substitutions,
                 ..BlockParsingMetadata::default()
@@ -991,8 +1298,6 @@ peg::parser! {
                     tracing::error!("could not process link text");
                     "could not process link text"
                 })?;
-            let interned_target = state.intern_cow(target);
-            let target_source = Source::from_str_borrowed(interned_target).map_err(|_| "failed to parse URL target")?;
             Ok(InlineNode::UrlMacro(Box::new(UrlMacro {
                 text: text.into(),
                 tooltip,
@@ -1006,11 +1311,26 @@ peg::parser! {
 
         /// Recognize URL macro syntax for escaping and inline lookahead.
         rule url_macro_match(escaped: bool)
-        = check_url_opening(false, escaped) url_macro_syntax()
+        = check_url_opening(false, escaped) url_macro_syntax(escaped)
 
         // Explicit `link:` macros consume their own prefix and bypass URI boundaries.
-        rule url_macro_syntax()
-        = url_macro_target_match() "[" ("\\]" / !"]" [_])* "]"
+        rule url_macro_syntax(escaped: bool)
+        = url_macro_target_match(escaped) "[" ("\\]" / !"]" [_])* "]"
+
+        // Plain text may stop only for a complete label. The closing
+        // bracket of a nested link cannot finish the surrounding URL.
+        rule complete_url_macro_match()
+        = check_url_opening(false, false) start:position!() target:url()
+          check_expanded_url(start, Some(&target)) !profiled_url_anchor(start, false)
+          macro_label_open(start) link_macro_content() "]"
+
+        // A complete anchor does not supply a label or extend a URL.
+        // An actual path suffix still belongs to the bare URL.
+        rule profiled_url_anchor(start: usize, bare: bool)
+        = &"[[" end:position!() ({?
+            profiled_url_end(state, start).is_some_and(|stop| !bare || stop == end)
+                .then_some(()).ok_or("anchor after a formatted URL")
+          }) bracket_anchor_pattern() {}
 
         rule check_url_opening(bare: bool, escaped: bool)
         = position:position!() {?
@@ -1018,8 +1338,30 @@ peg::parser! {
                 .then_some(()).ok_or("URL opening boundary")
         }
 
-        rule url_macro_target_match()
-        = ("https" / "http" / "ftp" / "irc") "://" ['A'..='Z' | 'a'..='z' | '0'..='9' | '-' | '.' | '_' | '~' | ':' | '/' | '?' | '#' | '@' | '!' | '$' | '&' | '\'' | '(' | ')' | '*' | '+' | ',' | ';' | '=' | '%' | '\\']+
+        // The URI pass sees the whole named URL before processing a
+        // backslash on a local link. A late value can occupy the host.
+        rule named_url()
+        = "link:" url_macro_syntax(false)
+        / "link:" &url_macro_scheme() check_attribute_profiles() start:position!()
+          link_macro_source() open:position!() "[" label_end(open) {?
+              (state.inline_ctx.substitutions.precedes(Substitution::Macros, Substitution::Attributes)
+                  && links::expanded_target(state, start, open))
+                  .then_some(()).ok_or("no late reference in named URL")
+          }
+
+        rule url_macro_target_match(escaped: bool)
+        = start:position!() url:$(url_macro_scheme() url_macro_char()+)
+          check_expanded_url(start, (!escaped).then_some(url)) !earlier_span_attributes(start)
+
+        rule url_macro_scheme() = ("https" / "http" / "ftp" / "irc") "://"
+        rule url_macro_char() = ['A'..='Z' | 'a'..='z' | '0'..='9' | '-' | '.' | '_' | '~' | ':' | '/' | '?' | '#' | '@' | '!' | '$' | '&' | '\'' | '(' | ')' | '*' | '+' | ',' | ';' | '=' | '%' | '\\']
+
+        // A syntactically complete but invalid URL must leave the rest of
+        // the attribute available to the inline grammar.
+        // Escaped URLs are text and do not need a valid destination.
+        rule check_expanded_url(start: usize, target: Option<&str>)
+        = end:position!() {? target.is_none_or(|url| links::valid_expanded_url(state, url, start, end))
+            .then_some(()).ok_or("invalid URL") }
 
         /// Parse `mailto:` macros with attribute handling.
         ///
@@ -1028,9 +1370,10 @@ peg::parser! {
         /// This is similar to link macros but the `mailto:` is directly specified rather
         /// than using the `link:` prefix.
         rule mailto_macro() -> InlineNode<'input>
-        = target:$(mailto_target())
-        "["
-        content_start:position!() content:link_macro_content() "]"
+        = target:mailto_target()
+        open:position!() "["
+        content_start:position!() content:mailto_content() close:position!() "]"
+        check_macro_delimiters(open, close)
         {?
             tracing::debug!("Found mailto macro");
             let bm = BlockParsingMetadata {
@@ -1055,11 +1398,135 @@ peg::parser! {
             })))
         }
 
-        rule mailto_target()
-        = "mailto:" (email_address() / passthrough_placeholder()) ("?" url_path_char()*)?
+        rule macro_label_open(start: usize)
+        = !earlier_span_attributes(start) "["
+
+        // Passthroughs take their attributes before macros. A quoted span
+        // such as [#id]__text__ takes them only if quotes have already run.
+        rule earlier_span_attributes(start: usize)
+        = end:position!() &"["
+          (attributed_passthrough_match() / earlier_quotes(start, end) quote_attributes(start))
+
+        rule before_quote_attributes()
+        = &"[" !late_bracket(Substitution::Quotes) !empty_quote_attributes()
+          &("[" to_label_close(Substitution::Quotes) "]" marker:position!()
+            ['*' | '_' | '`' | '#' | '~' | '^' | '"' | '\''] {?
+                (!quote_followed_by_attribute(state, marker))
+                    .then_some(()).ok_or("later reference between attributes and formatting")
+            })
+
+        rule empty_quote_attributes()
+        = "[" empty_profiled_attribute()+ "]" {?
+            state.inline_ctx.substitutions.precedes(Substitution::Attributes, Substitution::Quotes)
+                .then_some(()).ok_or("later role list")
+        }
+
+        rule quote_attributes(start: usize)
+        = before_quote_attributes() check_quotes()
+          (bold_text_unconstrained_match() / italic_text_unconstrained_match()
+            / monospace_text_unconstrained_match() / highlight_text_unconstrained_match()
+            / superscript_text_match() / subscript_text_match() / constrained_label_span(start))
+
+        // A constrained span also depends on the character before its
+        // attributes. Keep this lookahead independent of link recognition.
+        rule constrained_label_span(start: usize)
+        = edge:position!() inline_attributes() open:position!() marker:['*' | '_' | '#' | '`']
+          body:position!() constrained_formatting_edge(body)
+          (constrained_formatting_text(marker) / unconstrained_pair_match(marker)
+            / !constrained_formatting_close(marker) [_])+
+          close:position!() constrained_formatting_close(marker)
+          check_quote_markers((open, 1), (close, 1))
+          (({? check_quote_opening_boundary(state, edge, marker as u8)
+              .then_some(()).ok_or("word before attributed span") })
+            / &target_italic(start..edge, marker))
+
+        rule target_italic(target: Range<usize>, marker: char)
+        = #{|_, _| match target_italic_start(state, target.start, target.end, marker) {
+               Some(pos) => peg::RuleResult::Matched(pos, ()),
+               None => peg::RuleResult::Failed,
+          }}
+          // The constrained rule also consumes the following boundary.
+          (italic_text_unconstrained_match() "[" / !"__" italic_text_constrained_match())
+          stop:position!() {? (stop == target.end + 1).then_some(()).ok_or("text after emphasis") }
+
+        rule quotes_before_macros()
+        = {? state.inline_ctx.substitutions.precedes(Substitution::Quotes, Substitution::Macros)
+            .then_some(()).ok_or("quotes after macros") }
+
+        rule earlier_quotes(start: usize, end: usize)
+        = quotes_before_macros()
+          {? (start == end || links::expanded_target(state, start, end)
+                || state.inline_ctx.substitutions.precedes(Substitution::Quotes, Substitution::Attributes)
+                    && label_close(state, end + 1, Substitution::Quotes)
+                        .is_some_and(|close| attribute_in_token(state, end, close + 1)))
+            .then_some(()).ok_or("no earlier quote after a reference") }
+
+        rule empty_media_target()
+        = empty_profiled_attribute()+ &"[" {?
+            state.inline_ctx.substitutions.precedes(Substitution::Attributes, Substitution::Macros)
+                .then_some(()).ok_or("late media attributes")
+        }
+
+        rule empty_profiled_attribute()
+        = index:profiled_attribute_match() {?
+            state.attribute_passthroughs.get(index)
+                .is_some_and(|pass| pass.text.as_deref() == Some(""))
+                .then_some(()).ok_or("nonempty attribute")
+        }
+
+        rule mailto_target() -> &'input str
+        = check_named_link() start:position!() target:mailto_recipient()
+          !earlier_span_attributes(start + "mailto:".len())
+          !earlier_label_macro(start + "mailto:".len(), TargetKind::Labeled) { target }
+
+        rule mailto_recipient() -> &'input str
+        = raw:$("mailto:" (email_address() / marker:passthrough_placeholder() {?
+            links::mailto_placeholder(state, marker).then_some(()).ok_or("invalid mailbox")
+          })? ("?" url_path_char()*)?) &"[" !late_bracket(Substitution::Macros)
+          { state.intern_cow(state.expand_inline_scalar(raw)) }
+        // A reference can supply any part of the mailbox. Validate the
+        // expanded address before accepting the macro.
+        / raw:$("mailto:" declared_target_start() quoted_local_part()? url_path_char()+) &"[" {?
+            let target = links::declared_target(state, raw)?;
+            crate::grammar::inlines::inline_parser::expanded_mailto(target, state)
+                .map_err(|_| "invalid expanded mailbox")?;
+            Ok(target)
+        }
+        // A later reference occupies one slot in the target, even when
+        // its value contains brackets or spaces. Only an authored [ can
+        // start the label in this order.
+        / raw:$("mailto:" late_mailto_attributes() quoted_local_part()? late_mail_path()) { raw }
+
+        rule late_mailto_attributes()
+        = pos:position!() {?
+            (state.inline_ctx.substitutions.precedes(Substitution::Macros, Substitution::Attributes)
+                && (!state.attribute_value_ranges.is_empty() || !state.attribute_passthroughs.is_empty())
+                && !state.labels.failed_mailto.get().is_some_and(|(start, end)| start <= pos && pos < end))
+                .then_some(()).ok_or("no later mailbox attributes")
+        }
+
+        rule late_mail_path()
+        = start:position!() (!late_mail_value() url_path_char())*
+          value:(late_mail_value() (late_mail_value() / url_path_char())*)? open:position!() {?
+            links::late_mail_label(state, start, open, value.is_some())
+                .then_some(()).ok_or("missing mail label")
+        }
+
+        rule late_mail_value()
+        = profiled_attribute_match() {}
+        / #{|_, pos| match attribute_value_end(state, pos) {
+            Some(end) => peg::RuleResult::Matched(end, ()),
+            None => peg::RuleResult::Failed,
+        }}
+
+        pub(in crate::grammar::inlines) rule expanded_mailto()
+        = "mailto:" mailbox(false) ("?" [_]*)?
 
         rule mailto_macro_match()
-        = mailto_target() "[" ("\\]" / !"]" [_])* "]"
+        = mailto_target() open:position!() "[" mailto_flat_label() close:position!() "]" check_macro_delimiters(open, close)
+
+        rule check_named_link()
+        = pos:position!() {? (pos >= state.escaped_labels.link).then_some(()).ok_or("escaped link label") }
 
         rule check_autolinks() -> ()
         = {? if state.inline_ctx.rules.contains(InlineRules::AUTOLINKS) { Ok(()) } else { Err("autolinks suppressed") } }
@@ -1068,7 +1535,7 @@ peg::parser! {
         = position:position!() {?
             if state.inline_ctx.substitutions.enabled(Substitution::Macros)
                 && structural_token_allowed(state, Substitution::Macros, position, 1)
-                && catalog_macro_allowed(state, position)
+                && macro_context_allowed(state, position)
             {
                 Ok(())
             } else {
@@ -1104,7 +1571,11 @@ peg::parser! {
         = {? if state.inline_ctx.rules.contains(InlineRules::HARD_BREAKS) { Ok(()) } else { Err("hard breaks disabled") } }
 
         rule check_quotes() -> ()
-        = {? if state.inline_ctx.substitutions.enabled(Substitution::Quotes) { Ok(()) } else { Err("quotes disabled") } }
+        = pos:position!() {?
+            (state.inline_ctx.substitutions.enabled(Substitution::Quotes)
+                && !resolved_formatting(state, pos, 1))
+                .then_some(()).ok_or("quotes disabled")
+        }
 
         // A later empty expansion leaves a valid quote body, unlike literal
         // adjacent delimiters. Callers also check for their closing delimiter.
@@ -1129,7 +1600,11 @@ peg::parser! {
         // A two-byte closer can straddle the start of a resolved value.
         // Advance one character so the next pair remains a candidate.
         rule paired_quote_content(close: rule<()>)
-        = empty_quote_content() &close() / (!close() [_] / resolved_marker(2))+
+        = empty_quote_content() &close() / (!close() [_] / literal_quote_marker(2))+
+
+        rule literal_quote_marker(width: usize)
+        = pos:position!() [_] {? skip_quote_marker(state, pos, width)
+            .then_some(()).ok_or("quote marker from a later reference") }
 
         rule resolved_marker(width: usize)
         = pos:position!() [_] {? resolved_formatting(state, pos, width)
@@ -1146,15 +1621,39 @@ peg::parser! {
             }
         }
 
+        rule autolink_angle()
+        = pos:position!() "<" {?
+            (pos >= state.escaped_labels.url && angle_macro_allowed(state, pos))
+                .then_some(()).ok_or("literal opening angle")
+        }
+
         rule inline_autolink() -> InlineNode<'input>
         = url_info:(
-            "<" url:url() ">" { (url, true) }
-            / "<" url:email_address() ">" { (Cow::Owned(format!("mailto:{url}")), true) }
-            / url:bare_url(false) { (url, false) }
-            / email_at_sign_ahead() url:email_address() { (Cow::Owned(format!("mailto:{url}")), false) }
+            autolink_angle() url:url() ">" { (url, true, false, false) }
+            / autolink_angle() url:automatic_email_address() ">" { (url, true, true, false) }
+            / url:bare_url(false) { (url, false, false, false) }
+            / url:bare_email() more:mailbox_continuation() { (url, false, true, more) }
         )
         {?
-            let (url, bracketed) = url_info;
+            let (target, bracketed, email, continues) = url_info;
+            // Consume a rejected mailbox as a whole. Retrying after a dot
+            // in the local part could silently change the recipient.
+            if email && !links::mailbox_boundary(state, span_start, span_end, bracketed, continues) {
+                // A later quote pass can still format a rejected recipient.
+                // Keep its entire range out of automatic email recognition.
+                if !bracketed && target.contains('_')
+                    && state.inline_ctx.substitutions.precedes(Substitution::Macros, Substitution::Quotes)
+                {
+                    state.mailbox_resume = span_end;
+                    return Err("unlinked address before quote substitution");
+                }
+                return Ok(InlineNode::Plain(Plain {
+                    content: Cow::Borrowed(&state.input[span_start..span_end]),
+                    location: state.create_block_location(span_start, span_end, state.inline_ctx.offset),
+                    escaped: false,
+                }));
+            }
+            let url = if email { Cow::Owned(format!("mailto:{target}")) } else { target };
             tracing::debug!("Found autolink inline");
             let interned_url = state.intern_cow(url);
             let url_source = Source::from_str_borrowed(interned_url).map_err(|_| "failed to parse autolink URL")?;
@@ -1167,13 +1666,99 @@ peg::parser! {
         }
 
         /// Match inline autolink without consuming - for use in negative lookaheads.
-        /// Uses existing sub-rules (url, bare_url, email_address) for correctness;
-        /// avoids Source::from_str_borrowed and Autolink struct allocation.
         rule inline_autolink_match(escaped: bool)
-        = "<" url() ">"
-        / "<" email_address() ">"
-        / bare_url(escaped)
-        / email_at_sign_ahead() email_address()
+        = autolink_angle() start:position!() target:url() check_expanded_url(start, (!escaped).then_some(target.as_ref())) ">"
+        / autolink_angle() automatic_email_address() ">"
+        / start:position!() target:bare_url(escaped) check_expanded_url(start, (!escaped).then_some(target.as_ref()))
+        / bare_email()
+
+        // An italic span can start anywhere in the local part, including
+        // inside a word. Recognize it before committing a recipient.
+        rule italic_mailbox(address: &str)
+        = start:position!() ({?
+            (address.contains('_') && !address.starts_with('"')
+                && state.inline_ctx.substitutions.precedes(Substitution::Quotes, Substitution::Macros)
+                && (address.starts_with("__") || links::expanded_target(state, start, start + address.len())
+                    || state.last_autolink_end == Some(start))
+                && links::possible_italic_end(state, start))
+                .then_some(()).ok_or("expanded mailbox")
+        }) (!mailbox_italic_span() [^'@'])* mailbox_italic_span()
+
+        rule mailbox_italic_span()
+        = &"_" check_quotes() (
+            italic_text_unconstrained_match()
+            / start:position!() ({? links::constrained_mailbox_opening(state, start)
+                .then_some(()).ok_or("literal mailbox underscore") })
+              italic_text_constrained_match()
+        )
+
+        // Quotes can turn "__" into an opening tag or an escaped
+        // underscore into literal text before the address is recognized.
+        rule mailbox_continuation() -> bool
+        = &['_' | '\\'] ({?
+            state.inline_ctx.substitutions.precedes(Substitution::Quotes, Substitution::Macros)
+                .then_some(()).ok_or("quotes must precede automatic email")
+        }) result:(
+            &italic_text_unconstrained_match() { false }
+            / &("\\"+ &"_" (italic_text_unconstrained_match() / italic_text_constrained_match())) { true }
+        ) { result }
+        // Anchors, xrefs and footnotes still start with an adjacent word
+        // when automatic email links run. Leave that address as plain text.
+        / &("anchor:" / "xref:" / "footnote:") { true }
+        / pos:position!() { links::continues_mailbox(state, pos) }
+
+        rule bare_email() -> Cow<'input, str>
+        = email_at_sign_ahead() pos:position!() ({?
+              (pos >= state.mailbox_resume).then_some(()).ok_or("inside a preceding token")
+          }) address:&automatic_email_address() !italic_mailbox(&address)
+          #{|_, start| peg::RuleResult::Matched(start + address.len(), ())} { address }
+
+        // The entire address must be present at the macro stage.
+        rule automatic_email_address() -> Cow<'input, str>
+        = address:&checked_email_address(true) cut:&(mailbox_macro(&address)?) target:#{|_, start| {
+            match links::automatic_email_end(state, start, start + address.len(), cut) {
+                Some(end) if macro_token_allowed(state, start, end - start) =>
+                    peg::RuleResult::Matched(end, Cow::Borrowed(&state.input[start..end])),
+                _ => peg::RuleResult::Failed,
+            }
+        }} { target }
+
+        // A domain scan can consume the name of the next macro. Check
+        // the complete syntax before treating that name as a boundary.
+        rule mailbox_macro(address: &str) -> usize
+        = at:position!() cut:#{|input, start| {
+            let end = start + address.len();
+            if input.as_bytes().get(end) == Some(&b':')
+                && let Some((_, domain)) = address.rsplit_once('@')
+                && let Some(offset) = input.as_bytes().get(end - domain.len()..=end).and_then(first_macro)
+                && macro_token_allowed(state, end - domain.len() + offset, domain.len() - offset + 1)
+            {
+                let position = end - domain.len() + offset;
+                peg::RuleResult::Matched(position, position)
+            } else {
+                peg::RuleResult::Failed
+            }
+        }}
+        (macro_after_address(at) / earlier_bracket_macro(if state.input[..at].ends_with("mailto:") {
+            TargetKind::Labeled
+        } else {
+            TargetKind::Plain
+        })) { cut }
+
+        // Only split a complete address. In jane@docs.xref: the word
+        // "xref" is the domain suffix. An explicit mailto takes its label
+        // before cross-references and footnotes run.
+        rule macro_after_address(start: usize)
+        = at:position!() &("xref:" / "footnote:") check_macros() &flat_label() ({?
+            (!state.input[..start].ends_with("mailto:")
+                && links::automatic_email_end(state, start, at, None) == Some(at))
+                .then_some(()).ok_or("no complete mailbox")
+        }) raw:$(cross_reference_macro_match() / footnote_match()) {?
+            let open = raw.find('[').ok_or("no macro label")?;
+            (macro_token_allowed(state, at + open, 1)
+                && macro_token_allowed(state, span_end - 1, 1))
+                .then_some(()).ok_or("late macro label")
+        }
 
         rule replacement_consumes_eol()
         = check_replacements_before_post_replacements() eol() "--" (" " / eol() / ![_])
@@ -1239,8 +1824,41 @@ peg::parser! {
         rule hard_wrap_match()
         = " + \\" &eol()
 
+        // A literal opening bracket in the label can precede the only
+        // closing bracket. Prefer complete nested macros when possible.
+        rule label_content() -> LinkContent<'input>
+        = content:balanced_label(LabelKind::Media) &"]" { content }
+        / raw:$(flat_label()) { LinkContent { raw, protected: Vec::new() } }
+
+        rule mailto_content() -> LinkContent<'input>
+        = content:link_macro_content() &"]" { content }
+        / raw:$(mailto_flat_label()) { LinkContent { raw, protected: Vec::new() } }
+
+        rule mailto_flat_label()
+        = &flat_label() parts:(check_label_tail(LabelKind::Mailto) part:mailto_label_part() { part })* {?
+            finish_label(state, LabelKind::Mailto, span_start, span_end, &parts)
+        }
+
+        rule mailto_label_part() -> Option<Range<usize>>
+        = &"icon:" nested_label_icon(true) { Some(span_start..span_end) }
+        / ("\\]" / !macro_label_close() !"icon:" [_])+ { None }
+        / "i" { None }
+
+        rule flat_label()
+        = to_label_close(Substitution::Macros)
+
+        // A bracket introduced after this stage is ordinary label text.
+        // The next authored closing bracket can still finish the label.
+        rule late_bracket(stage: Substitution)
+        = pos:position!() ['[' | ']'] {?
+            (!visible_label_bracket(state, stage, pos)).then_some(()).ok_or("later bracket")
+        }
+
+        rule label_end(open: usize)
+        = flat_label() close:position!() "]" check_macro_delimiters(open, close)
+
         rule inline_icon() -> InlineNode<'input>
-        = "icon:" source:source() "[" start:position!() content:link_macro_content() "]"
+        = "icon:" source:icon_source() "[" start:position!() content:label_content() "]"
         {?
             let parsed = process_media_content(state, &content, start, true).map_err(|_| "invalid icon content")?;
             let metadata = parsed.metadata.into_fields();
@@ -1262,10 +1880,13 @@ peg::parser! {
 
         /// Match an icon without building its metadata.
         rule inline_icon_match()
-        = "icon:" source() "[" (!"]" [_])* "]"
+        = "icon:" icon_source() "[" flat_label() "]"
+
+        rule icon_source() -> Source<'input>
+        = !empty_media_target() start:position!() target:source() check_file_target(start, TargetKind::Media) { target }
 
         rule inline_stem() -> InlineNode<'input>
-        = prefix:$("latexmath" / "asciimath" / "stem") ":[" content:escaped_bracket_content() "]"
+        = start:position!() prefix:$("latexmath" / "asciimath" / "stem") ":[" check_stem_source(start) content:escaped_bracket_content() "]"
         {
             let notation = match prefix {
                 "latexmath" => StemNotation::Latexmath,
@@ -1290,10 +1911,16 @@ peg::parser! {
         /// Match inline stem without consuming - for use in negative lookaheads.
         /// Replicates escaped_bracket_content matching pattern (handles \] escapes).
         rule inline_stem_match()
-        = ("latexmath" / "asciimath" / "stem") ":[" ("\\\\" / "\\" ['[' | ']'] / [^(']' | '\\')]+ / "\\")* "]"
+        = start:position!() ("latexmath" / "asciimath" / "stem") ":[" check_stem_source(start) ("\\\\" / "\\" ['[' | ']'] / [^(']' | '\\')]+ / "\\")* "]"
+
+        // STEM passthroughs are extracted before attribute expansion.
+        rule check_stem_source(start: usize)
+        = end:position!() {? ((!state.inline_ctx.rules.contains(InlineRules::ATTRIBUTE_TEXT)
+            || state.attribute_replay.is_none()) && !attribute_in_token(state, start, end))
+            .then_some(()).ok_or("inserted STEM macro") }
 
         rule inline_image() -> InlineNode<'input>
-        = "image:" source:media_source() "[" start:position!() content:link_macro_content() "]"
+        = "image:" source:media_source() "[" start:position!() content:label_content() "]"
         {?
             let parsed = process_media_content(state, &content, start, false).map_err(|_| "invalid image content")?;
             let metadata = parsed.metadata.into_fields();
@@ -1315,7 +1942,7 @@ peg::parser! {
 
         /// Match inline image without consuming - for use in negative lookaheads.
         rule inline_image_match()
-        = "image:" media_source() "[" (!"]" [_])* "]"
+        = "image:" media_source() "[" flat_label() "]"
 
         /// Parse a link target and its optional label or named attributes.
         rule link_macro() -> InlineNode<'input>
@@ -1345,8 +1972,7 @@ peg::parser! {
 
         /// Recognize link syntax for escaping and inline lookahead.
         rule link_macro_match()
-        = "link:" link_macro_source() open:position!() "["
-          ("\\]" / !"]" [_])* close:position!() "]" check_macro_delimiters(open, close)
+        = "link:" link_macro_source() open:position!() "[" label_end(open)
 
         // Later attribute values cannot supply a macro's opening or closing delimiter.
         rule check_macro_delimiters(open: usize, close: usize)
@@ -1357,6 +1983,17 @@ peg::parser! {
 
         // Asciidoctor's URI pass removes this escape before the named link pass.
         rule link_macro_source() -> Source<'input>
+        = check_named_link() &flat_label() start:position!() target:link_source() check_file_target(start, TargetKind::Labeled)
+          !earlier_label_macro(start, TargetKind::Labeled) { target }
+
+        rule check_file_target(start: usize, kind: TargetKind)
+        = end:position!() !earlier_span_attributes(start) {?
+            let raw = &state.input[start..end];
+            (links::link_target_len(state, raw, kind) == raw.len())
+                .then_some(()).ok_or("invalid file target")
+        }
+
+        rule link_source() -> Source<'input>
         = ("\\" &("http://" / "https://" / "ftp://" / "irc://"))? target:source() fragment:path_fragment()? &"[" {
             match fragment {
                 Some(fragment) => {
@@ -1373,23 +2010,17 @@ peg::parser! {
         = !":" start:position!() check_link_label_opening(start)
           target:$(link_target_char()+) check_link_target_colon(target)
           check_colon_link_label(start) {?
-            let inline_state = InlinePreprocessorParserState::new_all_enabled(
-                target,
-                state.source_view(),
-                state.arena,
-            );
-            inline_state.set_initial_position(start);
-            let processed = inline_preprocessing::run(target, &state.document_attributes, &inline_state)
-                .map_err(|_| "could not preprocess link target")?;
-            for warning in inline_state.drain_warnings() {
-                state.add_inline_preprocessor_warning(warning);
-            }
-            Source::from_str_borrowed(state.intern_cow(processed.text))
-                .map_err(|_| "failed to parse link target")
+            let path = links::macro_path(state, target, start, "could not preprocess link target")?;
+            let source = Source::from_str_borrowed(state.intern_cow(path))
+                .map_err(|_| "failed to parse link target")?;
+            links::checked_source(state, target, source)
         }
 
         rule link_target_char()
         = !['[' | ' ' | '\t' | '\r' | '\n' | '\x0B' | '\x0C'] [_]
+
+        rule check_spaced_target(start: usize, require_profile: bool) -> usize
+        = {? spaced_target_open(state, start, require_profile).ok_or("missing target or label") }
 
         rule check_link_label_opening(start: usize)
         = {? link_label_opening_ahead(state, start).then_some(()).ok_or("link label opener") }
@@ -1399,7 +2030,7 @@ peg::parser! {
 
         // Every later target prefix before this opener has the same label.
         rule check_colon_link_label(start: usize)
-        = &(open:position!() "[" link_macro_content_part()* close:position!() "]" check_macro_delimiters(open, close))
+        = &(open:position!() "[" link_macro_content() close:position!() "]" check_macro_delimiters(open, close))
         / end:position!() {?
             state.failed_link_target_range.set(Some((start, end)));
             Err("incomplete link label")
@@ -1408,7 +2039,13 @@ peg::parser! {
         // Complete links are tried first. An unfinished link target stays text,
         // while its remaining label can still contain formatting and other links.
         rule literal_link_target() -> InlineNode<'input>
-        = content:$(literal_link_target_match()) {
+        = content:$(literal_link_target_match())
+          span:(&"__" check_quotes() &italic_text_unconstrained_match())? {
+            // Keep a complete span available when quotes run after macros.
+            // Without a closer the underscores belong to the recipient.
+            if span.is_some() {
+                state.mailbox_resume = span_end + 2;
+            }
             InlineNode::Plain(Plain {
                 content: content.into(),
                 location: state.create_block_location(span_start, span_end, state.inline_ctx.offset),
@@ -1416,8 +2053,38 @@ peg::parser! {
             })
         }
 
+        // An unfinished named URL stays literal. A reference can leave only
+        // the scheme. Keep a complete span or address available to the inline grammar.
+        rule literal_link_url()
+        = start:position!() literal_url_prefix()
+          #{|_, end| peg::RuleResult::Matched(links::path_mailbox(state, start, end).unwrap_or(end), ())}
+
+        rule literal_url_prefix()
+        = check_quotes() start:position!() first:({?
+              first_reference_end(state, start).ok_or("no URL reference")
+          })
+          stop:&(url:$(url_macro_scheme() (!literal_link_span() url_macro_char())*)
+             &['*' | '_' | '#' | '~'] end:position!() {?
+                #[cfg(test)]
+                URL_TARGET_BYTES.with(|n| n.set(n.get() + url.len()));
+                (end >= first).then(|| start + url.trim_end_matches('\\').len())
+                    .ok_or("inside URL reference")
+             })
+          #{|_, _| peg::RuleResult::Matched(stop, ())}
+        // Leave an earlier macro intact, including a possible escape.
+        / start:position!() url_macro_target_match(false)
+          (&flat_label() next:&earlier_label_macro(start, TargetKind::Labeled)
+            !(open:check_spaced_target(start, false)
+              #{|_, _| peg::RuleResult::Matched(open, ())} earlier_span_attributes(start))
+            #{|input, _| peg::RuleResult::Matched(input[..next].trim_end_matches('\\').len(), ())})?
+
+        rule literal_link_span()
+        = &['*' | '_' | '#' | '~']
+          (url_quote_span() / italic_text_constrained_match()
+            / bold_text_constrained_match() / highlight_text_constrained_match())
+
         rule literal_link_target_match()
-        = "link:" ("\\"* url_macro_target_match()
+        = "link:" ("\\"* literal_link_url()
             / "mailto:" email_address()
             / email_at_sign_ahead() email_address())
         // Local targets need recovery only when lookahead accepts a closer that
@@ -1429,7 +2096,7 @@ peg::parser! {
         = shorthand:cross_reference_shorthand_pattern()
         {?
             let (target, raw_text) = shorthand;
-            let target_str: &'input str = target;
+            let target_str = state.expand_inline_scalar(target);
             let bm = BlockParsingMetadata {
                 substitutions: state.inline_ctx.substitutions,
                 ..BlockParsingMetadata::default()
@@ -1464,21 +2131,18 @@ peg::parser! {
 
         /// Pattern for cross-reference shorthand: <<id>> or <<reference text,custom text>>
         rule cross_reference_shorthand_pattern() -> (&'input str, Option<(usize, &'input str)>)
-        = "<<" escaped_angles() target:$((!("," / ">>") [_])+) content:("," content_start:position!() text:$((!">>" [_])+) { (content_start, text) })? ">>"
+        = "<<" escaped_angles() start:position!() target:$((!("," / ">>") [_])+) content:("," content_start:position!() text:$((!">>" [_])*) { (content_start, text) })? ">>" escaped_angles()
         {?
-            if target
-                .chars()
-                .next()
-                .is_some_and(|character| character.is_alphanumeric() || matches!(character, '_' | '#' | '/' | '.' | ':' | '{'))
-            {
-                Ok((target, content))
-            } else {
-                Err("invalid first character in cross-reference shorthand")
-            }
+            links::shorthand_target(state, target, start)
+                .then_some((target, content)).ok_or("invalid cross-reference shorthand")
         }
 
         rule escaped_angles()
-        = {? (!state.inline_ctx.rules.contains(InlineRules::LITERAL_ANGLES))
+        = end:position!() {? (!state.inline_ctx.rules.contains(InlineRules::LITERAL_ANGLES)
+            && angle_macro_allowed(state, end - 2)
+            && (!state.inline_ctx.rules.contains(InlineRules::ATTRIBUTE_TEXT)
+                || state.options.compatibility_mode == CompatibilityMode::Draft
+                || state.resolved_references_in(end - 2..end).next().is_none()))
             .then_some(()).ok_or("literal angle brackets") }
 
         /// Parse cross-reference macro syntax: xref:id[text] or xref:file.adoc#anchor[text]
@@ -1513,7 +2177,7 @@ peg::parser! {
             };
             tracing::debug!("Found cross-reference macro");
             let location = state.create_block_location(span_start, span_end, state.inline_ctx.offset);
-            let mut xref = crate::CrossReference::new(target_str, location).with_text(text);
+            let mut xref = crate::CrossReference::new(state.expand_inline_scalar(target_str), location).with_text(text);
             if !state.options.compatibility_mode.legacy_controls_enabled(&state.document_attributes) {
                 xref.source_syntax = crate::model::XrefSourceSyntax::Macro;
             }
@@ -1542,14 +2206,28 @@ peg::parser! {
         /// Escaped closing brackets and supported nested macros belong to the label.
         /// Other closing brackets end the xref.
         rule cross_reference_macro_text() -> &'input str
-        = text:$(cross_reference_macro_text_part()*) { text }
+        = check_label_tail(LabelKind::Xref) cross_reference_macro_text_part()*
+          opens:(pos:position!() "[" cross_reference_macro_text_part()* { pos + 1 })* {?
+            #[cfg(test)]
+            LABEL_BYTES.with(|n| n.set(n.get() + span_end - span_start));
+            if state.input.as_bytes().get(span_end) == Some(&b']') {
+                return Ok(&state.input[span_start..span_end]);
+            }
+            // Only literal openers share this missing close. Brackets consumed
+            // by nested macros can still have labels of their own.
+            remember_incomplete_label(state, LabelKind::Xref, span_start, opens.into_iter());
+            Err("incomplete xref label")
+          }
 
         rule cross_reference_macro_text_part()
         = "\\]"
         / &"]" resolved_marker(1)
         / &['i'] check_macros() check_index_terms() index_term_match()
         / bracket_label_macro_match()
-        / !"]" [_]
+        / [^'[' | ']']
+
+        pub(in crate::grammar::inlines) rule plain_macro_target()
+        = plain_text() {}
 
         rule bracket_label_macro_match()
         = &['p'] inline_pass_match()
@@ -1587,7 +2265,7 @@ peg::parser! {
             };
             tracing::debug!(start, content_start, end, offset = state.inline_ctx.offset, "Found unconstrained bold text inline");
             let content = process_inlines_or_err!(
-                process_inlines(state, &bm, content_start, end - 2, state.inline_ctx.offset, content),
+                process_formatted_inlines(state, &bm, content_start, end - 2, state.inline_ctx.offset, content),
                 "could not process unconstrained bold text content"
             )?;
             Ok(formatted_span(state, attrs, Formatted::new(
@@ -1607,26 +2285,26 @@ peg::parser! {
         /// character. A repeated marker stays inside its delimiter run. Consuming
         /// the boundary supports both `&` and `!` lookaheads.
         rule constrained_boundary_follow(marker: char)
-        = (position:position!() {? (marker == '`' && code_followed_by_attribute(state, position))
-            .then_some(()).ok_or("code followed by an original attribute reference") }) ([_] / ![_])
-        / !['a'..='z' | 'A'..='Z' | '0'..='9' | '_'] c:['\0'..='\x7f'] {?
-            if c == marker { Err("same formatting marker") } else { Ok(()) }
+        = pos:position!() c:[_] {?
+            check_quote_closing_boundary(state, pos, marker, c)
+                .then_some(()).ok_or("word following constrained formatting")
         }
-        / pos:position!() c:[_] {?
-            ((c == marker || c == '_') && resolved_formatting(state, pos, 1))
-                .then_some(()).ok_or("adjacent resolved span")
-        }
-        / non_word_non_ascii_char()
+        // A complete earlier macro starts with a tag, even when an empty
+        // reference brought it next to the closing quote.
+        / pos:position!() ({?
+            quote_may_precede_macro(state, pos)
+                .then_some(()).ok_or("earlier macro next to an attribute")
+        }) &(
+            // STEM is extracted with passthroughs, ahead of the substitution list.
+            check_macros() inline_stem_match()
+            / ({? state.inline_ctx.substitutions.precedes(Substitution::Macros, Substitution::Quotes)
+                .then_some(()).ok_or("macros must precede quotes")
+            }) (bracket_label_macro_match() / cross_reference_macro_match() / inline_autolink_match(false))
+        ) [_]
+        // Italics are processed before highlighting, but after bold and monospace.
+        / &"_" ({? (marker == '#').then_some(()).ok_or("highlight before italics") })
+          &check_quotes() &(italic_text_unconstrained_match() / italic_text_constrained_match()) [_]
         / ![_]
-
-        /// Non-ASCII text outside Rust's alphabetic and numeric properties.
-        rule non_word_non_ascii_char()
-        = c:$([_]) {?
-            match c.chars().next() {
-                Some(ch) if !ch.is_ascii() && !ch.is_alphanumeric() => Ok(()),
-                _ => Err("not a non-word non-ASCII character"),
-            }
-        }
 
         // A complete link owns its label's markers. Recognition has no catalog
         // side effects; its content is parsed only after the outer span succeeds.
@@ -1634,10 +2312,10 @@ peg::parser! {
         = #{|input, start| {
             if formatting_link_prefix(&input[start..]) { peg::RuleResult::Matched(start, ()) } else { peg::RuleResult::Failed }
         }} check_macros() (
-            (url_macro_target_match()
+            (url_macro_target_match(false)
                 / "link:" link_macro_source()
-                / "mailto:" email_address() ("?" url_path_char()*)?)
-                "[" link_macro_content_part()* "]"
+                / mailto_target())
+                "[" link_macro_content() "]"
             / cross_reference_macro_match() / cross_reference_shorthand_match()
         )
 
@@ -1657,8 +2335,8 @@ peg::parser! {
         = &(c:[_] {? (c == marker).then_some(()).ok_or("constrained formatting delimiter") })
         start:position!() constrained_formatting_edge(start.saturating_sub(1))
         c:[_] next:position!() &constrained_boundary_follow(marker) {?
-            (c == marker && !resolved_formatting(state, start, 1)
-                && (c != '`' || code_followed_by_attribute(state, next)
+            (c == marker && !skip_quote_marker(state, start, 1)
+                && (c != '`' || quote_followed_by_attribute(state, next)
                 || !matches!(state.input.as_bytes().get(next), Some(b'"' | b'\''))))
                 .then_some(()).ok_or("constrained formatting delimiter")
         }
@@ -1666,8 +2344,16 @@ peg::parser! {
         rule constrained_formatting_content(marker: char)
         = empty_quote_content() &constrained_formatting_close(marker)
         / start:position!() constrained_formatting_edge(start) (formatting_link_match() / [_])
-          (constrained_formatting_text(marker) / formatting_link_match() / unconstrained_pair_match(marker)
-            / !constrained_formatting_close(marker) [_])*
+          before_quote_marker(marker)
+          tried:(pos:position!() check_label_tail(LabelKind::Quote(marker))
+            (unconstrained_pair_match(marker) / !constrained_formatting_close(marker) [_])
+            before_quote_marker(marker) { pos })* {?
+                finish_quote_search(state, marker, start, span_end, &tried)
+          }
+
+        rule before_quote_marker(marker: char)
+        = (constrained_formatting_text(marker) / formatting_link_match()
+            / c:[_] {? (c != marker).then_some(()).ok_or("quote marker") })*
 
         // Doubled markers pair up before single ones, so neither half of a
         // complete pair can close the span around it.
@@ -1689,7 +2375,7 @@ peg::parser! {
         }}
 
         rule bold_text_constrained() -> InlineNode<'input>
-        = attrs:inline_attributes()?
+        = boundary_pos:position!() attrs:inline_attributes()?
         start:position!()
         content_start:position()
         "*"
@@ -1697,8 +2383,7 @@ peg::parser! {
         close:position!() "*" check_quote_markers((start, 1), (close, 1))
         end:position!() &constrained_boundary_follow('*')
         {?
-            // Check if we're at start of input OR preceded by word boundary character
-            let absolute_pos = start + state.inline_ctx.offset;
+            let absolute_pos = boundary_pos + state.inline_ctx.offset;
             if !check_quote_opening_boundary(state, absolute_pos, b'*') {
                 tracing::debug!(absolute_pos, "Invalid word boundary for constrained bold");
                 return Err("invalid word boundary for constrained bold");
@@ -1721,7 +2406,7 @@ peg::parser! {
             let saved_delimiter = state.outer_constrained_delimiter;
             state.outer_constrained_delimiter = Some(b'*');
             let result = process_inlines_or_err!(
-                process_inlines(state, &bm, adjusted_content_start.offset, end - 1, state.inline_ctx.offset, content),
+                process_formatted_inlines(state, &bm, adjusted_content_start.offset, end - 1, state.inline_ctx.offset, content),
                 "could not process constrained bold text content"
             );
             state.outer_constrained_delimiter = saved_delimiter;
@@ -1751,7 +2436,7 @@ peg::parser! {
         }
 
         rule italic_text_constrained() -> InlineNode<'input>
-        = attrs:inline_attributes()?
+        = boundary_pos:position!() attrs:inline_attributes()?
         start:position!()
         content_start:position()
         "_"
@@ -1759,8 +2444,7 @@ peg::parser! {
         close:position!() "_" check_quote_markers((start, 1), (close, 1))
         end:position!() &constrained_boundary_follow('_')
         {?
-            // Check if we're at start of input OR preceded by word boundary character
-            let absolute_pos = start + state.inline_ctx.offset;
+            let absolute_pos = boundary_pos + state.inline_ctx.offset;
             if !check_quote_opening_boundary(state, absolute_pos, b'_') {
                 return Err("invalid word boundary for constrained italic");
             }
@@ -1782,11 +2466,12 @@ peg::parser! {
             let saved_delimiter = state.outer_constrained_delimiter;
             state.outer_constrained_delimiter = Some(b'_');
             let result = process_inlines_or_err!(
-                process_inlines(state, &bm, adjusted_content_start.offset, end - 1, state.inline_ctx.offset, content),
+                process_formatted_inlines(state, &bm, adjusted_content_start.offset, end - 1, state.inline_ctx.offset, content),
                 "could not process constrained italic text content"
             );
             state.outer_constrained_delimiter = saved_delimiter;
             let content = result?;
+            state.last_italic = Some((end, FormattingForm::Constrained));
             Ok(formatted_span(state, attrs, Formatted::new(
                 FormatKind::Italic,
                 FormattingForm::Constrained,
@@ -1819,9 +2504,10 @@ peg::parser! {
             };
             tracing::debug!(start, content_start, end, offset = state.inline_ctx.offset, "Found unconstrained italic text inline");
             let content = process_inlines_or_err!(
-                process_inlines(state, &bm, content_start, end - 2, state.inline_ctx.offset, content),
+                process_formatted_inlines(state, &bm, content_start, end - 2, state.inline_ctx.offset, content),
                 "could not process unconstrained italic text content"
             )?;
+            state.last_italic = Some((end, FormattingForm::Unconstrained));
             Ok(formatted_span(state, attrs, Formatted::new(
                 FormatKind::Italic,
                 FormattingForm::Unconstrained,
@@ -1843,7 +2529,7 @@ peg::parser! {
             };
             tracing::debug!(start, content_start, end, offset = state.inline_ctx.offset, "Found unconstrained monospace text inline");
             let content = process_inlines_or_err!(
-                process_inlines(state, &bm, content_start, end - 2, state.inline_ctx.offset, content),
+                process_formatted_inlines(state, &bm, content_start, end - 2, state.inline_ctx.offset, content),
                 "could not process unconstrained monospace text content"
             )?;
             Ok(formatted_span(state, attrs, Formatted::new(
@@ -1860,12 +2546,12 @@ peg::parser! {
 
         // Reserve backticks beside quotes for curved quotation syntax.
         rule monospace_boundary_follow()
-        = (position:position!() {? code_followed_by_attribute(state, position)
+        = (position:position!() {? quote_followed_by_attribute(state, position)
             .then_some(()).ok_or("code followed by an original attribute reference") }) ([_] / ![_])
         / !['"' | '\''] constrained_boundary_follow('`')
 
         rule monospace_text_constrained() -> InlineNode<'input>
-        = attrs:inline_attributes()?
+        = boundary_pos:position!() attrs:inline_attributes()?
         start:position!()
         content_start:position()
         "`"
@@ -1874,9 +2560,8 @@ peg::parser! {
         end:position!()
         &monospace_boundary_follow()
         {?
-            // Check if we're at start of input OR preceded by word boundary character
-            let absolute_pos = start + state.inline_ctx.offset;
-            if !check_code_opening_boundary(state, absolute_pos) {
+            let absolute_pos = boundary_pos + state.inline_ctx.offset;
+            if !check_quote_opening_boundary(state, absolute_pos, b'`') {
                 return Err("monospace must be at word boundary");
             }
 
@@ -1897,7 +2582,7 @@ peg::parser! {
             let saved_delimiter = state.outer_constrained_delimiter;
             state.outer_constrained_delimiter = Some(b'`');
             let result = process_inlines_or_err!(
-                process_inlines(state, &bm, adjusted_content_start.offset, end - 1, state.inline_ctx.offset, content),
+                process_formatted_inlines(state, &bm, adjusted_content_start.offset, end - 1, state.inline_ctx.offset, content),
                 "could not process constrained monospace text content"
             );
             state.outer_constrained_delimiter = saved_delimiter;
@@ -1919,7 +2604,7 @@ peg::parser! {
         closing_pos:position!()
         monospace_boundary_follow()
         {?
-            let valid_opening = check_code_opening_boundary(state, boundary_pos);
+            let valid_opening = check_quote_opening_boundary(state, boundary_pos, b'`');
             let valid_closing = check_constrained_closing_at_end(closing_pos, state.input.len(), state.outer_constrained_delimiter);
 
             if valid_opening && valid_closing { Ok(()) } else { Err("monospace must be at word boundary") }
@@ -1934,7 +2619,7 @@ peg::parser! {
             };
             tracing::debug!(start, content_start, end, offset = state.inline_ctx.offset, "Found unconstrained highlight text inline");
             let content = process_inlines_or_err!(
-                process_inlines(state, &bm, content_start, end - 2, state.inline_ctx.offset, content),
+                process_formatted_inlines(state, &bm, content_start, end - 2, state.inline_ctx.offset, content),
                 "could not process unconstrained highlight text content"
             )?;
             Ok(formatted_span(state, attrs, Formatted::new(
@@ -1950,7 +2635,7 @@ peg::parser! {
         = inline_attributes()? open:position!() "##" paired_quote_content(<"##">) close:position!() "##" check_quote_markers((open, 2), (close, 2))
 
         rule highlight_text_constrained() -> InlineNode<'input>
-        = attrs:inline_attributes()?
+        = boundary_pos:position!() attrs:inline_attributes()?
         start:position!()
         content_start:position()
         "#"
@@ -1959,8 +2644,7 @@ peg::parser! {
         end:position!()
         &constrained_boundary_follow('#')
         {?
-            // Check if we're at start of input OR preceded by word boundary character
-            let absolute_pos = start + state.inline_ctx.offset;
+            let absolute_pos = boundary_pos + state.inline_ctx.offset;
             if !check_quote_opening_boundary(state, absolute_pos, b'#') {
                 tracing::debug!(absolute_pos, "Invalid word boundary for constrained highlight");
                 return Err("invalid word boundary for constrained highlight");
@@ -1983,7 +2667,7 @@ peg::parser! {
             let saved_delimiter = state.outer_constrained_delimiter;
             state.outer_constrained_delimiter = Some(b'#');
             let result = process_inlines_or_err!(
-                process_inlines(state, &bm, adjusted_content_start.offset, end - 1, state.inline_ctx.offset, content),
+                process_formatted_inlines(state, &bm, adjusted_content_start.offset, end - 1, state.inline_ctx.offset, content),
                 "could not process constrained highlight text content"
             );
             state.outer_constrained_delimiter = saved_delimiter;
@@ -2013,7 +2697,7 @@ peg::parser! {
 
         /// Parse superscript text (^text^)
         rule superscript_text() -> InlineNode<'input>
-            = attrs:inline_attributes()? start:position!() "^" content_start:position!() content:$(empty_quote_content() &"^" / ([^('^' | ' ' | '\t' | '\n')]+ / &"^" resolved_marker(1))+) close:position!() "^" check_quote_markers((start, 1), (close, 1)) end:position!()
+            = attrs:inline_attributes()? start:position!() "^" content_start:position!() content:$(empty_quote_content() &"^" / ([^('^' | ' ' | '\t' | '\n')]+ / &"^" literal_quote_marker(1))+) close:position!() "^" check_quote_markers((start, 1), (close, 1)) end:position!()
         {?
             let bm = BlockParsingMetadata {
                 substitutions: state.inline_ctx.substitutions,
@@ -2021,7 +2705,7 @@ peg::parser! {
             };
             tracing::debug!(start, content_start, end, offset = state.inline_ctx.offset, "Found superscript text inline");
             let content = process_inlines_or_err!(
-                process_inlines(state, &bm, content_start, end - 1, state.inline_ctx.offset, content),
+                process_formatted_inlines(state, &bm, content_start, end - 1, state.inline_ctx.offset, content),
                 "could not process superscript text content"
             )?;
             Ok(formatted_span(state, attrs, Formatted::new(
@@ -2034,11 +2718,11 @@ peg::parser! {
 
         /// Match superscript text without consuming - for use in negative lookaheads.
         rule superscript_text_match()
-        = inline_attributes()? open:position!() "^" (empty_quote_content() &"^" / ([^('^' | ' ' | '\t' | '\n')]+ / &"^" resolved_marker(1))+) close:position!() "^" check_quote_markers((open, 1), (close, 1))
+        = inline_attributes()? open:position!() "^" (empty_quote_content() &"^" / ([^('^' | ' ' | '\t' | '\n')]+ / &"^" literal_quote_marker(1))+) close:position!() "^" check_quote_markers((open, 1), (close, 1))
 
         /// Parse subscript text (~text~)
         rule subscript_text() -> InlineNode<'input>
-            = attrs:inline_attributes()? start:position!() "~" content_start:position!() content:$(empty_quote_content() &"~" / ([^('~' | ' ' | '\t' | '\n')]+ / &"~" resolved_marker(1))+) close:position!() "~" check_quote_markers((start, 1), (close, 1)) end:position!()
+            = attrs:inline_attributes()? start:position!() "~" content_start:position!() content:$(empty_quote_content() &"~" / ([^('~' | ' ' | '\t' | '\n')]+ / &"~" literal_quote_marker(1))+) close:position!() "~" check_quote_markers((start, 1), (close, 1)) end:position!()
         {?
             let bm = BlockParsingMetadata {
                 substitutions: state.inline_ctx.substitutions,
@@ -2046,7 +2730,7 @@ peg::parser! {
             };
             tracing::debug!(start, content_start, end, offset = state.inline_ctx.offset, "Found subscript text inline");
             let content = process_inlines_or_err!(
-                process_inlines(state, &bm, content_start, end - 1, state.inline_ctx.offset, content),
+                process_formatted_inlines(state, &bm, content_start, end - 1, state.inline_ctx.offset, content),
                 "could not process subscript text content"
             )?;
             Ok(formatted_span(state, attrs, Formatted::new(
@@ -2059,7 +2743,7 @@ peg::parser! {
 
         /// Match subscript text without consuming - for use in negative lookaheads.
         rule subscript_text_match()
-        = inline_attributes()? open:position!() "~" (empty_quote_content() &"~" / ([^('~' | ' ' | '\t' | '\n')]+ / &"~" resolved_marker(1))+) close:position!() "~" check_quote_markers((open, 1), (close, 1))
+        = inline_attributes()? open:position!() "~" (empty_quote_content() &"~" / ([^('~' | ' ' | '\t' | '\n')]+ / &"~" literal_quote_marker(1))+) close:position!() "~" check_quote_markers((open, 1), (close, 1))
 
         /// Parse curved quotation text (`"text"`)
         rule curved_quotation_text() -> InlineNode<'input>
@@ -2071,7 +2755,7 @@ peg::parser! {
             };
             tracing::debug!(start, content_start, end, offset = state.inline_ctx.offset, "Found curved quotation text inline");
             let content = process_inlines_or_err!(
-                process_inlines(state, &bm, content_start, end - 2, state.inline_ctx.offset, content),
+                process_formatted_inlines(state, &bm, content_start, end - 2, state.inline_ctx.offset, content),
                 "could not process curved quotation text content"
             )?;
             Ok(formatted_span(state, attrs, Formatted::new(
@@ -2096,7 +2780,7 @@ peg::parser! {
             };
             tracing::debug!(start, content_start, end, offset = state.inline_ctx.offset, "Found curved apostrophe text inline");
             let content = process_inlines_or_err!(
-                process_inlines(state, &bm, content_start, end - 2, state.inline_ctx.offset, content),
+                process_formatted_inlines(state, &bm, content_start, end - 2, state.inline_ctx.offset, content),
                 "could not process curved apostrophe text content"
             )?;
             Ok(formatted_span(state, attrs, Formatted::new(
@@ -2151,27 +2835,55 @@ peg::parser! {
         // Share recognition with lookaheads so plain text and xref labels stop at
         // exactly the syntax that creates an anchor. Labels are text, not attributes.
         rule anchor_macro_pattern() -> (&'input str, &'input str, usize)
-        = start:position!() "anchor:" id:anchor_macro_id() "["
+        = start:position!() "anchor:" id:anchor_macro_id() macro_label_open(start)
           open_end:position!() check_anchor_macro_token(start, open_end - start)
-          text_start:position!() text:$(("\\]" / !anchor_macro_close() !eol() [_])*) anchor_macro_close()
+          text_start:position!() text:$(anchor_text()) macro_label_close()
         { (id, text, text_start) }
+
+        rule anchor_text()
+        = &flat_label() parts:(check_label_tail(LabelKind::Anchor) part:anchor_label_part() { part })* {?
+            finish_label(state, LabelKind::Anchor, span_start, span_end, &parts)
+        }
+
+        rule anchor_label_part() -> Option<Range<usize>>
+        = anchor_label_macro() { Some(span_start..span_end) }
+        / ("\\]" / !macro_label_close() !eol() !anchor_label_macro() [_])+ { None }
+
+        rule anchor_label_macro()
+        = start:position!() (
+            &['i'] (inline_icon_match() / inline_image_match())
+            / &['l'] link_macro_match()
+            / &['m'] mailto_macro_match()
+            / &['h' | 'f' | 'i'] url_macro_match(false)
+        ) {?
+            let child = &state.input[start..span_end];
+            // A single escape keeps a bracket in the reference text.
+            // A doubled escape belongs to the link. Icons consume their
+            // brackets before the reference text is read.
+            (!state.input[..start].ends_with('\\') && !child.contains('\n')
+                && (child.starts_with("icon:") || child.match_indices("\\]")
+                    .all(|(index, _)| child[..index].ends_with('\\'))))
+                .then_some(()).ok_or("literal macro in anchor")
+        }
 
         // Keep combining marks and other non-ASCII ID characters without category
         // tables. This is broader than Asciidoctor's word class; ASCII syntax,
         // whitespace, controls, and the first character remain constrained.
         rule anchor_macro_id() -> &'input str
-        = id:$((anchor_id_start_char() / passthrough_placeholder())
+        = id:$((anchor_id_start_char() / passthrough_placeholder() / target_reference())
           (['a'..='z' | 'A'..='Z' | '0'..='9' | '_' | '-' | ':' | '.']
-          / non_ascii_id_char())*) {?
-            if !id.contains("���") {
+          / non_ascii_id_char() / target_reference())*) {?
+            if !id.contains("���") && !id.contains('{') {
                 return Ok(id);
             }
-            let entry = state.attribute_replay.as_ref().ok_or("literal anchor target")?;
-            let restored = replace_passthrough_placeholders(id, entry);
-            if bracket_anchor_id(&restored) != Some(restored.as_str()) {
+            if !links::plain_target(state, id) {
+                return Err("formatted anchor ID");
+            }
+            let restored = links::bracket_target(state, id);
+            if bracket_anchor_id(&restored) != Some(restored.as_ref()) {
                 return Err("invalid anchor ID");
             }
-            Ok(state.intern_str(&restored))
+            Ok(state.intern_cow(restored))
         }
 
         rule anchor_id_start_char()
@@ -2186,13 +2898,13 @@ peg::parser! {
         rule check_anchor_macro_token(start: usize, len: usize)
         = {? macro_token_allowed(state, start, len).then_some(()).ok_or("anchor syntax introduced after macros") }
 
-        rule anchor_macro_close()
+        rule macro_label_close()
         = start:position!() "]" check_anchor_macro_token(start, 1)
 
         rule bracket_id() -> Cow<'input, str>
         = raw:$([^'\'' | ',' | ']' | '[' | ' ' | '\t' | '\n' | '\r']+) {?
-            let id = state.document_attributes.substitute_attributes(raw);
-            if bracket_anchor_id(&id) == Some(id.as_ref()) {
+            let id = links::bracket_target(state, raw);
+            if links::plain_target(state, raw) && bracket_anchor_id(&id) == Some(id.as_ref()) {
                 Ok(id)
             } else {
                 Err("invalid bracket anchor ID")
@@ -2201,18 +2913,8 @@ peg::parser! {
 
         rule inline_anchor() -> InlineNode<'input>
         = anchor_macro()
-        / start:position!() double_open_square_bracket()
-        id:bracket_id()
-        reftext:(
-            comma() text_start:position!() reftext:anchor_reftext(start) {
-                Some((text_start, reftext))
-            } /
-            {
-                None
-            }
-        )
-        double_close_square_bracket()
-        {?
+        / anchor:bracket_anchor_pattern() {?
+            let (id, reftext) = anchor;
             let substituted_id = state.intern_cow(id);
             let source = reftext.map(|(start, text)| crate::grammar::reference_text::capture_inline(state, text, start + state.inline_ctx.offset, true));
             let xreflabel = source.map(|id| crate::grammar::reference_text::resolve(state, id)).transpose().map_err(|_| "reference label")?;
@@ -2227,7 +2929,16 @@ peg::parser! {
 
         rule inline_anchor_match() -> ()
         = anchor_macro_pattern() {}
-        / start:position!() double_open_square_bracket() bracket_id() (comma() anchor_reftext(start))? double_close_square_bracket()
+        / bracket_anchor_pattern() {}
+
+        // Check through the comma or first bracket to catch empty references
+        // on either edge of the ID. The reference text can still expand later.
+        rule bracket_anchor_pattern() -> (Cow<'input, str>, Option<(usize, &'input str)>)
+        = start:position!() double_open_square_bracket() id:bracket_id() id_end:position!()
+          check_anchor_macro_token(start, id_end + 1 - start)
+          reftext:(comma() pos:position!() text:anchor_reftext(start) { (pos, text) })?
+          close:position!() double_close_square_bracket() check_anchor_macro_token(close, 2)
+          { (id, reftext) }
 
         rule bibliography_anchor_start(start: usize)
         = {?
@@ -2242,7 +2953,12 @@ peg::parser! {
         // Reserve the last three closing brackets for the bibliography delimiter.
         = bibliography_anchor_start(start)
           label:$((!("]]]" !"]") [^'\n' | '\r'])*) { label }
-        / !bibliography_anchor_start(start) label:$((!"]]" [_])+) { label }
+        / !bibliography_anchor_start(start) label:#{|input, pos| {
+            match anchor_close(state, pos) {
+                Some(end) if end > pos => peg::RuleResult::Matched(end, &input[pos..end]),
+                _ => peg::RuleResult::Failed,
+            }
+        }} { label }
 
         rule invalid_bibliography_anchor() -> InlineNode<'input>
         = syntax:$("[[[" [^']' | '\n']* "]]]") {?
@@ -2269,14 +2985,14 @@ peg::parser! {
             (comma() anchor_reftext(start))? double_close_square_bracket() {
                 if !state.input[..start].ends_with(['\\', '[']) {
                     let location = state.create_block_location(id_start, id_end, state.inline_ctx.offset);
+                    let id = links::bracket_target(state, raw);
                     if raw.chars().any(char::is_whitespace) {
                         // Share the block parser's diagnostic when both see the same line.
                         state.add_generic_warning_at(
-                            format!("anchor id '{raw}' contains whitespace which is not allowed, treating as literal text"),
+                            format!("anchor id '{id}' contains whitespace which is not allowed, treating as literal text"),
                             location,
                         );
-                    } else {
-                        let id = state.document_attributes.substitute_attributes(raw);
+                    } else if bracket_anchor_id(&id) != Some(id.as_ref()) {
                         state.add_warning(Warning::new(
                             WarningKind::InvalidInlineAnchor { id: id.into_owned() },
                             Some(state.create_error_source_location(location)),
@@ -2331,7 +3047,7 @@ peg::parser! {
                     // Macro guard: [ ( < for delimiters, then first letters of each macro:
                     // a=anchor/asciimath, b=btn, f=footnote/ftp, h=http(s), i=image/icon/indexterm/irc,
                     // k=kbd, l=link/latexmath, m=menu/mailto, p=pass, s=stem, x=xref
-                    / (&['"' | '[' | '(' | '<' | 'a' | 'b' | 'f' | 'h' | 'i' | 'k' | 'l' | 'm' | 'p' | 's' | 'x'] check_macros() (&['[' | 'a'] inline_anchor_match() / &['(' | 'i'] (check_index_terms() index_term_match()) / &['<'] cross_reference_shorthand_match() / &['x'] cross_reference_macro_match() / &['f'] footnote_match() / &['i'] inline_image_match() / &['i'] inline_icon_match() / &['s' | 'a' | 'l'] inline_stem_match() / &['k'] inline_keyboard_match() / &['b'] inline_button_match() / &['m'] inline_menu_match() / &['"'] inline_implicit_menu_match() / &['m'] mailto_macro_match() / &['h' | 'f' | 'i'] url_macro_match(false) / &['p'] inline_pass_match() / &['l'] link_macro_match()))
+                    / (&['"' | '[' | '(' | '<' | 'a' | 'b' | 'f' | 'h' | 'i' | 'k' | 'l' | 'm' | 'p' | 's' | 'x'] check_macros() (&['[' | 'a'] inline_anchor_match() / &['(' | 'i'] (check_index_terms() index_term_match()) / &['<'] cross_reference_shorthand_match() / &['x'] cross_reference_macro_match() / &['f'] footnote_match() / &['i'] inline_image_match() / &['i'] inline_icon_match() / &['s' | 'a' | 'l'] inline_stem_match() / &['k'] inline_keyboard_match() / &['b'] inline_button_match() / &['m'] inline_menu_match() / &['"'] inline_implicit_menu_match() / &['m'] mailto_macro_match() / &['h' | 'f' | 'i'] complete_url_macro_match() / &['p'] inline_pass_match() / &['l'] link_macro_match()))
                     / (&['l'] check_macros() literal_link_target_match())
                     / (autolink_ahead() check_macros() check_autolinks() inline_autolink_match(false))
                     / (&['*' | '_' | '`' | '#' | '^' | '~' | '"' | '\'' | '['] check_quotes() (bold_text_unconstrained_match() / bold_text_constrained_match() / italic_text_unconstrained_match() / italic_text_constrained_match() / monospace_text_unconstrained_match() / monospace_text_constrained_match() / highlight_text_unconstrained_match() / highlight_text_constrained_match() / superscript_text_match() / subscript_text_match() / curved_quotation_text_match() / curved_apostrophe_text_match() / standalone_curved_apostrophe_match()))
@@ -2350,15 +3066,20 @@ peg::parser! {
             })
         }
 
+        // Check the two brackets independently. The label itself may be
+        // supplied by an attribute after the quote stage.
+        rule inline_attributes() -> InlineAttributes<'input>
+        = before_quote_attributes() attrs:bracket_attributes() { attrs }
+
         /// Parse optional attribute list for inline elements
         /// Returns (roles, id) extracted from attributes like [.role1.role2] or [#id.role]
         /// This is a simplified version of block attributes, used for inline formatting
         /// A bare first positional value is a role; only a leading . or # starts shorthand.
         /// In inline context, % is a literal character, not an option separator.
-        rule inline_attributes() -> InlineAttributes<'input>
-        = open_square_bracket() closing_bracket_ahead() role:bare_inline_role() [^']']* close_square_bracket()
+        pub(in crate::grammar::inlines) rule bracket_attributes() -> InlineAttributes<'input>
+        = "[" role:bare_inline_role() "]"
         { (vec![role], None) }
-        / open_square_bracket() closing_bracket_ahead() whitespace()* shorthands:inline_shorthand()+ [^']']* close_square_bracket()
+        / "[" &to_label_close(Substitution::Quotes) whitespace()* shorthands:inline_shorthand()+ to_label_close(Substitution::Quotes) "]"
         {
             let mut roles: Vec<&'input str> = Vec::new();
             let mut id = None;
@@ -2386,25 +3107,31 @@ peg::parser! {
         // Bare roles are positional text, not CSS identifiers. Preserve Unicode,
         // spaces and punctuation instead of silently discarding an unmatched tail.
         rule bare_inline_role() -> &'input str
-        = role:$([^(',' | ']')]+) {?
+        = start:position!() to_label_close(Substitution::Quotes) end:position!() {?
             #[cfg(test)]
             ROLE_SCANS.with(|n| n.set(n.get() + 1));
-            let role = role.trim();
+            let role = first_role_field(state, start, end);
             (!role.is_empty() && !role.starts_with(['.', '#']))
                 .then_some(role).ok_or("bare inline role")
         }
 
         /// Role pattern for inline contexts - allows % as literal character
-        rule inline_role() -> &'input str = $([^(',' | ']' | '#' | '.')]+)
+        rule inline_role() -> &'input str = $(([^(',' | ']' | '#' | '.')]+ / late_bracket(Substitution::Quotes))+)
 
         /// ID pattern for inline contexts - allows % as literal character
         rule inline_id() -> &'input str
-        = $((anchor_id_start_char() / passthrough_placeholder()) inline_id_subsequent_char()*)
+        = $((anchor_id_start_char() / passthrough_placeholder() / target_reference() / profiled_id_char()) inline_id_subsequent_char()*)
         rule inline_id_subsequent_char()
-        = ['A'..='Z' | 'a'..='z' | '0'..='9' | '_' | '-' | ':' | '%'] / non_ascii_id_char()
+        = ['A'..='Z' | 'a'..='z' | '0'..='9' | '_' | '-' | ':' | '%'] / non_ascii_id_char() / target_reference() / profiled_id_char()
 
-        rule open_square_bracket() = "["
-        rule close_square_bracket() = "]"
+        // A dot can introduce a role. Other punctuation from a formatted
+        // value belongs to the ID, even when a literal would end the ID.
+        rule profiled_id_char()
+        = pos:position!() [^'.' | ']' | ',' | '\r' | '\n'] {?
+            (byte_came_from_attribute(state, pos) && resolved_formatting(state, pos, 1))
+                .then_some(()).ok_or("formatted ID character")
+        }
+
         rule double_open_square_bracket() = "[["
         rule double_close_square_bracket() = "]]"
         rule comma() = ","
@@ -2445,21 +3172,51 @@ peg::parser! {
             }
         }
 
-        rule email_address() -> Cow<'input, str>
-        = $(
-            // Quoted local part: "Jane Doe"@example.com
-            // Quotes allow spaces and special chars in the local part (RFC 5321).
-            "\"" [^'"']+ "\""
-            // Unquoted local part (no spaces allowed)
-            / ['a'..='z' | 'A'..='Z' | '0'..='9' | '.' | '_' | '%' | '+' | '-']+
+        rule email_address() -> Cow<'input, str> = checked_email_address(false)
+
+        rule checked_email_address(automatic: bool) -> Cow<'input, str>
+        = address:$(mailbox(automatic)) {?
+            // In R&{department}@example.org the ampersand is literal.
+            // Check for a reference anywhere in the complete address.
+            if address.contains('&') && !address.starts_with('"')
+                && !links::expanded_target(state, span_start, span_end)
+            {
+                return Err("ampersand outside an expanded address");
+            }
+            Ok(Cow::Borrowed(address))
+        }
+
+        rule quoted_local_part() = "\"" [^'"']+ "\""
+
+        rule local_part_word()
+        = ['a'..='z' | 'A'..='Z' | '0'..='9' | '.' | '_' | '%' | '+' | '-']+
+
+        // A second @ can turn the whole domain into a new local part.
+        // Look for its last valid suffix before committing the first one.
+        rule overlapping_domain(automatic: bool)
+        = &("_" / ['.' | '-'] ['_' | '.']) ({? automatic.then_some(()).ok_or("explicit address") })
+          start:position!() email_at_sign_ahead()
+          !(quotes_before_macros() italic_text_unconstrained_match())
+          ext:$(['a'..='z' | 'A'..='Z' | '0'..='9' | '_' | '.' | '-']+)
+          &(local_part_word()? "@") {?
+            let plan = state.inline_ctx.substitutions;
+            (macro_token_allowed(state, start, ext.len())
+                && !links::replaced_ellipsis(state, start, ext)
+                && (plan.precedes(Substitution::Attributes, Substitution::Macros)
+                    || state.empty_attribute_offsets.binary_search(&start).is_err()))
+                .then_some(()).ok_or("separate addresses")
+          }
+
+        rule mailbox(automatic: bool)
+        = (
+            quoted_local_part()
+            / local_part_word() ("&"+ local_part_word()?)*
         )
         "@"
-        // Format: alphanumeric+ (separator alphanumeric+)*
-        // This ensures domain ends with alphanumeric (not . or -) and has proper structure.
-        // e.g., `example.com.` -> matches `example.com`, trailing dot stays outside
         domain:$(
             ['a'..='z' | 'A'..='Z' | '0'..='9']+
             (['.' | '-'] ['a'..='z' | 'A'..='Z' | '0'..='9']+)*
+            overlapping_domain(automatic)?
         )
         {?
             // Require TLD - domain must contain at least one dot. This prevents `foo@bar`
@@ -2468,7 +3225,7 @@ peg::parser! {
                 return Err("email domain must have TLD (contain a dot)");
             }
 
-            Ok(Cow::Borrowed(&state.input[span_start..span_end]))
+            Ok(())
         }
 
         /// URL target content following `://`.
@@ -2476,6 +3233,9 @@ peg::parser! {
         /// brackets that delimit the macro attributes.
         rule url_path() -> Cow<'input, str> = path:$(url_path_char()+)
         {?
+            if links::link_target_len(state, path, TargetKind::Labeled) < path.len() {
+                return Err("space in a URL");
+            }
             links::url_path(state, path, "could not preprocess url path")
         }
 
@@ -2486,42 +3246,147 @@ peg::parser! {
             links::url_path(state, path, "could not preprocess media URL path")
         }
 
-        rule url_path_char() = passthrough_placeholder() / ['A'..='Z' | 'a'..='z' | '0'..='9' | '-' | '.' | '_' | '~' | ':' | '/' | '?' | '#' | '@' | '!' | '$' | '&' | '\'' | '(' | ')' | '*' | '+' | ',' | ';' | '=' | '%' | '\\' ]
-        rule internal_url_path_spaces() = [' ']+ &url_path_char()
+        rule spaced_url_tail(head: &str, open: usize)
+        = &" " pos:position!() ({? links::possible_url_prefix(state, head, &state.input[pos..open]).then_some(()).ok_or("missing URL scheme") })
+          (internal_url_path_spaces() url_path_char()+)+
+
+        rule late_scalar_attributes()
+        = {? state.inline_ctx.rules.contains(InlineRules::LATE_SCALAR_ATTRIBUTES)
+            .then_some(()).ok_or("no later attribute stage") }
+
+        rule declared_target_start()
+        = {? state.attribute_replay.is_some().then_some(()).ok_or("outside an attribute") }
+
+        rule expanded_url_start()
+        = declared_target_start() / &profiled_attribute_match()
+
+        rule target_reference()
+        = &"{" late_scalar_attributes() #{|input, start| {
+            if let Some(len) = target_reference_len(&input[start..]) {
+                peg::RuleResult::Matched(start + len, ())
+            } else {
+                peg::RuleResult::Failed
+            }
+        }}
+
+        rule url_path_char() = passthrough_placeholder() / url_macro_char() / target_reference()
+        rule internal_url_path_spaces() = [' ']+ &url_path_char() {
+            #[cfg(test)]
+            PATH_SPACES.with(|n| n.set(n.get() + 1));
+        }
 
         /// URL for bare autolinks — avoids capturing trailing sentence punctuation
         /// (., ;, !, etc.) by only consuming punctuation when more URL chars follow.
         rule bare_url(escaped: bool) -> Cow<'input, str> =
-        check_url_opening(true, escaped) proto:$("https" / "http" / "ftp" / "irc") "://" path:bare_url_path()
-        { links::url_target(&state.input[span_start..span_end], proto, &path) }
+        check_url_opening(true, escaped) start:position!() proto:$("https" / "http" / "ftp" / "irc") "://"
+        path:bare_url_path(proto) !profiled_url_anchor(start, true)
+        {?
+            // An unclosed angle URL cannot become a bare link on retry.
+            if !escaped && state.input[..span_start].ends_with('<')
+                && state.inactive_link_delimiters.binary_search(&(span_start - 1)).is_err()
+                && !state.input[span_end..].starts_with('>')
+            {
+                return Err("unclosed URL in angle brackets");
+            }
+            Ok(links::url_target(&state.input[span_start..span_end], proto, &path))
+        }
 
         /// URL path for bare autolinks. Like url_path() but trailing punctuation
         /// (. , ; ! ? : ' *) stays only before more of the path, and `)` only when it
         /// closes an earlier `(`, so `(see http://example.com)` leaves its `)` outside.
-        rule bare_url_path() -> Cow<'input, str> = path:$(
-            bare_url_safe_char()
-            #{|input, start| peg::RuleResult::Matched(bare_url_path_end(input, start), ())}
+        rule bare_url_path(scheme: &str) -> Cow<'input, str> = begin:position!() path:$(
+            profiled_attribute_match() &url_trailing_quote() check_file_target(begin, TargetKind::Plain)
+            // An empty IRC authority can be followed by a query.
+            // Leave punctuation at the end of a sentence outside the link.
+            / (bare_url_safe_char() / "?" &bare_url_safe_char() {?
+                (scheme == "irc").then_some(()).ok_or("IRC query")
+            })
+            #{|input, start| {
+                let end = bare_url_path_end(input, start, state.inline_ctx.rules.contains(InlineRules::LATE_SCALAR_ATTRIBUTES));
+                let length = links::link_target_len(state, &input[begin..end], TargetKind::Plain);
+                if length == 0 {
+                    peg::RuleResult::Failed
+                } else {
+                    peg::RuleResult::Matched(begin + length, ())
+                }
+            }}
+            before_attributed_italic(begin)?
         )
         {?
             links::url_path(state, path, "could not preprocess bare url path")
         }
 
+        // Once the brackets belong to a span, preceding emphasis is
+        // outside the automatic URL as well.
+        rule before_attributed_italic(begin: usize)
+        = end:position!() &"[" open:({?
+              state.input[begin..end].strip_suffix("__")
+                  .and_then(|path| path.split_once("__"))
+                  .filter(|(path, _)| !path.is_empty() && !path.ends_with('\\'))
+                  .map(|(path, _)| begin + path.len()).ok_or("no preceding emphasis")
+          })
+          earlier_quotes(begin, end) &quote_attributes(begin)
+          #{|_, _| peg::RuleResult::Matched(open, ())}
+          &italic_text_unconstrained_match()
+
+        // The protected path of an expanded URL can end immediately
+        // before a complete span produced by the earlier quotes pass.
+        rule url_trailing_quote()
+        = &url_quote_marker() ({?
+            state.inline_ctx.substitutions.precedes(Substitution::Quotes, Substitution::Macros)
+                .then_some(()).ok_or("quotes must precede automatic URLs")
+          })
+          url_quote_span()
+
+        rule url_quote_marker() = "__" / "##" / "**" / "~"
+
+        rule url_quote_span()
+        = italic_text_unconstrained_match() / highlight_text_unconstrained_match()
+          / bold_text_unconstrained_match() / subscript_text_match()
+
         /// The first character of a bare URL path. `bare_url_path_end` scans the rest.
         rule bare_url_safe_char() = passthrough_placeholder() / ['A'..='Z' | 'a'..='z' | '0'..='9' | '-' | '_' | '~'
             | '/' | '#' | '@' | '$' | '&'
-            | '+' | '=' | '%' | '\\']
+            | '+' | '=' | '%' | '\\'] / target_reference()
 
         // Xref targets are IDs or source paths, not media URLs. Keep their
         // punctuation intact until source syntax selects a local or external link.
         rule xref_target() -> &'input str
-            = target:$((passthrough_placeholder() / path_char() / [':' | '#']) (!['[' | ' ' | '\t' | '\r' | '\n'] [_])*)
-        { target }
+            = start:position!() target:$((passthrough_placeholder() / path_char() / [':' | '#']) (!['[' | ' ' | '\t' | '\r' | '\n'] [_])*)
+            &"[" !earlier_span_attributes(start) !bracket_anchor_pattern() !earlier_label_macro(start, TargetKind::Xref)
+        {? (links::link_target_len(state, target, TargetKind::Xref) == target.len())
+            .then_some(target).ok_or("formatted xref target") }
+
+        // A URI or image can take the brackets before named links run.
+        // An xref runs even later, after named links and anchors.
+        rule earlier_label_macro(start: usize, kind: TargetKind) -> usize
+        = #{|_, end| match label_macro_position(state, start, end, kind) {
+              Some(pos) => peg::RuleResult::Matched(pos, ()),
+              None => peg::RuleResult::Failed,
+          }}
+          pos:position!() earlier_bracket_macro(kind) { pos }
+
+        rule earlier_bracket_macro(kind: TargetKind)
+        = (check_index_terms() index_term_match()
+            / "link:" url_macro_syntax(false)
+            / pos:position!() url_macro_syntax(false) {?
+                links::url_after_formatted_reference(state, pos)
+                    .then_some(()).ok_or("no formatted URL boundary")
+            }
+            / !later_label_macro(kind) bracket_label_macro_match())
+
+        rule later_label_macro(kind: TargetKind)
+        = "footnote:"
+        / ("link:" / "mailto:" / "anchor:") {?
+            (kind == TargetKind::Labeled).then_some(()).ok_or("before xrefs")
+        }
 
         /// Fragment identifier for a `link:` macro.
         rule path_fragment() -> Cow<'input, str>
-            = fragment:$("#" ['a'..='z' | 'A'..='Z' | '0'..='9' | '_' | '-']+)
+            = fragment:$("#" (['a'..='z' | 'A'..='Z' | '0'..='9' | '_' | '-']
+                / "\\"? target_reference() / passthrough_placeholder())+)
         {
-            Cow::Borrowed(fragment)
+            state.expand_inline_scalar(fragment)
         }
 
         /// Filesystem path accepted by inline macros.
@@ -2530,67 +3395,49 @@ peg::parser! {
         /// are accepted unchanged, and `{`/`}` permit `AsciiDoc` attribute substitution.
         rule path() -> Cow<'input, str> = start:position!() path:$(path_char()+)
         {?
-            let inline_state = InlinePreprocessorParserState::new_all_enabled(
-                path,
-                state.source_view(),
-                state.arena,
-            );
-            inline_state.set_initial_position(start);
-            let processed = inline_preprocessing::run(path, &state.document_attributes, &inline_state)
-            .map_err(|_| {
-                tracing::error!("could not preprocess path");
-                "could not preprocess path"
-            })?;
-            for warning in inline_state.drain_warnings() {
-                state.add_inline_preprocessor_warning(warning);
-            }
-            Ok(processed.text)
+            links::macro_path(state, path, start, "could not preprocess path")
         }
 
         /// Filesystem path for an inline media target.
         /// Existing percent escapes and internal spaces are preserved.
         rule media_path() -> Cow<'input, str> = start:position!() path:$((['A'..='Z' | 'a'..='z'] ":" &['/' | '\\'])? media_path_char() (media_path_char() / internal_media_path_spaces())*)
         {?
-            let inline_state = InlinePreprocessorParserState::new_all_enabled(
-                path,
-                state.source_view(),
-                state.arena,
-            );
-            inline_state.set_initial_position(start);
-            let processed = inline_preprocessing::run(path, &state.document_attributes, &inline_state)
-            .map_err(|_| {
-                tracing::error!("could not preprocess media path");
-                "could not preprocess media path"
-            })?;
-            for warning in inline_state.drain_warnings() {
-                state.add_inline_preprocessor_warning(warning);
-            }
-            Ok(processed.text)
+            links::macro_path(state, path, start, "could not preprocess media path")
         }
 
         rule path_char() = ['A'..='Z' | 'a'..='z' | '0'..='9' | '{' | '}' | '_' | '-' | '.' | '/' | '\\' | '\u{80}'..='\u{10FFFF}' ]
         rule media_path_char() = path_char() / ['%' | '\'' | '"']
-        rule internal_media_path_spaces() = [' ']+ &media_path_char()
+        rule internal_media_path_spaces() = [' ']+ &media_path_char() {
+            #[cfg(test)]
+            PATH_SPACES.with(|n| n.set(n.get() + 1));
+        }
 
         rule source() -> Source<'input>
             = source:
         (
-            p:passthrough_placeholder() {
+            p:passthrough_placeholder() &("[" / "#") {
                 Source::name(p)
             }
             / u:url() {?
                 let interned = state.intern_cow(u);
                 Source::from_str_borrowed(interned).map_err(|_| "failed to parse URL")
             }
-            / p:path() {?
+            / p:path() &("[" / "#") {?
                 let interned = state.intern_cow(p);
                 Source::from_str_borrowed(interned).map_err(|_| "failed to parse path")
             }
+            / expanded_url_start() raw:$(url_path_char()+) &"[" {? links::expanded_url(state, raw) }
         )
-        { source }
+        {? links::checked_source(state, &state.input[span_start..span_end], source) }
 
+        // Reject a label owned by quotes or a formatted target before
+        // allocating an expanded URL for each image prefix on the line.
         rule media_source() -> Source<'input>
-            = source:
+        = !empty_media_target() start:position!() open:check_spaced_target(start, false)
+          &(#{|_, _| peg::RuleResult::Matched(open, ())}
+            !attributed_passthrough_match() !(quotes_before_macros() quote_attributes(start)))
+          ({? links::valid_media_target(state, start, open).then_some(()).ok_or("invalid media target") })
+          source:
         (
             p:passthrough_placeholder() &"[" {
                 Source::name(p)
@@ -2599,12 +3446,15 @@ peg::parser! {
                 let interned = state.intern_cow(u);
                 Source::from_str_borrowed(interned).map_err(|_| "failed to parse media URL")
             }
-            / p:media_path() {?
+            / p:media_path() &"[" {?
                 let interned = state.intern_cow(p);
                 Source::from_str_borrowed(interned).map_err(|_| "failed to parse media path")
             }
+            / expanded_url_start() raw:$(head:$(url_path_char()+) spaced_url_tail(head, open)?) &"[" {?
+                links::expanded_url(state, raw)
+            }
         )
-        { source }
+        {? links::checked_source(state, &state.input[span_start..span_end], source) }
 
         rule passthrough_placeholder() -> &'input str
             = placeholder:$(

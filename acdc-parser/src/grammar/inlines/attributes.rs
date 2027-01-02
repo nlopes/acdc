@@ -4,13 +4,15 @@ use std::{borrow::Cow, ops::Range};
 
 use crate::{
     Anchor, BlockMetadata, Content, ElementId, Error, Formatted, InlineMetadata, InlineNode,
+    Substitution,
     grammar::{
         ParserState,
         attributes::{AttributeQuote, ScannedAttribute, scan_attribute_list},
         helpers::{BlockParsingMetadata, parse_comma_separated_values},
-        inline_preprocessor::{ProcessedKind, SourceMap},
+        inline_parser,
+        inline_preprocessor::{ProcessedKind, SourceMap, passthrough_markers},
     },
-    model::{MacroAttributes, PositionalAttribute},
+    model::{MacroAttributes, PositionalAttribute, substitution::SubstitutionPlan},
 };
 
 /// Attribute shorthand syntax for inline formatting attributes.
@@ -22,6 +24,57 @@ pub(super) enum Shorthand<'input> {
 
 pub(super) type InlineAttributes<'a> = (Vec<&'a str>, Option<ElementId<'a>>);
 
+// An attribute in the brackets can supply a complete shorthand, including
+// the initial dot or hash. Decode it only after accepting the passthrough.
+pub(super) fn passthrough_metadata<'a>(
+    state: &ParserState<'a>,
+    range: Range<usize>,
+    attrs: InlineAttributes<'a>,
+) -> Option<InlineAttributes<'a>> {
+    let offset = range.start + state.inline_ctx.offset;
+    let source = &state.input[range];
+    let mut markers = passthrough_markers(source).peekable();
+    if markers.peek().is_none() {
+        return Some(attrs);
+    }
+    let mut expanded = String::with_capacity(source.len());
+    let mut map = SourceMap::default();
+    let mut cursor = 0;
+    for (marker, index) in markers {
+        let pass = state.attribute_passthroughs.get(index)?;
+        let value = pass.text.as_deref()?;
+        expanded.push_str(&source[cursor..marker.start]);
+        expanded.push_str(value);
+        map.add_replacement(
+            marker.start,
+            marker.end,
+            value.len(),
+            ProcessedKind::Attribute,
+        );
+        cursor = marker.end;
+    }
+    expanded.push_str(&source[cursor..]);
+    let expanded = state.intern_str(&expanded);
+    let mut parser = ParserState::isolated_inline(
+        expanded,
+        state.arena,
+        state.options.clone(),
+        state.document_attributes.clone(),
+        Substitution::Quotes,
+    );
+    // Brackets in the value cannot close the list a second time.
+    parser.attribute_value_ranges = map.attribute_value_ranges(0);
+    parser.inline_ctx.substitutions =
+        SubstitutionPlan::from_substitutions(&[Substitution::Quotes, Substitution::Attributes]);
+    let (roles, mut id) = inline_parser::bracket_attributes(expanded, &mut parser).ok()?;
+    if let Some(id) = &mut id {
+        let start = map.map_token_position(id.location.absolute_start).ok()?;
+        let end = map.map_end_position(id.location.absolute_end).ok()?;
+        id.location = state.create_location(offset + start, offset + end);
+    }
+    Some((roles, id))
+}
+
 /// A single role is already backed by the document. Only joined roles need
 /// arena storage, and only after the parser accepts the formatting delimiters.
 pub(super) fn formatted_span<'a>(
@@ -29,7 +82,7 @@ pub(super) fn formatted_span<'a>(
     attrs: Option<InlineAttributes<'a>>,
     span: Formatted<'a>,
 ) -> InlineNode<'a> {
-    let Some((roles, id)) = attrs else {
+    let Some((roles, mut id)) = attrs else {
         return InlineNode::Formatted(span);
     };
     let role = match roles.as_slice() {
@@ -37,7 +90,14 @@ pub(super) fn formatted_span<'a>(
         [role] => Some(*role),
         _ => Some(state.intern_join(roles, " ")),
     };
-    InlineNode::Formatted(span.with_attributes(role.map(Into::into), id))
+    if let Some(id) = &mut id
+        && let Cow::Owned(expanded) = state.expand_inline_scalar(&id.id)
+    {
+        id.id = expanded.into();
+    }
+    InlineNode::Formatted(
+        span.with_attributes(role.map(|text| state.expand_inline_scalar(text)), id),
+    )
 }
 
 fn media_metadata<'input>(
@@ -50,7 +110,7 @@ fn media_metadata<'input>(
         if attribute.is_ignored(state.options.compatibility_mode) {
             continue;
         }
-        let value = attribute.value.as_str();
+        let value = &*state.expand_inline_scalar(&attribute.value);
         match attribute.canonical_name() {
             Some("id") => {
                 metadata.id = Some(Box::new(Anchor {
@@ -207,9 +267,12 @@ pub(super) fn insert_named_metadata<'a>(
     metadata: &mut InlineMetadata<'a>,
     attributes: &mut MacroAttributes<'a>,
     name: Cow<'a, str>,
-    value: String,
+    mut value: String,
     range: Range<usize>,
 ) {
+    if let Cow::Owned(expanded) = state.expand_inline_scalar(&value) {
+        value = expanded;
+    }
     match name.as_ref() {
         "id" => {
             metadata.id = Some(Box::new(ElementId::new(

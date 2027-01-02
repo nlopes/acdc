@@ -7,8 +7,9 @@ use crate::{
     WarningKind,
     document_attribute::{continues_reference_name, starts_reference_name},
     grammar::{
-        brackets::escaped_bracket_end, helpers::image_data_uri,
-        inline_boundaries::check_constrained_opening_boundary,
+        brackets::escaped_bracket_end,
+        helpers::image_data_uri,
+        inline_boundaries::{check_constrained_opening_boundary, pass_macro_open},
     },
     model::substitution::parse_passthrough_substitutions,
 };
@@ -22,18 +23,13 @@ use super::{
 };
 
 peg::parser! {
-    pub(crate) grammar inline_preprocessing(document_attributes: &DocumentAttributes<'input>, state: &InlinePreprocessorParserState<'input>) for str {
+    pub(crate) grammar inline_preprocessing(document_attributes: &DocumentAttributes<'input>, state: &InlinePreprocessorParserState<'input, '_>) for str {
 
         pub(in crate::grammar) rule run() -> ProcessedContent<'input>
             = content:processed_text() {
                 let mut source_map = take(&mut *state.source_map.borrow_mut());
-                // Mapping is not read during preprocessing, so sort once after all
-                // actions finish.
-                source_map
-                    .replacements
-                    .sort_by_key(|replacement| replacement.absolute_start);
                 let mut content = content;
-                source_map.drop_missing_lines(&state.input.borrow(), &mut content, state.substring_start_offset.get());
+                source_map.finish(&state.input.borrow(), &mut content, state.substring_start_offset.get());
                 ProcessedContent::new(
                     content,
                     take(&mut *state.passthroughs.borrow_mut()),
@@ -217,7 +213,7 @@ peg::parser! {
             = span:monospace_pattern() {?
                 let (text, width) = span;
                 tracing::debug!(input_len = text.len(), "monospace matched");
-                if state.defer_monospace {
+                if state.defer_monospace() {
                     state.advance(text);
                     return Ok(text.into());
                 }
@@ -338,7 +334,7 @@ peg::parser! {
 
         // Disabled passthroughs are ordinary text: neither extraction nor its
         // lookahead may hide references from the enclosing attribute stage.
-        rule check_macros() = {? state.macros_enabled.then_some(()).ok_or("macros disabled") }
+        rule check_macros() = {? state.substitutions.enabled(Substitution::Macros).then_some(()).ok_or("macros disabled") }
 
         rule escaped_passthrough() -> String
             = &"\\" check_macros() expanded:("\\" source:$(pass_macro_pattern()) {
@@ -434,7 +430,7 @@ peg::parser! {
         // passthrough boundary.
         rule attribute_macro_pass(context: PassthroughContext) -> String
             = &"pass:" ({? (context == PassthroughContext::Attribute).then_some(()).ok_or("outside an attribute") })
-              start:position() full:$("pass:" names:$((substitution_value() ** ",")) "["
+              start:position() full:$(names:#{pass_macro_open}
                 ("link:" / "mailto:" / "image:" / "anchor:") [^'[' | ']' | ' ' | '\t' | '\r' | '\n']+
                 "[" check_macro_profile(names) balanced_bracket_content() "]" "]") {
                 state.extract_pass_macro(full, start)
@@ -453,10 +449,7 @@ peg::parser! {
         // An escaped closing bracket belongs to the content, even after another
         // backslash. Share this boundary with extraction and its lookaheads.
         rule pass_macro_pattern()
-            = "pass:" (substitution_value() ** ",") "[" ("\\]" / [^']'])* "]"
-
-        rule substitution_value() -> &'input str
-            = $(['a'..='z' | 'A'..='Z' | '0'..='9' | '_']+)
+            = #{pass_macro_open} ("\\]" / [^']'])* "]"
 
         rule ordinary_text()
             = #{|input, start| {
@@ -535,7 +528,7 @@ peg::parser! {
                 (!monospace_close() [_])* monospace_close())) { (text, 1) }
 
         rule attributes_before_quotes()
-            = {? (!state.defer_monospace).then_some(()).ok_or("attributes precede quotes") }
+            = {? (!state.defer_monospace()).then_some(()).ok_or("attributes precede quotes") }
 
         rule unescaped_code_start()
             = start:position!() {? (!state.input.borrow()[..start].trim_end_matches('`').ends_with('\\'))

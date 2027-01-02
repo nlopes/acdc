@@ -119,8 +119,10 @@ their item structure.
 Supported delimited, leaf and macro blocks retain their actual forms and bodies.
 Titles and reference labels retain their inline structure and empty presence.
 Document presence is an empty string, explicit unsets are null, and integers
-retain their attribute-reference spelling. Protected document values are rejected
-when their insertion behavior cannot fit a scalar string.
+retain their attribute-reference spelling. An alias such as `:shortcut: {lt}`
+remains a scalar. At each use, the resolved nodes distinguish raw characters
+from ordinary text. Values with explicit passthroughs or inline formatting
+profiles still fail export because a scalar cannot preserve those instructions.
 
 Block metadata retains string attributes, true presence, styles, ordered roles
 and options, and retained positional slots. A gap omits its `$N` key; a retained
@@ -166,13 +168,13 @@ The property inventory remains authoritative for each declaration.
 |`core` |7 |Documents, headers/authors, paragraphs and ordinary sections; recurse into all owned content.
 |`literal-content` |13 |Resolved text/references and four span forms; reject unsupported controls and verbatim context.
 |`block-metadata` |6 |Preserve supported scalar values, identity and slots; reject unsupported presence or independent meaning.
-|`document-values` |7 |Preserve resolved assignments; reject protected insertion behavior.
+|`document-values` |8 |Preserve resolved assignments and reject protected insertion behavior.
 |`catalogs` |5 |Omit reconstructible entries; reject extra or stale meaning.
 |`locations` |4 |Preserve known endpoints/include chains; omit unknown optional locations; reject invalid ones.
 |`dispatch` |4 |Exhaustive owner decisions; a rejected owner rejects its entire subtree.
 |`source-state` |8 |Omit comments and resolved routing/history; retain effective values and IDs.
 |`pending-content` |3 |Reject unresolved content.
-|`substitutions` |7 |Preserve resolved settings through text/raw nodes; reject unknown instructions and pending raw operations.
+|`substitutions` |9 |Preserve resolved settings through text/raw nodes and reject unknown instructions and pending raw operations.
 |`decorations` |13 |Accept default section policy; reject numbering, category, captions and attribution/citation.
 |`body-assignments` |2 |Reject ordered assignments and retained events.
 |`inline-controls` |4 |Reject identities/roles on supported spans and populated controls on unsupported macros.

@@ -347,18 +347,17 @@ fn retained_lines_preserve_substitution_order_and_escaping(
     "*Bold* and A +"
 )]
 fn retained_lines_trim_only_the_discarded_tail(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
     #[case] expression: &str,
     #[case] expected: &str,
 ) -> Result<(), Error> {
     let source = format!(
         ":attribute-missing: drop-line\n:input: *Bold*\n:part: pass:q,a[A + \\\n{{input}}]\n:retained-0: and\n:label: {expression}\n\n{{label}}"
     );
-    let parsed = parse(&source, &Options::default())?;
-    let Some(BlockKind::Paragraph(paragraph)) =
-        parsed.document().blocks().next().map(BlockRef::kind)
-    else {
-        return Err("missing paragraph".into());
-    };
+    let parsed = parse(
+        &source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
     assert_eq!(
         parsed
             .document()
@@ -367,7 +366,19 @@ fn retained_lines_trim_only_the_discarded_tail(
             .and_then(|v| v.text()),
         Some(expected)
     );
-    assert_eq!(inline_text(paragraph.content())?, expected);
+    assert_text_and_break(
+        paragraph_content(&parsed)?,
+        expected.strip_suffix(" +").ok_or("missing break marker")?,
+    )
+}
+
+fn assert_text_and_break(content: ContentRef<'_>, expected: &str) -> Result<(), Error> {
+    let mut nodes = content.inlines();
+    assert!(matches!(
+        nodes.next_back().map(InlineRef::kind),
+        Some(InlineKind::LineBreak(_))
+    ));
+    assert_eq!(text_from_inlines(nodes)?, expected);
     Ok(())
 }
 
@@ -480,8 +491,11 @@ fn paragraph_content(parsed: &ParseResult) -> Result<ContentRef<'_>, Error> {
 }
 
 fn inline_text(content: ContentRef<'_>) -> Result<String, Error> {
-    content
-        .inlines()
+    text_from_inlines(content.inlines())
+}
+
+fn text_from_inlines<'a>(nodes: impl Iterator<Item = InlineRef<'a>>) -> Result<String, Error> {
+    nodes
         .map(|node| {
             if let InlineKind::Raw(text) = node.kind() {
                 Ok(text.text())
@@ -1124,12 +1138,11 @@ fn nested_continuations_keep_the_retained_profile(
             .and_then(|v| v.text()),
         Some(expected)
     );
-    let Some(BlockKind::Paragraph(paragraph)) =
-        parsed.document().blocks().next().map(BlockRef::kind)
-    else {
-        return Err("missing paragraph".into());
-    };
-    assert_eq!(inline_text(paragraph.content())?, expected);
+    let content = paragraph_content(&parsed)?;
+    if let Some(prefix) = expected.strip_suffix(" +") {
+        return assert_text_and_break(content, prefix);
+    }
+    assert_eq!(inline_text(content)?, expected);
     Ok(())
 }
 
@@ -1401,6 +1414,38 @@ fn formatted_attribute_restores_span_metadata(
     assert_eq!(span.id().map(ElementIdRef::as_str), Some(id));
     assert!(span.roles().iter().eq(["blue"]));
     assert_eq!(inline_text(span.content())?, "Text");
+    Ok(())
+}
+
+#[rstest::rstest]
+fn escaped_macro_separates_the_attribute_from_following_text(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[values("{name}", "{revremark}")] reference: &str,
+) -> Result<(), Error> {
+    let source = format!(
+        ":name: pass:q[&]\n= Doc\nJane\n:revremark: {{name}}\n\nSee \\link:doc[{reference}<Enter>]."
+    );
+    let parsed = parse(
+        &source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    let content = paragraph_content(&parsed)?;
+    let [_, prefix, value, suffix, _] = &*content.inlines().collect::<Vec<_>>() else {
+        return Err(format!("unexpected escaped link in {source}").into());
+    };
+    assert!(matches!(value.kind(), InlineKind::Raw(text) if text.text() == "&"));
+    assert!(matches!(suffix.kind(), InlineKind::Plain(text) if text.text() == "<Enter>]"));
+    for (node, expected) in [
+        (prefix, r"\link:doc["),
+        (value, reference),
+        (suffix, "<Enter>]"),
+    ] {
+        let location = node.location();
+        assert_eq!(
+            source.get(location.absolute_start()..=location.absolute_end()),
+            Some(expected)
+        );
+    }
     Ok(())
 }
 

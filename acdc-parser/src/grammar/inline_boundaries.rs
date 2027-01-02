@@ -1,7 +1,29 @@
 //! Formatting boundaries shared by inline parsing and preprocessing.
 
+use peg::RuleResult;
+
 fn is_word_char(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b == b'_'
+}
+
+// Both passes must agree on which macro owns the bracket in a link target.
+// Only an empty list or comma-separated names can introduce a passthrough.
+pub(super) fn pass_macro_open(input: &str, start: usize) -> RuleResult<&str> {
+    let Some(tail) = input[start..].strip_prefix("pass:") else {
+        return RuleResult::Failed;
+    };
+    let mut in_name = false;
+    for (i, byte) in tail.bytes().enumerate() {
+        match byte {
+            b'[' if i == 0 || in_name => {
+                return RuleResult::Matched(start + "pass:".len() + i + 1, &tail[..i]);
+            }
+            b',' if in_name => in_name = false,
+            b if is_word_char(b) => in_name = true,
+            _ => break,
+        }
+    }
+    RuleResult::Failed
 }
 
 fn match_constrained_boundary(b: u8) -> bool {

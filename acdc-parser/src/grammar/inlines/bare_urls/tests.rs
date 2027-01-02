@@ -5,7 +5,7 @@ use super::bare_url_path_end;
 const PLACEHOLDER: &str = "\u{FFFD}\u{FFFD}\u{FFFD}12\u{FFFD}\u{FFFD}\u{FFFD}";
 
 fn path(input: &str) -> &str {
-    &input[..bare_url_path_end(input, 0)]
+    &input[..bare_url_path_end(input, 0, false)]
 }
 
 #[test]
@@ -144,6 +144,6 @@ proptest! {
     #[test]
     fn scanner_matches_the_former_grammar(tokens in prop::collection::vec(path_token(), 0..16)) {
         let input = tokens.concat();
-        prop_assert_eq!(bare_url_path_end(&input, 0), former_grammar::path_end(&input, 0), "{:?}", input);
+        prop_assert_eq!(bare_url_path_end(&input, 0, false), former_grammar::path_end(&input, 0), "{:?}", input);
     }
 }

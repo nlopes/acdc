@@ -378,8 +378,8 @@
         "kind": "struct",
         "fields": [
           "range",
-          "substitutions",
-          "source"
+          "profile",
+          "after_reference"
         ],
         "variants": {}
       },
@@ -390,10 +390,10 @@
         "range": {
           "policy": "source-state"
         },
-        "substitutions": {
+        "profile": {
           "policy": "source-state"
         },
-        "source": {
+        "after_reference": {
           "policy": "source-state"
         }
       },
@@ -425,12 +425,49 @@
       },
       "strict_export_group": "pending-content"
     },
+    "src/model/attributes.rs::AttributeProfile": {
+      "shape": {
+        "kind": "enum",
+        "fields": [],
+        "variants": {
+          "Inline": [
+            "substitutions",
+            "source"
+          ],
+          "Text": [
+            "0"
+          ]
+        }
+      },
+      "representation": {
+        "policy": "source-state"
+      },
+      "properties": {
+        "variant:Inline": {
+          "policy": "source-state"
+        },
+        "Inline.substitutions": {
+          "policy": "source-state"
+        },
+        "Inline.source": {
+          "policy": "source-state"
+        },
+        "variant:Text": {
+          "policy": "source-state"
+        },
+        "Text.0": {
+          "policy": "source-state"
+        }
+      },
+      "strict_export_group": "pending-content"
+    },
     "src/model/attributes.rs::AttributeTextFragment": {
       "shape": {
         "kind": "struct",
         "fields": [
           "range",
-          "special_chars"
+          "special_chars",
+          "passthrough"
         ],
         "variants": {}
       },
@@ -442,6 +479,9 @@
           "policy": "source-state"
         },
         "special_chars": {
+          "policy": "source-state"
+        },
+        "passthrough": {
           "policy": "source-state"
         }
       },
@@ -693,6 +733,34 @@
       },
       "strict_export_group": "source-state"
     },
+    "src/model/attributes.rs::PreparedText": {
+      "shape": {
+        "kind": "struct",
+        "fields": [
+          "text",
+          "ranges",
+          "fragments"
+        ],
+        "variants": {}
+      },
+      "representation": {
+        "policy": "use-effective-semantic-values-and-exact-textual",
+        "upstream": "#/properties/attributes"
+      },
+      "properties": {
+        "text": {
+          "policy": "use-effective-semantic-values-and-exact-textual",
+          "upstream": "#/properties/attributes"
+        },
+        "ranges": {
+          "policy": "unsupported"
+        },
+        "fragments": {
+          "policy": "unsupported"
+        }
+      },
+      "strict_export_group": "document-values"
+    },
     "src/model/attributes.rs::RawAttributes": {
       "shape": {
         "kind": "alias",
@@ -778,9 +846,7 @@
             "source"
           ],
           "Passthrough": [
-            "text",
-            "ranges",
-            "fragments"
+            "0"
           ],
           "Presence": [],
           "Text": [
@@ -809,15 +875,7 @@
           "policy": "candidate",
           "upstream": "#/properties/attributes"
         },
-        "Passthrough.text": {
-          "policy": "use-effective-semantic-values-and-exact-textual",
-          "upstream": "#/properties/attributes"
-        },
-        "Passthrough.ranges": {
-          "policy": "use-effective-semantic-values-and-exact-textual",
-          "upstream": "#/properties/attributes"
-        },
-        "Passthrough.fragments": {
+        "Passthrough.0": {
           "policy": "use-effective-semantic-values-and-exact-textual",
           "upstream": "#/properties/attributes"
         },
@@ -5154,6 +5212,24 @@
           "policy": "source-state"
         },
         "variant:SpecialChars": {
+          "policy": "source-state"
+        }
+      },
+      "strict_export_group": "substitutions"
+    },
+    "src/model/substitution.rs::ClippedReferences": {
+      "shape": {
+        "kind": "struct",
+        "fields": [
+          "0"
+        ],
+        "variants": {}
+      },
+      "representation": {
+        "policy": "source-state"
+      },
+      "properties": {
+        "0": {
           "policy": "source-state"
         }
       },

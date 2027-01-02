@@ -161,18 +161,27 @@ fn invalid_or_disabled_colon_targets_stay_unlinked(
             .inlines()
             .all(|node| node.as_hyperlink().is_none())
     );
-    if let Some(unescaped) = source.strip_prefix('\\') {
-        let [inline] = &*parsed.content().inlines().collect::<Vec<_>>() else {
-            return Err("one escaped macro".into());
+    if source.starts_with('\\') {
+        let [prefix, label, close] = &*parsed.content().inlines().collect::<Vec<_>>() else {
+            return Err("expected the escaped target, bold label and closing bracket".into());
         };
-        let InlineKind::Plain(plain) = inline.kind() else {
-            return Err("escaped macro remains plain".into());
+        assert!(matches!(prefix.kind(), InlineKind::Plain(text) if text.text() == "link:a:x["));
+        let InlineKind::Formatted(span) = label.kind() else {
+            return Err("missing label formatting".into());
         };
-        assert_eq!(plain.text(), unescaped);
-        assert_eq!(
-            source.get(plain.location().absolute_start()..=plain.location().absolute_end()),
-            Some(source)
-        );
+        assert_eq!(span.kind(), FormatKind::Bold);
+        assert!(matches!(
+            span.content().inlines().next().ok_or("missing label text")?.kind(),
+            InlineKind::Plain(text) if text.text() == "Label"
+        ));
+        assert!(matches!(close.kind(), InlineKind::Plain(text) if text.text() == "]"));
+        for (node, expected) in [(prefix, r"\link:a:x["), (label, "*Label*"), (close, "]")] {
+            let location = node.location();
+            assert_eq!(
+                source.get(location.absolute_start()..=location.absolute_end()),
+                Some(expected)
+            );
+        }
     }
     Ok(())
 }

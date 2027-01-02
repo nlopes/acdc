@@ -1,10 +1,38 @@
 use acdc_parser::{
-    FormatKind, Options,
+    CompatibilityMode, FormatKind, Options,
     ast::{BlockKind, BlockRef, InlineKind},
     parse,
 };
 
 type Error = Box<dyn std::error::Error>;
+
+#[rstest::rstest]
+fn completed_italics_allow_an_adjacent_highlight(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+    #[values("_é_", "__é__")] italic: &str,
+    #[values("", "[#key]")] attributes: &str,
+) -> Result<(), Error> {
+    let source = format!("{italic}{attributes}#now#.");
+    let parsed = parse(
+        &source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    let doc = parsed.document();
+    assert_eq!(
+        doc.references().contains("key"),
+        !attributes.is_empty(),
+        "{source}"
+    );
+    let span = doc.content_occurrences()
+        .flat_map(|field| field.content().inlines())
+        .find(|node| matches!(node.kind(), InlineKind::Formatted(f) if f.kind() == FormatKind::Highlight))
+        .ok_or("missing highlight")?;
+    let start = italic.len() + attributes.len();
+    assert_eq!(span.location().absolute_start(), start);
+    assert_eq!(span.location().absolute_end() + 1, start + "#now#".len());
+    assert_eq!(parsed.warnings(), []);
+    Ok(())
+}
 
 #[test]
 fn constrained_opening_punctuation_keeps_formatting_and_source_spans() -> Result<(), Error> {

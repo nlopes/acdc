@@ -656,7 +656,7 @@
         {
           "name": "text",
           "type": "string",
-          "value": "image:'literal.png[*Literal*]",
+          "value": "image:'literal.png[",
           "location": [
             {
               "line": 22,
@@ -664,18 +664,51 @@
             },
             {
               "line": 22,
-              "col": 39
+              "col": 29
+            }
+          ]
+        },
+        {
+          "name": "span",
+          "type": "inline",
+          "variant": "strong",
+          "form": "constrained",
+          "inlines": [
+            {
+              "name": "text",
+              "type": "string",
+              "value": "Literal",
+              "location": [
+                {
+                  "line": 22,
+                  "col": 31
+                },
+                {
+                  "line": 22,
+                  "col": 37
+                }
+              ]
+            }
+          ],
+          "location": [
+            {
+              "line": 22,
+              "col": 30
+            },
+            {
+              "line": 22,
+              "col": 38
             }
           ]
         },
         {
           "name": "text",
           "type": "string",
-          "value": ".",
+          "value": "].",
           "location": [
             {
               "line": 22,
-              "col": 40
+              "col": 39
             },
             {
               "line": 22,

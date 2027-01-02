@@ -19,6 +19,7 @@ pub(super) mod typography;
 mod ui;
 
 pub(crate) use peg::inline_parser;
+pub(super) use recognition::EMAIL_LOCAL_PART_MAX;
 
 type InlineParse<'a> = Result<Vec<InlineNode<'a>>, ::peg::error::ParseError<::peg::str::LineCol>>;
 
