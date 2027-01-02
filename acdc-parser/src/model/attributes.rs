@@ -969,6 +969,10 @@ impl<'a> DocumentAttributes<'a> {
         self.set_entry(name, assignment, state);
     }
 
+    pub(crate) fn attribute_value_limit(&self) -> Option<usize> {
+        self.max_attribute_value_size
+    }
+
     pub(crate) fn prepare_attribute_limit(&mut self, safe_mode: crate::SafeMode) {
         self.max_attribute_value_size = self
             .get("max-attribute-value-size")
@@ -1077,12 +1081,19 @@ impl<'a> DocumentAttributes<'a> {
         }
     }
 
-    pub(crate) fn remove_derived(&mut self, name: &str) {
-        if self
-            .entry(name)
-            .is_some_and(|entry| entry.state.origin == AttributeOrigin::Derived)
-        {
-            self.remove_explicit(name);
+    /// Rebuild the membership filter once for the whole byline.
+    pub(crate) fn remove_derived(&mut self, names: impl IntoIterator<Item = Cow<'static, str>>) {
+        let before = self.entries.len();
+        for name in names {
+            if self
+                .entry(&name)
+                .is_some_and(|entry| entry.state.origin == AttributeOrigin::Derived)
+            {
+                self.entries.remove(name.as_ref());
+            }
+        }
+        if self.entries.len() != before {
+            self.rebuild_entry_filter();
         }
     }
 

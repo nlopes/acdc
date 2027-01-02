@@ -1452,27 +1452,66 @@ impl<'a> ParserState<'a> {
     /// `include::`d content and after preprocessor edits in line with the resolved
     /// AST node locations and the PEG-error path.
     pub(super) fn add_inline_preprocessor_warning(&self, mut warning: Warning) {
-        if let Some(mut source_location) = warning.location.take() {
+        if let Some(mut source) = warning.location.take() {
             if matches!(warning.kind, WarningKind::MissingAttribute { .. })
                 && let Some(range) = SourceRange::find_containing(
                     &self.source_ranges,
-                    self.document_offset(source_location.location.absolute_start),
+                    self.document_offset(source.location.absolute_start),
                 )
+                && !Self::attach_reference_source(&mut source.location, range)
             {
-                // Recovery text repeats a directive the preprocessor already diagnosed.
-                if range.include_fallback {
-                    return;
-                }
-                // A reference cannot span multiple include targets.
-                if !range.file_chain.is_empty() {
-                    let chain = Arc::new(range.file_chain.clone());
-                    source_location.location.start.file = Some(Arc::clone(&chain));
-                    source_location.location.end.file = Some(chain);
-                }
+                return;
             }
-            warning.location = Some(self.create_error_source_location(source_location.location));
+            warning.location = Some(self.create_error_source_location(source.location));
         }
         self.add_warning(warning);
+    }
+
+    /// All references on a single emitted line share one source range. Look it
+    /// up only on the first warning, even if the rest of the document has
+    /// thousands of includes or single-line conditionals.
+    pub(super) fn missing_attribute_warnings_on_line(&self) -> impl FnMut(&str, usize) + '_ {
+        let mut origin = None;
+        move |name, at| {
+            let origin = origin.get_or_insert_with(|| {
+                let range = SourceRange::find_containing(&self.source_ranges, at)?;
+                Some((range, self.source_line(range, at)))
+            });
+            let mut location = self.create_block_location(at, at + name.len() + 2, 0);
+            let file = if let Some((range, line)) = *origin {
+                if !Self::attach_reference_source(&mut location, range) {
+                    return;
+                }
+                let start = range.source_offset(location.absolute_start);
+                let end = range.source_offset(location.absolute_end);
+                super::source_remap::remap_endpoints(
+                    &mut location,
+                    (start, line, range),
+                    (end, line, range),
+                );
+                range.file.clone()
+            } else {
+                self.current_file.as_deref().cloned()
+            };
+            self.add_warning(Warning::new(
+                WarningKind::MissingAttribute { name: name.into() },
+                Some(SourceLocation::at_location(file, location)),
+            ));
+        }
+    }
+
+    fn attach_reference_source(location: &mut Location, range: &SourceRange) -> bool {
+        // Recovery text repeats a directive the preprocessor already diagnosed.
+        if range.include_fallback.is_some() {
+            return false;
+        }
+        // A reference cannot span multiple include targets.
+        if !range.file_chain.is_empty() {
+            let chain = Arc::new(range.file_chain.clone());
+            location.start.file = Some(Arc::clone(&chain));
+            location.end.file = Some(chain);
+        }
+        true
     }
 
     /// Trace warning categories and positions after parsing.
@@ -1917,13 +1956,14 @@ mod tests {
         let mut state = ParserState::new_for_test(input);
         state.current_file = Some(PathBuf::from("main.adoc").into());
         state.source_ranges.push(SourceRange {
-            include_fallback: false,
+            include_fallback: None,
             start_offset: 6, // "inc_line1\n..." starts at byte 6
             end_offset: 25,
             file: Some(PathBuf::from("/tmp/included.adoc")),
             file_chain: vec!["included.adoc".to_string()],
             start_line: 1,
             source_start_offset: 0,
+            prefix_columns: 0,
             column_shift: 0,
         });
 
@@ -1960,13 +2000,14 @@ mod tests {
         ] {
             let mut state = ParserState::new_for_test(input);
             state.source_ranges.push(SourceRange {
-                include_fallback: false,
+                include_fallback: None,
                 start_offset: 0,
                 end_offset: input.len(),
                 file: Some(PathBuf::from("inner.adoc")),
                 file_chain: vec!["outer.adoc".to_string(), "inner.adoc".to_string()],
                 start_line: 4,
                 source_start_offset: 0,
+                prefix_columns: 0,
                 column_shift: shift,
             });
             let start = input.find("<<").ok_or("missing reference")?;
@@ -1990,23 +2031,25 @@ mod tests {
         let mut state = ParserState::new_for_test(input);
         state.source_ranges = vec![
             SourceRange {
-                include_fallback: false,
+                include_fallback: None,
                 start_offset: 0,
                 end_offset: 4,
                 file: file.map(PathBuf::from),
                 file_chain: chain,
                 start_line: 4,
                 source_start_offset: 100,
+                prefix_columns: 0,
                 column_shift: 0,
             },
             SourceRange {
-                include_fallback: false,
+                include_fallback: None,
                 start_offset: 4,
                 end_offset: 8,
                 file: Some(PathBuf::from("b.adoc")),
                 file_chain: vec!["b.adoc".to_owned()],
                 start_line: 2,
                 source_start_offset: 0,
+                prefix_columns: 0,
                 column_shift: 0,
             },
         ];

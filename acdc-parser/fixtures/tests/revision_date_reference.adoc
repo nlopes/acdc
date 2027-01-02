@@ -1,0 +1,7 @@
+:stamp: July 1, 2025 10:00
+= Document
+Jane Doe
+{stamp}: Published
+:published: {revdate}
+
+{published} ({revremark})

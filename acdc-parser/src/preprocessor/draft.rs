@@ -4,7 +4,7 @@ use std::{borrow::Cow, collections::HashSet, sync::Arc};
 
 use super::{
     DirectiveContext, Preprocessor, PreprocessorResult, SourceLineOrigin, SourceOrigin,
-    comment::BlockContext, conditional, normalized_lines, skim_front_matter,
+    comment::BlockContext, conditional, map_directive_content, normalized_lines, skim_front_matter,
 };
 use crate::{
     CompatibilityMode, ConditionalEvaluation, DocumentAttributeAssignment, DocumentAttributes,
@@ -224,8 +224,7 @@ impl Stage<'_> {
             }
             Directive::Include => return self.include(&ctx, input, line, source),
             Directive::Escaped(text) => {
-                self.emit(input, source, text, false);
-                self.next_origin = None;
+                self.emit_directive_content(input, source, line, text, None);
             }
             Directive::Malformed | Directive::Text => {
                 if matches!(directive, Directive::Malformed) {
@@ -234,7 +233,7 @@ impl Stage<'_> {
                         Preprocessor::conditional_location(&ctx, 1),
                     );
                 }
-                self.emit(input, source, line, false);
+                self.emit(input, source, line);
             }
         }
         Ok(None)
@@ -286,8 +285,7 @@ impl Stage<'_> {
                 reported: false,
             });
         } else if active {
-            self.emit(input, source, &content, false);
-            self.next_origin = None;
+            self.emit_directive_content(input, source, line, &content, None);
         }
         Ok(())
     }
@@ -302,7 +300,7 @@ impl Stage<'_> {
         let reader = &input.reader;
         if let Some(reason) = reader.include_context.blocked_reason(self.options) {
             reader.recover_content_at(reason, Preprocessor::conditional_location(ctx, 1));
-            self.emit(input, source, line, false);
+            self.emit(input, source, line);
             return Ok(None);
         }
         // The provider, permissions and budget always come from the caller.
@@ -314,13 +312,15 @@ impl Stage<'_> {
             reader.include_context.clone(),
         )?
         else {
-            self.emit(input, source, line, false);
+            self.emit(input, source, line);
             return Ok(None);
         };
         self.result.included_files.extend(included.included_files);
         let Some(child) = included.input else {
-            if !included.content.is_empty() {
-                self.emit(input, source, &included.content, included.synthetic);
+            if included.synthetic {
+                self.emit_directive_content(input, source, line, &included.content, Some(line));
+            } else if !included.content.is_empty() {
+                self.emit(input, source, &included.content);
                 self.next_origin = None;
             }
             return Ok(None);
@@ -342,7 +342,23 @@ impl Stage<'_> {
         }))
     }
 
-    fn emit(&mut self, input: &Input<'_>, source: SourceLineOrigin, line: &str, fallback: bool) {
+    fn emit_directive_content(
+        &mut self,
+        input: &Input<'_>,
+        source: SourceLineOrigin,
+        line: &str,
+        content: &str,
+        include: Option<&str>,
+    ) {
+        self.next_origin = None;
+        self.emit(input, source, content);
+        self.next_origin = None;
+        if let Some(range) = self.result.source_ranges.last_mut() {
+            map_directive_content(range, line, include);
+        }
+    }
+
+    fn emit(&mut self, input: &Input<'_>, source: SourceLineOrigin, line: &str) {
         let start = self.text.len();
         self.text.push_str(line);
         self.text.push('\n');
@@ -363,7 +379,6 @@ impl Stage<'_> {
         if self.next_origin == Some(source.line)
             && let Some(previous) = self.result.source_ranges.last_mut()
             && previous.column_shift == source.column_shift
-            && previous.include_fallback == fallback
         {
             previous.end_offset = end;
         } else {
@@ -378,8 +393,9 @@ impl Stage<'_> {
                     .map(ToOwned::to_owned),
                 file_chain: self.chain.clone(),
                 source_start_offset: source.offset,
+                prefix_columns: 0,
                 column_shift: source.column_shift,
-                include_fallback: fallback,
+                include_fallback: None,
             });
         }
         self.next_origin = Some(source.line + 1);

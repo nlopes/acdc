@@ -9,8 +9,8 @@ use bumpalo::Bump;
 use peg::attribute_parser;
 
 use crate::{
-    Author, CompatibilityMode, DocumentAttributes, Error, Options,
-    author_attributes::{build_author_full_name, set_author_attrs},
+    CompatibilityMode, DocumentAttributes, Error, Options,
+    author_attributes::{build_author_full_name, omit_missing_surnames, set_author_attrs},
     document_attribute::{AttributeDeclaration, RawAttributeValue},
     grammar::{
         ParserState, authors_from_attribute, document_parser, helpers::atx_marker_width, setext,
@@ -31,6 +31,9 @@ pub(super) enum Header {
         first: String,
         revision: bool,
     },
+    // Whitespace emitted after normalization separates the byline from the
+    // body. The original bytes stay in the output, including across includes.
+    BylineBlank,
     Body,
 }
 
@@ -42,6 +45,12 @@ impl Header {
             return true;
         }
         let mode = options.compatibility_mode;
+        if *self == Self::BylineBlank {
+            if line.is_empty() || !super::trim_line_end(line, mode).is_empty() {
+                *self = Self::Body;
+            }
+            return true;
+        }
         if let Self::Underline(width) = *self {
             *self = if !line.is_empty()
                 && line.bytes().all(|b| b == b'=')
@@ -98,7 +107,14 @@ impl Header {
         if self.skip_line(line, options) {
             return;
         }
-        if line.is_empty() || matches!(self, Self::Byline { revision: true, .. }) {
+        if super::trim_line_end(line, options.compatibility_mode).is_empty() {
+            self.finish(options);
+            if !line.is_empty() {
+                *self = Self::BylineBlank;
+            }
+            return;
+        }
+        if matches!(self, Self::Byline { revision: true, .. }) {
             self.finish(options);
             return;
         }
@@ -113,7 +129,6 @@ impl Header {
         } else if let Ok(authors) = document_parser::author_line(line, &mut state)
             && let Some(first) = authors.first()
         {
-            omit_missing_surnames(&authors, Rc::make_mut(&mut state.document_attributes));
             *self = Self::Byline {
                 first: build_author_full_name(first),
                 revision: false,
@@ -146,20 +161,6 @@ impl Header {
         set_author_attrs(&authors, &mut attrs, true);
         omit_missing_surnames(&authors, &mut attrs);
         options.document_attributes = attrs.into_static();
-    }
-}
-
-// The document view exposes an empty last name for a one-word byline.
-// Only an explicitly assigned empty surname is defined for the reader.
-fn omit_missing_surnames(authors: &[Author<'_>], attrs: &mut DocumentAttributes<'_>) {
-    for (index, author) in authors.iter().enumerate() {
-        if author.last_name.is_empty() {
-            if index == 0 {
-                attrs.remove_derived("lastname");
-            } else {
-                attrs.remove_derived(&format!("lastname_{}", index + 1));
-            }
-        }
     }
 }
 

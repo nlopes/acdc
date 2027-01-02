@@ -1,0 +1,95 @@
+{
+  "name": "document",
+  "type": "block",
+  "header": {
+    "title": [
+      {
+        "name": "text",
+        "type": "string",
+        "value": "Release",
+        "location": [
+          {
+            "line": 2,
+            "col": 3
+          },
+          {
+            "line": 2,
+            "col": 9
+          }
+        ]
+      }
+    ],
+    "authors": [
+      {
+        "firstname": "Jane",
+        "lastname": "Doe",
+        "initials": "JD"
+      }
+    ],
+    "location": [
+      {
+        "line": 1,
+        "col": 1
+      },
+      {
+        "line": 4,
+        "col": 26
+      }
+    ]
+  },
+  "attributes": {
+    "attribute-missing": "drop-line",
+    "author": "Jane Doe",
+    "authorcount": "1",
+    "authorinitials": "JD",
+    "authors": "Jane Doe",
+    "firstname": "Jane",
+    "lastname": "Doe",
+    "revdate": "",
+    "revnumber": "2",
+    "revremark": "By Jane Doe"
+  },
+  "blocks": [
+    {
+      "name": "paragraph",
+      "type": "block",
+      "inlines": [
+        {
+          "name": "text",
+          "type": "string",
+          "value": "Version 2 () By Jane Doe",
+          "location": [
+            {
+              "line": 6,
+              "col": 1
+            },
+            {
+              "line": 6,
+              "col": 43
+            }
+          ]
+        }
+      ],
+      "location": [
+        {
+          "line": 6,
+          "col": 1
+        },
+        {
+          "line": 6,
+          "col": 43
+        }
+      ]
+    }
+  ],
+  "location": [
+    {
+      "line": 1,
+      "col": 1
+    },
+    {
+      "line": 6,
+      "col": 43
+    }
+  ]
+}

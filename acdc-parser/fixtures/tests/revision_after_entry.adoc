@@ -1,0 +1,6 @@
+= Doc
+Jane Doe
+:toc:
+== First section
+
+Introduction.

@@ -1,0 +1,6 @@
+= Document
+Jane Doe
+Version 1.0, July 1, 2025,:Published
+:published: {revdate}
+
+{revnumber} on {published} ({revremark})

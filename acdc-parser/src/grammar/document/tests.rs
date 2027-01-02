@@ -550,7 +550,7 @@ fn test_unicode_author_name() -> Result<(), Error> {
 fn test_revision_full() -> Result<(), Error> {
     let input = "v2.9, 01-09-2024: Fall incarnation";
     let mut state = ParserState::new_for_test(input);
-    document_parser::revision(input, &mut state)?;
+    document_parser::revision_pre_substitution(input, &mut state)?;
     assert_eq!(state.document_attributes.text("revnumber"), Some("2.9"));
     assert_eq!(
         state.document_attributes.text("revdate"),
@@ -568,7 +568,7 @@ fn test_revision_full() -> Result<(), Error> {
 fn test_revision_with_date_no_remark() -> Result<(), Error> {
     let input = "v2.9, 01-09-2024";
     let mut state = ParserState::new_for_test(input);
-    document_parser::revision(input, &mut state)?;
+    document_parser::revision_pre_substitution(input, &mut state)?;
     assert_eq!(state.document_attributes.text("revnumber"), Some("2.9"));
     assert_eq!(
         state.document_attributes.text("revdate"),
@@ -583,7 +583,7 @@ fn test_revision_with_date_no_remark() -> Result<(), Error> {
 fn test_revision_no_date_with_remark() -> Result<(), Error> {
     let input = "v2.9: Fall incarnation";
     let mut state = ParserState::new_for_test(input);
-    document_parser::revision(input, &mut state)?;
+    document_parser::revision_pre_substitution(input, &mut state)?;
     assert_eq!(state.document_attributes.text("revnumber"), Some("2.9"));
     assert_eq!(state.document_attributes.get("revdate"), None);
     assert_eq!(
@@ -598,7 +598,7 @@ fn test_revision_no_date_with_remark() -> Result<(), Error> {
 fn test_revision_no_date_no_remark() -> Result<(), Error> {
     let input = "v2.9";
     let mut state = ParserState::new_for_test(input);
-    document_parser::revision(input, &mut state)?;
+    document_parser::revision_pre_substitution(input, &mut state)?;
     assert_eq!(state.document_attributes.text("revnumber"), Some("2.9"));
     assert_eq!(state.document_attributes.get("revdate"), None);
     assert_eq!(state.document_attributes.get("revremark"), None);
@@ -1630,13 +1630,14 @@ fn test_grammar_warning_resolves_source_range() {
     let mut state = ParserState::new_for_test(&input);
     state.current_file = Some(PathBuf::from("/docs/main.adoc").into());
     state.source_ranges = vec![SourceRange {
-        include_fallback: false,
+        include_fallback: None,
         start_offset: 28, // byte 28 starts the included region
         end_offset: 60,
         file: Some(PathBuf::from("/docs/sponsor.adoc")),
         file_chain: vec!["sponsor.adoc".to_string()],
         start_line: 1,
         source_start_offset: 0,
+        prefix_columns: 0,
         column_shift: 0,
     }];
 
@@ -1672,13 +1673,14 @@ fn test_grammar_warning_falls_back_to_entry_file() {
     let mut state = ParserState::new_for_test(input);
     state.current_file = Some(PathBuf::from("/docs/main.adoc").into());
     state.source_ranges = vec![SourceRange {
-        include_fallback: false,
+        include_fallback: None,
         start_offset: 100, // well beyond input - shouldn't match
         end_offset: 200,
         file: Some(PathBuf::from("/docs/other.adoc")),
         file_chain: vec!["other.adoc".to_string()],
         start_line: 1,
         source_start_offset: 0,
+        prefix_columns: 0,
         column_shift: 0,
     }];
 

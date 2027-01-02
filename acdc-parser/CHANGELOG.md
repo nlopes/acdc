@@ -243,6 +243,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `host` in `\https://{host}**here**` leaves the backslash in the text
   and keeps `here` bold. A complete label removes the backslash even
   if a path or a second span comes before the label.
+  An empty reference such as `{revremark}` can leave a URL without
+  a host. The URL and label stay in the text and the next link still
+  works, even with `subs="macros,attributes"`.
   Use `irc://{host}#room[Join]` to label an IRC link. A query can
   follow `irc://` even when the host is empty.
   When `{host}` is empty, `\https://{host}?[Read link:doc[Next]]`
@@ -307,6 +310,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   An incomplete anchor leaves nested images and links visible.
   In `<https://{host}[Open and link:doc[Next]`, the incomplete URL
   stays visible and Next links to `doc`.
+  A complete label can follow a formatted revision field in a quoted URL.
   Long paragraphs with many incomplete link or anchor labels that
   contain icons now parse faster.
   Paragraphs with formatted attributes and many unfinished image or
@@ -325,6 +329,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from a `leveloffset` include ends a titled header.
   A one-word byline leaves `ifdef::lastname[]` false unless you set the
   surname explicitly. The document view still shows an empty surname.
+- When an include is missing or blocked, the generated text or link
+  covers the original directive in source locations. This applies to
+  `DocumentRef::header_location()`, warnings for overridden revision fields
+  and body content. In Asciidoctor mode, this includes directives inside
+  inline conditionals.
 - Inside a paragraph, an inline conditional or a wrapped line that looks
   like an attribute entry leaves later conditions unchanged. Insert a blank
   line before the entry to set or unset the attribute.
@@ -481,19 +490,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- An alias keeps the escaping of caller values and intrinsic characters.
-  Ordinary text beside a formatted value remains escaped.
-  A nested attribute
+- Without a comma, a numeric revision such as `2026:Published` sets
+  `revdate`. Write `v2026:Published` to set `revnumber` instead.
+- A date such as `March 2026` can follow the author. Leave an empty line
+  after the author to start the body. In Draft, only comments can separate
+  the title, author, and revision. Put attributes used by the byline above
+  the title. A block title, anchor, or attribute list in the author or
+  revision position starts the first body block. A single-line conditional
+  that emits only spaces or tabs ends the byline. A following attribute
+  such as `:leveloffset:` still takes effect.
+- References to `revnumber`, `revdate`, and `revremark` preserve special
+  characters in text such as `Press <Enter> & wait`. A nested attribute
   such as `:label: A&copy` keeps its literal ampersand in emphasis and
   beside a path. A trailing ` +` creates a break at a line or paragraph
   end. A plus between words or before a link label's closing bracket
   stays literal.
   A value such as `pass:p[x +]` keeps its own line break when an
-  alias adds text on either side.
+  alias or a revision field adds text on either side.
   When `post_replacements` runs before `attributes`, a plus added by
   `pass:q[x +]` stays literal.
-- Formatted attributes keep their substitution order through aliases.
-  With `:part: _title_`, `pass:q,a[{part}]` keeps the
+- Formatted attributes keep their substitution order through aliases and
+  revision fields. With `:part: _title_`, `pass:q,a[{part}]` keeps the
   underscores in a filename or email address. `pass:a,q[{part}]` displays
   the title in italics. In `pass:m,a[...]`, link targets and email addresses
   use the values in effect at the declaration.
@@ -508,13 +525,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A URL after a character reference such as `&amp;` in a formatted
   value remains a link when `macros` runs after `replacements`.
 - A formatted value can supply a link label, ID, or part of a URL or
-  email address. With `:v: pass:q[jane@example.org[Help]]`,
+  email address. For an ID, use `[[{revremark}]]` and
+  `<<{revremark},Read>>`. If the remark already contains a link, write
+  `{revremark}` to display it. Footnotes and emphasis remain visible
+  in text used as a path. A URL in a remark can take a label, port,
+  or path from the body, as in `{revremark}[Read]` or
+  `{revremark}:{port}/more`. A remark such as `guide.html[Read]` supplies
+  both the path and the label in `link:{revremark}`. Text after the
+  label stays outside the link. With `:v: pass:q[jane@example.org[Help]]`,
   `mailto:{v}` links the word Help. A reference can supply either bracket.
   A path in `pass:q[...]` keeps literal braces. A label can combine
   emphasis with an escaped `\]`.
   With `:label: pass:q[[.blue]*Guide*]`, `link:guide.html[{label}]`
   keeps the `blue` role on the bold label. A label can also include
   an inline image or a keyboard shortcut.
+  When `pass:q[...]` supplies the URL in a revision field, use a space
+  after a preceding URL, as in `https://example.org[Site] {revremark}[Guide]`.
+  Without the space, the field stays plain and a following anchor or
+  footnote keeps its label.
+  With quotes before macros, `{revremark}__today__` links the URL and
+  italicizes `today`. A single underscore stays in the URL.
+  In `{revremark}[[key,Label]]`, `<<key>>` resolves to `Label`. Use
+  `{revremark}[Label]` to give the URL a label instead.
   Link and image paths keep punctuation in values such as
   `report@2x.png[Chart]`, even in escaped macros. Image and `xref:` targets
   accept a filename with spaces or tabs in a formatted reference, even
@@ -562,6 +594,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the backslash and the bold word here. The URL links the word Two.
   In `\mailto:{p}footnote:[Note]`, the word here stays bold and the
   footnote appears after it.
+  With `subs="macros,attributes"`, the image in
+  `link:{revremark}image:logo[Hi]` keeps its label. If an attribute
+  supplies part of the word `image`, the link keeps the label.
   In `mailto:{mail}.image:logo[Hi]`, the address stays plain and the
   image keeps its label. Use `mailto:{mail}[Write]` to link the address.
   In `{mail}xref:book.adoc[Guide]`, the address stays plain and Guide
@@ -599,6 +634,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   button, or menu, insert a space.
   An address in a file path or a name such as `José.Silva@{host}` stays
   plain text.
+- Revision fields honor `attribute-missing` and `max-attribute-value-size`.
+  With `drop-line`, a missing reference clears only its field. A revision
+  line can set a field after a document unset or a soft caller unset.
+  A locked caller unset keeps the field absent.
+- With `attribute-missing=warn`, warnings in single-line conditionals
+  point to the original reference. An unresolved include in the revision
+  position no longer repeats the warning.
+- The first colon in a revision date starts the remark, even inside
+  quotes. To keep the time in the date, define `:stamp: Wed 31.12.2025, 12:34`
+  above the title and write `{stamp}: Released {revdate}`.
+  Attribute references expand once, in field order. In
+  `{version}, {date}`, a leading `v` in the value of `version` stays in
+  `revnumber`. In `Version 1.0, July 1, 2025,:Published`, `revdate`
+  contains `July 1, 2025`. The comma before the colon is optional.
 
 - A line such as `:.x: value \` stays ordinary text. The next block
   delimiter still takes effect, so entries inside a listing cannot

@@ -43,10 +43,8 @@
 //! For every remaining node, this pass rewrites its `absolute_start`/`absolute_end` byte offsets
 //! and `start`/`end` line numbers to the original source, and stamps the originating
 //! file on each boundary independently (so a span crossing a file boundary reports each
-//! endpoint's own file). Columns are normally left untouched — same-file line edits and
-//! include splicing only add or remove whole lines, never shift within-line columns. The
-//! one exception is `include::[indent=N]`, which re-indents every line by a uniform
-//! [`SourceRange::column_shift`]; the remap subtracts it to recover origin columns.
+//! endpoint's own file). To recover original columns, restore the prefix removed
+//! from directive content and undo any `include::[indent=N]` indentation.
 //!
 //! Byte offsets are origin-relative only for **1:1** ranges (`column_shift == 0`).
 //! An indented include inserts/removes bytes per line, so a single linear map can't
@@ -150,6 +148,8 @@ struct Origin {
     merged_line: u32,
     line: u32,
     shift: isize,
+    prefix_columns: u32,
+    fallback: bool,
     chain: Option<Arc<Vec<String>>>,
 }
 
@@ -186,6 +186,8 @@ impl Origins {
                 merged_line: line_map.offset_to_line(range.start_offset),
                 line: u32::try_from(range.start_line).unwrap_or(u32::MAX),
                 shift: range.column_shift,
+                prefix_columns: range.prefix_columns,
+                fallback: range.include_fallback.is_some(),
                 chain: if range.file_chain.is_empty() {
                     None
                 } else {
@@ -231,19 +233,27 @@ impl Origins {
     // both endpoints rewritten together, so leave those in the location walk.
     pub(crate) fn covers(&self, start: usize, end: usize, remapped: bool) -> bool {
         self.segment(start).is_some_and(|i| {
-            let Some(range) = self.segments.get(i).and_then(Segment::range) else {
+            let Some(origin) = self
+                .segments
+                .get(i)
+                .and_then(Segment::range)
+                .and_then(|index| self.ranges.get(index))
+            else {
                 return false;
             };
+            // The location walk maps generated text to the whole directive.
+            if origin.fallback {
+                return false;
+            }
             // Pending nodes have already gone through the source walk. A byte
             // offset can also be valid in the merged buffer by coincidence.
             // Index it only if looking it up again preserves every coordinate.
             (!remapped
-                || self.ranges.get(range).is_some_and(|origin| {
-                    origin.start == origin.offset
-                        && origin.merged_line == origin.line
-                        && origin.shift == 0
-                        && origin.chain.is_none()
-                }))
+                || (origin.start == origin.offset
+                    && origin.merged_line == origin.line
+                    && origin.shift == 0
+                    && origin.prefix_columns == 0
+                    && origin.chain.is_none()))
                 && self
                     .segments
                     .get(i + 1)
@@ -271,7 +281,7 @@ impl Origins {
         self.origin(offset).map_or((line, column, None), |r| {
             (
                 r.line + line.saturating_sub(r.merged_line),
-                shift_column(column, r.shift),
+                shift_column(column, r.shift, r.prefix_columns),
                 r.chain.as_ref(),
             )
         })
@@ -412,8 +422,32 @@ pub(super) fn remap_endpoints(
     } else {
         end_line
     };
-    location.start.column = shift_column(location.start.column, start_range.column_shift);
-    location.end.column = shift_column(location.end.column, end_range.column_shift);
+    let (start_offset, start_column) = match &start_range.include_fallback {
+        Some(text) if location.absolute_start == start_range.start_offset + text.generated_len => {
+            text.line_break
+        }
+        Some(_) => (start_range.source_start_offset, 1),
+        None => (start_offset, location.start.column),
+    };
+    let (end_offset, end_column) = match &end_range.include_fallback {
+        // A whole-line warning can include the separator. Only a span
+        // for the break itself ends past the original directive.
+        Some(text)
+            if location.absolute_start == location.absolute_end
+                && location.absolute_end == end_range.start_offset + text.generated_len =>
+        {
+            text.line_break
+        }
+        Some(text) => text.directive_end,
+        None => (end_offset, location.end.column),
+    };
+    location.start.column = shift_column(
+        start_column,
+        start_range.column_shift,
+        start_range.prefix_columns,
+    );
+    location.end.column =
+        shift_column(end_column, end_range.column_shift, end_range.prefix_columns);
     if start_range.column_shift == 0 {
         location.absolute_start = start_offset;
     }
@@ -445,13 +479,14 @@ fn covering_range_index(
     segments.get(segment)?.range()
 }
 
-/// Subtract a re-indent's `column_shift` from a preprocessed `column` to recover the
-/// origin column, clamped to a minimum of 1. A `0` shift returns `column` unchanged.
-fn shift_column(column: u32, column_shift: isize) -> u32 {
+fn shift_column(column: u32, column_shift: isize, prefix_columns: u32) -> u32 {
+    let column = column.saturating_add(prefix_columns);
     if column_shift == 0 {
         return column;
     }
-    let shifted = isize::try_from(column).unwrap_or(isize::MAX) - column_shift;
+    let shifted = isize::try_from(column)
+        .unwrap_or(isize::MAX)
+        .saturating_sub(column_shift);
     u32::try_from(shifted.max(1)).unwrap_or(1)
 }
 
@@ -461,13 +496,14 @@ mod tests {
 
     fn range(start: usize, end: usize) -> SourceRange {
         SourceRange {
-            include_fallback: false,
+            include_fallback: None,
             start_offset: start,
             end_offset: end,
             file: None,
             file_chain: Vec::new(),
             start_line: 1,
             source_start_offset: 0,
+            prefix_columns: 0,
             column_shift: 0,
         }
     }

@@ -137,13 +137,14 @@ fn windows_preserve_included_diagnostic_ranges_and_final_separator_clipping() ->
     let last_start = index.append(last);
     let complete = format!("{first}{included}{last}");
     let range = SourceRange {
-        include_fallback: false,
+        include_fallback: None,
         start_offset: included_start,
         end_offset: complete.len(),
         file: Some("/virtual/part.adoc".into()),
         file_chain: vec!["part.adoc".into()],
         start_line: 41,
         source_start_offset: 900,
+        prefix_columns: 0,
         column_shift: 0,
     };
     let mut reference = ParserState::new(&complete, &arena, Rc::new(Options::default()));

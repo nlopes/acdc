@@ -1,0 +1,7 @@
+:!revdate:
+:revremark!:
+= Release
+Jane Doe
+2026: Released in {revdate}
+
+{revremark}

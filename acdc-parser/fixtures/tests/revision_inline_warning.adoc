@@ -1,0 +1,6 @@
+:attribute-missing: warn
+= T
+Jane Doe
+ifndef::skip[v1, {unknown}: Ready]
+
+Body.

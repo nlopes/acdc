@@ -122,13 +122,14 @@ fn compound_driver_restores_context_when_a_child_handler_fails(
     let mut state = ParserState::new_for_test(input);
     if let Some(file) = &file {
         state.source_ranges.push(SourceRange {
-            include_fallback: false,
+            include_fallback: None,
             start_offset: "====\n\n".len(),
             end_offset: input.len(),
             file: Some(file.clone()),
             file_chain: vec!["part.adoc".into()],
             start_line: 41,
             source_start_offset: 100,
+            prefix_columns: 0,
             column_shift: 0,
         });
     }

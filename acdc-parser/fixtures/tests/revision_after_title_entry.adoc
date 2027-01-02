@@ -1,0 +1,6 @@
+= Doc
+:toc:
+First paragraph
+Second line
+
+Body.

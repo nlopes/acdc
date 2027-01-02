@@ -78,3 +78,17 @@ fn write_author_attrs<'a>(
         }
     }
 }
+
+// The document view exposes an empty last name for a one-word byline.
+// Only an explicitly assigned empty surname is defined for the reader.
+pub(crate) fn omit_missing_surnames(authors: &[Author<'_>], attrs: &mut DocumentAttributes<'_>) {
+    let names = authors
+        .iter()
+        .enumerate()
+        .filter(|(_, author)| author.last_name.is_empty())
+        .map(|(index, _)| match index {
+            0 => Cow::Borrowed("lastname"),
+            _ => Cow::Owned(format!("lastname_{}", index + 1)),
+        });
+    attrs.remove_derived(names);
+}

@@ -5,6 +5,8 @@ use serde::{
     ser::{SerializeMap, SerializeSeq, Serializer},
 };
 
+use crate::preprocessor::IncludeFallback;
+
 /// A range where a specific leveloffset value applies.
 ///
 /// When include directives use `leveloffset=+N`, we track the byte ranges where
@@ -76,8 +78,8 @@ pub(crate) fn calculate_leveloffset_at(ranges: &[LeveloffsetRange], byte_offset:
 /// `LineMap::source_line` (one shared primitive for the remap and diagnostics).
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct SourceRange {
-    /// The preprocessor already diagnosed references in this include fallback.
-    pub(crate) include_fallback: bool,
+    /// Only generated recovery messages and secure-mode links need this mapping.
+    pub(crate) include_fallback: Option<Box<IncludeFallback>>,
     /// Byte offset where this source range begins (inclusive), in the preprocessed buffer.
     pub(crate) start_offset: usize,
     /// Byte offset where this source range ends (exclusive), in the preprocessed buffer.
@@ -96,6 +98,9 @@ pub(crate) struct SourceRange {
     /// with `start_offset`, this maps a preprocessed offset back to an original-file offset:
     /// `source_offset = source_start_offset + (preproc_offset - start_offset)`.
     pub(crate) source_start_offset: usize,
+    /// Columns removed from the start of a single directive line. Its byte
+    /// offset already points past the prefix, so the remaining text maps 1:1.
+    pub(crate) prefix_columns: u32,
     /// Columns added (or removed, if negative) per line by an `include::[indent=N]`
     /// re-indent: `N − stripped_common_indent`, uniform across the block. The remap
     /// subtracts it to recover origin columns. `0` for untransformed ranges, whose
