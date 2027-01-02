@@ -1077,12 +1077,19 @@ impl<'a> DocumentAttributes<'a> {
         }
     }
 
-    pub(crate) fn remove_derived(&mut self, name: &str) {
-        if self
-            .entry(name)
-            .is_some_and(|entry| entry.state.origin == AttributeOrigin::Derived)
-        {
-            self.remove_explicit(name);
+    /// Rebuild the membership filter once for the whole byline.
+    pub(crate) fn remove_derived(&mut self, names: impl IntoIterator<Item = Cow<'static, str>>) {
+        let before = self.entries.len();
+        for name in names {
+            if self
+                .entry(&name)
+                .is_some_and(|entry| entry.state.origin == AttributeOrigin::Derived)
+            {
+                self.entries.remove(name.as_ref());
+            }
+        }
+        if self.entries.len() != before {
+            self.rebuild_entry_filter();
         }
     }
 
