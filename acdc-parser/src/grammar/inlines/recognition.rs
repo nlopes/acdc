@@ -3,6 +3,7 @@
 #[cfg(test)]
 mod tests;
 
+use peg::RuleResult;
 use std::{cell::Cell, ops::Range};
 
 use crate::{
@@ -10,7 +11,7 @@ use crate::{
     grammar::{
         ParserState,
         brackets::{bracket_end, escaped_bracket_end},
-        inline_boundaries::check_constrained_opening_boundary,
+        inline_boundaries::{check_constrained_opening_boundary, pass_macro_open},
         inline_preprocessor::{passthrough_marker, passthrough_markers},
         inlines::links::{self, TargetKind},
         passthrough_processing::{special_char_count, target_edges},
@@ -261,7 +262,10 @@ pub(super) fn label_macro_position(
             "btn" | "kbd" | "stem" | "latexmath" | "asciimath" | "indexterm" | "indexterm2" => {
                 target.is_empty()
             }
-            "pass" => !target.contains(['/', '\\', ':']),
+            "pass" => matches!(
+                pass_macro_open(state.input, start + offset),
+                RuleResult::Matched(..)
+            ),
             "image" | "icon" | "menu" => true,
             _ => !url,
         };

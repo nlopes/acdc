@@ -71,6 +71,47 @@ fn ordinary_runs_preserve_inline_constructs_and_locations() -> Result<(), Error>
     Ok(())
 }
 
+#[rstest::rstest]
+fn pass_prefix_in_link_targets(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> Result<(), Error> {
+    let options = Options::builder()
+        .with_compatibility_mode(mode)
+        .with_attribute("host", "example.org")
+        .build()?;
+    for path in [
+        "guide/pass:file.jpg",
+        "guide/pass:x@ex.org",
+        "guide/pass:résumé",
+        "guide/pass:q,,a",
+        "guide/bypass:a-b",
+    ] {
+        let parsed = parse_inline(&format!("link:{path}[Photo]"), &options)?;
+        assert!(
+            matches!(parsed.inlines(), [InlineNode::Link(link)]
+            if link.target.to_string() == path
+            && matches!(link.text.inlines(), [InlineNode::Plain(label)] if label.content == "Photo")),
+            "{path}: {:?}",
+            parsed.inlines()
+        );
+    }
+    let url = parse_inline("link:https://{host}/pass:file.jpg[Photo]", &options)?;
+    assert!(matches!(url.inlines(), [InlineNode::Link(link)]
+        if link.target.to_string() == "https://example.org/pass:file.jpg"));
+    let xref = parse_inline("xref:docs/pass:file.adoc[Read]", &options)?;
+    assert!(matches!(xref.inlines(), [InlineNode::CrossReference(x)]
+        if x.target == "docs/pass:file.adoc"));
+
+    for names in ["", "q", "q,a"] {
+        let parsed = parse_inline(&format!("link:guide/pass:{names}[Photo]"), &options)?;
+        assert!(
+            matches!(parsed.inlines(), [InlineNode::Plain(prefix), InlineNode::Raw(value)]
+            if prefix.content == "link:guide/" && value.content == "Photo")
+        );
+    }
+    Ok(())
+}
+
 #[test]
 fn punctuation_email_starts_keep_existing_plain_text_boundaries() -> Result<(), Error> {
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {

@@ -12,7 +12,7 @@ use crate::{
             BlockParsingMetadata, PositionWithOffset, bracket_anchor_id, image_data_uri,
             is_valid_bibliography_id,
         },
-        inline_boundaries::check_constrained_closing_at_end,
+        inline_boundaries::{check_constrained_closing_at_end, pass_macro_open},
         inline_processing::{plain_escaped_label, process_formatted_inlines},
         inlines::{
             attributes::{
@@ -1034,42 +1034,25 @@ peg::parser! {
         }
 
         rule inline_pass() -> InlineNode<'input>
-        = check_pass_token() "pass:"
-        substitutions:($([^('[' | ']' | ',')]+) ** comma())
-        "["
-        content:$(("\\]" / [^']'])*)
-        "]"
+        = parts:inline_pass_match()
         {
+            let (names, content) = parts;
             tracing::debug!("Found pass inline");
             let location = state.create_block_location(span_start, span_end, state.inline_ctx.offset);
             InlineNode::Passthrough(Box::new(InlinePassthrough {
                 attribute_fragments: Box::default(),
                 text: Some(content.into()),
-                substitutions: substitutions.into_iter().filter_map(|s| parse_substitution(s.trim())).collect(),
+                substitutions: names.split_terminator(',').filter_map(parse_substitution).collect(),
                 location,
                 kind: PassthroughKind::Macro,
             }))
         }
 
-        /// Match inline pass without consuming - for use in negative lookaheads.
-        rule inline_pass_match()
-        = check_pass_token() "pass:" ([^('[' | ']' | ',')]+ ("," [^('[' | ']' | ',')]+)*)? "[" ("\\]" / [^']'])* "]"
-
-        // Whole-value pass wrappers are resolved at definition time. Substitution must
-        // not activate a wrapper that remains inside the stored attribute value.
-        rule check_pass_token()
-        = start:position!() {?
-            let tail = state.input[start..].strip_prefix("pass:").ok_or("passthrough")?;
-            // A slash or another macro ends this candidate before its label.
-            let end = tail.find(['[', '/', '\\', ':']).ok_or("passthrough label")?;
-            if !tail[end..].starts_with('[') {
-                Err("passthrough label")
-            } else if attribute_in_token(state, start, start + 6 + end) {
-                Err("passthrough introduced by attribute")
-            } else {
-                Ok(())
-            }
-        }
+        // A stored attribute cannot introduce a new passthrough at the macro stage.
+        rule inline_pass_match() -> (&'input str, &'input str)
+        = start:position!() names:#{pass_macro_open} end:position!()
+          ({? (!attribute_in_token(state, start, end)).then_some(()).ok_or("passthrough introduced by attribute") })
+          content:$(("\\]" / [^']'])*) "]" { (names, content) }
 
         rule index_term_concealed() -> InlineNode<'input>
         = content:index_term_concealed_content() {?

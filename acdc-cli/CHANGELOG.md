@@ -97,8 +97,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   an inline image or a keyboard shortcut.
   In `link:https://{host}/system:linux/image:logo[Hi]`, the URL stays
   plain and the image keeps its alt text. The same rule applies to icons,
-  index terms, and user interface macros. A path such as `pass:normal/dir`
-  stays in the link target.
+  index terms, and user interface macros. Paths such as `pass:normal/dir`
+  and `pass:file.jpg` stay in `link:` and `xref:` targets.
   Without a label, `link:https://{host}__now__` shows the literal
   `link:` prefix and italicizes `now` even if `host` is empty.
   A path such as `/~name` can come before the italic text.

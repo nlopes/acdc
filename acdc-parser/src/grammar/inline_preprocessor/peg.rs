@@ -7,8 +7,9 @@ use crate::{
     WarningKind,
     document_attribute::{continues_reference_name, starts_reference_name},
     grammar::{
-        brackets::escaped_bracket_end, helpers::image_data_uri,
-        inline_boundaries::check_constrained_opening_boundary,
+        brackets::escaped_bracket_end,
+        helpers::image_data_uri,
+        inline_boundaries::{check_constrained_opening_boundary, pass_macro_open},
     },
     model::substitution::parse_passthrough_substitutions,
 };
@@ -429,7 +430,7 @@ peg::parser! {
         // passthrough boundary.
         rule attribute_macro_pass(context: PassthroughContext) -> String
             = &"pass:" ({? (context == PassthroughContext::Attribute).then_some(()).ok_or("outside an attribute") })
-              start:position() full:$("pass:" names:$((substitution_value() ** ",")) "["
+              start:position() full:$(names:#{pass_macro_open}
                 ("link:" / "mailto:" / "image:" / "anchor:") [^'[' | ']' | ' ' | '\t' | '\r' | '\n']+
                 "[" check_macro_profile(names) balanced_bracket_content() "]" "]") {
                 state.extract_pass_macro(full, start)
@@ -448,10 +449,7 @@ peg::parser! {
         // An escaped closing bracket belongs to the content, even after another
         // backslash. Share this boundary with extraction and its lookaheads.
         rule pass_macro_pattern()
-            = "pass:" (substitution_value() ** ",") "[" ("\\]" / [^']'])* "]"
-
-        rule substitution_value() -> &'input str
-            = $(['a'..='z' | 'A'..='Z' | '0'..='9' | '_']+)
+            = #{pass_macro_open} ("\\]" / [^']'])* "]"
 
         rule ordinary_text()
             = #{|input, start| {

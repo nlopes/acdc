@@ -230,8 +230,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and inline macros keep their own source locations.
   In `link:https://{host}/system:linux/image:logo[Hi]`, the URL stays
   plain and the image keeps its alt text. The same rule applies to icons,
-  index terms, and user interface macros. A path such as `pass:normal/dir`
-  stays in the link target.
+  index terms, and user interface macros. Paths such as `pass:normal/dir`
+  and `pass:file.jpg` stay in `link:` and `xref:` targets.
   In an unfinished `link:https://{host}__now__`, the URL stays plain
   and `now` appears in italics even if `host` is empty. A path such as
   `/~name` before the span stays with the URL.
