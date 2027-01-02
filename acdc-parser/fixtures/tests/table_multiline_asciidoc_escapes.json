@@ -1,0 +1,271 @@
+{
+  "name": "document",
+  "type": "block",
+  "blocks": [
+    {
+      "name": "table",
+      "type": "block",
+      "form": "delimited",
+      "delimiter": "|===",
+      "metadata": {
+        "attributes": {
+          "cols": "1a"
+        },
+        "options": [
+          "noheader"
+        ]
+      },
+      "content": {
+        "header": null,
+        "footer": null,
+        "rows": [
+          {
+            "columns": [
+              {
+                "footnote_scope": true,
+                "content": [
+                  {
+                    "name": "paragraph",
+                    "type": "block",
+                    "inlines": [
+                      {
+                        "name": "text",
+                        "type": "string",
+                        "value": "a|b\n",
+                        "location": [
+                          {
+                            "line": 3,
+                            "col": 2
+                          },
+                          {
+                            "line": 3,
+                            "col": 6
+                          }
+                        ]
+                      },
+                      {
+                        "name": "span",
+                        "type": "inline",
+                        "variant": "strong",
+                        "form": "constrained",
+                        "inlines": [
+                          {
+                            "name": "text",
+                            "type": "string",
+                            "value": "End",
+                            "location": [
+                              {
+                                "line": 5,
+                                "col": 2
+                              },
+                              {
+                                "line": 5,
+                                "col": 4
+                              }
+                            ]
+                          }
+                        ],
+                        "location": [
+                          {
+                            "line": 5,
+                            "col": 1
+                          },
+                          {
+                            "line": 5,
+                            "col": 5
+                          }
+                        ]
+                      }
+                    ],
+                    "location": [
+                      {
+                        "line": 3,
+                        "col": 2
+                      },
+                      {
+                        "line": 5,
+                        "col": 5
+                      }
+                    ]
+                  }
+                ],
+                "style": "asciidoc"
+              }
+            ]
+          },
+          {
+            "columns": [
+              {
+                "footnote_scope": true,
+                "content": [
+                  {
+                    "name": "quote",
+                    "type": "block",
+                    "form": "delimited",
+                    "delimiter": ">",
+                    "metadata": {
+                      "style": "quote"
+                    },
+                    "blocks": [
+                      {
+                        "name": "paragraph",
+                        "type": "block",
+                        "inlines": [
+                          {
+                            "name": "text",
+                            "type": "string",
+                            "value": "first|part\n",
+                            "location": [
+                              {
+                                "line": 7,
+                                "col": 4
+                              },
+                              {
+                                "line": 7,
+                                "col": 15
+                              }
+                            ]
+                          },
+                          {
+                            "name": "span",
+                            "type": "inline",
+                            "variant": "strong",
+                            "form": "constrained",
+                            "inlines": [
+                              {
+                                "name": "text",
+                                "type": "string",
+                                "value": "last",
+                                "location": [
+                                  {
+                                    "line": 9,
+                                    "col": 4
+                                  },
+                                  {
+                                    "line": 9,
+                                    "col": 7
+                                  }
+                                ]
+                              }
+                            ],
+                            "location": [
+                              {
+                                "line": 9,
+                                "col": 3
+                              },
+                              {
+                                "line": 9,
+                                "col": 8
+                              }
+                            ]
+                          }
+                        ],
+                        "location": [
+                          {
+                            "line": 7,
+                            "col": 4
+                          },
+                          {
+                            "line": 9,
+                            "col": 8
+                          }
+                        ]
+                      }
+                    ],
+                    "location": [
+                      {
+                        "line": 7,
+                        "col": 2
+                      },
+                      {
+                        "line": 9,
+                        "col": 8
+                      }
+                    ]
+                  }
+                ],
+                "style": "asciidoc"
+              }
+            ]
+          },
+          {
+            "columns": [
+              {
+                "footnote_scope": true,
+                "content": [
+                  {
+                    "name": "paragraph",
+                    "type": "block",
+                    "inlines": [
+                      {
+                        "name": "text",
+                        "type": "string",
+                        "value": "|first\n|last",
+                        "location": [
+                          {
+                            "line": 11,
+                            "col": 3
+                          },
+                          {
+                            "line": 14,
+                            "col": 6
+                          }
+                        ]
+                      }
+                    ],
+                    "location": [
+                      {
+                        "line": 11,
+                        "col": 3
+                      },
+                      {
+                        "line": 14,
+                        "col": 6
+                      }
+                    ]
+                  }
+                ],
+                "style": "asciidoc"
+              }
+            ]
+          }
+        ],
+        "columns": [
+          {
+            "style": "asciidoc"
+          }
+        ],
+        "location": [
+          {
+            "line": 2,
+            "col": 1
+          },
+          {
+            "line": 15,
+            "col": 4
+          }
+        ]
+      },
+      "location": [
+        {
+          "line": 1,
+          "col": 1
+        },
+        {
+          "line": 15,
+          "col": 4
+        }
+      ]
+    }
+  ],
+  "location": [
+    {
+      "line": 1,
+      "col": 1
+    },
+    {
+      "line": 15,
+      "col": 4
+    }
+  ]
+}

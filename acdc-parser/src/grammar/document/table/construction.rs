@@ -3,8 +3,8 @@
 use std::mem;
 
 use super::{
-    CellCache, CellParser, CellSpecifier, ContentParser, RowDestination, TableParseParams,
-    parse_table_cell, parse_table_cell_with_parser, parse_table_with_cells,
+    CellCache, CellParser, CellSource, CellSpecifier, ContentParser, RowDestination,
+    TableParseParams, parse_table_cell, parse_table_cell_with_parser, parse_table_with_cells,
 };
 use crate::{
     Block, Error, TableCell, Warning,
@@ -17,8 +17,7 @@ pub(in crate::grammar::document) struct TableConstruction<'a> {
 }
 
 struct CellRequest<'a> {
-    source: &'a str,
-    offset: usize,
+    source: CellSource<'a>,
     spec: CellSpecifier,
     group: usize,
 }
@@ -48,15 +47,13 @@ impl<'a> CellParser<'a> for TableContent<'a> {
 
     fn parse(
         &mut self,
-        content: &'a str,
+        source: CellSource<'a>,
         _state: &mut ParserState<'a>,
-        offset: usize,
         spec: &CellSpecifier,
         _cache: &mut CellCache<'a>,
     ) -> Result<TableCell<'a>, Error> {
         self.cells.push(CellRequest {
-            source: content,
-            offset,
+            source,
             spec: *spec,
             group: self.group,
         });
@@ -114,19 +111,12 @@ impl<'a> TableContent<'a> {
                     // Native numbering and diagnostics from a discarded row
                     // retain their established behavior. External handlers
                     // only run for cells in the accepted table layout.
-                    parse_table_cell(
-                        request.source,
-                        state,
-                        request.offset,
-                        &request.spec,
-                        &mut cache,
-                    )?;
+                    parse_table_cell(request.source, state, &request.spec, &mut cache)?;
                     continue;
                 };
                 let cell = parse_table_cell_with_parser(
                     request.source,
                     state,
-                    request.offset,
                     &request.spec,
                     &mut cache,
                     parser,

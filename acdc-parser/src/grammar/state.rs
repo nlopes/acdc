@@ -24,7 +24,7 @@ use crate::{
     grammar::{
         LineMap, ProcessedContent,
         document::lists::{DescriptionListScope, OrdinaryListScope},
-        source::{self, QuoteOrigin, SourceView, WindowOrigin},
+        source::{self, LineOrigin, SourceView, WindowOrigin},
         utf8_utils::{self, RoundDirection},
     },
     model::{
@@ -134,7 +134,7 @@ pub(crate) struct ParserState<'a> {
     /// An enclosing section or document can end at the same byte as its
     /// last paragraph, including comments consumed after its visible text.
     pub(super) trailing_comments: Range<usize>,
-    pub(super) quote_origin: Option<Rc<QuoteOrigin<'a>>>,
+    pub(super) line_origin: Option<Rc<LineOrigin<'a>>>,
     /// Bump arena for transient strings that downstream inline parsing must
     /// borrow from with lifetime `'a`. Used for substitution buffers, escape
     /// unwrapping, and other grammar sites that historically built local
@@ -1096,7 +1096,7 @@ impl<'a> ParserState<'a> {
             input_origin,
             source_scope_offset: 0,
             trailing_comments: 0..0,
-            quote_origin: None,
+            line_origin: None,
             arena,
             footnote_tracker: Rc::new(RefCell::new(FootnoteTracker::new())),
             xref_caption_label_snapshots: Rc::default(),
@@ -1202,7 +1202,7 @@ impl<'a> ParserState<'a> {
             input_origin: None,
             source_scope_offset: 0,
             trailing_comments: 0..0,
-            quote_origin: None,
+            line_origin: None,
             arena,
             footnote_tracker: Rc::new(RefCell::new(FootnoteTracker::new())),
             xref_caption_label_snapshots: Rc::default(),
@@ -1350,7 +1350,7 @@ impl<'a> ParserState<'a> {
             source_scope_offset: 0,
             trailing_comments: 0..0,
             arena: parent.arena,
-            quote_origin: None,
+            line_origin: None,
             footnote_tracker: Rc::clone(&parent.footnote_tracker),
             xref_caption_label_snapshots: Rc::clone(&parent.xref_caption_label_snapshots),
             toc_entries: Vec::new(),
@@ -1605,14 +1605,14 @@ impl<'a> ParserState<'a> {
     /// Map a diagnostic's endpoints to their original source coordinates.
     pub(crate) fn create_error_source_location(&self, mut location: Location) -> SourceLocation {
         let original = self
-            .quote_origin
+            .line_origin
             .as_ref()
             .map(|origin| origin.document_location(&mut location));
         self.error_source_location(location, original)
     }
 
     pub(super) fn document_offset(&self, offset: usize) -> usize {
-        self.quote_origin
+        self.line_origin
             .as_ref()
             .map_or(offset, |origin| origin.document_offset(offset))
     }

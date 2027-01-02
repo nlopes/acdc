@@ -1015,8 +1015,10 @@ These Asciidoctor-mode rules also apply across includes. In Draft mode, a
 paragraph style does not change structural boundaries or protect adjacent
 line comments. Both modes keep `//` lines in delimited verse.
 
-Table buffering removes adjacent line comments before interpreting cell styles.
-A styled paragraph in an AsciiDoc table cell does not preserve them.
+Both modes omit line comments before splitting a table into cells. In an
+AsciiDoc cell, `//-` between two lists cannot separate them. Draft retains
+these lines in `ParseResult::preprocessed_source()` until the parser
+recognizes the table.
 
 == Conditional expressions
 

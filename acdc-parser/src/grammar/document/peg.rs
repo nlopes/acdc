@@ -597,7 +597,7 @@ peg::parser! {
 
         rule document_title_setext() -> (usize, &'input str)
         = start:position!() title:setext_title_text() eol()
-          document_title_underline(setext::title_width(title)) {
+          document_title_underline(setext::source_title_width(title, state.raw_cell_separator)) {
             tracing::debug!("Processing setext document title");
             (start, title)
         }
@@ -827,7 +827,7 @@ peg::parser! {
             {
                 // Block-looking lines are text in normal cells. Keep inline
                 // substitutions without invoking document block recognition.
-                if prepared.is_some() || (state.options.compatibility_mode == CompatibilityMode::Draft && content.contains("\n//")) {
+                if prepared.is_some() {
                     let mut paragraph = PreparedTableCellParagraph::new(state, start, end, offset, content)?;
                     let parsed = paragraph.parse(state);
                     if let Some(prepared) = prepared {
@@ -1188,7 +1188,7 @@ peg::parser! {
         }
 
         rule setext_section_base(title: &str, start: usize, metadata: Option<&[HeadingMetadata<'input>]>) -> SectionLevel
-        = setext_underline(setext::title_width(title), start, metadata)
+        = setext_underline(setext::source_title_width(title, state.raw_cell_separator), start, metadata)
 
         rule setext_section_level(title: &str, start: usize, parent: Option<SectionLevel>, metadata: Option<&[HeadingMetadata<'input>]>) -> SectionLevel
         = base:setext_section_base(title, start, metadata) {?
@@ -3409,7 +3409,7 @@ peg::parser! {
         = excessive_list_marker()
         / &raw_attributes_line()
         / &['[' | '-'] (attributes_line_match() / open_delimiter() whitespace()*) ![_] {?
-            (state.block_context == BlockContext::Document && state.quote_origin.is_none()
+            (state.block_context == BlockContext::Document && state.line_origin.is_none()
                 && state.nested_parent_attributes.is_none() && span_end + offset == state.source_len())
                 .then_some(()).ok_or("not the document end")
         }
@@ -3424,7 +3424,7 @@ peg::parser! {
         / markdown_code_delimiter()
         / comment_delimiter()
         / open_delimiter() &(whitespace()* (eol() / ![_] {?
-            state.quote_origin.is_some().then_some(()).ok_or("end of mapped body")
+            state.line_origin.is_some().then_some(()).ok_or("end of mapped body")
         }))
         / at_callout_parent_item(offset)
         / attached_list_boundary(offset, parent_marker)
