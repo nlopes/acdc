@@ -3,6 +3,7 @@ use acdc_parser::CompatibilityMode::{self, Asciidoctor, Draft};
 use super::{TestResult, assert_streamed_parity};
 
 mod byline;
+mod headings;
 mod revision;
 
 #[rstest::rstest]

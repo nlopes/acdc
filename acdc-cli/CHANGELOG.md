@@ -61,6 +61,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In HTML, revision fields and aliases preserve text such as `<Enter>`
   and `A&copy`. A soft default such as `-a 'key=<kbd>K</kbd>@'` keeps
   its markup until the document replaces the value.
+- A section after a callout or nested definition stays in the table of
+  contents when a blank line separates it from `[discrete]`.
+- In Asciidoctor mode, `[title=None]` above the document title keeps the
+  author and revision. With `:v: None`, `[title={v}]` also keeps a
+  `leveloffset` after the author. Draft treats `None` as a block title.
 - Write `{revremark}` to display a link, cross-reference, footnote, or menu.
   A URL in the remark can take a label or path from the body, as in
   `{revremark}[Read]` or `{revremark}/more`. To link to an ID from the

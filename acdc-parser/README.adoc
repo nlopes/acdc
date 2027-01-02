@@ -1857,6 +1857,13 @@ the title in any order.
 To group header attributes in either mode, separate them with comment lines
 instead of empty lines.
 
+With `:leveloffset: +1` above `= Guide`, the heading starts a level-1
+section in both modes. The next lines belong to the section.
+To keep the document title and its byline, put the offset entry after
+the byline. The same rule applies to Setext titles in Asciidoctor mode.
+In Draft, an offset on an include directive applies to body sections
+without inserting an attribute entry before the title.
+
 `DocumentRef::header_location()` returns the source span of the header, with or
 without a title. With a title it equals `HeaderRef::location()`;
 `DocumentRef::header()` remains `None` without one. Without a title, the span

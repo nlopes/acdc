@@ -11446,6 +11446,32 @@ fn formatted_revision_distinguishes_markup_from_an_id() -> Result<(), Box<dyn Er
 
 #[cfg(feature = "html")]
 #[test]
+fn nested_list_styles_leave_the_next_section_in_the_toc() -> Result<(), Box<dyn Error>> {
+    for (mode, heading) in [
+        ("asciidoctor", "Heading\n-------"),
+        ("asciidoctor", "== Heading"),
+        ("draft", "== Heading"),
+    ] {
+        let source = format!(
+            ":toc: macro\n\n* Outer\nItem:: Child\n[discrete#stale]\n\n{heading}\n\nTail.\n\ntoc::[]"
+        );
+        let html = embedded_html(&source, mode, None)?;
+        assert!(
+            html.contains(r#"<h2 id="_heading">Heading</h2>"#),
+            "{mode}: {html}"
+        );
+        assert!(
+            html.contains(r##"href="#_heading">Heading</a>"##),
+            "{mode}: {html}"
+        );
+        assert!(!html.contains("stale"), "{mode}: {html}");
+        assert_eq!(html.matches("Tail.").count(), 1, "{mode}: {html}");
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
 fn formatted_revision_recognizes_names_and_url_boundaries() -> Result<(), Box<dyn Error>> {
     let source = ":name: pass:q[guide]\n:host: pass:q[docs]\n:scheme: pass:q[https]\n\
                   :word: pass:q[link]\n:path: pass:q[guide.]\n:term: pass:q[guide today]\n\
@@ -12010,6 +12036,37 @@ fn revision_slices_keep_the_declared_substitution_order() -> Result<(), Box<dyn 
             );
         }
     }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn expanded_heading_title_keeps_the_offset_in_ordinary_input() -> Result<(), Box<dyn Error>> {
+    for heading in ["= Title", "Title\n====="] {
+        let source = format!(
+            ":v: None\n[title={{v}}]\n{heading}\nJane\n:leveloffset: +1\n\n== Last\n\nEnd."
+        );
+        let html = embedded_html(&source, "asciidoctor", None)?;
+        assert!(html.contains(r#"<h3 id="_last">Last</h3>"#), "{html}");
+        assert!(html.contains("<p>End.</p>"), "{html}");
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn ignored_heading_title_keeps_the_author_and_revision_in_asciidoctor_mode()
+-> Result<(), Box<dyn Error>> {
+    let source = "[title=None]\n= Book\nJane\nv1, D: Good\n\nSee {author} {revnumber}.";
+    let html = embedded_html(source, "asciidoctor", None)?;
+    assert!(html.contains("<p>See Jane 1.</p>"), "{html}");
+    assert!(!html.contains("<h1"), "{html}");
+    let draft = embedded_html(source, "draft", None)?;
+    assert!(draft.contains("<p>Jane\nv1, D: Good</p>"), "{draft}");
+    assert!(
+        draft.contains("<p>See {author} {revnumber}.</p>"),
+        "{draft}"
+    );
     Ok(())
 }
 

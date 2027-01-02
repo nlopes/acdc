@@ -27,7 +27,7 @@ use crate::{
             delimited::{DelimitedKind, DelimitedParams, block_content, build_delimited_block},
             doctype::{is_book_doctype, is_manpage_doctype},
             header::{
-                DocumentTitle, ParsedHeader, header_span, merge_header_metadata,
+                DocumentTitle, ParsedHeader, at_document_level, header_span, merge_header_metadata,
                 parse_document_title,
             },
             lines::Prose,
@@ -44,13 +44,14 @@ use crate::{
                 prepare_manpage_name_attributes,
             },
             metadata::{
-                AttributeBlockForm, AttributeOrAnchorLine, BlockMetadataLine, MetadataComment,
-                ParsedAttributeList, RawAttributeList, TitleSource, assign_block_caption,
-                expand_media_target, finish_block_parsing_metadata, media_attributes_ahead,
-                merge_macro_metadata, metadata_comment, metadata_marks_discrete_heading,
-                order_block_prefix_events, parse_block_attribute_list, push_metadata_anchor,
-                resolve_block_content_attributes, resolve_title, route_block_positions,
-                route_media_attributes, select_heading_style, thematic_break_anchors,
+                AttributeBlockForm, AttributeOrAnchorLine, BlockMetadataLine, HeadingMetadata,
+                MetadataComment, ParsedAttributeList, RawAttributeList, TitleSource,
+                assign_block_caption, expand_media_target, finish_block_parsing_metadata,
+                media_attributes_ahead, merge_macro_metadata, metadata_comment,
+                order_block_prefix_events, parse_block_attribute_list, preview_heading,
+                push_metadata_anchor, resolve_block_content_attributes, resolve_title,
+                route_block_positions, route_media_attributes, select_heading_style,
+                thematic_break_anchors,
             },
             paragraph::{
                 ParagraphParams, build_paragraph, paragraph_text_end, plain_line, short_paragraph,
@@ -59,8 +60,8 @@ use crate::{
             references::{ParsedSectionHeader, heading_reference_text, register_section_header},
             revision::process_revision_line,
             sections::{
-                HeadingTitle, apply_leveloffset, attach_heading_anchor, expected_child_level,
-                parse_heading_title, warn_for_skipped_level,
+                HeadingLine, HeadingTitle, apply_leveloffset, attach_heading_anchor,
+                expected_child_level, parse_heading_title, warn_for_skipped_level,
             },
             source::{SourceLine, ordinary_kind},
             table::{
@@ -121,11 +122,11 @@ peg::parser! {
         // Reuse ordinary construction without moving each accepted block
         // through the ordered driver's larger construction-request enum.
         pub(in crate::grammar::document) rule remaining_blocks(offset: usize) -> Result<(Vec<Block<'input>>, usize), Error>
-        = resume_at(offset) blocks:blocks(0, None, None) end:position!() eol()*
+        = resume_at(offset) blocks:blocks(0, None, None) end:position!() block_gap()
         { blocks.map(|blocks| (blocks, end)) }
 
         pub(in crate::grammar::document) rule document_body(offset: usize, builder: &Direct<'input>) -> Result<(Vec<Block<'input>>, usize), Error>
-        = resume_at(offset) blocks:document_blocks(builder, 0, None, None) end:position!() eol()*
+        = resume_at(offset) blocks:document_blocks(builder, 0, None, None) end:position!() block_gap()
         { blocks.map(|blocks| (blocks, end)) }
 
         // Only a complete block commits. Embedded grammars use blocks() with
@@ -150,16 +151,16 @@ peg::parser! {
               )
               end:position!()
             { block.map(|kind| { *output = BlockStep { kind, end }; }) }
-            / eol()* &same_or_higher_level_section(base_offset, parent.level)
+            / block_gap() &same_or_higher_level_section(base_offset, parent.level)
             { *output = BlockStep::end(Vec::new(), offset); Ok(()) }
-            / trailing:trailing_block_metadata(base_offset)? end:position!() eol()* ![_]
+            / trailing:trailing_block_metadata(base_offset)? end:position!() block_gap() ![_]
             { trailing.transpose().map(|blocks| { *output = BlockStep::end(blocks.unwrap_or_default(), end); }) }
         ) { result }
 
         // Read-only line probes share the actual block recognizers. The source
         // driver uses them to collect one unit, then constructs that unit once.
         pub(in crate::grammar::document) rule source_line() -> SourceLine<'input>
-        = eol() { SourceLine::Blank }
+        = (eol() / blank_line() eol()?) { SourceLine::Blank }
         / document_attribute_match() (eol() / ![_]) { SourceLine::Attribute }
         / comment_line_prefix() source_line_tail() { SourceLine::Comment }
         / &atx_heading_match() source_line_tail() { SourceLine::Heading }
@@ -207,8 +208,8 @@ peg::parser! {
         / callout_kind(kind) callout_list_principal_line(offset) (eol() / ![_])
         / description_kind(kind) description_list_principal_line(offset) [^'\n']+ (eol() / ![_])
 
-        pub(in crate::grammar::document) rule source_setext_underline(width: usize)
-        = setext_underline(width) (eol() / ![_])
+        pub(in crate::grammar::document) rule source_setext_underline(width: usize, start: usize)
+        = setext_underline(width, start, Some(&[])) (eol() / ![_])
 
         pub(in crate::grammar::document) rule source_document_underline(width: usize)
         = document_title_underline(width) (eol() / ![_])
@@ -237,10 +238,10 @@ peg::parser! {
         // same level and metadata rules as block recognition.
         #[no_eof]
         pub(in crate::grammar::document) rule content_section_boundary(offset: usize, parent: Option<SectionLevel>) -> usize
-        = eol()* start:position!() &same_or_higher_level_section(offset, parent) { offset + start }
+        = block_gap() start:position!() &same_or_higher_level_section(offset, parent) { offset + start }
 
         pub(in crate::grammar::document) rule block_sequence_end(offset: usize)
-        = resume_at(offset) eol()*
+        = resume_at(offset) block_gap()
 
         // Header entries among the first block's metadata are applied by the body.
         // Defer the snapshot until those entries have been processed.
@@ -294,13 +295,13 @@ peg::parser! {
         }
 
         rule manpage_level_one_title() -> &'input str
-        = level:section_level(0, None) whitespace()+ title:$([^'\n']+) (eol() / ![_]) {?
+        = level:section_level(0) whitespace()+ title:$([^'\n']+) (eol() / ![_]) {?
             (level.1 == 1)
                 .then_some(title.trim())
                 .ok_or("not a level-one manpage name section")
         }
         / start:position!() title:setext_title_text() eol()
-          level:setext_section_level(title, start, None) {?
+          level:setext_section_level(title, start, None, Some(&[])) {?
             (level == 1 && !title_looks_like_description_list(title))
                 .then_some(title.trim())
                 .ok_or("not a level-one Setext manpage name section")
@@ -486,7 +487,7 @@ peg::parser! {
         /// for the title first, so attribute entries are applied once, in source
         /// order, and only as header attributes.
         rule header_metadata() -> Result<BlockMetadata<'input>, Error>
-            = &(header_metadata_line_match()* document_title_match())
+            = &metadata_before_title()
               lines:(
                   header_empty_line() { None }
                   / document_attribute() (eol() / ![_]) { None }
@@ -506,13 +507,19 @@ peg::parser! {
         rule header_empty_line()
             = asciidoctor_mode() eol()
 
+        #[no_eof]
+        pub(in crate::grammar::document) rule metadata_before_title()
+            = lines:header_metadata_line_match()* start:position!() document_title_match() {?
+                at_document_level(state, start, &lines).then_some(()).ok_or("body heading")
+            }
+
         // Match a line above the document title without applying it.
-        pub(crate) rule header_metadata_line_match()
-            = header_empty_line()
-            / document_attribute_match() (eol() / ![_])
-            / comment() (eol() / ![_])
-            / comment_block_match() (eol() / ![_])
-            / attribute_or_anchor_line_match()
+        pub(crate) rule header_metadata_line_match() -> HeadingMetadata<'input>
+            = entry:document_attribute_match() (eol() / ![_]) { HeadingMetadata::Entry(entry) }
+            / &['['] raw:$(attribute_or_anchor_line_match()) { HeadingMetadata::Attributes(raw.trim_end_matches('\n')) }
+            / (header_empty_line() / comment() (eol() / ![_])
+                / comment_block_match() (eol() / ![_]))
+              { HeadingMetadata::Other }
 
         // SDR-12 permits only comments between implicit header lines. Leave
         // Draft entries for header() and apply Asciidoctor entries outside
@@ -531,7 +538,10 @@ peg::parser! {
         }
 
         pub(in crate::grammar::document) rule document_title() -> DocumentTitle<'input>
-        = raw:(document_title_atx() / document_title_setext()) {?
+        = start:position!() raw:(document_title_atx() / document_title_setext()) {?
+            if !at_document_level(state, start, &[]) {
+                return Err("shifted heading");
+            }
             parse_document_title(state, raw.0, raw.1).map_err(|_| "could not process document title")
         }
 
@@ -605,6 +615,9 @@ peg::parser! {
         rule blank_line()
             = (asciidoctor_mode() [' ' | '\t' | '\r' | '\x0b' | '\x0c' | '\0']+ / whitespace()+)
               &(eol() / ![_])
+
+        rule block_gap()
+            = (eol() / blank_line())*
 
         // SDR-12 reserves block metadata for the first body block in either slot.
         rule implicit_header_line()
@@ -740,14 +753,14 @@ peg::parser! {
         }
 
         pub(in crate::grammar::document) rule compound_blocks(offset: usize, parent_section_level: Option<SectionLevel>) -> Result<Vec<Block<'input>>, Error>
-        = content:blocks(offset, parent_section_level, None) eol()* { content }
+        = content:blocks(offset, parent_section_level, None) block_gap() { content }
 
         rule trailing_block_metadata_match()
-        = eol()* &("[" / ".") block_metadata_sequence_match() ![_]
+        = block_gap() &("[" / ".") block_metadata_sequence_match() ![_]
 
         // Unused block metadata has no inline effects; document attributes still take effect.
         rule trailing_block_metadata(offset: usize) -> Result<Vec<Block<'input>>, Error>
-        = &trailing_block_metadata_match() eol()* events:(
+        = &trailing_block_metadata_match() block_gap() events:(
             untitled_header_entry(offset) (eol() / ![_]) eol()* { None }
             / event:document_attribute_block(offset) (eol() / ![_]) eol()* { Some(event) }
             / comment:metadata_comment_line(offset) eol()* { Some(metadata_comment(state, comment)) }
@@ -854,14 +867,12 @@ peg::parser! {
         // through the ordered driver's deferred-construction representation.
         // Both dispatchers use the same syntax recognizers and node builders.
         rule block(offset: usize, parent_section_level: Option<SectionLevel>, direct_parent_section_kind: Option<SectionKind>, direct: Option<&Direct<'input>>) -> Result<Block<'input>, Error>
-        = eol()* !same_or_higher_level_section(offset, parent_section_level)
+        = block_gap() !same_or_higher_level_section(offset, parent_section_level)
           depth:enter_block(offset) block:(
             builder:direct_storage(direct) paragraph:plain_block(builder, offset) { Ok(Block::Paragraph(paragraph)) }
             / comment_line_block(offset)
             / document_attribute_block(offset)
-            / &"[" block:discrete_header(offset) { block }
-            / section(offset, parent_section_level, direct_parent_section_kind, ConstructionMode::Recursive, direct)
-            / section_setext(offset, parent_section_level, direct_parent_section_kind, ConstructionMode::Recursive, direct)
+            / heading(offset, parent_section_level, direct_parent_section_kind, ConstructionMode::Recursive, direct)
             / block_generic(offset, parent_section_level, direct)
           ) { drop(depth); block }
 
@@ -883,21 +894,14 @@ peg::parser! {
         }}
 
         rule recognized_block(offset: usize, parent_section_level: Option<SectionLevel>, direct_parent_section_kind: Option<SectionKind>, mode: ConstructionMode) -> Result<BlockStepKind<'input>, Error>
-        = eol()*
+        = block_gap()
         // First check: if we're at a same-or-higher-level section, fail the entire block
         // This prevents section content from consuming sibling/parent sections as paragraphs
         !same_or_higher_level_section(offset, parent_section_level)
         block:(
             value:comment_line_block(offset) { value.map(BlockStepKind::Block) } /
             value:document_attribute_block(offset) { value.map(BlockStepKind::Block) } /
-            // A discrete heading is introduced by an attribute line (`[discrete]`,
-            // `[#id,discrete]`, `[float]`, …) or an anchor preceding one, so only
-            // attempt it when the block starts with `[`. The rule itself backtracks
-            // to `section`/`block_generic` when the metadata isn't a discrete marker.
-            &"[" dh:discrete_header(offset) { dh.map(BlockStepKind::Block) } /
-            section:section(offset, parent_section_level, direct_parent_section_kind, mode, None) { section.map(BlockStepKind::Block) } /
-            // Legacy underlined sections are recognized in Asciidoctor mode.
-            section_setext:section_setext(offset, parent_section_level, direct_parent_section_kind, mode, None) { section_setext.map(BlockStepKind::Block) } /
+            heading:heading(offset, parent_section_level, direct_parent_section_kind, mode, None) { heading.map(BlockStepKind::Block) } /
             (
                 start:position!()
                 block_metadata:(bm:block_metadata(offset, parent_section_level) {?
@@ -985,40 +989,21 @@ peg::parser! {
         rule same_or_higher_level_section(offset: usize, parent_section_level: Option<SectionLevel>) -> ()
         // Standalone document attributes must take effect before comparing section levels.
         = check_section_blocks() !document_attribute_match()
-          (metadata:$(block_metadata_sequence_match())
-          {? if metadata_marks_discrete_heading(metadata, state) { Err("discrete heading belongs to its parent") } else { Ok(()) } })
-          (
-            // ATX-style section check - require whitespace after marker to avoid matching
-            // description list items like `#term::` as sections
-            level:section_level(offset, parent_section_level) &whitespace()
-            {?
-                if let Some(parent_level) = parent_section_level {
-                    let upcoming_level = level.1 + 1; // Convert to 1-based
-                    if upcoming_level <= parent_level {
-                        Ok(()) // This IS a same or higher level section
-                    } else {
-                        Err("not a same or higher level section")
-                    }
-                } else {
-                    Err("no parent section level to compare")
-                }
-            }
-            /
-            // Setext-style section check (title followed by underline)
-            &setext_section_lookahead(offset, parent_section_level)
-          )
+          parent:({? parent_section_level.ok_or("no parent section") })
+          metadata:block_metadata_item_match()* start:position!()
+          base:(marker:section_marker() &whitespace() { marker.1 } / &setext_section_lookahead(offset))
+          {?
+              let preview = preview_heading(state, &metadata, false);
+              let level = apply_leveloffset(state, base, start + offset, Some(preview.offset));
+              (!preview.style.discrete && level < parent).then_some(()).ok_or("heading belongs to its parent")
+          }
 
-        /// Lookahead rule to detect setext sections at same or higher level.
-        /// Used by same_or_higher_level_section to properly terminate sections.
-        /// Excludes description list items (e.g., `term:: content`) which would otherwise
-        /// match as setext titles.
-        rule setext_section_lookahead(offset: usize, parent_section_level: Option<SectionLevel>) -> ()
+        // A description list item followed by a delimiter is not a Setext title.
+        rule setext_section_lookahead(offset: usize) -> SectionLevel
         = start:position!() title:setext_title_text() eol()
-          level:setext_section_level(title, offset + start, None)
+          base:setext_section_base(title, offset + start, Some(&[]))
         {?
-            (!title_looks_like_description_list(title)
-                && parent_section_level.is_some_and(|parent| level < parent))
-                .then_some(()).ok_or("not a same or higher level section")
+            (!title_looks_like_description_list(title)).then_some(base).ok_or("description list")
         }
 
         // Marker-only lines can close inline formatting. Require a separator and
@@ -1035,37 +1020,62 @@ peg::parser! {
         rule atx_heading_match()
         = block_metadata_sequence_match() atx_heading_prefix()
 
-        rule discrete_header(offset: usize) -> Result<Block<'input>, Error>
-        = &atx_heading_match() block_metadata:(bm:heading_metadata(offset, None) {?
-            let bm = bm.map_err(|_| {
-                tracing::error!("error parsing block metadata in discrete_header");
-                "block metadata parse error"
-            })?;
-            // Backtrack to the regular `section` rule unless the attribute line
-            // actually marks this as a discrete heading; a discrete heading is
-            // exempt from section-level sequencing, so it must not reach `section`.
-            if !bm.discrete {
-                return Err("not a discrete heading");
-            }
-            Ok(bm)
-        })
-        section_level:section_level(offset, None) whitespace()
-        title_start:position!() title:section_title(offset, &block_metadata, section_level.0) title_end:position!() &(eol()*<1,2> / ![_])
-        {
-            let HeadingTitle { title, natural, anchor } = title?;
-            tracing::debug!(title_start, title_end, "parsing discrete header block");
+        // Resolve the metadata once. Trying a discrete heading first and
+        // backtracking to a section would apply a relative offset twice.
+        rule heading(offset: usize, parent: Option<SectionLevel>, kind: Option<SectionKind>, mode: ConstructionMode, direct: Option<&Direct<'input>>) -> Result<Block<'input>, Error>
+        = start:position!()
+          &(check_section_blocks() heading_match(offset, parent)
+            / &['[' | '.'] &heading_match(offset, None) discrete_heading_metadata())
+          metadata:(bm:heading_metadata(offset, parent) {? bm.map_err(|_| "heading metadata") })
+          block:(
+              discrete_heading(metadata.discrete) heading:discrete_header(start, offset, &metadata) { heading }
+              / check_section_blocks() section:section(start, offset, parent, kind, mode, direct, metadata) { section }
+          ) { block }
 
-            let level = section_level.1;
-            // `span_end` lands at title_end here because the trailing `&(...)` is a
-            // zero-width lookahead.
-            let location = state.create_block_location(span_start, span_end, offset);
+        rule heading_match(offset: usize, parent: Option<SectionLevel>)
+        = atx_heading_match()
+        / asciidoctor_mode() !check_line_is_description_list(offset) setext_section_match(offset, parent)
+
+        // Only a discrete heading can bypass the parent and compound block
+        // checks. Its style can follow a dot title or an attribute entry.
+        rule discrete_heading_metadata()
+        = lines:block_metadata_item_match()+ discrete_heading_style(&lines)
+
+        rule discrete_heading_style(lines: &[HeadingMetadata<'input>])
+        = {? (!lines.is_empty() && preview_heading(state, lines, false).style.discrete)
+            .then_some(()).ok_or("not a discrete heading") }
+
+        rule discrete_heading(discrete: bool)
+        = {? discrete.then_some(()).ok_or("not a discrete heading") }
+
+        rule heading_line(offset: usize, metadata: &BlockParsingMetadata<'input>, parent: Option<SectionLevel>) -> HeadingLine<'input>
+        = start:position!() marker:section_level(offset) end:position!() whitespace()
+          title:section_title(offset, metadata, marker.0) title_end:position!() &(eol() / ![_])
+          { HeadingLine { title, level: marker.1, marker: start..end, title_end } }
+        / start:position!() title:setext_title_text() title_end:position!() eol()
+          level:setext_section_level(title, offset + start, parent, None)
+          {
+              HeadingLine {
+                  title: parse_heading_title(state, metadata, title, start, offset),
+                  level,
+                  marker: start..title_end,
+                  title_end,
+              }
+          }
+
+        rule discrete_header(start: usize, offset: usize, block_metadata: &BlockParsingMetadata<'input>) -> Result<Block<'input>, Error>
+        = line:heading_line(offset, block_metadata, None)
+        {
+            let HeadingTitle { title, natural, anchor } = line.title?;
+            let level = line.level;
+            let location = state.create_block_location(start, span_end, offset);
 
             // `float` is a legacy alias for the `discrete` block style (older
             // AsciiDoc called these "floating titles"). Surface its use so authors
             // can migrate to `discrete`. Only the style form reaches this rule.
             if block_metadata.metadata.style.as_deref() == Some("float") {
                 let warning_location = state.create_error_source_location(
-                    state.create_block_location(span_start, span_end, offset),
+                    state.create_block_location(start, span_end, offset),
                 );
                 state.add_warning(Warning::new(
                     WarningKind::LegacyFloatDiscreteHeading,
@@ -1077,7 +1087,7 @@ peg::parser! {
                 section::SectionIdSettings::from_attributes(state.arena, &state.document_attributes);
             let reference_text =
                 heading_reference_text(state, &block_metadata.metadata, anchor.as_ref(), natural);
-            let mut metadata = block_metadata.metadata;
+            let mut metadata = block_metadata.metadata.clone();
             attach_heading_anchor(&mut metadata, anchor);
             let mut heading = DiscreteHeading::parsed(
                 metadata,
@@ -1100,32 +1110,21 @@ peg::parser! {
             Ok(Block::DocumentAttribute(event))
         }
 
-        rule section(offset: usize, parent_section_level: Option<SectionLevel>, direct_parent_section_kind: Option<SectionKind>, mode: ConstructionMode, direct: Option<&Direct<'input>>) -> Result<Block<'input>, Error>
-        = check_section_blocks() &atx_heading_match()
-        block_metadata:(bm:heading_metadata(offset, parent_section_level) {?
-            bm.map_err(|_| {
-                tracing::error!("error parsing block metadata in section");
-                "block metadata parse error"
-            })
-        })
-        section_level_start:position!()
-        section_level:section_level(offset, parent_section_level)
-        section_level_end:position!()
-        whitespace()
-        title_start:position!()
-        section_header:(title:section_title(offset, &block_metadata, section_level.0) title_end:position!() &(eol()*<1,2> / ![_]) {
-            let location = state.create_block_location(section_level_start, title_end, offset);
+        rule section(start: usize, offset: usize, parent_section_level: Option<SectionLevel>, direct_parent_section_kind: Option<SectionKind>, mode: ConstructionMode, direct: Option<&Direct<'input>>, block_metadata: BlockParsingMetadata<'input>) -> Result<Block<'input>, Error>
+        = line:heading_line(offset, &block_metadata, parent_section_level)
+        section_header:({
+            let location = state.create_block_location(line.marker.start, line.title_end, offset);
             Ok::<ParsedSectionHeader<'input>, Error>(register_section_header(
                 state,
                 &block_metadata,
-                title?,
-                section_level.1,
+                line.title?,
+                line.level,
                 location,
                 direct_parent_section_kind,
             ))
         })
         content:section_content(mode, direct, offset, Some(expected_child_level(
-            section_level.1,
+            line.level,
             SectionKind::from_style(block_metadata.metadata.style.as_deref()),
             is_book_doctype(&state.document_attributes),
         )), Some(SectionKind::from_style(block_metadata.metadata.style.as_deref())))?
@@ -1133,22 +1132,22 @@ peg::parser! {
             let ParsedSectionHeader { title, anchor, numbering, reference_text, id_settings, heading_location } = section_header?;
             tracing::debug!(offset, "parsing section block");
 
+            let level = line.level;
             if let Some(parent_level) = parent_section_level {
-                if section_level.1 < parent_level || section_level.1 > 5 {
+                if level < parent_level || level > 5 {
                     return Err(Error(crate::error::Detail::NestedSectionLevelMismatch(
-                        Box::new(state.create_error_source_location(state.create_block_location(section_level_start, section_level_end, offset))),
-                        section_level.1+1,
+                        Box::new(state.create_error_source_location(state.create_block_location(line.marker.start, line.marker.end, offset))),
+                        level + 1,
                         parent_level + 1,
                     )));
                 }
-                if section_level.1 > parent_level {
-                    let heading = state.create_block_location(section_level_start, section_level_end, offset);
-                    warn_for_skipped_level(state, mode, parent_level, section_level.1, heading);
+                if level > parent_level {
+                    let heading = state.create_block_location(line.marker.start, line.marker.end, offset);
+                    warn_for_skipped_level(state, mode, parent_level, level, heading);
                 }
             }
 
-            let level = section_level.1;
-            let location = state.create_block_location(span_start + offset, state.visible_end(span_end + offset), 0);
+            let location = state.create_block_location(start + offset, state.visible_end(span_end + offset), 0);
 
             // Classify the section before the post-parse numbering pass applies
             // special-section rules to the complete section tree.
@@ -1171,7 +1170,9 @@ peg::parser! {
             Ok(Block::Section(Box::new(section)))
         }
 
-        rule setext_underline(title_width: usize) -> SectionLevel
+        // A matched heading already passed the metadata check. Only the
+        // lookahead must decide whether an equals underline starts the body.
+        rule setext_underline(title_width: usize, start: usize, metadata: Option<&[HeadingMetadata<'input>]>) -> SectionLevel
         = underline:$(['-' | '~' | '^' | '+']+) &(eol() / ![_])
         {?
             if !setext::is_enabled(state.options.compatibility_mode)
@@ -1181,78 +1182,42 @@ peg::parser! {
             }
             setext::underline_level(underline).ok_or("mixed Setext underline")
         }
+        / document_title_underline(title_width) {?
+            metadata.is_none_or(|lines| !at_document_level(state, start, lines))
+                .then_some(0).ok_or("document title")
+        }
 
-        rule setext_section_level(title: &str, start: usize, parent: Option<SectionLevel>) -> SectionLevel
-        = base:setext_underline(setext::title_width(title)) {?
-            let level = apply_leveloffset(state, base, start);
+        rule setext_section_base(title: &str, start: usize, metadata: Option<&[HeadingMetadata<'input>]>) -> SectionLevel
+        = setext_underline(setext::title_width(title), start, metadata)
+
+        rule setext_section_level(title: &str, start: usize, parent: Option<SectionLevel>, metadata: Option<&[HeadingMetadata<'input>]>) -> SectionLevel
+        = base:setext_section_base(title, start, metadata) {?
+            let level = apply_leveloffset(state, base, start, None);
             parent.is_none_or(|expected| level >= expected)
                 .then_some(level).ok_or("section level mismatch with parent")
         }
 
         rule setext_section_match(offset: usize, parent_section_level: Option<SectionLevel>)
-        = block_metadata_sequence_match()
-          start:position!() title:setext_title_text() eol()
-          setext_section_level(title, offset + start, parent_section_level)
+        = metadata:block_metadata_item_match()*
+          start:position!()
+          &(title:setext_title_text() eol()
+            setext_section_level(title, offset + start, parent_section_level, Some(&metadata)))
+          !(discrete_heading_style(&metadata) discrete_setext_block())
 
-        /// Parse a setext-style section (title followed by underline).
-        /// Excludes description list items (e.g., `term:: content`) which would otherwise
-        /// match as setext titles.
-        rule section_setext(offset: usize, parent_section_level: Option<SectionLevel>, direct_parent_section_kind: Option<SectionKind>, mode: ConstructionMode, direct: Option<&Direct<'input>>) -> Result<Block<'input>, Error>
-        = check_section_blocks() !check_line_is_description_list(offset)
-        &setext_section_match(offset, parent_section_level)
-        block_metadata:(bm:heading_metadata(offset, parent_section_level) {?
-            bm.map_err(|_| {
-                tracing::error!("error parsing block metadata in section_setext");
-                "block metadata parse error"
-            })
-        })
-        title_start:position!() title:setext_title_text() title_end:position!() eol()
-        setext_level:setext_section_level(title, offset + title_start, parent_section_level)
-        section_header:({
-            let title = parse_heading_title(state, &block_metadata, title, title_start, offset)?;
-            let location = state.create_block_location(title_start, title_end, offset);
-            Ok::<ParsedSectionHeader<'input>, Error>(register_section_header(
-                state,
-                &block_metadata,
-                title,
-                setext_level,
-                location,
-                direct_parent_section_kind,
-            ))
-        })
-        content:section_content(mode, direct, offset, Some(expected_child_level(
-            setext_level,
-            SectionKind::from_style(block_metadata.metadata.style.as_deref()),
-            is_book_doctype(&state.document_attributes),
-        )), Some(SectionKind::from_style(block_metadata.metadata.style.as_deref())))?
-        {
-            let ParsedSectionHeader { title, anchor, numbering, reference_text, id_settings, heading_location } = section_header?;
-            if let Some(expected) = parent_section_level
-                && setext_level > expected
-            {
-                warn_for_skipped_level(state, mode, expected, setext_level, heading_location.clone());
-            }
-            let location = state.create_block_location(span_start + offset, state.visible_end(span_end + offset), 0);
+        rule alternate_list_marker()
+        = whitespace()* ("•" / ['a'..='z' | 'A'..='Z'] "."
+            / ['I' | 'V' | 'X' | 'i' | 'v' | 'x']+ ")") whitespace()
 
-            // Classify the section by its style (see the ATX section rule).
-            let kind = SectionKind::from_style(block_metadata.metadata.style.as_deref());
-
-            let mut metadata = block_metadata.metadata;
-            attach_heading_anchor(&mut metadata, anchor);
-            let mut section = Section::parsed(
-                metadata,
-                title,
-                setext_level,
-                content.unwrap_or(Ok(Vec::new()))?,
-                kind,
-                numbering,
-                location,
-            );
-            section.reference_text = Some(reference_text);
-            section.set_id_settings(id_settings);
-            section.heading_location = heading_location;
-            Ok(Block::Section(Box::new(section)))
-        }
+        // Asciidoctor checks blocks before discrete headings. Reserve its
+        // alternate list markers and fence forms even when the ordinary
+        // block parser keeps them as text, so the next delimiter survives.
+        rule discrete_setext_block()
+        = at_list_item_start() / at_callout_list_item() / alternate_list_marker()
+        / whitespace()* [^' ' | '\t' | '\n']
+          (!(description_list_marker() &(whitespace() / eol() / ![_])) [^'\n'])*
+          description_list_marker() &(whitespace() / eol() / ![_])
+        / media_block_ahead_true() / toc_block_ahead() / extension_macro_source()
+        / "```" !"`" / block_open() &(eol() / ![_])
 
         rule block_metadata(offset: usize, parent_section_level: Option<SectionLevel>) -> Result<BlockParsingMetadata<'input>, Error>
         = metadata:block_metadata_with_title(offset, parent_section_level, true) { metadata }
@@ -1389,7 +1354,10 @@ peg::parser! {
         / start:position!() params:comment_block_params(start, offset) { MetadataComment::Delimited(params) }
 
         rule block_metadata_sequence_match()
-        = (block_metadata_line_match() eol()* (metadata_comment_match() eol()*)*)*
+        = block_metadata_item_match()*
+
+        rule block_metadata_item_match() -> HeadingMetadata<'input>
+        = entry:block_metadata_line_match() eol()* (metadata_comment_match() eol()*)* { entry }
 
         rule metadata_comment_match()
         = comment_line()
@@ -1424,16 +1392,19 @@ peg::parser! {
         = [' ' | '\t' | '\r']* &(eol() / ![_])
 
         // Match metadata in lookahead without expanding attributes or titles.
-        rule block_metadata_line_match()
-        = &['['] attribute_or_anchor_line_match()
-        / &[':'] document_attribute_match() (eol() / ![_])
-        / &['.'] title_line_match()
+        rule block_metadata_line_match() -> HeadingMetadata<'input>
+        = &['['] raw:$(attribute_or_anchor_line_match()) { HeadingMetadata::Attributes(raw.trim_end_matches('\n')) }
+        / &[':'] entry:document_attribute_match() (eol() / ![_]) { HeadingMetadata::Entry(entry) }
+        / &['.'] title_line_match() { HeadingMetadata::Other }
+
+        rule title_line_text()
+        = ![' ' | '\t' | '\n' | '\r' | '.'] [^'\n']+
 
         rule title_line_match()
-        = period() ![' ' | '\t' | '\n' | '\r' | '.'] [^'\n']+ (eol() / ![_])
+        = period() title_line_text() (eol() / ![_])
 
         rule title_line() -> BlockMetadataLine<'input>
-        = period() start:position!() title:$(![' ' | '\t' | '\n' | '\r' | '.'] [^'\n']*) end:position!() eol()
+        = period() start:position!() title:$(title_line_text()) end:position!() eol()
         {
             tracing::debug!(start, end, "Found title line in block metadata");
             BlockMetadataLine::Title { source: title, start, end }
@@ -1452,11 +1423,15 @@ peg::parser! {
         rule check_section_blocks()
         = {? (state.block_context == BlockContext::Document).then_some(()).ok_or("section blocks are not allowed in compound content") }
 
-        rule section_level(offset: usize, parent_section_level: Option<SectionLevel>) -> (&'input str, SectionLevel)
+        rule section_marker() -> (&'input str, SectionLevel)
         = level:$(("=" / "#")*<1,6>)
         {
-            let base_level: SectionLevel = level.len().try_into().unwrap_or(1) - 1;
-            (level, apply_leveloffset(state, base_level, span_start + offset))
+            (level, SectionLevel::try_from(level.len()).unwrap_or(1) - 1)
+        }
+
+        rule section_level(offset: usize) -> (&'input str, SectionLevel)
+        = marker:section_marker() {
+            (marker.0, apply_leveloffset(state, marker.1, span_start + offset, None))
         }
 
         rule at_line_start(offset: usize)
@@ -2072,7 +2047,7 @@ peg::parser! {
 
         #[no_eof]
         pub(in crate::grammar::document) rule next_description_list_item(offset: usize, base: usize, metadata: &BlockParsingMetadata<'input>, parent: Option<DescriptionListScope<'input>>) -> (Option<DescriptionItemHead<'input>>, usize)
-        = resume_at(offset) parent_item_continuation(base)? head:(description_list_additional_prefix(base, parent) head:description_list_head(base, metadata) { head })? end:position!()
+        = resume_at(offset) description_item_end(base) head:(description_list_additional_prefix(base, parent) head:description_list_head(base, metadata) { head })? end:position!()
         { (head, end) }
 
         rule continuing_description(actual: bool)
@@ -2157,6 +2132,14 @@ peg::parser! {
         = resume_at(offset)
           (list_continuation_allowed(allow) list_dangling_continuation())?
           parent_item_continuation(base)? end:position!() { end }
+
+        #[no_eof]
+        pub(in crate::grammar::document) rule callout_item_end(offset: usize, base: usize) -> usize
+        = resume_at(offset) callout_item_suffix(base) end:position!() { end }
+
+        rule callout_item_suffix(offset: usize)
+        = eol() detached_item_heading(offset)
+        / list_dangling_continuation()? parent_item_continuation(offset)?
 
         rule raw_unordered_list_marker() -> &'input str = $("*"+ / "-")
 
@@ -2904,8 +2887,7 @@ peg::parser! {
             list_explicit_continuation_immediate(offset, block_metadata, None)
             / list_explicit_continuation_ancestor(offset, block_metadata, None)
         ) { cont })*
-        list_dangling_continuation()?
-        parent_item_continuation(offset)?
+        callout_item_suffix(offset)
         {
             let blocks = nested.into_iter().chain(explicit_continuations).collect();
             head.finish(state, blocks, span_end, offset)
@@ -3002,8 +2984,11 @@ peg::parser! {
         rule enter_description_list(offset: usize) -> Option<DescriptionListScope<'input>>
         = {
             let parent = state.description_list_scope;
-            state.description_list_scope = Some(parent.filter(|scope| scope.offset == state.list_scope_offset(offset))
-                .unwrap_or_else(|| DescriptionListScope::new(state.list_scope_offset(offset))));
+            let list_offset = state.list_scope_offset(offset);
+            state.description_list_scope = Some(parent.filter(|scope| scope.offset == list_offset)
+                .unwrap_or_else(|| DescriptionListScope::new(list_offset,
+                    state.ordinary_list_scope.is_none_or(|scope| scope.offset != list_offset)
+                    && state.callout_list_offset != Some(list_offset))));
             parent
         }
 
@@ -3093,7 +3078,7 @@ peg::parser! {
             // aren't new dlist entries, list items, continuation markers, or block
             // delimiters. This mirrors paragraph multi-line handling but with
             // dlist-specific stop conditions.
-            (eol() description_list_principal_line(offset)
+            (eol() !(&"." detached_item_heading(offset)) description_list_principal_line(offset)
              (!eol() [_])+                             // continuation line content
             )*
         )
@@ -3116,8 +3101,26 @@ peg::parser! {
         rule description_list_item(offset: usize, block_metadata: &BlockParsingMetadata<'input>) -> Result<DescriptionListItem<'input>, Error>
         = head:description_list_head(offset, block_metadata)
           attached:description_list_attached_content(offset, block_metadata, head.source.term.delimiter)*
-          parent_item_continuation(offset)?
+          description_item_end(offset)
         { head.finish(state, attached, offset) }
+
+        rule description_item_end(offset: usize)
+        = eol() detached_item_heading(offset)
+        / parent_item_continuation(offset)?
+
+        // A blank ends the style group on a callout or nested definition.
+        // A top-level description list leaves the style for the heading.
+        rule detached_item_heading(offset: usize)
+        = &['[' | '.'] !outer_definition(offset) title_line_match()? &"["
+          lines:(!":" line:block_metadata_line_match() (comment_line() / comment_block_match() eol()?)* { line })+
+          &((document_attribute_match() eol())* eol()+ (metadata_comment_match() eol()*)*
+            !discrete_setext_block() heading_match(offset, None))
+          discrete_heading_style(&lines)
+
+        rule outer_definition(offset: usize)
+        = {? state.description_list_scope.is_some_and(|scope|
+              scope.offset == state.list_scope_offset(offset) && scope.outermost)
+              .then_some(()).ok_or("no outer description list") }
 
         // As with list_item_principal, process parent macros before attachments.
         rule description_list_principal(offset: usize, block_metadata: &BlockParsingMetadata<'input>, term: &'input str, term_start: usize, term_end: usize, principal: &Prose<'input>) -> Result<(Vec<InlineNode<'input>>, Vec<InlineNode<'input>>), Error>

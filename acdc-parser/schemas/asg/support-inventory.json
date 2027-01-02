@@ -425,6 +425,32 @@
       },
       "strict_export_group": "pending-content"
     },
+    "src/model/attributes.rs::AttributePreview": {
+      "shape": {
+        "kind": "struct",
+        "fields": [
+          "attributes",
+          "filter",
+          "previous"
+        ],
+        "variants": {}
+      },
+      "representation": {
+        "policy": "source-state"
+      },
+      "properties": {
+        "attributes": {
+          "policy": "source-state"
+        },
+        "filter": {
+          "policy": "source-state"
+        },
+        "previous": {
+          "policy": "source-state"
+        }
+      },
+      "strict_export_group": "source-state"
+    },
     "src/model/attributes.rs::AttributeProfile": {
       "shape": {
         "kind": "enum",

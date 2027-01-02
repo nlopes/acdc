@@ -15,7 +15,7 @@ use super::{
 };
 use crate::{
     CompatibilityMode, DocumentAttributes, Error, Options,
-    document_attribute::append_wrapped_line,
+    document_attribute::{append_wrapped_line, ruby_to_isize},
     grammar::{
         ParserState, block_attribute_line, block_attribute_style, document_parser,
         helpers::atx_marker_width, setext, style_overrides_block_form,
@@ -327,10 +327,7 @@ impl CommentScanner {
     /// delimiter inside a block leaves it open but is still reported as a
     /// delimiter line.
     fn at_verbatim_delimiter(&mut self, line: &str) -> bool {
-        if self.blocks.table.is_some()
-            || self.blocks.paragraph == ParagraphContext::Active
-            || self.at_setext_heading(line)
-        {
+        if self.blocks.table.is_some() || self.blocks.paragraph == ParagraphContext::Active {
             return false;
         }
         let open = (b'-', 2);
@@ -559,7 +556,12 @@ impl CommentScanner {
                     }
                     self.at_draft_delimiter(line);
                 }
-                self.record(line, &options.document_attributes);
+                let emitted = if super::trim_line_end(line, self.compatibility_mode).is_empty() {
+                    ""
+                } else {
+                    line
+                };
+                self.record(emitted, &options.document_attributes);
             }
             emit(line, options);
         }
@@ -586,7 +588,7 @@ impl CommentScanner {
             && (self.prev_attaches || self.blocks.paragraph == ParagraphContext::Pending)
     }
 
-    fn record_scope(&mut self, line: &str) -> bool {
+    fn record_scope(&mut self, line: &str, heading: bool) -> bool {
         if let Some(scope) = self.blocks.scope {
             if scope.closes(line) {
                 self.blocks.scope = None;
@@ -613,15 +615,12 @@ impl CommentScanner {
             self.blocks.prose = Prose::None;
             return true;
         }
-        if self.blocks.paragraph == ParagraphContext::Active {
+        if heading || self.blocks.paragraph == ParagraphContext::Active {
             return false;
         }
         let Some(scope) = ReadScope::open(line, self.blocks.pending_style.as_deref()) else {
             return false;
         };
-        if self.at_setext_heading(line) {
-            return false;
-        }
         self.blocks = BlockContext {
             // A slash comment can interrupt the header. Every other block,
             // including an open block styled as a comment, starts the body.
@@ -640,11 +639,24 @@ impl CommentScanner {
 
     /// Record an emitted line so the next decision sees the correct context.
     pub(super) fn record(&mut self, line: &str, attributes: &DocumentAttributes<'_>) {
-        if self.compatibility_mode == CompatibilityMode::Asciidoctor && self.record_scope(line) {
+        let title = matches!(self.blocks.header, Header::Title(_));
+        let shifted = self.compatibility_mode == CompatibilityMode::Asciidoctor
+            && (title || line.starts_with('='))
+            && attributes.text("leveloffset").map_or(0, ruby_to_isize) != 0;
+        let heading = self.at_setext_heading(line, title || shifted);
+        if self.compatibility_mode == CompatibilityMode::Asciidoctor
+            && self.record_scope(line, heading)
+        {
             return;
         }
-        let heading = self.at_setext_heading(line);
-        self.blocks.title_width = if let Header::Underline(width) = self.blocks.header {
+        // Wait until the scanner has recognized a Setext underline so a
+        // shifted title cannot open an example block or start a byline.
+        if let Header::Title(style) = self.blocks.header
+            && (style.starts_body() || shifted && (heading || atx_marker_width(line) == Some(1)))
+        {
+            self.blocks.header = Header::Body;
+        }
+        self.blocks.title_width = if let Header::Underline(width, _) = self.blocks.header {
             Some(width)
         } else {
             None
@@ -672,6 +684,10 @@ impl CommentScanner {
             self.blocks.prose = Prose::None;
             return;
         }
+        self.record_prose(line, attributes);
+    }
+
+    fn record_prose(&mut self, line: &str, attributes: &DocumentAttributes<'_>) {
         let compound = delimiter_key(line).filter(|&(byte, length)| {
             self.compatibility_mode == CompatibilityMode::Draft
                 && (matches!(byte, b'=' | b'*' | b'_') && length >= 4
@@ -769,12 +785,12 @@ impl CommentScanner {
 
     // A two-line heading precedes paragraph dispatch. Its underline must not
     // open a listing/example block or leave a preceding style active.
-    fn at_setext_heading(&self, line: &str) -> bool {
+    fn at_setext_heading(&self, line: &str, allow_equals: bool) -> bool {
         self.setext
             && self.blocks.verbatim.is_none()
             && self.blocks.table.is_none()
             && self.blocks.compound.is_empty()
-            && (!line.starts_with('=') || matches!(self.blocks.header, Header::Author))
+            && (allow_equals || !line.starts_with('='))
             && setext::underline_level(line).is_some()
             && self
                 .blocks

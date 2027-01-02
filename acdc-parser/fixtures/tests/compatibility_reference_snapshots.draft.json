@@ -98,7 +98,7 @@
               {
                 "name": "text",
                 "type": "string",
-                "value": "After",
+                "value": "Before",
                 "location": [
                   {
                     "line": 6,

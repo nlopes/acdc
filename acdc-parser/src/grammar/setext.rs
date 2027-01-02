@@ -1,5 +1,5 @@
 use super::helpers::atx_marker_width;
-use crate::CompatibilityMode;
+use crate::{CompatibilityMode, preprocessor::is_line_comment};
 
 /// A Setext underline is a run of one marker.
 pub(crate) fn underline_level(line: &str) -> Option<u8> {
@@ -37,6 +37,7 @@ pub(crate) fn is_document_title(mode: CompatibilityMode, title: &str, underline:
 
 pub(crate) fn is_title(title: &str) -> bool {
     !title.starts_with('.')
+        && !is_line_comment(title)
         && atx_marker_width(title).is_none()
         && title.chars().any(char::is_alphanumeric)
 }

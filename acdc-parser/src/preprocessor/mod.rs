@@ -1036,7 +1036,6 @@ impl Preprocessor {
         setext: bool,
         options: &Options,
     ) -> Option<CommentScanner> {
-        let attributes = &options.document_attributes;
         // Share the slow path's table and comment context so a retained
         // comment alone never forces a rebuild.
         let mut scanner = CommentScanner::new(
@@ -1052,8 +1051,9 @@ impl Preprocessor {
             if scanner.needs_body_parse(line) {
                 return None;
             }
+            let current = style_options.as_ref().unwrap_or(options);
             if scanner.preserves_comment_line(line) {
-                scanner.record(line, attributes);
+                scanner.record(line, &current.document_attributes);
                 continue;
             }
             // `process_inner` unescapes escaped directives.
@@ -1064,7 +1064,7 @@ impl Preprocessor {
             if has_include_directive_shape(line) || has_conditional_prefix(line) {
                 return None;
             }
-            if !scanner.skip_header_line(line, options, self.include_context.depth == 0) {
+            if !scanner.skip_header_line(line, current, self.include_context.depth == 0) {
                 return None;
             }
             if scanner.allows_attribute_entries()
@@ -1082,9 +1082,10 @@ impl Preprocessor {
                     .ok()?;
                 }
             }
-            let attributes = style_options
+            let attributes = &style_options
                 .as_ref()
-                .map_or(attributes, |options| &options.document_attributes);
+                .unwrap_or(options)
+                .document_attributes;
             if scanner.at_draft_delimiter(line) {
                 scanner.record(line, attributes);
                 continue;

@@ -34,7 +34,7 @@ pub(crate) use generated::{
     Context as GeneratedContext, prepare as prepare_generated,
     replace_source as replace_generated_source,
 };
-pub(crate) use metadata::order_block_prefix_events;
+pub(crate) use metadata::{HeadingStyle, order_block_prefix_events};
 pub(crate) use peg::document_parser;
 pub(crate) use source::{Assignments as SourceAssignments, SourceHandler, document_from_source};
 
