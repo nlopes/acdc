@@ -21,6 +21,18 @@ pub(crate) fn title_width(title: &str) -> usize {
     title.trim_end().chars().count()
 }
 
+pub(super) fn source_title_width(title: &str, raw_cell_separator: Option<char>) -> usize {
+    let width = title_width(title);
+    let Some(separator) = raw_cell_separator else {
+        return width;
+    };
+    width
+        - title
+            .match_indices('\\')
+            .filter(|(pos, _)| title[pos + 1..].starts_with(separator))
+            .count()
+}
+
 /// Asciidoctor allows at most one character of difference.
 pub(crate) fn width_ok(title_width: usize, underline_width: usize) -> bool {
     title_width.abs_diff(underline_width) < 2

@@ -9,19 +9,26 @@ use crate::{
     AttributeValue, Block, ColumnFormat, ColumnStyle, ColumnWidth, DocumentAttribute,
     DocumentAttributes, Error, FormatKind, HorizontalAlignment, InlineNode, Location, Paragraph,
     TableCell, TablePresentation, TableRow, Verbatim, VerticalAlignment, Warning, WarningKind,
-    blocks::table::{CellSpecifier, MAX_TABLE_COLUMNS},
+    blocks::table::{CellSpecifier, MAX_TABLE_COLUMNS, ParsedCell},
     grammar::{
         ParserState,
-        document::delimited::{ContentParser, GrammarContent, check_delimiters},
+        document::{
+            delimited::{ContentParser, GrammarContent, check_delimiters},
+            lines::parse_mapped_blocks,
+        },
         document_parser,
         helpers::BlockParsingMetadata,
         inline_processing::{PreparedInlines, adjust_and_log_parse_error, plain_text},
+        source::{MappedLine, MappedLines},
         state::BlockContext,
     },
     model::{CellContent, CellScope, Delimited, TableContent},
+    preprocessor::is_line_comment,
 };
+use bumpalo::collections::Vec as BumpVec;
 use std::{borrow::Cow, cell::RefCell, rc::Rc, sync::Arc};
 
+use super::RecognitionError;
 pub(super) use crate::model::InitialAttributes;
 
 // Duplicates can share inline parsing within one source cell. Nested
@@ -291,6 +298,145 @@ pub(super) fn parse_table_block_impl<'input>(
     parse_table_with_cells(params, state, block_metadata, &mut NativeCells(direct))
 }
 
+#[derive(Clone, Copy)]
+struct CellSource<'a> {
+    text: &'a str,
+    offset: usize,
+    lines: Option<MappedLines<'a>>,
+}
+
+impl<'a> CellSource<'a> {
+    fn new(
+        cell: &ParsedCell<'_>,
+        separator: &str,
+        table: MappedLines<'_>,
+        state: &ParserState<'a>,
+    ) -> Self {
+        let content = cell.content.as_ref();
+        let offset = cell.content_start;
+        let start = table.offset(offset);
+        let text = state
+            .input
+            .get(start..start + content.len())
+            .filter(|text| *text == content)
+            .unwrap_or_else(|| state.intern_str(content));
+        let lines = if text.contains('\n') {
+            Self::line_map(cell, separator, table, state)
+        } else {
+            None
+        };
+        Self {
+            text,
+            offset: start,
+            lines,
+        }
+    }
+
+    // Merge comment gaps (in the table body) and escaped separators (in
+    // decoded cell text) in source order. The resulting map is cell-local.
+    fn line_map(
+        cell: &ParsedCell<'_>,
+        separator: &str,
+        table: MappedLines<'_>,
+        state: &ParserState<'a>,
+    ) -> Option<MappedLines<'a>> {
+        let start = cell.content_start;
+        let first = table.0.partition_point(|line| line.body <= start);
+        let mut comments = table.0.iter().skip(first).peekable();
+        let mut escapes = cell.escaped_positions(separator).peekable();
+        let mut removed = 0;
+        let mut retained = BumpVec::new_in(state.arena);
+        loop {
+            let until = escapes.peek().map_or(cell.content.len(), |pos| pos + 1);
+            let next =
+                if let Some(line) = comments.next_if(|line| line.body < start + until + removed) {
+                    MappedLine {
+                        body: line.body - start - removed,
+                        source: line.source,
+                    }
+                } else if let Some(body) = escapes.next() {
+                    removed += 1;
+                    MappedLine {
+                        body,
+                        source: table.offset(start + body + removed),
+                    }
+                } else {
+                    break;
+                };
+            if retained.is_empty() {
+                retained.push(MappedLine {
+                    body: 0,
+                    source: table.offset(start),
+                });
+            }
+            retained.push(next);
+        }
+        (!retained.is_empty()).then(|| MappedLines(retained.into_bump_slice()))
+    }
+
+    fn location(self, state: &ParserState<'a>) -> Location {
+        if self.text.is_empty() {
+            return state.create_location(self.offset, self.offset);
+        }
+        let end = self.lines.map_or(self.offset + self.text.len(), |map| {
+            map.offset(self.text.len())
+        });
+        state.create_block_location(self.offset, end, 0)
+    }
+
+    fn parse_blocks(
+        self,
+        state: &mut ParserState<'a>,
+        parse: impl FnOnce(
+            &mut ParserState<'a>,
+            usize,
+        ) -> Result<Result<Vec<Block<'a>>, Error>, RecognitionError>,
+    ) -> Result<Result<Vec<Block<'a>>, Error>, RecognitionError> {
+        let Some(lines) = self.lines else {
+            return parse(state, self.offset);
+        };
+        // Recovery uses the outer input and rolls back cell-local footnotes.
+        let mut failure = None;
+        let blocks = parse_mapped_blocks(state, self.text, lines, |state| {
+            parse(state, 0).unwrap_or_else(|mut error| {
+                error.location.offset = lines.offset(error.location.offset) - self.offset;
+                failure = Some(error);
+                Ok(Vec::new())
+            })
+        });
+        failure.map_or(Ok(blocks), Err)
+    }
+}
+
+/// Draft preserves line comments under SDR-10. Removing quote markers can
+/// also expose comments in either mode. Filter before splitting cells.
+fn table_body(content: &str, offset: usize) -> (Cow<'_, str>, Vec<MappedLine>) {
+    if !(content.starts_with("//") || content.contains("\n//")) {
+        return (Cow::Borrowed(content), Vec::new());
+    }
+    let mut text = String::new();
+    let mut positions = vec![MappedLine { body: 0, source: 0 }];
+    let mut copied = 0;
+    let mut start = 0;
+    for line in content.split_inclusive('\n') {
+        let end = start + line.len();
+        if is_line_comment(line) {
+            text.push_str(&content[copied..start]);
+            copied = end;
+            positions.push(MappedLine {
+                body: offset + text.len(),
+                source: offset + end,
+            });
+        }
+        start = end;
+    }
+    if copied == 0 {
+        return (Cow::Borrowed(content), Vec::new());
+    }
+    text.push_str(&content[copied..]);
+    (Cow::Owned(text), positions)
+}
+
 trait CellParser<'a> {
     fn store_direct(&self, _rows: &mut Vec<TableRow<'a>>, _columns: &[TableCell<'a>]) -> bool {
         false
@@ -299,9 +445,8 @@ trait CellParser<'a> {
     fn begin_cell(&mut self) {}
     fn parse(
         &mut self,
-        content: &'a str,
+        source: CellSource<'a>,
         state: &mut ParserState<'a>,
-        offset: usize,
         spec: &CellSpecifier,
         cache: &mut CellCache<'a>,
     ) -> Result<TableCell<'a>, Error>;
@@ -323,13 +468,12 @@ impl<'a> CellParser<'a> for NativeCells<'_, 'a> {
 
     fn parse(
         &mut self,
-        content: &'a str,
+        source: CellSource<'a>,
         state: &mut ParserState<'a>,
-        offset: usize,
         spec: &CellSpecifier,
         cache: &mut CellCache<'a>,
     ) -> Result<TableCell<'a>, Error> {
-        parse_table_cell(content, state, offset, spec, cache)
+        parse_table_cell(source, state, spec, cache)
     }
 }
 
@@ -401,8 +545,10 @@ fn parse_table_with_cells<'input>(
 
     // Keep the source span of an incomplete row for the warning.
     let mut dropped_span = None;
+    let (body, positions) = table_body(content, content_start + offset);
+    let lines = MappedLines(&positions);
     let raw_rows = TableContent::parse_rows_with_positions(
-        content,
+        &body,
         &separator,
         &mut has_header,
         content_start + offset,
@@ -412,7 +558,7 @@ fn parse_table_with_cells<'input>(
     .map_err(|violation| {
         table_limit_error(
             state,
-            state.create_location(violation.start, violation.end),
+            state.create_location(lines.offset(violation.start), lines.offset(violation.end)),
             violation.resource,
             violation.requested,
             violation.limit,
@@ -422,7 +568,9 @@ fn parse_table_with_cells<'input>(
     if let Some((start, end)) = dropped_span {
         state.add_warning(Warning::new(
             WarningKind::TableIncompleteRow,
-            Some(state.create_error_source_location(state.create_location(start, end))),
+            Some(state.create_error_source_location(
+                state.create_location(lines.offset(start), lines.offset(end)),
+            )),
         ));
     }
 
@@ -462,11 +610,7 @@ fn parse_table_with_cells<'input>(
                 continue;
             }
             // Escaped separators and continuations can change the text.
-            let cell_content = state
-                .input
-                .get(cell.content_start..cell.content_start + cell.content.len())
-                .filter(|text| *text == cell.content)
-                .unwrap_or_else(|| state.intern_str(&cell.content));
+            let source = CellSource::new(cell, &separator, lines, state);
             cells.begin_cell();
             cache.prepared = None;
             // Duplicates share source text, but each parse must apply its own
@@ -485,8 +629,7 @@ fn parse_table_with_cells<'input>(
                 {
                     spec.style = Some(col_format.style);
                 }
-                let parsed =
-                    cells.parse(cell_content, state, cell.content_start, &spec, &mut cache)?;
+                let parsed = cells.parse(source, state, &spec, &mut cache)?;
                 columns.push(parsed);
             }
         }
@@ -494,7 +637,7 @@ fn parse_table_with_cells<'input>(
         // Row location from first cell (falls back to the table location
         // if the row is empty, which shouldn't happen in practice).
         let row_location = if let Some(first) = row.first() {
-            state.create_location(first.start, first.end)
+            state.create_location(lines.offset(first.start), lines.offset(first.end))
         } else {
             table_location.clone()
         };
@@ -662,7 +805,6 @@ pub(super) struct PreparedTableCellParagraph<'a> {
 
 enum PreparedCellContent<'a> {
     Inlines(PreparedInlines<'a>),
-    Filtered(super::lines::Prose<'a>),
     Simple(Vec<InlineNode<'a>>),
 }
 
@@ -675,19 +817,9 @@ impl<'a> PreparedTableCellParagraph<'a> {
         content: &'a str,
     ) -> Result<Self, Error> {
         let metadata = BlockParsingMetadata::new(state.options.compatibility_mode);
-        let prepared = if state.options.compatibility_mode == crate::CompatibilityMode::Draft
-            && content.contains("\n//")
-        {
-            PreparedCellContent::Filtered(super::lines::Prose::enclosed(
-                state,
-                content,
-                start + offset,
-            ))
-        } else {
-            PreparedCellContent::Inlines(PreparedInlines::new(
-                state, &metadata, start, end, offset, content,
-            )?)
-        };
+        let prepared = PreparedCellContent::Inlines(PreparedInlines::new(
+            state, &metadata, start, end, offset, content,
+        )?);
         Ok(Self {
             content: prepared,
             location: state.create_block_location(start, end, offset),
@@ -699,7 +831,6 @@ impl<'a> PreparedTableCellParagraph<'a> {
         let content = match &self.content {
             PreparedCellContent::Inlines(inlines) => inlines.parse(state, &metadata, false)?,
             PreparedCellContent::Simple(content) => content.clone(),
-            PreparedCellContent::Filtered(prose) => prose.inlines(state, &metadata)?,
         };
         Ok(Block::Paragraph(Paragraph::new(
             content,
@@ -834,20 +965,12 @@ fn normal_cell_content(mut blocks: Vec<Block<'_>>, allow_single: bool) -> CellCo
 }
 
 fn parse_table_cell<'a>(
-    content: &'a str,
+    source: CellSource<'a>,
     state: &mut ParserState<'a>,
-    cell_start_offset: usize,
     spec: &CellSpecifier,
     cache: &mut CellCache<'a>,
 ) -> Result<TableCell<'a>, Error> {
-    parse_table_cell_with_parser(
-        content,
-        state,
-        cell_start_offset,
-        spec,
-        cache,
-        &mut GrammarContent,
-    )
+    parse_table_cell_with_parser(source, state, spec, cache, &mut GrammarContent)
 }
 
 fn nested_cell_content(mut blocks: Vec<Block<'_>>) -> CellContent<'_> {
@@ -858,9 +981,8 @@ fn nested_cell_content(mut blocks: Vec<Block<'_>>) -> CellContent<'_> {
 }
 
 fn parse_table_cell_with_parser<'a>(
-    content: &'a str,
+    source: CellSource<'a>,
     state: &mut ParserState<'a>,
-    cell_start_offset: usize,
     spec: &CellSpecifier,
     cache: &mut CellCache<'a>,
     parser: &mut impl ContentParser<'a>,
@@ -878,14 +1000,9 @@ fn parse_table_cell_with_parser<'a>(
     // Literal cells keep their source text intact. Unlike listing blocks, they
     // do not run attribute, macro, quote, or callout substitutions.
     if spec.style == Some(ColumnStyle::Literal) {
-        let location = if content.is_empty() {
-            state.create_location(cell_start_offset, cell_start_offset)
-        } else {
-            state.create_block_location(0, content.len(), cell_start_offset)
-        };
         let text = InlineNode::Verbatim(Verbatim {
-            content: content.into(),
-            location,
+            content: source.text.into(),
+            location: source.location(state),
         });
         let blocks = CellContent::single(text, state.options.extensions.is_none());
         return Ok(make_cell(blocks));
@@ -914,7 +1031,7 @@ fn parse_table_cell_with_parser<'a>(
         let outer_toc_len = state.toc_entries.len();
         let outer_scope = state.source_scope_offset;
         if state.input_origin.is_some() {
-            state.source_scope_offset = cell_start_offset;
+            state.source_scope_offset = source.offset;
         }
         let outer_pending_callouts = std::mem::take(&mut state.pending_callouts);
 
@@ -922,8 +1039,9 @@ fn parse_table_cell_with_parser<'a>(
 
         let outer_separator =
             std::mem::replace(&mut state.raw_cell_separator, parser.raw_cell_separator());
-        let result =
-            parser.nested_document(state, content, cell_start_offset, &mut initial_attributes);
+        let result = source.parse_blocks(state, |state, offset| {
+            parser.nested_document(state, source.text, offset, &mut initial_attributes)
+        });
         state.raw_cell_separator = outer_separator;
 
         if result.is_err() {
@@ -944,11 +1062,19 @@ fn parse_table_cell_with_parser<'a>(
         state.source_scope_offset = outer_scope;
         state.pending_callouts = outer_pending_callouts;
         result.map(|blocks| blocks.map(nested_cell_content))
+    } else if source.lines.is_some() {
+        source
+            .parse_blocks(state, |state, offset| {
+                document_parser::blocks_for_table_cell(source.text, state, offset, &mut None)
+            })
+            .map(|blocks| {
+                blocks.map(|blocks| normal_cell_content(blocks, state.options.extensions.is_none()))
+            })
     } else {
         Ok(parse_normal_cell(
-            content,
+            source.text,
             state,
-            cell_start_offset,
+            source.offset,
             spec.is_duplication && spec.duplication_count > 1,
             &mut cache.prepared,
         ))
@@ -956,7 +1082,7 @@ fn parse_table_cell_with_parser<'a>(
     .unwrap_or_else(|error| {
         adjust_and_log_parse_error(
             &error,
-            cell_start_offset,
+            source.offset,
             state,
             "Failed parsing table cell content as blocks",
         );

@@ -82,7 +82,7 @@ fn indented_style(mode: CompatibilityMode, style: Option<&str>) -> Option<&str> 
 fn process_normal_indented<'a>(
     state: &ParserState<'a>,
     metadata: &BlockParsingMetadata<'a>,
-    prose: Prose<'a>,
+    mut prose: Prose<'a>,
 ) -> Result<Vec<InlineNode<'a>>, Error> {
     let content = prose.text;
     let indent = common_indent(content);
@@ -101,7 +101,7 @@ fn process_normal_indented<'a>(
         text.push_str(line.get(removed..).unwrap_or_default());
         start += line.len();
     }
-    let map = prose.map_indentation(map);
+    let map = prose.map_to_source(map);
     process_mapped_inlines(
         state,
         state.intern_str(&text),
@@ -226,6 +226,11 @@ pub(super) fn build_paragraph<'a>(
         Prose::new(state, content, content_start + offset)
     };
     let source_text = prose.text;
+    let start = if start == content_start && state.raw_cell_separator.is_some() {
+        prose.retained_start()? - offset
+    } else {
+        start
+    };
     let end = prose.end() - offset;
     let content = paragraph_inlines(state, block_metadata, selected_style, prose)?;
 

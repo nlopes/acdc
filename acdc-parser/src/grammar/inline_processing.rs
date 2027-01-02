@@ -3,8 +3,9 @@ use std::{borrow::Cow, ops::Range, rc::Rc};
 use crate::{
     Error, InlineNode, InlinePreprocessorParserState, Location, PassthroughKind, Plain, Position,
     ProcessedContent, SourceLocation,
+    blocks::table::decode_cell_escapes,
     grammar::{
-        inline_preprocessor::{SourceMap, passthrough_markers},
+        inline_preprocessor::{ProcessedKind, SourceMap, passthrough_markers},
         utf8_utils::RoundDirection,
     },
     inline_preprocessing,
@@ -1096,6 +1097,27 @@ pub(super) fn process_verbatim_inlines<'a>(
         .collect())
 }
 
+// Streamed AsciiDoc cells still have the table's escape characters.
+// Drop each backslash before interpreting markup, retaining the position
+// of the separator and every subsequent character in the original cell.
+pub(super) fn decoded_cell_text<'a>(
+    state: &ParserState<'a>,
+    text: &'a str,
+    start: usize,
+) -> Option<(&'a str, SourceMap)> {
+    let separator = state.raw_cell_separator?;
+    let Cow::Owned(decoded) = decode_cell_escapes(text, separator) else {
+        return None;
+    };
+    let mut map = SourceMap::default();
+    for (pos, _) in text.match_indices('\\') {
+        if text[pos + 1..].starts_with(separator) {
+            map.add_replacement(start + pos, start + pos + 1, 0, ProcessedKind::Indentation);
+        }
+    }
+    Some((state.intern_str(&decoded), map))
+}
+
 fn process_inline_content<'a>(
     state: &mut ParserState<'a>,
     block_metadata: &BlockParsingMetadata,
@@ -1139,14 +1161,18 @@ fn process_inline_content<'a>(
             return Ok((nodes, content));
         }
     }
+    let decoded = decoded_cell_text(state, content, content_start + offset);
     let (location, mut processed) = preprocess_inline_content(
         state,
         content_start,
         end,
         offset,
-        content,
+        decoded.as_ref().map_or(content, |(text, _)| *text),
         block_metadata.substitutions,
     )?;
+    if let Some((_, map)) = decoded {
+        processed.source_map.append_origin(map);
+    }
     let source = processed_text_as_outer(&processed, state);
     // Empty expansions have no nodes. Whitespace can be dropped for a block,
     // but remains content inside formatting, including spaces from attributes.

@@ -16,17 +16,17 @@ use super::{
     utf8_utils::{self, RoundDirection},
 };
 
-/// A retained line starts at these byte offsets before and after its quote marker is removed.
+/// Byte offsets where a retained run of input starts in the local and parent sources.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct QuoteLine {
+pub(super) struct MappedLine {
     pub(super) body: usize,
     pub(super) source: usize,
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(super) struct QuoteLines<'a>(pub(super) &'a [QuoteLine]);
+pub(super) struct MappedLines<'a>(pub(super) &'a [MappedLine]);
 
-impl QuoteLines<'_> {
+impl MappedLines<'_> {
     fn line_index(self, offset: usize) -> usize {
         self.0
             .partition_point(|line| line.body <= offset)
@@ -39,7 +39,7 @@ impl QuoteLines<'_> {
             .map_or(offset, |line| line.source + (offset - line.body))
     }
 
-    /// Extend a captured attribute's substitution map through the quote lines it spans.
+    /// Extend a captured attribute's substitution map through the retained lines it spans.
     pub(super) fn map_attribute(self, value: &mut super::attributes::ResolvedContentAttribute<'_>) {
         let range = &mut value.source_range;
         let Some(lines) = self.0.get(
@@ -82,13 +82,13 @@ impl QuoteLines<'_> {
 
 /// Diagnostics can escape a nested child parse before it returns its blocks.
 #[derive(Debug)]
-pub(super) struct QuoteOrigin<'a> {
-    pub(super) lines: QuoteLines<'a>,
+pub(super) struct LineOrigin<'a> {
+    pub(super) lines: MappedLines<'a>,
     pub(super) source: SourceView<'a>,
-    pub(super) parent: Option<Rc<QuoteOrigin<'a>>>,
+    pub(super) parent: Option<Rc<LineOrigin<'a>>>,
 }
 
-impl<'a> QuoteOrigin<'a> {
+impl<'a> LineOrigin<'a> {
     pub(super) fn document_offset(&self, offset: usize) -> usize {
         let offset = self.lines.offset(offset);
         self.parent

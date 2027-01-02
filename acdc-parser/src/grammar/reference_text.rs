@@ -174,9 +174,9 @@ pub(super) struct ReferenceTextSource<'a> {
 }
 
 impl ReferenceTextSource<'_> {
-    pub(super) fn map_quote(
+    pub(super) fn map_lines(
         &mut self,
-        lines: super::source::QuoteLines<'_>,
+        lines: super::source::MappedLines<'_>,
         parent: &SourceView<'_>,
     ) {
         lines.map_attribute(&mut self.value);

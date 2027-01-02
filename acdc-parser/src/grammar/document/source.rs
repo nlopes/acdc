@@ -707,7 +707,7 @@ impl<'a> SourceInput<'a> {
                 && document_parser::source_setext_underline(
                     next,
                     state,
-                    setext::title_width(line),
+                    setext::source_title_width(line, state.raw_cell_separator),
                     start,
                 )
                 .is_ok()
@@ -825,8 +825,12 @@ impl<'a> SourceInput<'a> {
         } else if matches!(kind, SourceLine::Text)
             && setext::is_title(line.trim_end_matches('\n'))
             && let Some(next) = self.line(end, state)?
-            && document_parser::source_document_underline(next, state, setext::title_width(line))
-                .is_ok()
+            && document_parser::source_document_underline(
+                next,
+                state,
+                setext::source_title_width(line, state.raw_cell_separator),
+            )
+            .is_ok()
         {
             end + next.len()
         } else {
@@ -917,7 +921,7 @@ impl<'a> SourceInput<'a> {
                         && document_parser::source_setext_underline(
                             next,
                             state,
-                            setext::title_width(line),
+                            setext::source_title_width(line, state.raw_cell_separator),
                             offset,
                         )
                         .is_ok()
@@ -982,7 +986,7 @@ impl<'a> SourceInput<'a> {
                 && document_parser::source_document_underline(
                     next,
                     state,
-                    setext::title_width(line),
+                    setext::source_title_width(line, state.raw_cell_separator),
                 )
                 .is_ok()
             {
@@ -1123,6 +1127,9 @@ impl<'a> SourceInput<'a> {
 
     pub(super) fn cell_end(&self) -> Option<usize> {
         self.cells.last().and_then(|cell| cell.end)
+    }
+    pub(super) fn cell_content_end(&self) -> Option<usize> {
+        self.cells.last().and_then(|cell| cell.content_end)
     }
     pub(super) fn table_header_lookahead(&self) -> Vec<&'a str> {
         self.reader

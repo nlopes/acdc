@@ -1,0 +1,15 @@
+[%noheader,cols="1a"]
+|===
+|a\|b
+// omitted | separator
+*End*
+
+|> first\|part
+// omitted
+> *last*
+
+|\|first
+// first
+// second
+\|last
+|===
