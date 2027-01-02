@@ -695,7 +695,7 @@ fn whitespace_only_lines_end_only_draft_pretitle_headers(
 }
 
 #[rstest::rstest]
-fn header_termination_preserves_author_and_revision_slots(
+fn header_entries_after_the_title_follow_the_mode(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
 ) -> Result<(), Error> {
     for prefix in [":a: 1\n", ":a: 1\n\n"] {
@@ -704,7 +704,7 @@ fn header_termination_preserves_author_and_revision_slots(
         );
         let parsed = parse(&source, &options(mode)?)?;
         let doc = parsed.document();
-        if mode == CompatibilityMode::Asciidoctor || !prefix.ends_with("\n\n") {
+        if mode == ASCIIDOCTOR {
             assert_eq!(
                 doc.header()
                     .ok_or("header")?
@@ -722,11 +722,24 @@ fn header_termination_preserves_author_and_revision_slots(
             ] {
                 assert!(doc.attributes().contains(name), "{name}");
             }
-            assert!(!doc.attributes().contains("body"));
-        } else {
+        } else if prefix.ends_with("\n\n") {
             assert!(doc.header().is_none());
             assert!(!doc.attributes().contains("revnumber"));
+        } else {
+            assert!(doc.attributes().contains("before-author"));
+            assert_eq!(doc.header().ok_or("header")?.authors().count(), 0);
+            for name in ["before-revision", "after-revision", "revnumber"] {
+                assert!(!doc.attributes().contains(name), "{name}");
+            }
+            let BlockKind::Paragraph(p) = doc.blocks().next().ok_or("body")?.kind() else {
+                return Err("expected byline text in the first paragraph".into());
+            };
+            assert_eq!(
+                text(p.content())?,
+                "Ada Lovelace\n:before-revision: yes\nv1.2, 2026-11-14: Stable\n:after-revision: yes"
+            );
         }
+        assert!(!doc.attributes().contains("body"));
     }
     Ok(())
 }

@@ -31,6 +31,9 @@ pub(super) enum Header {
         first: String,
         revision: bool,
     },
+    // Whitespace emitted after normalization separates the byline from the
+    // body. The original bytes stay in the output, including across includes.
+    BylineBlank,
     Body,
 }
 
@@ -42,6 +45,12 @@ impl Header {
             return true;
         }
         let mode = options.compatibility_mode;
+        if *self == Self::BylineBlank {
+            if line.is_empty() || !super::trim_line_end(line, mode).is_empty() {
+                *self = Self::Body;
+            }
+            return true;
+        }
         if let Self::Underline(width) = *self {
             *self = if !line.is_empty()
                 && line.bytes().all(|b| b == b'=')
@@ -98,7 +107,14 @@ impl Header {
         if self.skip_line(line, options) {
             return;
         }
-        if line.is_empty() || matches!(self, Self::Byline { revision: true, .. }) {
+        if super::trim_line_end(line, options.compatibility_mode).is_empty() {
+            self.finish(options);
+            if !line.is_empty() {
+                *self = Self::BylineBlank;
+            }
+            return;
+        }
+        if matches!(self, Self::Byline { revision: true, .. }) {
             self.finish(options);
             return;
         }

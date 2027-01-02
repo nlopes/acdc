@@ -1924,6 +1924,7 @@ mod tests {
             file_chain: vec!["included.adoc".to_string()],
             start_line: 1,
             source_start_offset: 0,
+            prefix_columns: 0,
             column_shift: 0,
         });
 
@@ -1967,6 +1968,7 @@ mod tests {
                 file_chain: vec!["outer.adoc".to_string(), "inner.adoc".to_string()],
                 start_line: 4,
                 source_start_offset: 0,
+                prefix_columns: 0,
                 column_shift: shift,
             });
             let start = input.find("<<").ok_or("missing reference")?;
@@ -1997,6 +1999,7 @@ mod tests {
                 file_chain: chain,
                 start_line: 4,
                 source_start_offset: 100,
+                prefix_columns: 0,
                 column_shift: 0,
             },
             SourceRange {
@@ -2007,6 +2010,7 @@ mod tests {
                 file_chain: vec!["b.adoc".to_owned()],
                 start_line: 2,
                 source_start_offset: 0,
+                prefix_columns: 0,
                 column_shift: 0,
             },
         ];

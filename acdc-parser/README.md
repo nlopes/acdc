@@ -226,6 +226,8 @@ compatibility with Asciidoctor, with documented exceptions for bug fixes and
 deliberate improvements to the user experience. Unintentional differences remain
 compatibility gaps to fix. Select `CompatibilityMode::Draft` with
 `OptionsBuilder::with_compatibility_mode()` to use the supported draft rules.
+Where the draft specification and its specification decision records (SDRs)
+leave a rule open, Draft aims to match Asciidoctor mode.
 Both modes use the same AST and are available in every build. The selected mode
 applies to includes and nested content. Each parse keeps its own mode.
 
@@ -435,6 +437,13 @@ and its blocks once.
 Native JSON stores `terms` records and an optional `definition`, with optional
 `principal` and one `blocks` collection. An empty principal is an empty array;
 a retained empty passthrough still has its raw node.
+
+Comments can separate the title, author, and revision in both modes.
+In Draft, an attribute entry after the title ends the search for an author
+or revision. Put attributes used by the byline above the document title.
+Asciidoctor mode also accepts entries between these lines.
+Draft reserves block titles, anchors, and block attribute lists for the
+first body block in both the author and revision positions.
 
 Named titles parse the expanded attribute value. For example, with
 `:word: *Bold*`, `[title='{word}']` produces bold text in both modes.
@@ -1474,12 +1483,12 @@ between attribute entries, comments, block anchors, and block attribute lists, a
 Asciidoctor does. In a document without a title, the leading attribute entries
 stay in the header however many empty lines separate them, and so do the
 entries among the first block's anchors, attribute lists, and block titles. That
-metadata still belongs to the first block. Draft mode follows the language
-documentation: the first empty line ends the header, with or without a title,
-and a title after that line is a level-0 section. The specification
-hasn't decided yet whether the header can contain empty lines, so this Draft
-mode rule may change. Without empty lines, both modes accept attribute entries,
-comments, block anchors, and block attribute lists above the title in any order.
+metadata still belongs to the first block. In Draft mode, the first empty
+line ends the header, with or without a title. A title after that line is a
+level-0 section. acdc does not yet support the empty lines between groups of
+header entries that SDR-12 permits. Without empty lines, both modes accept
+attribute entries, comments, block anchors, and block attribute lists above
+the title in any order.
 To group header attributes in either mode, separate them with comment lines
 instead of empty lines.
 

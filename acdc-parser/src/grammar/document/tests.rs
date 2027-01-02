@@ -1637,6 +1637,7 @@ fn test_grammar_warning_resolves_source_range() {
         file_chain: vec!["sponsor.adoc".to_string()],
         start_line: 1,
         source_start_offset: 0,
+        prefix_columns: 0,
         column_shift: 0,
     }];
 
@@ -1679,6 +1680,7 @@ fn test_grammar_warning_falls_back_to_entry_file() {
         file_chain: vec!["other.adoc".to_string()],
         start_line: 1,
         source_start_offset: 0,
+        prefix_columns: 0,
         column_shift: 0,
     }];
 

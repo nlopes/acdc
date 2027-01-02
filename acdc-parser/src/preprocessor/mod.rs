@@ -427,6 +427,20 @@ impl SourceLineOrigin {
     }
 }
 
+// A directive emits part of one line. Keep its prefix on that range alone,
+// so selected include lines need no extra storage before preprocessing.
+fn map_directive_content(range: &mut SourceRange, line: &str) {
+    let prefix = if line.starts_with('\\') {
+        "\\"
+    } else if let Some(open) = line.find('[') {
+        &line[..=open]
+    } else {
+        return;
+    };
+    range.source_start_offset += prefix.len();
+    range.prefix_columns = u32::try_from(prefix.chars().count()).unwrap_or(u32::MAX);
+}
+
 /// Make a path absolute and collapse `.` and `..` without resolving symlinks.
 /// For example, `/workspace/docs/chapters/../shared.adoc` becomes
 /// `/workspace/docs/shared.adoc`, even if `chapters` is a symlink.
@@ -694,6 +708,7 @@ impl<'input> PreprocessorState<'input> {
             file_chain,
             start_line: origin.line,
             source_start_offset: origin.offset,
+            prefix_columns: 0,
             column_shift: origin.column_shift,
         });
     }
@@ -716,15 +731,20 @@ impl<'input> PreprocessorState<'input> {
         }
     }
 
-    /// Emit synthesized content (an active single-line conditional) as its own
-    /// standalone [`SourceRange`] anchored at `src_start_line`, so it never
-    /// shares a run with surrounding lines whose output-newline count would
-    /// otherwise be miscounted.
-    fn push_chunk(&mut self, content: String, input_line: usize) {
+    fn push_directive_content(&mut self, content: Cow<'input, str>, input_line: usize) {
+        let source = &self.input[self.src_offset_of_line(input_line)..];
+        self.push_chunk(content, input_line);
+        if let Some(range) = self.source_ranges.last_mut() {
+            map_directive_content(range, source);
+        }
+    }
+
+    /// A rewritten line cannot share a byte mapping with adjacent source lines.
+    fn push_chunk(&mut self, content: Cow<'input, str>, input_line: usize) {
         self.flush_run();
         let start = self.byte_offset;
         let origin = self.origin_of_line(input_line);
-        self.push_line(Cow::Owned(content));
+        self.push_line(content);
         self.push_source_range(
             start,
             self.byte_offset,
@@ -1013,7 +1033,7 @@ impl Preprocessor {
             if has_include_directive_shape(line) || has_conditional_prefix(line) {
                 return None;
             }
-            if self.include_context.depth > 0 && !scanner.skip_header_line(line, options) {
+            if !scanner.skip_header_line(line, options, self.include_context.depth == 0) {
                 return None;
             }
             if scanner.allows_attribute_entries()
@@ -1212,7 +1232,7 @@ impl Preprocessor {
         input_line: usize,
     ) {
         if include_result.synthetic {
-            state.push_chunk(include_result.content, input_line);
+            state.push_chunk(Cow::Owned(include_result.content), input_line);
             if let Some(range) = state.source_ranges.last_mut() {
                 range.include_fallback = true;
             }
@@ -1384,7 +1404,7 @@ impl Preprocessor {
             } else if active {
                 scanner.record_expansion(&content, options, |_, _| {})?;
                 out.record_leveloffset(options);
-                out.push_chunk(content, ctx.input_line);
+                out.push_directive_content(Cow::Owned(content), ctx.input_line);
             }
             return Ok(ConditionalLine::Handled);
         }
@@ -2064,6 +2084,20 @@ visible
 endif::inner[]";
         let result = Preprocessor::process(input, &options, Rc::default())?;
         assert_eq!(result.text, ":inner:\nvisible");
+        Ok(())
+    }
+
+    #[test]
+    fn byline_keeps_plain_entries_on_the_fast_path() -> Result<(), Error> {
+        for title in ["= Title", "Title\n====="] {
+            let header = format!("{title}\nJane Doe\nv1.0");
+            let plain = format!("{header}\n:toc:\n\n== First");
+            let result = Preprocessor::process(&plain, &Options::default(), Rc::default())?;
+            assert!(matches!(result.text, Cow::Borrowed(_)));
+            let shifted = format!("{header}\n:leveloffset: -1\n\n=== First");
+            let result = Preprocessor::process(&shifted, &Options::default(), Rc::default())?;
+            assert_eq!(result.leveloffset_ranges.len(), 1);
+        }
         Ok(())
     }
 
