@@ -1,8 +1,8 @@
 //! Immutable inline preprocessing that can be reused at the same source span.
 
 use super::{
-    BlockParsingMetadata, Error, InlineNode, Location, ParserScope, ParserState, ProcessedContent,
-    parse_processed_inlines, preprocess_inline_content, processed_text_as_outer,
+    BlockParsingMetadata, Error, InlineNode, InlineTarget, Location, ParserScope, ParserState,
+    ProcessedContent, parse_processed_inlines, preprocess_inline_content, processed_text_as_outer,
 };
 
 /// Reuse requires the same source span, attributes, and substitution plan.
@@ -80,7 +80,11 @@ impl<'a> PreparedInlines<'a> {
             metadata,
             &self.location,
             true,
-            verbatim,
+            if verbatim {
+                InlineTarget::Verbatim
+            } else {
+                InlineTarget::Content
+            },
         )?;
         crate::grammar::location_mapping::map_paragraph_locations(
             state,

@@ -36,8 +36,9 @@ pub(crate) use admonition::Admonition;
 pub use admonition::{AdmonitionForm, AdmonitionVariant};
 pub(crate) use anchor::{Anchor, ReferenceTarget, TocEntry};
 pub(crate) use attributes::{
-    AttributeInlineFragment, AttributeInlineSource, AttributeTextFragment, DocumentAttributeStatus,
-    RawAttributes, canonical_attribute_name, default_document_attribute_values,
+    AttributeInlineFragment, AttributeInlineSource, AttributeProfile, AttributeTextFragment,
+    DocumentAttributeStatus, RawAttributes, canonical_attribute_name,
+    default_document_attribute_values,
 };
 pub use attributes::{
     AttributeValue, DocumentAttributeAssignment, DocumentAttributeValue, DocumentAttributes,

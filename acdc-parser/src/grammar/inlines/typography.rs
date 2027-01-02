@@ -289,6 +289,22 @@ fn late_boundary(state: &ParserState<'_>, position: usize) -> bool {
             .any(|(range, _)| range.start == position && range.end == position)
 }
 
+fn replacement_start(byte: u8) -> bool {
+    matches!(byte, b'(' | b'.' | b'-' | b'=' | b'<' | b'\'' | b'&')
+}
+
+// In an ID the delimiters are outside the value. Punctuation such as
+// the dashes in "cli/--help" can be a candidate without forming a symbol.
+pub(in crate::grammar) fn has_replacement(text: &str, substitutions: &[Substitution]) -> bool {
+    let plan = SubstitutionPlan::from_substitutions(substitutions);
+    plan.enabled(Substitution::Replacements)
+        && text.bytes().enumerate().any(|(start, byte)| {
+            replacement_start(byte)
+                && replacement_at(text, start, Edges::default(), WordContext::default())
+                    .is_some_and(|(range, kind)| arrow_allowed(text, range, kind, plan))
+        })
+}
+
 pub(crate) fn replacements(
     text: &str,
     edges: Edges,
@@ -300,7 +316,7 @@ pub(crate) fn replacements(
     // Every iteration consumes a byte, so the loop is bounded by the text.
     let mut scan = text.bytes().enumerate();
     while let Some((start, byte)) = scan.next() {
-        if !matches!(byte, b'(' | b'.' | b'-' | b'=' | b'<' | b'\'' | b'&') {
+        if !replacement_start(byte) {
             continue;
         }
         // Every candidate is ASCII, so both it and an immediately preceding

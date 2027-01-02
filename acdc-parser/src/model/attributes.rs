@@ -7,7 +7,7 @@ use serde::{
 };
 
 use crate::{
-    CompatibilityMode, Error, OptionsError, SourceLocation,
+    CompatibilityMode, Error, OptionsError, SourceLocation, Substitution,
     ast::TextPartRef,
     document_attribute::{
         AssignmentDecision, AssignmentRequest, AssignmentState, AttributeLock, AttributeOrigin,
@@ -62,6 +62,9 @@ struct PreparedText<'a> {
 pub(crate) struct AttributeTextFragment {
     pub(crate) range: Range<usize>,
     pub(crate) special_chars: usize,
+    // A caller or intrinsic reference can also have zero escaping stages.
+    // Only an explicit passthrough carries a profile on the declaration.
+    pub(crate) passthrough: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -69,9 +72,46 @@ pub(crate) struct AttributeInlineFragment {
     // Byte spans select grammar rules when retained source is inserted. They
     // never store rendered markup or declaration-specific AST locations.
     pub(crate) range: Range<usize>,
-    pub(crate) substitutions: Box<[crate::Substitution]>,
-    // Earlier stages see authored references; their values stay frozen.
-    pub(crate) source: Option<Arc<AttributeInlineSource>>,
+    pub(crate) profile: AttributeProfile,
+    // Keep an already consumed semicolon as left context for the
+    // declaration's own quotes, macros and replacements.
+    pub(crate) after_reference: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum AttributeProfile {
+    // Text retains its escaping count and shares the surrounding inline rules.
+    Text(usize),
+    // An explicit list runs once against the values at the declaration.
+    Inline {
+        substitutions: Box<[Substitution]>,
+        source: Option<Arc<AttributeInlineSource>>,
+    },
+}
+
+impl AttributeInlineFragment {
+    pub(crate) fn text(range: Range<usize>, special_chars: usize) -> Self {
+        Self {
+            range,
+            profile: AttributeProfile::Text(special_chars),
+            after_reference: false,
+        }
+    }
+
+    pub(crate) fn inline(
+        range: Range<usize>,
+        substitutions: Box<[Substitution]>,
+        source: Option<Arc<AttributeInlineSource>>,
+    ) -> Self {
+        Self {
+            range,
+            after_reference: false,
+            profile: AttributeProfile::Inline {
+                substitutions,
+                source,
+            },
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -84,7 +124,7 @@ pub(crate) struct AttributeInlineSource {
 }
 
 impl AttributeInlineSource {
-    pub(super) fn reference_index(&self, key: &str) -> Option<usize> {
+    pub(crate) fn reference_index(&self, key: &str) -> Option<usize> {
         self.references
             .binary_search_by(|(name, _)| name.as_ref().cmp(key))
             .ok()
@@ -355,23 +395,35 @@ impl<'a> DocumentAttributeValue<'a> {
         ranges: Vec<AttributeTextFragment>,
         mut fragments: Vec<AttributeInlineFragment>,
     ) -> Self {
-        if !fragments.is_empty() {
-            // An alias may combine profiled text with an earlier raw value.
-            // Protect those raw spans from the surrounding use-site rules.
+        fragments.sort_by_key(|fragment| fragment.range.start);
+        if !fragments.is_empty() && !ranges.is_empty() {
+            // Merge raw spans with the profiles in text order. An alias can
+            // already have a profile covering a raw span.
+            let mut profiles = fragments.into_iter().peekable();
+            fragments = Vec::with_capacity(profiles.len());
             for range in &ranges {
-                if !fragments.iter().any(|fragment| {
-                    fragment.range.start <= range.range.start
-                        && fragment.range.end >= range.range.end
-                }) {
-                    fragments.push(AttributeInlineFragment {
-                        range: range.range.clone(),
-                        substitutions: vec![crate::Substitution::SpecialChars; range.special_chars]
-                            .into_boxed_slice(),
-                        source: None,
+                // Ordinary entry text already has one escaping stage.
+                if range.special_chars == 1 {
+                    continue;
+                }
+                while let Some(profile) = profiles.next_if(|p| p.range.end < range.range.end) {
+                    fragments.push(profile);
+                }
+                if profiles
+                    .peek()
+                    .is_none_or(|p| p.range.start > range.range.start)
+                {
+                    // A raw pass:[] stays literal in a formatted alias. Bare
+                    // caller text can also have zero escapes but no such list.
+                    let span = range.range.clone();
+                    fragments.push(if range.passthrough && range.special_chars == 0 {
+                        AttributeInlineFragment::inline(span, Box::default(), None)
+                    } else {
+                        AttributeInlineFragment::text(span, range.special_chars)
                     });
                 }
             }
-            fragments.sort_by_key(|fragment| fragment.range.start);
+            fragments.extend(profiles);
         }
         if ranges.is_empty() && fragments.is_empty() {
             Self::from(text)
@@ -1179,6 +1231,34 @@ impl<'a> DocumentAttributes<'a> {
     pub(crate) fn is_document_value(&self, name: &str) -> bool {
         self.entry(&lookup_name(name))
             .is_some_and(|entry| entry.state.origin == AttributeOrigin::Document)
+    }
+
+    // Caller text and intrinsic characters are already prepared for insertion.
+    // Ordinary scalar values need no protection and can still be exported as ASG.
+    pub(crate) fn prepared_reference(
+        &self,
+        name: &str,
+        text: &str,
+        offset: usize,
+    ) -> Option<AttributeTextFragment> {
+        if !text.contains(['&', '<', '>']) {
+            return None;
+        }
+        let name = lookup_name(name);
+        let prepared = match self.entry(&name) {
+            // A soft caller default has processor precedence until the
+            // document replaces it. The lock does not affect escaping.
+            Some(entry) => matches!(
+                entry.state.origin,
+                AttributeOrigin::Caller | AttributeOrigin::Processor
+            ),
+            None => matches!(name.as_ref(), "lt" | "gt" | "amp"),
+        };
+        prepared.then_some(AttributeTextFragment {
+            range: offset..offset + text.len(),
+            special_chars: 0,
+            passthrough: false,
+        })
     }
 
     pub(super) fn stored_text(&self, name: &str) -> Option<&Cow<'a, str>> {

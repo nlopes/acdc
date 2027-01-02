@@ -26,7 +26,8 @@ pub(super) trait MarkedText<'a>: Sized {
 
     /// Map the node and its content to source coordinates.
     fn map_locations(&mut self, ctx: &LocationMappingContext<'_, 'a>) -> Result<(), Error> {
-        let mapped_outer = ctx.map_location(self.location())?;
+        // A preceding empty reference has no part in the opening marker.
+        let mapped_outer = ctx.map_token_location(self.location())?;
         let extended_location = super::location_mapping::extend_attribute_location_if_needed(
             ctx.state,
             ctx.processed,

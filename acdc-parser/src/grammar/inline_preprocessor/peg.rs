@@ -22,7 +22,7 @@ use super::{
 };
 
 peg::parser! {
-    pub(crate) grammar inline_preprocessing(document_attributes: &DocumentAttributes<'input>, state: &InlinePreprocessorParserState<'input>) for str {
+    pub(crate) grammar inline_preprocessing(document_attributes: &DocumentAttributes<'input>, state: &InlinePreprocessorParserState<'input, '_>) for str {
 
         pub(in crate::grammar) rule run() -> ProcessedContent<'input>
             = content:processed_text() {
@@ -212,7 +212,7 @@ peg::parser! {
             = span:monospace_pattern() {?
                 let (text, width) = span;
                 tracing::debug!(input_len = text.len(), "monospace matched");
-                if state.defer_monospace {
+                if state.defer_monospace() {
                     state.advance(text);
                     return Ok(text.into());
                 }
@@ -333,7 +333,7 @@ peg::parser! {
 
         // Disabled passthroughs are ordinary text: neither extraction nor its
         // lookahead may hide references from the enclosing attribute stage.
-        rule check_macros() = {? state.macros_enabled.then_some(()).ok_or("macros disabled") }
+        rule check_macros() = {? state.substitutions.enabled(Substitution::Macros).then_some(()).ok_or("macros disabled") }
 
         rule escaped_passthrough() -> String
             = &"\\" check_macros() expanded:("\\" source:$(pass_macro_pattern()) {
@@ -530,7 +530,7 @@ peg::parser! {
                 (!monospace_close() [_])* monospace_close())) { (text, 1) }
 
         rule attributes_before_quotes()
-            = {? (!state.defer_monospace).then_some(()).ok_or("attributes precede quotes") }
+            = {? (!state.defer_monospace()).then_some(()).ok_or("attributes precede quotes") }
 
         rule unescaped_code_start()
             = start:position!() {? (!state.input.borrow()[..start].trim_end_matches('`').ends_with('\\'))

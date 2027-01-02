@@ -215,12 +215,107 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Formatted attribute labels keep their enclosing links and other macros.
   Their formatting cannot close an enclosing span. Spaces in their values
   prevent subscript and superscript formatting.
+  Brackets that set a span ID or define an anchor in a formatted value
+  stay with that span or anchor. A closing bracket in the value can end
+  an image or icon label even if the label contains a literal opening bracket.
   Cross-reference labels preserve brackets inside formatted text. Footnotes
   in formatted attributes are numbered in reading order. An icon's text
   does not create a footnote.
   In Asciidoctor mode, use `pass:c,m[<<id,Label>>]` to apply special
   character substitution before macros and enable shorthand cross-references.
   An escaped closing bracket has the same value in text, targets and conditions.
+  Formatting in an escaped URL label keeps its source location when a
+  reference supplies the host. When a formatted reference ends an
+  escaped URL with a space or label in its value, the following formatting
+  and inline macros keep their own source locations.
+  In `link:https://{host}/system:linux/image:logo[Hi]`, the URL stays
+  plain and the image keeps its alt text. The same rule applies to icons,
+  index terms, and user interface macros. A path such as `pass:normal/dir`
+  stays in the link target.
+  In an unfinished `link:https://{host}__now__`, the URL stays plain
+  and `now` appears in italics even if `host` is empty. A path such as
+  `/~name` before the span stays with the URL.
+  In `link:https://{host}/~name@example.org`, the tilde separates
+  the plain URL prefix from the email link `name@example.org`.
+  A leading `__` stays in the address unless a matching `__` closes
+  the italic text. A slash before the address keeps it plain.
+  When both `attributes` and `quotes` precede `macros`, an empty
+  `host` in `\https://{host}**here**` leaves the backslash in the text
+  and keeps `here` bold. A complete label removes the backslash even
+  if a path or a second span comes before the label.
+  Use `irc://{host}#room[Join]` to label an IRC link. A query can
+  follow `irc://` even when the host is empty.
+  When `{host}` is empty, `\https://{host}?[Read link:doc[Next]]`
+  keeps the URL literal and links Next. An ellipsis after a host
+  still follows the selected substitution order.
+  In `\link:https://{host}[Read]`, the link starts at `link:` and the
+  backslash stays visible even when `macros` runs before `attributes`.
+  After an escaped URL, a role such as `[.blue]` stays with its span.
+  A closing bracket can still finish the escape when `macros` runs first.
+  With `quotes` before `macros`, `https://{host}__now__[.b]_item_`
+  ends the link at the host. Both words are italic. Only `item` has the role `b`.
+  In `pass:[doc]-a@example.org`, only `a@example.org` becomes a link,
+  even when the paragraph also uses a formatted attribute.
+  With `subs="attributes,macros,quotes"`, an address that stays unlinked
+  after a macro can still contain italic text.
+  An email address stays plain after a slash, colon, or formatted span.
+  Add a space to start an automatic email link. A suffix such as `_tag`
+  prevents a partial link in `jane@ex.org_tag`. If the suffix comes from
+  a reference, run `attributes` before `macros` to keep it with the address.
+  After an escaped URL label, put a space before a second URL to link it.
+  A bracket supplied after `macros` cannot start the second link.
+  With `replacements` before `macros`, `sam@example.org...jane@example.org`
+  links both addresses and displays an ellipsis between them.
+  With `:user: pass:q[Q]`, `{user}@docs.org_test@example.org` leaves
+  `Q@` plain and links the full address `docs.org_test@example.org`.
+  A bracket inserted after macro substitution stays in the text of a
+  `mailto:` label. Brackets in a later reference
+  inside the recipient or query stay in the target. For example, with
+  `subs="macros,attributes"` and `:query: ?subject=[INFO]`,
+  `mailto:u@example.org{query}[Write]` uses Write as the label.
+  An inline anchor after an escaped address keeps its ID and reference
+  text. Run `attributes` before `macros` to use a reference in the ID
+  or to supply the brackets. The label can expand after macros.
+  In `footnote:{name}[[key]]`, the brackets define an anchor. Write
+  `footnote:{name}[Note]` to define a footnote. In Asciidoctor mode,
+  `[#key]++text++` keeps its ID after an escaped URL. Write the brackets
+  directly before `++text++` to set a role or ID. The value inside them
+  can come from an attribute. Brackets from `:label: [.red]` stay with
+  the link in `link:doc{label}++text++`.
+  A formatted span in an escaped image, icon, or cross-reference
+  target keeps its own brackets.
+  After an escaped image or icon with a formatted filename, formulas,
+  buttons and links keep their own labels.
+  A space before a label inside the filename leaves the image or icon
+  as text. A following anchor keeps its ID and reference text.
+  An empty formatted reference after that space keeps the backslash in
+  `\icon:flag {gap}[Hi]` when `:gap: pass:q[]`.
+  With `:name: pass:q[*here*]`, `\image:{gap}{name}[Hi]` displays
+  `image:` and `[Hi]` around the bold word here.
+  An escaped image, icon or link keeps the formatting in its label,
+  even after a literal `\]` or a closing bracket from a later reference.
+  Use `subs="specialchars,macros"` to activate `<<id>>` or `<https://ex.org>`
+  in an escaped image or link label. With `subs="macros"`, both stay literal.
+  When an attribute supplies `\]` in a label, `subs="attributes,macros"`
+  displays `]` and `subs="macros,attributes"` keeps the backslash.
+  A bracket in a formatted value can end a role list before the next span.
+  An escaped macro can have formatting in both its target and label.
+  With `:v: pass:q[*hello*]`, `\image:{v}[Hi \] *now*]` displays both
+  words in bold.
+  An icon inside a link or anchor label uses the first unescaped
+  closing bracket. The enclosing macro needs its own closing bracket.
+  An incomplete anchor leaves nested images and links visible.
+  In `<https://{host}[Open and link:doc[Next]`, the incomplete URL
+  stays visible and Next links to `doc`.
+  Long paragraphs with many incomplete link or anchor labels that
+  contain icons now parse faster.
+  Paragraphs with formatted attributes and many unfinished image or
+  link targets also parse faster. This includes repeated escaped targets
+  before an invalid label, an anchor, or a formatted span.
+  This also applies to incomplete `image:{site}` targets when
+  `{site}` supplies all or part of a URL.
+  Long paragraphs with many unfinished cross-references or footnotes
+  also parse faster.
   An escaped plus before a reference stays on the same line.
 - In Asciidoctor mode, formatted attribute values keep the original value
   of a reference even when its name uses different capitalization.
@@ -385,6 +480,125 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `toc2` now reports a deprecation warning. Use `toc=left` instead.
 
 ### Fixed
+
+- An alias keeps the escaping of caller values and intrinsic characters.
+  Ordinary text beside a formatted value remains escaped.
+  A nested attribute
+  such as `:label: A&copy` keeps its literal ampersand in emphasis and
+  beside a path. A trailing ` +` creates a break at a line or paragraph
+  end. A plus between words or before a link label's closing bracket
+  stays literal.
+  A value such as `pass:p[x +]` keeps its own line break when an
+  alias adds text on either side.
+  When `post_replacements` runs before `attributes`, a plus added by
+  `pass:q[x +]` stays literal.
+- Formatted attributes keep their substitution order through aliases.
+  With `:part: _title_`, `pass:q,a[{part}]` keeps the
+  underscores in a filename or email address. `pass:a,q[{part}]` displays
+  the title in italics. In `pass:m,a[...]`, link targets and email addresses
+  use the values in effect at the declaration.
+- With `:literal: pass:[&copy;]`, `{literal}` supplies a character reference
+  to the replacements step. An inline `pass:[&copy;]` stays raw. A character
+  reference can span fields or surrounding text. With `:name: pass:q[copy]`,
+  `&{name};` produces the copyright symbol.
+  With `:v: pass:q[&]` and `subs="attributes,specialchars,replacements"`,
+  `{v}copy;` also produces the copyright symbol. If you also set
+  `:tail: pass:q[copy;X]`, `{v}{tail}` produces `©X`. With `:gap: pass:q[]`,
+  `{v}{gap}{tail}` gives the same result.
+  A URL after a character reference such as `&amp;` in a formatted
+  value remains a link when `macros` runs after `replacements`.
+- A formatted value can supply a link label, ID, or part of a URL or
+  email address. With `:v: pass:q[jane@example.org[Help]]`,
+  `mailto:{v}` links the word Help. A reference can supply either bracket.
+  A path in `pass:q[...]` keeps literal braces. A label can combine
+  emphasis with an escaped `\]`.
+  With `:label: pass:q[[.blue]*Guide*]`, `link:guide.html[{label}]`
+  keeps the `blue` role on the bold label. A label can also include
+  an inline image or a keyboard shortcut.
+  Link and image paths keep punctuation in values such as
+  `report@2x.png[Chart]`, even in escaped macros. Image and `xref:` targets
+  accept a filename with spaces or tabs in a formatted reference, even
+  after a drive letter or URL scheme.
+  One reference can supply both the filename and label. In
+  `image:{file}[After]` with `:file: pass:q[my photo.jpg[Caption]]`,
+  the image uses Caption as its alternative text. The text `[After]` follows it.
+  A closing `]` ends a bare URL but can be part of an `xref:` filename.
+  An inline anchor or link after an `xref:` target keeps its brackets.
+  In `xref:{page}[[key,Hi]]`, the target stays visible as text and
+  `<<key>>` links to the anchor with the label Hi.
+- An empty shorthand label in `<<overview,{label}>>` uses the target's
+  default text. An empty recipient in `mailto:{recipient}[Share]` keeps
+  the link, including any subject and body. In `mailto:[#key]__Email__`,
+  the ID belongs to the emphasized text when quotes run before macros.
+  The same rule applies to `anchor:{name}[#key]__Email__`.
+  Both brackets must exist when `quotes` runs. With
+  `:x: link:guide.html[Read]` and `subs="quotes,attributes,macros"`,
+  `{x}__now__` displays the link followed by italic text. To supply
+  the brackets of a `mailto:` link, run `attributes` before `macros`.
+- With `subs="quotes,macros,attributes"`, the brackets in
+  `link:doc[{role}]__now__` set the role of the italic text.
+  Leave a space before a single formatting marker or its role list
+  if a reference comes before it, even when the value is empty.
+  When `attributes` runs before `quotes`, a word supplied by a reference
+  also prevents a single marker before it from closing a span.
+  With `:v: pass:q[D]`, write `*See* {v}` or `**See**{v}` for bold text.
+  With `subs="quotes,attributes,macros"`, an empty reference between
+  a link label and an italic span keeps the label on the link.
+  With `:prefix: ENV_` and `:name: HOME`, `_{prefix}{name}_` keeps
+  all of `ENV_HOME` in italics when `quotes` runs before `attributes`.
+  In `xref:system:[]`, the empty label uses the reference text of
+  the `system:` anchor. In `xref:system:[Read]`, `stem:[Read]` is a formula.
+  With `:id: pass:q[ENV_]`, `xref:{id}[Read]*next*` keeps Read as the
+  link label and displays next in bold.
+- A highlight immediately after italic text keeps its role and ID.
+  In `_A_[#key]#now#`, `<<key>>` points to the word now.
+  In `#Hi#_now_`, Hi stays highlighted before the italic text.
+- With `subs="attributes,macros,quotes"` and `:gap: pass:q[]`,
+  `*See*{gap}link:doc[Hi]` keeps See bold. The link's source range
+  starts at `link:` after the empty reference.
+- Escaping a macro keeps the formatting of references in its target.
+  In `\link:doc[{name}<Enter>]`, the angle brackets remain literal.
+  With `:p: pass:q[*here*]`, `\mailto:{p}https://b.org[Two]` keeps
+  the backslash and the bold word here. The URL links the word Two.
+  In `\mailto:{p}footnote:[Note]`, the word here stays bold and the
+  footnote appears after it.
+  In `mailto:{mail}.image:logo[Hi]`, the address stays plain and the
+  image keeps its label. Use `mailto:{mail}[Write]` to link the address.
+  In `{mail}xref:book.adoc[Guide]`, the address stays plain and Guide
+  links to the book. A footnote or anchor can also follow the address.
+  An automatic email link ends at a domain suffix of at least two
+  letters. `jane@docs.42.net` links, but `jane@ex.co9` and `pkg@1.2`
+  stay plain. Use `mailto:pkg@1.2[Version]` to link the version.
+  An escaped address such as `\jane@{host}` stays plain.
+- Expanding a reference cannot introduce a `stem:`, `asciimath:`,
+  `latexmath:`, or `pass:` macro. Write the prefix directly.
+- Run `attributes` before `macros` to link an address assembled from
+  references. Both `bugs+{flag}@example.org` and `R&{department}@example.org`
+  keep the complete recipient. Empty references inside a domain or before
+  `@` no longer interrupt the link. A complete address in `pass:q[...]`
+  stays plain inside emphasis. Use `pass:m[...]` to make it a link.
+  With `subs="attributes,macros,quotes"`, the underscores in `_{user}_`
+  can emphasize an email address. An empty attribute after an automatic
+  link allows a following word such as `*Next*` to stay bold.
+  An attribute that supplies punctuation before an address leaves the
+  address visible as a link. Use `pass:c[R&]` for a prefix that belongs
+  in the address and `pass:q[R&]` for a raw ampersand before it.
+  Only a single escape at the macro stage joins the two parts.
+  With `:name: pass:q[jane]` and `:gap: pass:q[]`,
+  `{name}.{gap}doe@example.org` links the full address `jane.doe@example.org`.
+  With `:user: pass:q[j_ane]`, `_{user}a@example.org` links the whole
+  address, including both underscores. With `subs="macros,attributes"`,
+  `{name}.doe@example.org` links only `doe@example.org`.
+  With `:sep: pass:q[-]`, `a@docs.org{sep}b@docs.org` creates two
+  separate links. Punctuation after an escaped image or icon stays
+  outside the next address. With `:email: jane@example.org`,
+  `{email}__now__` links the address before the italic text. A lone
+  underscore stays part of the word and prevents the link. An automatic
+  link after an empty reference starts at the address.
+  To start a separate address after a link, image, keyboard shortcut,
+  button, or menu, insert a space.
+  An address in a file path or a name such as `José.Silva@{host}` stays
+  plain text.
 
 - A line such as `:.x: value \` stays ordinary text. The next block
   delimiter still takes effect, so entries inside a listing cannot

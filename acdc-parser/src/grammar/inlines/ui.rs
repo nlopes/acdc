@@ -4,7 +4,12 @@ use std::ops::Range;
 
 use crate::{
     Content, Error, Substitution,
-    grammar::{ParserState, attributes::AttributeQuote, inline_parser},
+    grammar::{
+        ParserState,
+        attributes::AttributeQuote,
+        inline_parser,
+        state::{InlineRules, ResolvedKind},
+    },
 };
 
 use super::{
@@ -18,17 +23,25 @@ pub(super) struct Separator {
     pub(super) character: char,
 }
 
-pub(super) fn menu_character_separator_enabled(state: &ParserState<'_>) -> bool {
-    state
-        .inline_ctx
-        .substitutions
-        .precedes(Substitution::SpecialChars, Substitution::Macros)
-}
-
-pub(super) fn menu_entity_separator_enabled(state: &ParserState<'_>) -> bool {
-    // Replacements restore authored entities after special-character escaping.
+pub(super) fn menu_separator_enabled(state: &ParserState<'_>, start: usize, token: &str) -> bool {
+    if state.inline_ctx.rules.contains(InlineRules::ATTRIBUTE_TEXT) {
+        // Each piece has its own escaping. An already restored &gt; still
+        // separates items, but a literal delimiter cannot introduce syntax.
+        let end = start + token.len();
+        return state.resolved_references_in(start..end).all(|range| {
+            token == "&gt;"
+                && range.kind == ResolvedKind::Literal
+                && range.start == start
+                && range.end == end
+        });
+    }
     let plan = state.inline_ctx.substitutions;
-    !menu_character_separator_enabled(state)
+    let escaped = plan.precedes(Substitution::SpecialChars, Substitution::Macros);
+    if token == ">" {
+        return escaped;
+    }
+    // Replacements restore authored entities after special-character escaping.
+    !escaped
         || (plan.precedes(Substitution::SpecialChars, Substitution::Replacements)
             && plan.precedes(Substitution::Replacements, Substitution::Macros))
 }
@@ -57,6 +70,14 @@ fn separators<'a>(
                             + 1;
                     separator.range = start..end;
                     separator
+                })
+                // A plain fragment can supply a link target or macro argument.
+                // Explicit profiles still contribute a single UI label.
+                .filter(|separator| {
+                    let position = start + separator.range.start;
+                    !state
+                        .resolved_references_in(position..position + 1)
+                        .any(|range| range.kind == ResolvedKind::QuoteMarker)
                 })
                 .collect()
         })

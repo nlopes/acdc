@@ -1,9 +1,12 @@
 use std::{borrow::Cow, ops::Range, rc::Rc};
 
 use crate::{
-    Error, InlineNode, InlinePreprocessorParserState, Location, Plain, Position, ProcessedContent,
-    SourceLocation,
-    grammar::{inline_preprocessor::SourceMap, utf8_utils::RoundDirection},
+    Error, InlineNode, InlinePreprocessorParserState, Location, PassthroughKind, Plain, Position,
+    ProcessedContent, SourceLocation,
+    grammar::{
+        inline_preprocessor::{SourceMap, passthrough_markers},
+        utf8_utils::RoundDirection,
+    },
     inline_preprocessing,
     model::{BibliographyLabel, Substitution, substitution::SubstitutionPlan},
 };
@@ -13,7 +16,10 @@ use super::{
     attributes::ResolvedContentAttribute,
     helpers::BlockParsingMetadata,
     inlines::{inline_parser, parse_nested_inlines},
-    state::{InlineContext, InlineRules, ParserScope, ResolvedReference},
+    location_mapping::prepared_escaping,
+    state::{
+        InlineContext, InlineRules, InlineUrlBoundary, ParserScope, ResolvedKind, ResolvedReference,
+    },
 };
 
 mod prepared;
@@ -226,15 +232,13 @@ fn preprocess_inline_content<'a>(
         ));
     }
 
-    let mut inline_state = InlinePreprocessorParserState::new(
+    let mut inline_state = InlinePreprocessorParserState::with_substitutions(
         content,
         state.source_view(),
         state.arena,
-        substitutions.enabled(Substitution::Macros),
-        substitutions.enabled(Substitution::Attributes),
+        substitutions,
     );
-    inline_state.defer_monospace = !substitutions.enabled(Substitution::Attributes)
-        || substitutions.precedes(Substitution::Quotes, Substitution::Attributes);
+    inline_state.parser = Some(state);
     inline_state.set_initial_position(content_start + offset);
     inline_state
         .attribute_value_ranges
@@ -274,6 +278,190 @@ fn processed_text_as_outer<'a>(
     }
 }
 
+// A removed reference can still be the content of a nested span at
+// the quote stage. Include the ones removed by the enclosing parse.
+fn empty_attribute_offsets(
+    processed: &ProcessedContent<'_>,
+    parent: &ParserState<'_>,
+    location: &Location,
+) -> Vec<usize> {
+    let offsets = processed
+        .source_map
+        .empty_attribute_offsets(location.absolute_start);
+    inherit_offsets(offsets, &parent.empty_attribute_offsets, location)
+}
+
+fn visit_attribute_char(
+    processed: &ProcessedContent<'_>,
+    location: &Location,
+    token: &[char],
+    mut visit: impl FnMut(usize, usize),
+) {
+    for mut span in processed
+        .source_map
+        .attribute_values(location.absolute_start)
+    {
+        let Some(text) = processed.text.get(span.range.clone()) else {
+            continue;
+        };
+        for (relative, _) in text.match_indices(token) {
+            let escapes = prepared_escaping(&mut span.prepared, relative).unwrap_or(span.escaping);
+            visit(span.range.start + relative, escapes);
+        }
+    }
+}
+
+// When a second escape is still active, the ampersand in R&amp;D
+// cannot join an address and &amp;lt; cannot start a bracketed URI.
+fn inactive_link_delimiters(
+    processed: &ProcessedContent<'_>,
+    parent: &ParserState<'_>,
+    location: &Location,
+    plan: SubstitutionPlan,
+) -> Vec<usize> {
+    let mut offsets = Vec::new();
+    if plan.precedes(Substitution::Attributes, Substitution::SpecialChars)
+        && plan.precedes(Substitution::SpecialChars, Substitution::Macros)
+        && !(plan.precedes(Substitution::SpecialChars, Substitution::Replacements)
+            && plan.precedes(Substitution::Replacements, Substitution::Macros))
+        && processed.text.contains(['@', '<'])
+    {
+        visit_attribute_char(processed, location, &['&', '<'], |position, escapes| {
+            if escapes > 0 {
+                offsets.push(position);
+            }
+        });
+    } else if plan.precedes(Substitution::Attributes, Substitution::Macros)
+        && !(plan.precedes(Substitution::Attributes, Substitution::SpecialChars)
+            && plan.precedes(Substitution::SpecialChars, Substitution::Macros))
+        && processed.text.contains('@')
+        && processed.text.contains('&')
+    {
+        // A raw ampersand can separate two words. Only an escaped
+        // ampersand can join them in an automatic email address.
+        visit_attribute_char(processed, location, &['&'], |position, escapes| {
+            if escapes == 0 {
+                offsets.push(position);
+            }
+        });
+    }
+    // Intrinsics stay opaque through the macro stage. In
+    // R{amp}{dept}@example.org the text after {amp} is not a recipient.
+    if !processed.passthroughs.is_empty()
+        && plan.precedes(Substitution::Attributes, Substitution::Macros)
+        && processed.text.contains('@')
+    {
+        for (range, index) in passthrough_markers(&processed.text) {
+            let prefix = &processed.text[..range.start];
+            if (prefix.ends_with(char::is_alphanumeric)
+                || prefix.ends_with(['_', '-'])
+                || prefix.ends_with("���"))
+                && processed.passthroughs.get(index).is_some_and(|pass| {
+                    matches!(pass.kind, PassthroughKind::AttributeRef)
+                        && matches!(pass.text.as_deref(), Some("&" | "+" | "++"))
+                })
+            {
+                offsets.push(range.end);
+            }
+        }
+    }
+    inherit_offsets(offsets, &parent.inactive_link_delimiters, location)
+}
+
+// A document value may already end in an escaped character when it
+// expands. Raw values and intrinsics need a later specialchars step.
+fn literal_mailbox_underscores(
+    processed: &ProcessedContent<'_>,
+    parent: &ParserState<'_>,
+    location: &Location,
+    plan: SubstitutionPlan,
+) -> Vec<usize> {
+    let mut offsets = Vec::new();
+    if plan.precedes(Substitution::Attributes, Substitution::Quotes)
+        && plan.precedes(Substitution::Quotes, Substitution::Macros)
+        && processed.text.contains('@')
+        && processed.text.contains('_')
+    {
+        let escaped = plan.precedes(Substitution::Attributes, Substitution::SpecialChars)
+            && plan.precedes(Substitution::SpecialChars, Substitution::Quotes);
+        let underscore = |pos| processed.text.as_bytes().get(pos) == Some(&b'_');
+        visit_attribute_char(processed, location, &['<', '>', '&'], |pos, escapes| {
+            if (escaped || escapes > 0) && underscore(pos + 1) {
+                offsets.push(pos + 1);
+            }
+        });
+        if escaped && !processed.passthroughs.is_empty() {
+            for (range, index) in passthrough_markers(&processed.text) {
+                if underscore(range.end)
+                    && processed.passthroughs.get(index).is_some_and(|pass| {
+                        matches!(pass.kind, PassthroughKind::AttributeRef)
+                            && pass.attribute_fragments.is_empty()
+                            && matches!(pass.text.as_deref(), Some("<" | ">" | "&"))
+                    })
+                {
+                    offsets.push(range.end);
+                }
+            }
+        }
+    }
+    inherit_offsets(offsets, &parent.literal_mailbox_underscores, location)
+}
+
+// An earlier specialchars step cannot escape markup introduced by
+// attributes. A raw closing angle can already belong to an HTML link.
+fn raw_angle_ends(
+    processed: &ProcessedContent<'_>,
+    parent: &ParserState<'_>,
+    location: &Location,
+    plan: SubstitutionPlan,
+) -> Vec<usize> {
+    let mut ends = Vec::new();
+    if plan.precedes(Substitution::Attributes, Substitution::Macros)
+        && !(plan.precedes(Substitution::Attributes, Substitution::SpecialChars)
+            && plan.precedes(Substitution::SpecialChars, Substitution::Macros))
+    {
+        if processed.text.contains('>') {
+            visit_attribute_char(processed, location, &['>'], |position, escapes| {
+                if escapes == 0 {
+                    ends.push(position + 1);
+                }
+            });
+        }
+        // Intrinsics such as {gt} remain placeholders until source mapping.
+        if !processed.passthroughs.is_empty() {
+            for (range, index) in passthrough_markers(&processed.text) {
+                if processed.passthroughs.get(index).is_some_and(|pass| {
+                    matches!(pass.kind, PassthroughKind::AttributeRef)
+                        && pass.attribute_fragments.is_empty()
+                        && pass.text.as_deref().is_some_and(|text| text.ends_with('>'))
+                }) {
+                    ends.push(range.end);
+                }
+            }
+        }
+    }
+    inherit_offsets(ends, &parent.raw_angle_ends, location)
+}
+
+fn inherit_offsets(
+    mut offsets: Vec<usize>,
+    inherited: &[usize],
+    location: &Location,
+) -> Vec<usize> {
+    let start = location.absolute_start;
+    let first = inherited.partition_point(|offset| *offset < start);
+    offsets.extend(
+        inherited
+            .iter()
+            .skip(first)
+            .take_while(|offset| **offset <= location.absolute_end + 1)
+            .map(|offset| offset - start),
+    );
+    offsets.sort_unstable();
+    offsets.dedup();
+    offsets
+}
+
 fn attribute_value_ranges(
     processed: &ProcessedContent<'_>,
     parent: &ParserState<'_>,
@@ -282,14 +470,21 @@ fn attribute_value_ranges(
     let mut ranges = processed
         .source_map
         .attribute_value_ranges(location.absolute_start);
-    ranges.extend(parent.attribute_value_ranges.iter().filter_map(|range| {
-        let start = range.start.max(location.absolute_start);
-        let end = range.end.min(location.absolute_end.saturating_add(1));
-        (start < end).then(|| {
-            start.saturating_sub(location.absolute_start)
-                ..end.saturating_sub(location.absolute_start)
-        })
-    }));
+    // Each formatted span sees only the references in its own slice.
+    let inherited = &parent.attribute_value_ranges;
+    let first = inherited.partition_point(|range| range.end <= location.absolute_start);
+    ranges.extend(
+        inherited
+            .iter()
+            .skip(first)
+            .take_while(|range| range.start <= location.absolute_end)
+            .filter_map(|range| {
+                let start = range.start.max(location.absolute_start);
+                let end = range.end.min(location.absolute_end.saturating_add(1));
+                (start < end)
+                    .then(|| start - location.absolute_start..end - location.absolute_start)
+            }),
+    );
     ranges.sort_unstable_by_key(|range| range.start);
     ranges
 }
@@ -330,6 +525,21 @@ fn resolved_reference_ranges(
             ..*range
         });
     }
+    let inherited = ranges.len();
+    for span in processed
+        .source_map
+        .attribute_values(location.absolute_start)
+        .filter(|span| span.profiled)
+    {
+        ranges.extend(span.prepared.iter().map(|part| ResolvedReference {
+            start: span.range.start + part.range.start,
+            end: span.range.start + part.range.end,
+            kind: ResolvedKind::QuoteMarker,
+        }));
+    }
+    if inherited > 0 && ranges.len() > inherited {
+        ranges.sort_unstable_by_key(|range| range.start);
+    }
     ranges
 }
 
@@ -340,7 +550,10 @@ fn inline_context(
 ) -> InlineContext {
     let mut rules = state.inline_ctx.rules;
     rules.remove(InlineRules::ISOLATED_TEXT);
-    rules.set(InlineRules::AUTOLINKS, autolinks);
+    // Formatting nested in a link label inherits the label's restriction.
+    if !autolinks {
+        rules.remove(InlineRules::AUTOLINKS);
+    }
     rules.set(
         InlineRules::PRESERVE_BLANK_LINES,
         block_metadata.metadata.style.as_deref() == Some("verse")
@@ -361,7 +574,7 @@ fn inline_context(
     }
 }
 
-#[tracing::instrument(skip_all, fields(input_len = text.len(), autolinks = autolinks, verbatim = verbatim))]
+#[tracing::instrument(skip_all, fields(input_len = text.len(), autolinks = autolinks, verbatim = target == InlineTarget::Verbatim))]
 fn parse_processed_inlines<'a>(
     processed: &ProcessedContent<'a>,
     text: &'a str,
@@ -369,12 +582,12 @@ fn parse_processed_inlines<'a>(
     block_metadata: &BlockParsingMetadata,
     location: &Location,
     autolinks: bool,
-    verbatim: bool,
+    target: InlineTarget,
 ) -> Result<Vec<InlineNode<'a>>, Error> {
     // Short formatting bodies and plain paragraphs need neither a nested parser
     // state nor semantic finishing when no inline syntax can occur. Locations
     // remain relative here; the caller still applies the original source map.
-    if !verbatim
+    if target != InlineTarget::Verbatim
         && processed.passthroughs.is_empty()
         && plain_text(text)
         && !state
@@ -401,7 +614,7 @@ fn parse_processed_inlines<'a>(
         block_metadata,
         location,
         autolinks,
-        verbatim,
+        target,
     )
 }
 
@@ -442,6 +655,25 @@ pub(super) fn plain_text(text: &str) -> bool {
         }
     }
     !text.is_empty()
+}
+
+// Keep a plain escaped label in its original source span. The attribute
+// pass splits out prepared values without merging the final bracket with
+// text after the macro.
+pub(super) fn plain_escaped_label(text: &str) -> bool {
+    text.split("\\]").all(|part| {
+        let mut start = 0;
+        for (range, _) in passthrough_markers(part) {
+            if !part
+                .get(start..range.start)
+                .is_some_and(scan::replacement_text)
+            {
+                return false;
+            }
+            start = range.end;
+        }
+        scan::replacement_text(&part[start..])
+    })
 }
 
 /// Use the same PEG nodes on text that cannot contain substitutions,
@@ -497,10 +729,27 @@ fn parse_inline_syntax<'a>(
     block_metadata: &BlockParsingMetadata,
     location: &Location,
     autolinks: bool,
-    verbatim: bool,
+    target: InlineTarget,
 ) -> Result<Vec<InlineNode<'a>>, Error> {
+    let verbatim = target == InlineTarget::Verbatim;
     let inline_ctx = inline_context(state, block_metadata, autolinks);
     let mut inline_peg_state = ParserState::for_inline_parsing(text, state, inline_ctx);
+    if let InlineTarget::Formatted(delimiter) = target {
+        // Formatting starts a new inline parse inside the same macro pass.
+        inline_peg_state.escaped_labels = state.escaped_labels.relative_to(location.absolute_start);
+        if inline_ctx
+            .substitutions
+            .precedes(Substitution::Quotes, Substitution::Macros)
+        {
+            inline_peg_state.last_url_boundary = Some(InlineUrlBoundary::Formatted(0));
+        } else if inline_ctx
+            .substitutions
+            .precedes(Substitution::Macros, Substitution::Quotes)
+        {
+            // The opening quote marker still precedes the URL at the macro stage.
+            inline_peg_state.pending_quote = delimiter;
+        }
+    }
     if !autolinks {
         // Link-label delimiters supply the boundaries, not the outer formatting mark.
         inline_peg_state.outer_constrained_delimiter = None;
@@ -525,38 +774,18 @@ fn parse_inline_syntax<'a>(
             Rc::default()
         };
     }
-    inline_peg_state.empty_attribute_offsets = processed
-        .source_map
-        .empty_attribute_offsets(location.absolute_start);
-    // Nested formatting reparses already-expanded text. Keep the removed
-    // references so an inner quote can still have content at its original stage.
-    inline_peg_state.empty_attribute_offsets.extend(
-        state
-            .empty_attribute_offsets
-            .iter()
-            .filter(|offset| {
-                location.absolute_start <= **offset && **offset <= location.absolute_end + 1
-            })
-            .map(|offset| offset - location.absolute_start),
-    );
-    inline_peg_state.empty_attribute_offsets.sort_unstable();
-    inline_peg_state.empty_attribute_offsets.dedup();
+    inline_peg_state.empty_attribute_offsets = empty_attribute_offsets(processed, state, location);
+    inline_peg_state.inactive_link_delimiters =
+        inactive_link_delimiters(processed, state, location, inline_ctx.substitutions);
+    inline_peg_state.literal_mailbox_underscores =
+        literal_mailbox_underscores(processed, state, location, inline_ctx.substitutions);
+    inline_peg_state.raw_angle_ends =
+        raw_angle_ends(processed, state, location, inline_ctx.substitutions);
     inline_peg_state.attribute_value_ranges = attribute_value_ranges(processed, state, location);
     inline_peg_state.resolved_reference_ranges =
         resolved_reference_ranges(processed, state, location);
-    if inline_ctx
-        .substitutions
-        .precedes(Substitution::Macros, Substitution::Attributes)
-        || inline_ctx
-            .substitutions
-            .precedes(Substitution::Quotes, Substitution::Attributes)
-        || inline_ctx
-            .substitutions
-            .precedes(Substitution::Replacements, Substitution::Attributes)
-    {
-        inline_peg_state.late_attribute_sources =
-            late_attribute_sources(processed, state, location);
-    }
+    inline_peg_state.late_attribute_sources =
+        late_attribute_sources(processed, state, location, inline_ctx.substitutions);
     let simple = !verbatim
         && scan::allowed(state, block_metadata)
         && processed.passthroughs.is_empty()
@@ -639,7 +868,18 @@ fn late_attribute_sources<'a>(
     processed: &ProcessedContent<'a>,
     state: &ParserState<'a>,
     location: &Location,
+    plan: SubstitutionPlan,
 ) -> Vec<(Range<usize>, &'a str)> {
+    if ![
+        Substitution::Macros,
+        Substitution::Quotes,
+        Substitution::Replacements,
+    ]
+    .into_iter()
+    .any(|stage| plan.precedes(stage, Substitution::Attributes))
+    {
+        return Vec::new();
+    }
     let mut sources = Vec::new();
     let mut original = location.absolute_start;
     let mut expanded = 0;
@@ -657,13 +897,14 @@ fn late_attribute_sources<'a>(
         expanded += replacement.byte_len;
         original = replacement.absolute_end;
     }
+    let inherited = &state.late_attribute_sources;
+    let first = inherited.partition_point(|(range, _)| range.start < location.absolute_start);
     sources.extend(
-        state
-            .late_attribute_sources
+        inherited
             .iter()
-            .filter(|(range, _)| {
-                range.start >= location.absolute_start && range.end <= location.absolute_end + 1
-            })
+            .skip(first)
+            .take_while(|(range, _)| range.start <= location.absolute_end + 1)
+            .filter(|(range, _)| range.end <= location.absolute_end + 1)
             .map(|(range, source)| {
                 (
                     range.start - location.absolute_start..range.end - location.absolute_start,
@@ -750,6 +991,7 @@ fn parse_bibliography_label<'a>(
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum InlineTarget {
     Content,
+    Formatted(Option<u8>),
     Heading,
     Verbatim,
 }
@@ -792,6 +1034,26 @@ pub(crate) fn process_inlines<'a>(
         offset,
         content,
         InlineTarget::Content,
+    )
+    .map(|(nodes, _)| nodes)
+}
+
+pub(super) fn process_formatted_inlines<'a>(
+    state: &mut ParserState<'a>,
+    block_metadata: &BlockParsingMetadata,
+    content_start: usize,
+    end: usize,
+    offset: usize,
+    content: &'a str,
+) -> Result<Vec<InlineNode<'a>>, Error> {
+    process_inline_content(
+        state,
+        block_metadata,
+        content_start,
+        end,
+        offset,
+        content,
+        InlineTarget::Formatted(state.input.as_bytes().get(end).copied()),
     )
     .map(|(nodes, _)| nodes)
 }
@@ -900,7 +1162,7 @@ fn process_inline_content<'a>(
         block_metadata,
         &location,
         true,
-        verbatim,
+        target,
     )?;
     processed.attribute_substitutions = block_metadata.substitutions;
     let inlines =
@@ -947,7 +1209,7 @@ pub(super) fn process_inlines_no_autolinks<'a>(
         block_metadata,
         &location,
         false,
-        false,
+        InlineTarget::Content,
     )?;
     processed.attribute_substitutions = block_metadata.substitutions;
     super::location_mapping::map_inline_locations(state, &processed, content, &location)

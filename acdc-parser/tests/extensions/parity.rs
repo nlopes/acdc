@@ -1,5 +1,7 @@
 //! An active registry must not change how ordinary content parses.
 
+mod block_boundaries;
+
 use std::{
     error::Error,
     fs,

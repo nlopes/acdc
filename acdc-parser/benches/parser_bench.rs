@@ -9,7 +9,9 @@ use acdc_parser::{
     },
     parse, parse_file, parse_inline,
 };
-use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
+use criterion::{
+    BenchmarkGroup, BenchmarkId, Criterion, criterion_group, criterion_main, measurement::WallTime,
+};
 
 #[allow(clippy::expect_used)]
 fn parse_benchmark(c: &mut Criterion) {
@@ -105,6 +107,10 @@ fn inline_scanning_benchmark(c: &mut Criterion) {
             "anchors: imagery: keyboards: menus: stems: xreferences: ".repeat(64),
         ),
         (
+            "incomplete_nested_icons",
+            r"See link:page[icon:flag[Label\]] now. ".repeat(256),
+        ),
+        (
             "sparse_typography",
             format!(
                 "{}Copyright (C), a word--pair, and an arrow ->.",
@@ -132,6 +138,7 @@ fn inline_scanning_benchmark(c: &mut Criterion) {
     group.finish();
 }
 
+#[allow(clippy::expect_used)]
 fn attribute_declaration_benchmark(c: &mut Criterion) {
     let mut group = c.benchmark_group("document_attributes");
     let header = format!(
@@ -150,6 +157,13 @@ fn attribute_declaration_benchmark(c: &mut Criterion) {
         ("header_200", header),
         ("metadata_text_200", metadata_text),
         ("metadata_presence_200", metadata_presence),
+        (
+            "word_after_closing_marker",
+            format!(
+                ":v: pass:q[D]\n\n[subs=\"attributes,quotes,macros\"]\n{}",
+                "See *word*{v} now. ".repeat(512)
+            ),
+        ),
     ] {
         assert!(parse(&input, &Options::default()).is_ok());
         group.bench_with_input(BenchmarkId::new("parse", name), &input, |b, input| {
@@ -165,7 +179,83 @@ fn attribute_declaration_benchmark(c: &mut Criterion) {
             });
         }
     }
+    let options = Options::builder()
+        .with_attribute("max-attribute-value-size", "65536")
+        .build()
+        .expect("valid benchmark options");
+    attribute_alias_benchmarks(&mut group, &options);
     group.finish();
+}
+
+fn attribute_alias_benchmarks(group: &mut BenchmarkGroup<'_, WallTime>, options: &Options) {
+    // Grow the surrounding map with the number of uses. Copying that map
+    // on every expansion is not visible with a fixed set of declarations.
+    for (name, value, later) in [
+        ("replay_lt", "pass:q,a[_ok_ {lt}]", "Z"),
+        ("replay_text", "pass:q,a[_ok_ {plain}]", "Z"),
+        ("replay_macro", "pass:a,m[{plain} {amp}]", "later"),
+        ("replay_macro_control", "pass:a,m[{plain} {amp}]", "Z"),
+        ("replay_target", "pass:m,a[link:{plain}.html[go]]", "later"),
+        (
+            "replay_target_control",
+            "pass:m,a[link:{plain}.html[go]]",
+            "Z",
+        ),
+    ] {
+        for count in [800, 1600, 3200] {
+            let mut input = String::new();
+            for i in 0..count {
+                let _ = writeln!(input, ":a{i}: first");
+            }
+            let _ = writeln!(input, ":plain: Z\n:f: {value}\n:plain: {later}\n");
+            input.push_str(&"{f}\n\n".repeat(count));
+            assert!(
+                parse(&input, options)
+                    .is_ok_and(|parsed| { parsed.document().blocks().count() == count })
+            );
+            group.bench_with_input(BenchmarkId::new(name, count), &input, |b, input| {
+                b.iter(|| black_box(parse(black_box(input), options)));
+            });
+        }
+    }
+    for (name, unit) in [
+        ("reference_tail", "{head}{end} "),
+        ("reference_tail_control", "{word}{end} "),
+        ("adjacent_words", "{word}"),
+    ] {
+        for count in [1024, 2048, 4096] {
+            let input = format!(
+                ":head: pass:q[&co]\n:end: pass:q[py;X]\n:word: pass:q[title]\n\n\
+                 [subs=\"attributes,specialchars,replacements\"]\n{}",
+                unit.repeat(count)
+            );
+            assert!(parse(&input, options).is_ok_and(|parsed| parsed.warnings().is_empty()));
+            group.bench_with_input(BenchmarkId::new(name, count), &input, |b, input| {
+                b.iter(|| black_box(parse(black_box(input), options)));
+            });
+        }
+    }
+    for (name, unit) in [
+        ("alias_lt", "{lt} "),
+        ("alias_amp", "{amp} "),
+        ("alias_comment", "{lt}!-- "),
+        ("alias_literal", "& "),
+    ] {
+        for count in [1024, 2048, 4096] {
+            let input = format!(":x: {}\n\n{{x}}", unit.repeat(count));
+            assert!(parse(&input, options).is_ok_and(|parsed| {
+                parsed
+                    .document()
+                    .attributes()
+                    .get("x")
+                    .and_then(|value| value.text())
+                    .is_some_and(|text| text.split_whitespace().count() == count)
+            }));
+            group.bench_with_input(BenchmarkId::new(name, count), &input, |b, input| {
+                b.iter(|| black_box(parse(black_box(input), options)));
+            });
+        }
+    }
 }
 
 #[allow(clippy::expect_used)]

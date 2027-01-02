@@ -31,11 +31,11 @@ fn ordinary_runs_leave_profiled_attribute_effects_to_the_grammar() {
     let mut pass = InlinePassthrough::new(PassthroughKind::AttributeRef, Location::default())
         .with_text("footnote:[note]")
         .with_substitutions(vec![Substitution::Macros]);
-    pass.attribute_fragments = vec![AttributeInlineFragment {
-        range: 0.."footnote:[note]".len(),
-        substitutions: vec![Substitution::Macros].into_boxed_slice(),
-        source: None,
-    }]
+    pass.attribute_fragments = vec![AttributeInlineFragment::inline(
+        0.."footnote:[note]".len(),
+        Box::new([Substitution::Macros]),
+        None,
+    )]
     .into_boxed_slice();
     for marker in ["���0���", "���00���"] {
         let source = format!("before {marker} after");

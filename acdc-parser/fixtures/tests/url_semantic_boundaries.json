@@ -1016,7 +1016,7 @@
               "location": [
                 {
                   "line": 42,
-                  "col": 13
+                  "col": 20
                 },
                 {
                   "line": 42,
@@ -1099,7 +1099,7 @@
               "location": [
                 {
                   "line": 44,
-                  "col": 11
+                  "col": 18
                 },
                 {
                   "line": 44,

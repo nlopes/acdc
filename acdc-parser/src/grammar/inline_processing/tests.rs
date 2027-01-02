@@ -4,7 +4,7 @@ use bumpalo::Bump;
 use proptest::prelude::*;
 
 use super::{
-    BlockParsingMetadata, ParserState, parse_inline_syntax, parse_processed_inlines,
+    BlockParsingMetadata, InlineTarget, ParserState, parse_inline_syntax, parse_processed_inlines,
     preprocess_inline_content, processed_text_as_outer,
 };
 use crate::{CompatibilityMode, Options};
@@ -60,7 +60,13 @@ fn contractions_preserve_symbols_and_offsets() {
             )
             .expect("preprocessing");
             let expected = parse_inline_syntax(
-                &processed, input, &mut state, &metadata, &location, true, false,
+                &processed,
+                input,
+                &mut state,
+                &metadata,
+                &location,
+                true,
+                InlineTarget::Content,
             )
             .expect("general parsing");
             assert_eq!(actual, expected);
@@ -92,11 +98,12 @@ proptest! {
             &mut state, prefix.len(), input.len(), 0, &input[prefix.len()..], metadata.substitutions,
         ).expect("valid text preprocessing");
         let text = processed_text_as_outer(&processed, &state);
+        let target = if verbatim { InlineTarget::Verbatim } else { InlineTarget::Content };
         let actual = parse_processed_inlines(
-            &processed, text, &mut state, &metadata, &location, autolinks, verbatim,
+            &processed, text, &mut state, &metadata, &location, autolinks, target,
         ).expect("valid simple text");
         let expected = parse_inline_syntax(
-            &processed, text, &mut state, &metadata, &location, autolinks, verbatim,
+            &processed, text, &mut state, &metadata, &location, autolinks, target,
         ).expect("valid general parsing");
         prop_assert_eq!(actual, expected);
     }

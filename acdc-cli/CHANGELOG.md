@@ -51,6 +51,198 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   value of each spelling before the CLI resolves case and modifiers. Both
   `-a !name=@` and `-a name!=@` supply a soft unset.
 
+- In HTML, aliases preserve text such as `<Enter>`
+  and `A&copy`. A soft default such as `-a 'key=<kbd>K</kbd>@'` keeps
+  its markup until the document replaces the value.
+- With `:v: pass:q[jane@example.org[Help]]`,
+  `mailto:{v}` links the word Help. If `{label}` is empty,
+  `<<overview,{label}>>` uses the target's default text. Use
+  `mailto:[Share,Read this]` to set a subject without a recipient.
+- With `:x: link:guide.html[Read]`, `{x}__now__` displays the link
+  followed by italic text in Asciidoctor mode. In Draft, use
+  `subs="quotes,attributes,macros"` for the same result. Run
+  `attributes` before `macros` if a reference supplies either bracket
+  of a `mailto:` link.
+- When `quotes` runs before `attributes`, `{label}*next*` keeps the
+  asterisks even if the value ends in punctuation. Write
+  `{label} *next*` or `{label}**next**` to make next bold.
+  With `:prefix: ENV_` and `:name: HOME`, `_{prefix}{name}_` keeps
+  all of `ENV_HOME` in italics when `quotes` runs before `attributes`.
+  In `xref:system:[]`, the empty label uses the reference text of
+  the `system:` anchor. In `xref:system:[Read]`, `stem:[Read]` is a formula.
+  With `:id: pass:q[ENV_]`, `xref:{id}[Read]*next*` keeps Read as the
+  link label and displays next in bold.
+  With `:v: pass:q[D]` and `subs="attributes,quotes,macros"`,
+  `*See*{v}a@docs.org` keeps the asterisks and links `Da@docs.org`.
+  Write `*See* {v}a@docs.org` for a bold word before the link.
+- In `_A_[#key]#now#`, the ID belongs to now and `<<key>>` links to it.
+- With `:v: pass:p[x +]` and `:b: prefix {v} suffix`, `{b}` starts
+  a new line after x.
+- To complete a character reference such as `{v}copy;` from
+  `:v: pass:q[&]`, use `subs="attributes,specialchars,replacements"`.
+  A second attribute can supply the rest of the reference and the text
+  that follows it. Empty values such as `:gap: pass:q[]` can occur
+  between the two parts.
+  Add `macros` after `replacements` to link a URL after the reference,
+  as in `{amp}https://docs.org` with `:amp: pass:q[&amp;]`.
+- In `:v: pass:q[guide.html[#key]__go__]`, `[#key]` sets the ID of the
+  italic text. Use `:v: pass:q[guide.html[Read]]` and `link:{v}` to
+  make Read the link label. To include a closing bracket in an
+  `xref:` label, write `\]`. An image or icon label can contain a
+  literal opening bracket. With `:gap: pass:q[]` and
+  `subs="quotes,attributes,macros"`, `link:{doc}[.red]{gap}__yes__`
+  keeps `.red` as the label and displays yes in italics.
+  With `:label: pass:q[[.blue]*Guide*]`, `link:guide.html[{label}]`
+  keeps the `blue` role on the bold label. A label can also include
+  an inline image or a keyboard shortcut.
+  In `link:https://{host}/system:linux/image:logo[Hi]`, the URL stays
+  plain and the image keeps its alt text. The same rule applies to icons,
+  index terms, and user interface macros. A path such as `pass:normal/dir`
+  stays in the link target.
+  Without a label, `link:https://{host}__now__` shows the literal
+  `link:` prefix and italicizes `now` even if `host` is empty.
+  A path such as `/~name` can come before the italic text.
+  In `link:https://{host}/~name@example.org`, the tilde separates
+  the plain URL prefix from the email link `name@example.org`.
+  A leading `__` stays in the address unless a matching `__` closes
+  the italic text. A slash before the address keeps it plain.
+  With `:empty:`, `\https://{empty}**here**` keeps the backslash and
+  displays `here` in bold. A label such as `[Go]` removes the backslash
+  even if a path or a second span comes before the label.
+  If a reference leaves a URL without a host, acdc shows the URL
+  and label as text. The next link still works with either order of
+  `macros` and `attributes`.
+  Use `irc://{host}#room[Join]` to label an IRC link. A query can
+  follow `irc://` even when the host is empty.
+  When `{host}` is empty, `\https://{host}?[Read link:doc[Next]]`
+  keeps the URL literal and links Next. An ellipsis after a host
+  still follows the selected substitution order.
+  With `macros` before `attributes`, `\link:https://{host}[Read]`
+  keeps the backslash and links Read. Use `\https://{host}[Read]`
+  to display the URL and label as text.
+  With `:code: pass:q[*here*]` and `subs="attributes,macros,quotes"`,
+  `\https://{code}[.blue]__new__` hides the backslash and applies
+  `blue` to the italic word `new`.
+  With `quotes` before `macros`, `https://{host}__now__[.b]_item_`
+  links only the URL. Both words are italic. Only `item` has the role `b`.
+- Nested attributes keep their substitution order. To preserve the
+  underscores in `_jane_@example.org`, define `:user: _jane_` and
+  `:name: pass:q,a[{user}]`, then use `{name}@example.org`. A trailing
+  ` +` in a field can end a line. A plus between words or before the
+  closing bracket in `guide.html[See +]` stays literal. For a break at
+  the end of a link label, use `:label: pass:p[See +]` and
+  `link:guide.html[{label}]`.
+- An email address can start or end inside a formatted value. For
+  `:recipient: pass:q[jane@intranet]`, use
+  `mailto:{recipient}{query}[Support]`. Set `:query: ?subject=Help`
+  or leave `:query:` empty. To start a separate address after a link,
+  image, keyboard shortcut, button, or menu, insert a space.
+  With `subs="attributes,specialchars,macros"`, add
+  `replacements` before `macros` to link a name containing `&`.
+  With `:user: pass:q[Q]`, `{user}@docs.org_test@example.org` leaves
+  `Q@` plain and links the full address `docs.org_test@example.org`.
+  With `:name: pass:q[*Guide* jane]`, `{name}+tag@example.org` shows
+  Guide in bold and links `jane+tag@example.org`. An empty attribute
+  between parts of an address keeps them in the same link.
+  A separate `+`, `%`, `-` or `.` from an attribute can precede an address.
+  With `:sep: pass:q[-]`, `a@docs.org{sep}b@docs.org` links each address
+  separately. In `\image:a[A \] B]-a@b.co` or `pass:[doc]-a@b.co`,
+  the link goes to `a@b.co`.
+  With `subs="attributes,macros,quotes"` and `:host: pass:q[example.org]`,
+  `link:doc[Help]__doc__-a@{host}` italicizes `doc`. Only Help is a link.
+  With `:p: pass:q[R&]`, only `D@example.org` links in `{p}D@example.org`.
+  With the default substitutions, use `pass:c[R&]` to include `R&`.
+  Escaping the ampersand twice starts a new address after it.
+- With `subs="attributes,macros,quotes"` and `:user: pass:q[jane@ex.org]`,
+  `_{user}_` displays the address in italics. With `:empty: pass:q[]`,
+  `a@ex.org{empty}*Next*` links the address and makes Next bold.
+  In the same order, `*See*{empty}link:doc[Hi]` keeps See bold before
+  the link. In `#Hi#_now_`, Hi stays highlighted before the italic text.
+  With `replacements` before `macros`, `sam@example.org...jane@example.org`
+  links both addresses and displays an ellipsis between them.
+  With the default substitutions and `:email: jane@example.org`,
+  `{email}__now__` links the address and makes now italic. With
+  `:f: pass:q[*x*]`, `{f}-{empty}a@b.co` links just `a@b.co`.
+- In `\link:doc[{name}<Enter>]`, the angle brackets remain visible
+  when `{name}` supplies formatted text. To display an address without
+  a link, write `\jane@{host}` or `\<{url}/guide>`.
+  With `:p: pass:q[*here*]`, `\mailto:{p}https://b.org[Two]` keeps
+  the backslash and the bold word here. The URL links the word Two.
+  In `\mailto:{p}footnote:[Note]`, the word here stays bold and the
+  footnote appears after it.
+  In `mailto:{mail}.image:logo[Hi]`, the address stays plain and the
+  image keeps its label. Use `mailto:{mail}[Write]` to link the address.
+  In `{mail}xref:book.adoc[Guide]`, the address stays plain and Guide
+  links to the book. A footnote or anchor can also follow the address.
+  An automatic email link ends at a domain suffix of at least two
+  letters. `jane@docs.42.net` links, but `jane@ex.co9` and `pkg@1.2`
+  stay plain. Use `mailto:pkg@1.2[Version]` to link the version.
+  With `:host: pass:q[example.org]`, `\https://{host}[*hot*]` displays
+  the address and the bold word hot inside brackets.
+  With `:part: pass:q[a b]`, `\https://docs.org/{part}__yes__`
+  displays yes in italics. A link after `{part}` also works.
+  In `\https://docs.org/{part}/jane@ex.org`, the address stays plain.
+  Use a space instead of the slash before `jane` to link the address.
+  A suffix such as `_tag` keeps `jane@ex.org_tag` plain. With
+  `subs="macros,attributes"`, `jane@ex.org{tail}` links the address
+  before adding the value of `{tail}`.
+  To link the second URL in `\https://a.org[One]https://b.org[Two]`,
+  insert a space before `https://b.org`.
+  With `subs="macros,attributes"`, a `]` from a reference stays inside the
+  mail label. Write the closing bracket directly in the paragraph.
+  In the same order, set `:query: ?subject=[INFO]` and use
+  `mailto:u@example.org{query}[Write]` to keep `[INFO]` in the subject.
+  A backslash before `mailto:` displays the complete macro as text.
+  In `\https://{host}[[key,Guide]]`, `<<key>>` links to the anchor
+  and displays Guide. To use `[[{id}]]` after an escaped address, put
+  `attributes` before `macros`. With `:file: pass:q[doc[#key]__next__]`,
+  `\image:{file}[More]` displays the macro with next in italics.
+  In `footnote:{name}[[key]]`, `<<key>>` links to the inline anchor.
+  In Asciidoctor mode, `\https://{host}[#key]++text++` puts the ID on text.
+  With `:label: [.red]`, `link:doc{label}++text++` links `.red` and keeps
+  text outside the link. Write `[{role}]++text++` to give text a role.
+- Escaped images, icons and links keep label formatting. For example,
+  `\image:logo[Hello \] *world*]` displays the macro with world in bold.
+  In these labels, put `specialchars` before `macros` in `subs` to link a URL
+  inside angle brackets.
+  If the target comes from a formatted attribute, the label keeps its
+  own formatting, including text after `\]`.
+- An icon in a link or anchor label keeps its closing bracket. Write
+  `link:page[icon:flag[Label\]]]` to put the icon inside the link.
+  An incomplete `anchor:` also leaves images and links visible.
+  In `<https://{host}[Open and link:doc[Next]`, the incomplete URL
+  stays visible and Next links to `doc`.
+- With `:label: pass:q[one \] two]`, `link:doc[{label}]` displays
+  `one ] two` when `attributes` precedes `macros`. Reverse the order
+  in `subs` to keep the backslash.
+- An empty reference in `stem:{empty}[x]` leaves `stem:[x]` as text.
+  Write `stem:[x]` directly for a formula.
+- Formatted attributes keep query parameters in link and image paths.
+  With `:file: pass:q[report@2x.png[Chart]]`, write `image:{file}` for
+  the image or `\image:{file}` to display the macro as text.
+  The same form works with spaces, as in `:file: pass:q[my photo.jpg[Caption]]`.
+  In `\image:{file} and link:page[Go]`, the link still works when
+  `:file: pass:q[my photo.jpg]` supplies the filename.
+  Keep the label next to the filename. A space before `[Caption]` in
+  `:file: pass:q[my photo.jpg [Caption]]` leaves the image as text.
+  With `:gap: pass:q[]`, `\icon:flag {gap}[Hi]` displays the backslash.
+  Remove the space before `{gap}` to display `icon:flag[Hi]`.
+  With `:name: pass:q[*here*]`, `\image:{gap}{name}[Hi]` displays
+  `image:` and `[Hi]` around the bold word here.
+  To include an image size, use `:file: pass:q[my photo.jpg[Caption,80,60]]`.
+  A closing `]` ends a bare URL but can be part of an `xref:` filename.
+  For a filename with spaces or tabs, define `:page: pass:q[my guide.adoc]`
+  and write `xref:{page}[Guide]` or `xref:C:/docs/{page}[Guide]`. To use
+  `link:{page}[Read]`, set `subs="macros,attributes"` on the paragraph.
+  Use `xref:{page}[Guide][[key,Hi]]` to put an anchor after a link.
+  Without `[Guide]`, the anchor still works and `xref:{page}` stays text.
+- Paragraphs with many escaped image, icon, or cross-reference targets
+  before a formatted value and an invalid label parse faster.
+  This also applies to incomplete `image:{site}` targets when
+  `{site}` supplies all or part of a URL.
+  Long paragraphs with many unfinished cross-references or footnotes
+  also parse faster.
+
 - With `--compatibility-mode draft`, a target on `ifeval` produces an
   informational message that does not trigger `--fail-on-warnings`.
 

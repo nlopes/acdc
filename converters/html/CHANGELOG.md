@@ -28,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- In HTML and HTML5s, `\link:a:x[*Label*]` displays the link syntax with
+  Label in bold. The same applies to escaped image and icon labels.
 - Ordered lists with `[start=0]` now start at zero in HTML.
 - Inline and block images accept `data:` URIs without setting `data-uri`.
 - In Asciidoctor mode, headings omit matching closing markers. Links to

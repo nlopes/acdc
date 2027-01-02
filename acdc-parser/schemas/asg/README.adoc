@@ -119,8 +119,10 @@ their item structure.
 Supported delimited, leaf and macro blocks retain their actual forms and bodies.
 Titles and reference labels retain their inline structure and empty presence.
 Document presence is an empty string, explicit unsets are null, and integers
-retain their attribute-reference spelling. Protected document values are rejected
-when their insertion behavior cannot fit a scalar string.
+retain their attribute-reference spelling. An alias such as `:shortcut: {lt}`
+remains a scalar. At each use, the resolved nodes distinguish raw characters
+from ordinary text. Values with explicit passthroughs or inline formatting
+profiles still fail export because a scalar cannot preserve those instructions.
 
 Block metadata retains string attributes, true presence, styles, ordered roles
 and options, and retained positional slots. A gap omits its `$N` key; a retained

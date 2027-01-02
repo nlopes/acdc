@@ -84,6 +84,42 @@ fn inline_images_accept_spaced_encoded_and_attribute_expanded_targets() -> TestR
     Ok(())
 }
 
+#[rstest::rstest]
+fn spaced_image_urls_accept_an_expanded_scheme(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> TestResult {
+    let options = Options::builder().with_compatibility_mode(mode).build()?;
+    let parsed = parse(
+        ":host: pass:q[https://docs.org]\n:scheme: pass:q[https]\n\nSee image:{host}/one two.png[] and image:{scheme}://docs.org/three four.png[] and link:page[Go].",
+        &options,
+    )?;
+    let Some(BlockKind::Paragraph(paragraph)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err(unexpected(
+            "expected a paragraph",
+            parsed.document().blocks().next(),
+        ));
+    };
+    let sources = inline_image_sources(paragraph.content())
+        .map(|source| source.to_string())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        sources,
+        [
+            "https://docs.org/one two.png",
+            "https://docs.org/three four.png"
+        ]
+    );
+    assert!(
+        paragraph
+            .content()
+            .inlines()
+            .any(|node| matches!(node.kind(), InlineKind::Link(_)))
+    );
+    Ok(())
+}
+
 #[test]
 fn media_macros_accept_encoded_paths_and_spaced_urls() -> TestResult {
     let parsed = parse(

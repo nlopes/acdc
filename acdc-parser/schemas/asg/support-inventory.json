@@ -378,8 +378,8 @@
         "kind": "struct",
         "fields": [
           "range",
-          "substitutions",
-          "source"
+          "profile",
+          "after_reference"
         ],
         "variants": {}
       },
@@ -390,10 +390,10 @@
         "range": {
           "policy": "source-state"
         },
-        "substitutions": {
+        "profile": {
           "policy": "source-state"
         },
-        "source": {
+        "after_reference": {
           "policy": "source-state"
         }
       },
@@ -425,12 +425,49 @@
       },
       "strict_export_group": "pending-content"
     },
+    "src/model/attributes.rs::AttributeProfile": {
+      "shape": {
+        "kind": "enum",
+        "fields": [],
+        "variants": {
+          "Inline": [
+            "substitutions",
+            "source"
+          ],
+          "Text": [
+            "0"
+          ]
+        }
+      },
+      "representation": {
+        "policy": "source-state"
+      },
+      "properties": {
+        "variant:Inline": {
+          "policy": "source-state"
+        },
+        "Inline.substitutions": {
+          "policy": "source-state"
+        },
+        "Inline.source": {
+          "policy": "source-state"
+        },
+        "variant:Text": {
+          "policy": "source-state"
+        },
+        "Text.0": {
+          "policy": "source-state"
+        }
+      },
+      "strict_export_group": "pending-content"
+    },
     "src/model/attributes.rs::AttributeTextFragment": {
       "shape": {
         "kind": "struct",
         "fields": [
           "range",
-          "special_chars"
+          "special_chars",
+          "passthrough"
         ],
         "variants": {}
       },
@@ -442,6 +479,9 @@
           "policy": "source-state"
         },
         "special_chars": {
+          "policy": "source-state"
+        },
+        "passthrough": {
           "policy": "source-state"
         }
       },

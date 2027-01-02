@@ -935,11 +935,11 @@ mod passthrough_edit_tests {
 
     fn expanded() -> InlinePassthrough<'static> {
         InlinePassthrough {
-            attribute_fragments: vec![AttributeInlineFragment {
-                range: 0..4,
-                substitutions: vec![Substitution::Quotes].into(),
-                source: None,
-            }]
+            attribute_fragments: vec![AttributeInlineFragment::inline(
+                0..4,
+                Box::new([Substitution::Quotes]),
+                None,
+            )]
             .into(),
             text: Some("text".into()),
             substitutions: vec![Substitution::Attributes],

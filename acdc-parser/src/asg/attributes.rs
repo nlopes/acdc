@@ -5,7 +5,14 @@ use crate::{DocumentAttribute, DocumentAttributeAssignment, DocumentAttributeVal
 use super::{Error, Profile, pointer, unsupported};
 
 pub(super) fn value(attribute: &DocumentAttributeValue<'_>, path: &str) -> Result<Value, Error> {
-    if !attribute.inline_fragments().is_empty() || !attribute.text_fragments().is_empty() {
+    // Caller and intrinsic references have scalar values. Resolved inline
+    // nodes already record which characters were inserted as raw text.
+    if !attribute.inline_fragments().is_empty()
+        || attribute
+            .text_fragments()
+            .iter()
+            .any(|part| part.passthrough)
+    {
         return Err(unsupported(
             path,
             "attribute content protection cannot be flattened into a scalar string",
