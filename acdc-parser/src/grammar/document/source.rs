@@ -378,13 +378,15 @@ impl<'a> SourceInput<'a> {
                     };
                     return self.principal_end(start..offset, (kind, marker, empty), state);
                 }
-                SourceLine::Markdown => return self.markdown_end(offset, state),
                 SourceLine::Quoted => {
                     if let Some(end) = self.quoted_end(start, &unit, state)? {
-                        return Ok(end);
+                        // The grammar needs the remainder of the paragraph
+                        // to decide whether the last line is an attribution.
+                        return self.paragraph_end(end, unit.line, false, request, state);
                     }
                 }
-                SourceLine::Blank
+                SourceLine::Markdown
+                | SourceLine::Blank
                 | SourceLine::Metadata
                 | SourceLine::Continuation
                 | SourceLine::Text
@@ -630,20 +632,6 @@ impl<'a> SourceInput<'a> {
         Ok(offset.min(self.index.len()))
     }
 
-    fn markdown_end(
-        &mut self,
-        mut offset: usize,
-        state: &mut ParserState<'a>,
-    ) -> Result<usize, Error> {
-        while let Some(next) = self.line(offset, state)? {
-            offset += next.len();
-            if !matches!(Self::kind(next, state), SourceLine::Markdown) {
-                break;
-            }
-        }
-        Ok(offset.min(self.index.len()))
-    }
-
     fn quoted_end(
         &mut self,
         start: usize,
@@ -659,14 +647,18 @@ impl<'a> SourceInput<'a> {
             offset += next.len();
             closed = next.contains('"');
         }
-        if closed && let Some(next) = self.line(offset, state)? {
+        while closed && let Some(next) = self.line(offset, state)? {
             offset += next.len();
+            if matches!(Self::kind(next, state), SourceLine::Comment) {
+                continue;
+            }
             if let Some(view) = self.index.window(start..offset, state.arena)
                 && let Some(source) = view.get(unit.offset..offset)
                 && document_parser::source_quoted_paragraph(source, state).is_ok()
             {
                 return Ok(Some(offset));
             }
+            break;
         }
         // An invalid shorthand quote remains available as an ordinary paragraph.
         Ok(None)
